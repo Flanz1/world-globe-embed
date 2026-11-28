@@ -85,7 +85,7 @@ export function encodeCoast(width: number, height: number, lines: RawLine[]): Ui
   return buf.slice(0, o);
 }
 
-export function decodeCoast(data: ArrayBuffer | Uint8Array): CoastData {
+export function decodeCoast(data: ArrayBuffer | Uint8Array): CoastData | null {
   const buf = data instanceof Uint8Array ? data : new Uint8Array(data);
   if (buf.length < 16 || MAGIC.some((b, i) => buf[i] !== b)) throw new Error("not a coast file");
   let o = 4;
@@ -112,6 +112,7 @@ export function decodeCoast(data: ArrayBuffer | Uint8Array): CoastData {
   const width = u32();
   const height = u32();
   const count = u32();
+  if (width === 0 || height === 0) return null;
   const kx = 360 / (2 * width);
   const ky = 180 / (2 * height);
   const lines: CoastLine[] = [];

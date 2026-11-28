@@ -24,4 +24,19 @@ describe("legacy layer order", () => {
     expect(g.properties.partContested).toBeUndefined();
     expect(f.properties.partContested).toEqual([-1, -1, -1, 2]);
   });
+  it("reorders partOccupied alongside the other per-part lists", () => {
+    const withOccupied: RegionFeature = {
+      ...f,
+      properties: {
+        ...f.properties,
+        partOccupied: [true, false, false, true],
+        partLabelHidden: [false, true, false, false],
+        partLocked: [true, false, true, false],
+      },
+    };
+    const g = reorderFeature(withOccupied, [2, 1, 3, 0]);
+    expect(g.properties.partOccupied).toEqual([false, false, true, true]);
+    expect(g.properties.partLabelHidden).toEqual([false, true, false, false]);
+    expect(g.properties.partLocked).toEqual([true, false, false, true]);
+  });
 });
