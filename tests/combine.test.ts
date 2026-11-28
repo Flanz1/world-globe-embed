@@ -191,6 +191,21 @@ describe("resolveLinked", () => {
     expect(resolveLinked(link(["gone"]), lookup({})).feature).toBeNull();
   });
 
+  it("preserves the linked region's own pinGroups, pinMaps, pinLegends, provinceBorders and nationalBorders", () => {
+    const own = {
+      pinGroups: [{ name: "Holy sites", pinMaps: ["shrines"], on: false }],
+      pinMaps: ["shrines"],
+      pinLegends: { shrines: { title: "Shrines", kinds: { temple: "Sanctuary" } } },
+      provinceBorders: [[[0.5, 0.5], [1.5, 1.5]]] as [number, number][][],
+      nationalBorders: true,
+    };
+    const srcA = region("a", { pinMaps: ["other"], nationalBorders: false, provinceBorders: [[[0, 0], [1, 1]]] }, [square(0, 0)]);
+    const linked = region("ab", { linked: ["a", "b"], ...own }, [square(50, 50)]);
+    const r = resolveLinked(linked, lookup({ a: srcA, b }));
+    expect(r.feature!.properties).toMatchObject(own);
+    expect(validate(r.feature)).toBe(true);
+  });
+
   describe("its own legend names", () => {
     const x = region("x", { colorLabel: "Realm", legendTitle: "Realms", legend: [{ label: "Elves", color: "#00ff00" }], partLegend: [0], partLabels: ["X"] }, [square(0, 0)]);
     const y = region("y", { name: "Why", color: "#2e86c1", legend: [{ label: "Elves", color: "#00ff00" }], partLegend: [0, -1], partLabels: ["Y", "Y2"] }, [square(10, 0), square(14, 0)]);
