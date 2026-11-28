@@ -6,7 +6,14 @@ name: Admin API
 on:
   push:
     branches: [main]
-    paths: ["worker/**", "src/shared/access.ts", "schema/*.schema.json", ".github/workflows/admin-api.yml"]
+    paths:
+      - "worker/**"
+      - "src/shared/access.ts"
+      - "src/shared/categories.ts"
+      - "src/shared/pinmaps.ts"
+      - "src/shared/history.ts"
+      - "schema/*.schema.json"
+      - ".github/workflows/admin-api.yml"
   workflow_dispatch:
 
 permissions:
@@ -48,9 +55,13 @@ jobs:
       - if: steps.ready.outputs.ready == 'true'
         run: npm ci
 
-      - name: Permission tests
+      - name: Generated validators are up to date
         if: steps.ready.outputs.ready == 'true'
-        run: npx vitest run tests/admin-api.test.ts
+        run: npx tsx scripts/build-worker-validators.ts --check
+
+      - name: Worker tests
+        if: steps.ready.outputs.ready == 'true'
+        run: npx vitest run tests/admin-api.test.ts tests/presence.test.ts tests/editing-room.test.ts tests/session-token.test.ts
 
       - name: Deploy
         if: steps.ready.outputs.ready == 'true'

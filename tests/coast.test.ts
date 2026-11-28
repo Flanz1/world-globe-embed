@@ -108,7 +108,8 @@ describe("coast lines", () => {
 
   it("round-trips through the file format into map coordinates", () => {
     const bytes = encodeCoast(360, 180, [{ xy: Int32Array.from([0, 0, 720, 0, 720, 360, 361, 181]), closed: true }]);
-    const data = decodeCoast(bytes);
+    const data = decodeCoast(bytes)!;
+    expect(data).not.toBeNull();
     expect(data.width).toBe(360);
     expect(data.lines).toHaveLength(1);
     expect(data.lines[0].closed).toBe(true);
@@ -119,9 +120,15 @@ describe("coast lines", () => {
     expect(() => decodeCoast(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]))).toThrow();
   });
 
+  it("returns null when width or height is zero", () => {
+    expect(decodeCoast(encodeCoast(0, 180, []))).toBeNull();
+    expect(decodeCoast(encodeCoast(360, 0, [{ xy: Int32Array.from([0, 0, 10, 10]), closed: false }]))).toBeNull();
+  });
+
   it("builds a coast file for a map", async () => {
     const { bytes, stats } = buildCoast(await raster());
-    const data = decodeCoast(bytes);
+    const data = decodeCoast(bytes)!;
+    expect(data).not.toBeNull();
     expect(data.width).toBe(W);
     expect(stats.lines).toBe(data.lines.length);
     // The continent's north-west corner: lon -180 + 400/2048*360 ≈ -109.7, lat 90 - 300/1024*180 ≈ 37.3.

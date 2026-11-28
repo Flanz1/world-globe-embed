@@ -3,7 +3,7 @@
  * failed), with the branch as a tag when the page writes to a test branch. The whole strip opens a popup with three
  * panes: Activity (recent saves), Deploys (latest workflow runs) and Checks (will a commit save and deploy cleanly?).
  */
-import { $, h } from "./dom";
+import { $, h } from "./dom.ts";
 
 /** One line in the popup's Checks list: will this commit and deploy cleanly? */
 export interface Check {

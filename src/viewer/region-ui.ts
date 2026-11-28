@@ -189,8 +189,8 @@ export function mergeRows(rows: readonly LegendEntry[]): LegendEntry[] {
 }
 
 /**
- * The region's legend: a colour swatch and a label per entry, top centre, folded and unfolded with its
- * header button. Labels are set with textContent; colours are validated #rgb/#rrggbb before they get here.
+ * The region's legend: a colour swatch and a label per entry in the left-edge stack (.rstack), folded and
+ * unfolded with its header button. Labels are set with textContent; colours are validated #rgb/#rrggbb before they get here.
  */
 export function makeLegend(stage: HTMLElement): {
   set(entries: readonly LegendEntry[], title: string, contested?: boolean): void;

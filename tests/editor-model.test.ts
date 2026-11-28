@@ -200,6 +200,35 @@ describe("editor model: part colours and legend", () => {
     expect(next.props.legend.map((e) => e.label)).toEqual(["B", "A"]);
     expect(next.styles).toEqual([1, 0, -1]);
     expect(moveLegendEntry(s, 0, -1)).toBe(s);
+    expect(moveLegendEntry(s, -1, 1)).toBe(s);
+
+    // Multi-step moves (|d| > 1) remap every shifted index in between, leaving OWN_COLOUR (-1) untouched.
+    const four: EditorState = {
+      parts: [[square(0, 0)], [square(10, 0)], [square(20, 0)], [square(30, 0)], [square(40, 0)]],
+      styles: [0, 1, 2, 3, -1],
+      labels: ["p0", "p1", "p2", "p3", "p4"],
+      contested: [-1, -1, -1, -1, -1],
+      locked: [false, false, false, false, false],
+      labelHidden: [false, false, false, false, false],
+      props: {
+        ...props,
+        legend: [
+          { label: "A", color: "#111111" },
+          { label: "B", color: "#222222" },
+          { label: "C", color: "#333333" },
+          { label: "D", color: "#444444" },
+        ],
+      },
+    };
+    const fwd = moveLegendEntry(four, 0, 2);
+    expect(fwd.props.legend.map((e) => e.label)).toEqual(["B", "C", "A", "D"]);
+    expect(fwd.styles).toEqual([2, 0, 1, 3, -1]);
+    expect(fwd.styles.map((v) => (v < 0 ? null : fwd.props.legend[v].label))).toEqual(["A", "B", "C", "D", null]);
+
+    const back = moveLegendEntry(four, 3, -2);
+    expect(back.props.legend.map((e) => e.label)).toEqual(["A", "D", "B", "C"]);
+    expect(back.styles).toEqual([0, 2, 3, 1, -1]);
+    expect(back.styles.map((v) => (v < 0 ? null : back.props.legend[v].label))).toEqual(["A", "B", "C", "D", null]);
   });
 
   it("undo restores the legend and part colours", () => {

@@ -2,9 +2,9 @@
  * Region categories: the folders the admin page's Regions tab sorts regions into (content/categories.json).
  * Admin only (the public embed doesn't use them). A category (shown as a folder) lists the ids of its regions and
  * a region is in at most one; regions in none show under "Uncategorized". Folders nest: `parent` is the id of the
- * folder it sits in (absent = top level), up to MAX_DEPTH levels. The list order is the order among siblings. The admin API uses `diffCategories`
- * to tell a change to the folders themselves (needs "Manage categories") from a region being moved between
- * them (needs the right to edit that region).
+ * folder it sits in (absent = top level), up to MAX_DEPTH levels. The list order is the order among siblings.
+ * Folders have no owner: anyone who may create regions can manage folders and sort regions into them, and the
+ * admin API uses `diffCategories` to check that any region placed in a folder exists.
  */
 
 export const CATEGORIES_PATH = "content/categories.json";

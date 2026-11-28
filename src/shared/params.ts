@@ -45,7 +45,7 @@ export function parseView(v: string | null | undefined): ViewDefaults["view"] | 
   return v === "globe" || v === "flat" ? v : undefined;
 }
 
-/** Applies query-string overrides (view, grid, rotate, bg, lat, lon, zoom, controls, legend, north, south, pole). */
+/** Applies query-string overrides (view, grid, rotate, bg, lat, lon, zoom, controls, legend, north, south, pole, shift). */
 export function applyParams<T extends ViewDefaults>(base: T, search: string): T {
   const q = new URLSearchParams(search);
   const out = { ...base };

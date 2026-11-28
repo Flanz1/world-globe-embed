@@ -152,7 +152,6 @@ function drawLine(grid: Uint8Array, side: number, x0: number, y0: number, x1: nu
 
 /** Scanline flood fill (4-connected). False when the fill reached the edge of the grid. */
 function floodFill(grid: Uint8Array, side: number, sx: number, sy: number): boolean {
-  let leaked = false;
   const stack: number[] = [sx, sy];
   while (stack.length) {
     const y = stack.pop()!;
@@ -162,7 +161,7 @@ function floodFill(grid: Uint8Array, side: number, sx: number, sy: number): bool
     let r = x;
     while (l > 0 && grid[y * side + l - 1] === FREE) l--;
     while (r < side - 1 && grid[y * side + r + 1] === FREE) r++;
-    if (l === 0 || r === side - 1 || y === 0 || y === side - 1) leaked = true;
+    if (l === 0 || r === side - 1 || y === 0 || y === side - 1) return false;
     for (let i = l; i <= r; i++) grid[y * side + i] = FILLED;
     for (const ny of [y - 1, y + 1]) {
       if (ny < 0 || ny >= side) continue;
@@ -174,7 +173,7 @@ function floodFill(grid: Uint8Array, side: number, sx: number, sy: number): bool
       }
     }
   }
-  return !leaked;
+  return true;
 }
 
 /** Walks the outer boundary of the filled area, returning the middle of every cell edge on it (in cell units, y down). */

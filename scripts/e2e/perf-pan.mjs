@@ -1,9 +1,9 @@
-// e2e-tool: not in the suite list (editor timings: npm run perf:editor)
+// e2e-tool: editor pan timings (ZOOM=6 VERTS=30000 tsx scripts/e2e/perf-pan.mjs)
 /**
- * Editor speed check: milliseconds per frame while dragging a vertex of a dense outline, and per keystroke
- * in the description field. Prints the numbers; fails if a budget is exceeded.
+ * Editor pan speed check: measures main-thread busy time and average frame time while panning
+ * the editor canvas over a dense outline (or a real region with REAL=<id>).
  *
- *   npm run perf:editor            (VERTS=30000 by default; BUDGET_DRAG / BUDGET_TYPE in ms)
+ *   npx tsx scripts/e2e/perf-pan.mjs   (VERTS=30000, ZOOM=6, PARTS=2, REAL=<id>, PROFILE=1, NOPREVIEW=1)
  */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
