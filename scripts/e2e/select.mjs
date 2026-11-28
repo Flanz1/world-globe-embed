@@ -85,7 +85,7 @@ const RULES = [
   [/\.md$/, []],
   [/^scripts\/e2e\/select\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts
   [/^scripts\/e2e\/run\.mjs$/, ["view", "ring-select"]], // a quick smoke of the runner
-  [/^scripts\/e2e\/(fixture|ports|mock-github|admin-api)\.(mjs|d\.mts)$/, ALL],
+  [/^scripts\/e2e\/(fixture|ports|mock-github|admin-api|ci-timeouts|regions-ui)\.(mjs|d\.mts)$/, ALL],
   [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m) => (ALL.includes(m[1]) ? [m[1]] : [])],
   [/^(package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|eslint\.config\.js)$/, ALL],
   [/^src\/admin\/editor\/.*\.css$/, () => [...EDITOR_SUITES]],

@@ -1,5 +1,5 @@
 /**
- * Generates worker/src/generated/validators.js: the region, pin, access, categories, slots, map and prefs JSON schemas compiled to plain
+ * Generates worker/src/generated/validators.js: the region, pin, pinmaps, access, categories, slots, map and prefs JSON schemas compiled to plain
  * functions, because Cloudflare Workers can't compile schemas at run time (no eval).
  *
  *   npm run worker:validators          writes the file
