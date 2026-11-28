@@ -2,9 +2,9 @@
  * Combining parts and extending a part with a drawn shape: polygon unions that also close small gaps
  * between the shapes. No DOM here, so it is unit-tested directly.
  *
- * Gap filling is a morphological closing (grow by d, shrink by d) done only where two shapes come
- * within 2·d of each other, and only the new land that touches both sides is kept. So the parts'
- * own outlines and vertices stay as they were everywhere else; only the gap between them is filled.
+ * Gap filling builds local convex-hull bridge polygons wherever two shapes come within `gap` of each
+ * other and unions them with the shapes. So the parts' own outlines and vertices stay as they were
+ * everywhere else; only the narrow gap between them is filled.
  *
  * Distances are in "map units": degrees of longitude, with latitude scaled by ky (2 / aspect) like
  * the map's pixels, so a gap reads the same across and up the map.
