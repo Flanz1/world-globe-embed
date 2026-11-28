@@ -28,6 +28,12 @@ describe("content health", () => {
     expect(checkHealth(base())).toEqual([]);
     expect(healthMarkdown([])).toContain("No problems");
   });
+  it("handles an empty repository with no regions or pins", () => {
+    const empty: Base = { regions: [], pins: [], categories: { categories: [] }, pinMaps: { folders: [], maps: [] }, slots: { slots: {} } };
+    expect(checkHealth(empty)).toEqual([]);
+    empty.pinMaps = { folders: [], maps: [{ id: "orphan", name: "Orphan", slot: "inara" }] };
+    expect(codes(empty)).toEqual(["unused-pin-map:orphan"]);
+  });
   it("flags regions and pins drawn on a different map than the slot shows", () => {
     const i = base();
     i.regions.push(region("old", { map: "m1" }, 40));

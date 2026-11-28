@@ -208,7 +208,8 @@ export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: str
     sendRegion(frame, region);
   });
   // The pin maps the region includes, as its embed shows them.
-  if (pinMaps.length) keepPinsSent(frame, region.slot, () => pinMaps.join(","), () => pinLegends, () => pinGroups ?? []);
+  const stopPins = pinMaps.length ? keepPinsSent(frame, region.slot, () => pinMaps.join(","), () => pinLegends, () => pinGroups ?? []) : null;
+  if (stopPins) m.dlg.addEventListener("close", stopPins, { once: true });
   const seg = (v: "globe" | "flat", text: string) =>
     h("button", {
       type: "button",

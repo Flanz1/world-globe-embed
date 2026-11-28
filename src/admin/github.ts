@@ -127,7 +127,6 @@ export interface MapComment {
   resolvedAt?: string;
 }
 
-/** People who signed in but aren't on the list yet. */
 export interface Editing {
   id: number;
   login: string;
@@ -136,6 +135,7 @@ export interface Editing {
   at: string;
 }
 
+/** People who signed in but aren't on the list yet. */
 export interface Waiting {
   id: number;
   login: string;
