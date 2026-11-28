@@ -729,14 +729,20 @@ export function removeLegendEntry(s: EditorState, k: number): EditorState {
   return next;
 }
 
-/** Moves legend entry `k` by `d` places (up −1, down +1), keeping each part's colour. */
+/** Moves legend entry `k` by `d` places (up −1, down +1, or further), keeping each part's colour. */
 export function moveLegendEntry(s: EditorState, k: number, d: number): EditorState {
+  const n = s.props.legend.length;
   const j = k + d;
-  if (j < 0 || j >= s.props.legend.length || j === k) return s;
+  if (k < 0 || k >= n || j < 0 || j >= n || j === k) return s;
   const next = cloneState(s);
   const [e] = next.props.legend.splice(k, 1);
   next.props.legend.splice(j, 0, e);
-  next.styles = next.styles.map((v) => (v === k ? j : v === j ? k : v));
+  next.styles = next.styles.map((v) => {
+    if (v === k) return j;
+    if (k < j && v > k && v <= j) return v - 1;
+    if (j < k && v >= j && v < k) return v + 1;
+    return v;
+  });
   return next;
 }
 

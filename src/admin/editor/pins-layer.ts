@@ -1,8 +1,8 @@
 /**
  * The editor's pins layer: the slot's pins painted on the editor canvas, under the region's handles and badges, so a
  * region can be drawn with its places in view. A "Show pins" switch lives in the "Other regions" panel and is remembered
- * in this browser. Read-only and never takes a click or drag: hovering a pin shows its name and kind; pins are
- * changed in the Pins tab.
+ * in this browser. Hovering a pin shows its name and kind; pins can be placed, edited, or dragged here with the Pin tool
+ * (or changed in the Pins tab).
  */
 import { h, switchRow } from "../dom.ts";
 import { PIN_ICON_PATHS, inkFor } from "../../shared/pin-icons.ts";
@@ -65,7 +65,7 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
   const box = h("input", { type: "checkbox", checked: on, name: "ed-pins-show" });
   const info = h("span", { className: "muted small" });
   const row = switchRow(h("span", {}, "Show pins", info), box, { className: "ed-ov-pins" });
-  row.title = "Show this map's pins on the editor map (change them in the Pins tab)";
+  row.title = "Show this map's pins on the editor map (use the Pin tool or the Pins tab to edit them)";
 
   let ready = false;
   function refresh(): void {

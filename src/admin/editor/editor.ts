@@ -245,6 +245,7 @@ export const SHORTCUT_GROUPS: { title: string; rows: [string, string][] }[] = [
       ["P", "Polygon tool"],
       ["F", "Freehand tool"],
       ["B", "Fill tool: click inside an area to trace it out to the coast and to other parts' borders"],
+      ["I", "Pin tool: place, edit, or drag pins on the map"],
       ["S", "Snapping on or off (hold Ctrl to place one point freely)"],
       ["O", "Coast snapping on or off"],
       ["G", "Show or hide the grid"],
@@ -627,7 +628,7 @@ export function openEditor(o: EditorOptions): void {
     h("div", { className: "row" }, combApply, btn("Cancel", "", () => closeCombine())),
   );
 
-  /* The side panel: four-ish sections shown as collapsible sections (wide) or tabs in a bottom sheet (phones, tablets). */
+  /* The side panel: three tabbed sections (Region, Parts, Layers) in a floating foldable card (wide) or a bottom sheet (phones, tablets). */
   const side = sidePanel({
     frame: frameEl,
     banners: [draftBar, editingBanner, msg],
@@ -2006,7 +2007,7 @@ export function openEditor(o: EditorOptions): void {
   /** The pin groups as the embed gets them (RegionContext pinGroups). */
   const pinGroupsView = () => pinGroupsNow().filter((g) => g.pinMaps.length && g.name.trim()).map((g) => ({ n: g.name.trim(), ids: g.pinMaps, ...(g.on === false ? { off: true as const } : {}) }));
   const pinShow = (): string => groupPinMapIds(pinGroupsNow()).join(",");
-  keepPinsSent(frameEl, slotName, pinShow, () => hist.state.props.pinLegends, pinGroupsView);
+  const stopPinsSent = keepPinsSent(frameEl, slotName, pinShow, () => hist.state.props.pinLegends, pinGroupsView);
   frameEl.addEventListener("load", () => {
     lastSent = -1;
     sendRegion(frameEl, regionNow(), true, undefined, underFor(true));
@@ -2537,7 +2538,7 @@ export function openEditor(o: EditorOptions): void {
     row.addEventListener("pointerleave", () => setHoverPart(-1));
     return row;
   }
-  /** One colour folder: a header (fold, colour, label, part count, + Part, and for added colours ↑ ↓ ×) and its parts. */
+  /** One colour folder: a header (fold, colour, label, part count, + Add part, ⋯ menu), its ⋯ line (labels, + Contested, and for added colours ↑ ↓ ×), and its parts. */
   const moreOpen = new Set<number>(); // folders whose ⋯ line (labels, contested, order, remove) is open
   function folder(k: number, members: number[]): HTMLElement {
     const s = hist.state;
@@ -3515,8 +3516,7 @@ export function openEditor(o: EditorOptions): void {
   function drawCoast(offs: number[]): void {
     if (!coast) return;
     const tol = 1 / view.k;
-    const w = canvas.width / (window.devicePixelRatio || 1);
-    const hgt = canvas.height / (window.devicePixelRatio || 1);
+    const { w, h: hgt } = size();
     g.save();
     g.lineWidth = 1;
     g.strokeStyle = COAST_COLOUR;
@@ -4598,7 +4598,7 @@ export function openEditor(o: EditorOptions): void {
       out.textContent = !ids.length
         ? "Keep at least one region."
         : ids.length > liveMax
-          ? `At most ${liveMax} regions can be ${link ? "linked" : "edited together"} (one save writes at most ${MAX_LIVE} files).`
+          ? `At most ${liveMax} regions can be ${link ? "linked" : "edited together"} at once.`
           : dropped.length
             ? `Taking out ${dropped.join(", ")} discards ${dropped.length > 1 ? "their" : "its"} unsaved changes. Save first to keep them.`
             : "Unsaved changes of the regions that stay are kept. Undo history starts again.";
@@ -4685,6 +4685,20 @@ export function openEditor(o: EditorOptions): void {
     window.removeEventListener("beforeunload", beforeUnload);
     window.removeEventListener("pagehide", draftFlush);
     document.removeEventListener("visibilitychange", onHide);
+    phoneQuery.removeEventListener("change", placeViewTools);
+    sheetQuery.removeEventListener("change", placeRail);
+    side.dispose();
+    stopPinsSent();
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (previewRaf) cancelAnimationFrame(previewRaf);
+    previewRaf = 0;
+    window.clearTimeout(previewTimer);
+    previewTimer = 0;
+    window.clearTimeout(panTimer);
+    panTimer = 0;
+    window.clearTimeout(typingTimer);
+    typingTimer = 0;
     draftFlush();
     presence.stop();
     ro.disconnect();
