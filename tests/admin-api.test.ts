@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { GitHub, GitHubError, NotListed, mapLimit, retrying, type FileChange } from "../src/admin/github.ts";
-import { resetRateLimits } from "../worker/src/ratelimit.ts";
+import { MAX_KEYS, rateLimited, rateLimitSize, resetRateLimits } from "../worker/src/ratelimit.ts";
 import { handle, resetCaches, returnAllowed, type Env, type KV } from "../worker/src/handler.ts";
 import { appJwt, fromB64url, sign, verify } from "../worker/src/crypto.ts";
 import { MockGitHub, mockFetch } from "../scripts/e2e/mock-github.mjs";
@@ -525,6 +525,34 @@ describe("admin API categories", () => {
     expect(await tryCommit(ann, [write([{ ...cat("a", ANN), name: "" }])])).toMatch(/schema|name/);
     expect(await tryCommit(ann, [put(CATS, "{not json")])).toMatch(/isn't valid JSON/);
   });
+
+  it("reads a >1 MB region through its blob when moving it between categories", async () => {
+    seed([cat("a", undefined), cat("b", undefined)]);
+    const baseUp = mockFetch(mock);
+    const fetchedBlobs: string[] = [];
+    let regionSha = "";
+    const up = async (url: string, init?: RequestInit) => {
+      const res = await baseUp(url, init);
+      if (url.includes("/contents/content/regions/ann-land.json")) {
+        const body = (await res.json()) as Record<string, unknown>;
+        regionSha = String(body.sha);
+        return new Response(JSON.stringify({ ...body, content: undefined, encoding: "none", size: 1_500_000 }), { status: res.status });
+      }
+      const m = /\/git\/blobs\/([0-9a-f]{40})$/.exec(url);
+      if (m) fetchedBlobs.push(m[1]);
+      return res;
+    };
+    const prev = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => handle(new Request(input, init), env, up)) as typeof fetch;
+    try {
+      const ann = await client(ANN);
+      expect(await tryCommit(ann, [write([cat("a", undefined, ["ann-land"]), cat("b", undefined)])])).toBeNull();
+      expect(regionSha).toMatch(/^[0-9a-f]{40}$/);
+      expect(fetchedBlobs).toContain(regionSha);
+    } finally {
+      globalThis.fetch = prev;
+    }
+  });
 });
 
 describe("admin API reads", () => {
@@ -546,6 +574,28 @@ describe("admin API reads", () => {
     } finally {
       globalThis.fetch = inner;
     }
+  });
+
+  it("reads access.json through its blob when /contents/ omits content", async () => {
+    resetCaches();
+    const baseUp = mockFetch(mock);
+    const fetchedBlobs: string[] = [];
+    let accessSha = "";
+    const up = async (url: string, init?: RequestInit) => {
+      const res = await baseUp(url, init);
+      if (url.includes("/contents/content/access.json")) {
+        const body = (await res.json()) as Record<string, unknown>;
+        accessSha = String(body.sha);
+        return new Response(JSON.stringify({ ...body, content: "", encoding: "none", size: 1_500_000 }), { status: res.status });
+      }
+      const m = /\/git\/blobs\/([0-9a-f]{40})$/.exec(url);
+      if (m) fetchedBlobs.push(m[1]);
+      return res;
+    };
+    const res = await handle(new Request(`${API}/session`, { headers: await bearer(ANN) }), env, up);
+    expect(res.status).toBe(200);
+    expect(accessSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(fetchedBlobs).toContain(accessSha);
   });
 });
 
@@ -768,6 +818,18 @@ describe("admin API hardening", () => {
     expect((await call(`${API}/`, { headers: { "CF-Connecting-IP": "203.0.113.11" } })).status).toBe(429);
   });
 
+  it("bounds the rate-limit map size to MAX_KEYS during a burst of unique IPs", async () => {
+    for (let i = 0; i < MAX_KEYS + 250; i++) {
+      expect(await rateLimited(`198.51.${Math.floor(i / 256)}.${i % 256}`, "/session")).toBe(false);
+    }
+    expect(rateLimitSize()).toBe(MAX_KEYS);
+    // The newest IP stays tracked even after eviction.
+    const newest = "198.51.255.254";
+    for (let i = 0; i < 20; i++) expect(await rateLimited(newest, "/auth/login")).toBe(false);
+    expect(await rateLimited(newest, "/auth/login")).toBe(true);
+    expect(rateLimitSize()).toBe(MAX_KEYS);
+  });
+
   it("only moves the branch to a commit credited to the person asking", async () => {
     const ann = await bearer(ANN);
     const api = `${API}/gh/repos/${REPO}/git`;
@@ -884,6 +946,18 @@ describe("suggested changes", () => {
     expect((await ann.suggestions()).length).toBe(0);
   });
 
+  it("lets a region's new owner clear old decided proposals after an ownership transfer", async () => {
+    const ann = await client(ANN);
+    await send(ann, "simon-land", ANN);
+    const id = `simon-land~${ANN.id}`;
+    await (await client(SIMON)).decideSuggestion(id, "declined");
+    // Transfer simon-land from SIMON to MANAGER (neither has editOthers).
+    expect(await tryCommit(await client(OWNER), [put("content/regions/simon-land.json", region("simon-land", MANAGER, OWNER))])).toBeNull();
+    await expect((await client(SIMON)).removeSuggestion(id)).rejects.toThrow(/Only the person who sent/);
+    await (await client(MANAGER)).removeSuggestion(id);
+    expect((await ann.suggestions()).length).toBe(0);
+  });
+
   it("lets people who can edit a region propose too, but never decide their own", async () => {
     const bo = await client(BO);
     await send(bo, "simon-land", BO, "for Simon to check");
@@ -946,6 +1020,28 @@ describe("reviewer comments", () => {
     for (let i = 0; i < 19; i++) await ann.addComment("simon-land", `c${i}`, 1, 1);
     await expect(ann.addComment("simon-land", "one too many", 1, 1)).rejects.toThrow(/20 open/);
     await expect(new GitHub(await session(STRANGER), REPO, API).comments()).rejects.toThrow();
+  });
+
+  it("prunes expired comments before checking total and per-person caps", async () => {
+    const oldOpen = new Date(Date.now() - 181 * 86400_000).toISOString();
+    const oldResolved = new Date(Date.now() - 15 * 86400_000).toISOString();
+    const expired = Array.from({ length: 800 }, (_, i) => ({
+      id: `simon-land~${i.toString(16).padStart(8, "0")}`,
+      region: "simon-land",
+      by: i < 20 ? ANN : BO,
+      at: oldOpen,
+      text: `old ${i}`,
+      lon: 1,
+      lat: 1,
+      owner: SIMON.id,
+      status: i < 20 ? "open" : "resolved",
+      ...(i >= 20 ? { resolvedBy: SIMON.login, resolvedAt: oldResolved } : {}),
+    }));
+    await kv.put("comments", JSON.stringify(expired));
+    const posted = await (await client(ANN)).addComment("simon-land", "fresh comment", 2, 3);
+    expect(posted.text).toBe("fresh comment");
+    const stored = JSON.parse((await kv.get("comments"))!) as { id: string }[];
+    expect(stored.map((x) => x.id)).toEqual([posted.id]);
   });
 
   it("answers 501 where there's no key-value store", async () => {

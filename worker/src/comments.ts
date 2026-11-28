@@ -68,7 +68,7 @@ const store = (c: CommentCtx): CommentKV => {
 
 const seen = (c: CommentCtx, m: Comment) => m.by.id === c.actor.id || mayReview(c.actor, m.owner);
 
-/** The text, trimmed and cut to its limits (characters, and bytes so the metadata stays under KV's 1 KB). */
+/** The text, trimmed and cut to its limits (characters, and bytes so records stay small in the single-value "comments" JSON store). */
 export function cleanText(s: unknown): string {
   let t = typeof s === "string" ? [...s.trim().replace(/\s+/g, " ")].slice(0, TEXT_MAX).join("") : "";
   const enc = new TextEncoder();
@@ -93,11 +93,14 @@ async function readAll(c: CommentCtx): Promise<Comment[]> {
   }
 }
 
+/** Drops expired records (open ones after 180 days, resolved after 14). */
+function prune(all: Comment[], now = Date.now()): Comment[] {
+  return all.filter((m) => now - Date.parse(m.status === "open" ? m.at : (m.resolvedAt ?? m.at)) < (m.status === "open" ? OPEN_DAYS : RESOLVED_DAYS) * 86400_000);
+}
+
 /** Writes the index back, dropping old records (open ones after 180 days, resolved after 14). */
 async function writeAll(c: CommentCtx, all: Comment[]): Promise<void> {
-  const now = Date.now();
-  const keep = all.filter((m) => now - Date.parse(m.status === "open" ? m.at : (m.resolvedAt ?? m.at)) < (m.status === "open" ? OPEN_DAYS : RESOLVED_DAYS) * 86400_000);
-  await store(c).put(INDEX, JSON.stringify(keep));
+  await store(c).put(INDEX, JSON.stringify(prune(all)));
 }
 
 async function find(c: CommentCtx, id: string): Promise<{ all: Comment[]; m: Comment }> {
@@ -125,7 +128,7 @@ export async function postComment(c: CommentCtx, body: { region?: unknown; text?
   if (lon === null || lat === null) throw new CommentError(422, "A comment needs a spot on the map.");
   const cur = await c.region(body.region);
   if (!cur) throw new CommentError(404, `There's no region "${body.region}" to comment on.`);
-  const all = await readAll(c);
+  const all = prune(await readAll(c));
   if (all.length >= MAX_TOTAL) throw new CommentError(429, "There are too many comments on this site right now. Ask a reviewer to clear some.");
   const mine = all.filter((m) => m.by.id === c.actor.id && m.status === "open").length;
   if (mine >= MAX_OPEN_PER_PERSON) throw new CommentError(429, `You already have ${MAX_OPEN_PER_PERSON} open comments. Delete some first.`);

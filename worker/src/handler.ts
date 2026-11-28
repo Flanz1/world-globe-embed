@@ -212,14 +212,21 @@ async function blobText(env: Env, up: Upstream, sha: string): Promise<string> {
   return b.encoding === "base64" ? utf8(b.content) : b.content;
 }
 
+/** Text of a /contents/ response, falling back to its git blob when GitHub leaves `content` out (>1 MB). */
+async function contentsText(env: Env, up: Upstream, f: { content?: string; encoding?: string; sha?: string }): Promise<string> {
+  const text = f.content && f.encoding !== "none" ? utf8(f.content) : "";
+  return text || !f.sha ? text : blobText(env, up, f.sha);
+}
+
 /** content/access.json at a commit (or the branch), or null when there is none. */
 async function loadAccess(env: Env, up: Upstream, ref: string): Promise<AccessFile | null> {
   const r = await gh(env, up, `${repoPath(env)}/contents/${ACCESS_PATH}?ref=${encodeURIComponent(ref)}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new HttpError(502, `Couldn't read ${ACCESS_PATH} (${r.status}).`);
-  const f = await readJson<{ content: string }>(r);
+  const f = await readJson<{ content?: string; encoding?: string; sha?: string }>(r);
+  const text = await contentsText(env, up, f);
   try {
-    const a = JSON.parse(utf8(f.content)) as AccessFile;
+    const a = JSON.parse(text) as AccessFile;
     return Array.isArray(a?.users) ? a : null;
   } catch {
     return null;
@@ -474,9 +481,8 @@ async function regionInfo(env: Env, up: Upstream, id: string): Promise<{ sha: st
   const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(branchOf(env))}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new HttpError(502, `Couldn't read the region ${id} (${r.status}).`);
-  const f = await readJson<{ content?: string; sha: string }>(r);
-  let text = f.content ? utf8(f.content) : "";
-  if (!text) text = await blobText(env, up, f.sha);
+  const f = await readJson<{ content?: string; encoding?: string; sha: string }>(r);
+  const text = await contentsText(env, up, f);
   try {
     return { sha: f.sha, owner: regionOwner(JSON.parse(text) as { properties?: { createdBy?: { id: number; login: string } } }, ownerId(env)) };
   } catch {
@@ -630,9 +636,10 @@ async function regionOwners(env: Env, up: Upstream, ref: string, ids: string[]):
       const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(ref)}`);
       if (r.status === 404) return void (out[id] = null);
       if (!r.ok) throw new HttpError(502, `Couldn't read the region ${id} (${r.status}).`);
-      const f = await readJson<{ content: string }>(r);
+      const f = await readJson<{ content?: string; encoding?: string; sha?: string }>(r);
+      const text = await contentsText(env, up, f);
       try {
-        out[id] = regionOwner(JSON.parse(utf8(f.content)) as { properties?: { createdBy?: { id: number; login: string } } }, ownerId(env));
+        out[id] = regionOwner(JSON.parse(text) as { properties?: { createdBy?: { id: number; login: string } } }, ownerId(env));
       } catch {
         out[id] = ownerId(env);
       }
