@@ -16,7 +16,6 @@
 import {
   AmbientLight,
   BufferGeometry,
-  CanvasTexture,
   DirectionalLight,
   Euler,
   Float32BufferAttribute,
@@ -245,7 +244,7 @@ export async function start(ctx: StartContext): Promise<void> {
    * on a band with the same padding and the same shift offset, so the two line up exactly. ── */
   let reg: RegionData | null = null;
   let labelAt: LabelPoint[] = [];
-  let overlay: { mesh: Mesh; canvas: HTMLCanvasElement; tex: CanvasTexture; mat: MeshPhongMaterial; dimCaps: Group; w: number; worker: Worker | null } | null = null;
+  let overlay: { mesh: Mesh; canvas: HTMLCanvasElement | null; tex: Texture; mat: MeshPhongMaterial; dimCaps: Group; w: number; worker: Worker | null } | null = null;
   const dimMat = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false });
   const dimOn = () => !!R?.dim;
   function buildOverlayGeometry(): void {
@@ -288,10 +287,8 @@ export async function start(ctx: StartContext): Promise<void> {
   let onZoom = (): void => {};
   function ensureOverlay(): NonNullable<typeof overlay> {
     if (overlay) return overlay;
-    const c = document.createElement("canvas");
-    c.width = overlayWidth();
-    c.height = c.width / 2;
-    const tex = new CanvasTexture(c);
+    const w = overlayWidth();
+    const tex = new Texture();
     tex.colorSpace = SRGBColorSpace;
     tex.wrapS = RepeatWrapping;
     tex.offset.x = -shift / 360;
@@ -300,11 +297,32 @@ export async function start(ctx: StartContext): Promise<void> {
     const mat = new MeshPhongMaterial({ map: tex, transparent: true, depthWrite: false, premultipliedAlpha: true, specular: 0x333333, shininess: 15 });
     const mesh = new Mesh(new SphereGeometry(OVERLAY_R, 8, 4), mat);
     mesh.renderOrder = 1.5;
+    mesh.visible = false;
     const dimCaps = new Group();
-    overlay = { mesh, canvas: c, tex, mat, dimCaps, w: c.width, worker: startOverlayWorker() };
+    overlay = { mesh, canvas: null, tex, mat, dimCaps, w, worker: startOverlayWorker() };
     buildOverlayGeometry();
     world.add(mesh, dimCaps);
     return overlay;
+  }
+  /** Allocates or resizes the main-thread fallback canvas only when worker painting is unavailable or fails. */
+  function ensureOverlayCanvas(o: NonNullable<typeof overlay>, w: number, h: number): HTMLCanvasElement {
+    if (!o.canvas) {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      o.canvas = c;
+      o.tex.image = c;
+      o.tex.flipY = true;
+      o.tex.premultiplyAlpha = true;
+      o.tex.dispose();
+      resized = false;
+    } else if (o.canvas.width !== w || o.canvas.height !== h) {
+      o.canvas.width = w;
+      o.canvas.height = h;
+      o.tex.dispose();
+      resized = false;
+    }
+    return o.canvas;
   }
   /** Border width in texture pixels that shows as FLAT_LINE_PX CSS pixels on screen at the current zoom (same as the flat map). */
   const FLAT_LINE_PX = 1.2;
@@ -326,32 +344,35 @@ export async function start(ctx: StartContext): Promise<void> {
       wk.onmessage = (e: MessageEvent<{ id: number; bitmap: ImageBitmap }>) => {
         if (!overlay || e.data.id !== paintSeq) return e.data.bitmap.close();
         paintBusy = false;
-        const old = overlay.tex.image as unknown;
+        const old = overlay.tex.image;
         if (resized) {
           resized = false;
           overlay.tex.dispose();
         }
         // An ImageBitmap upload ignores flipY / premultiplyAlpha: the worker paints it upside down, and it is premultiplied already.
-        (overlay.tex as unknown as { image: ImageBitmap }).image = e.data.bitmap;
+        overlay.tex.image = e.data.bitmap;
         overlay.tex.flipY = false;
         overlay.tex.premultiplyAlpha = false;
         if (old && typeof (old as ImageBitmap).close === "function") (old as ImageBitmap).close();
         overlay.tex.needsUpdate = true;
+        overlay.mesh.visible = true;
         uploadQueued = true;
         invalidate();
         if (paintWanted) requestPaint();
       };
       wk.onerror = () => {
-        // The worker failed to start: swap in a fresh canvas and paint on this thread.
+        // The worker failed to start: fall back to a canvas on this thread.
         if (!overlay || overlay.worker !== wk) return;
         wk.terminate();
         overlay.worker = null;
-        overlay.tex.image = overlay.canvas;
-        overlay.tex.flipY = true;
-        overlay.tex.premultiplyAlpha = true;
+        const old = overlay.tex.image;
+        if (old && typeof (old as ImageBitmap).close === "function") (old as ImageBitmap).close();
+        overlay.tex.image = null;
         overlay.tex.dispose();
+        overlay.mesh.visible = false;
         paintBusy = false;
         requestPaint();
+        invalidate();
       };
       return wk;
     } catch {
@@ -370,17 +391,13 @@ export async function start(ctx: StartContext): Promise<void> {
     const H = W / 2;
     drawnLineW = overlayLineWidth(W);
     if (!o.worker) {
-      if (o.canvas.width !== W) {
-        o.canvas.width = W;
-        o.canvas.height = H;
-        o.tex.dispose();
-        resized = false;
-      }
-      const g = o.canvas.getContext("2d")!;
+      const c = ensureOverlayCanvas(o, W, H);
+      const g = c.getContext("2d")!;
       g.clearRect(0, 0, W, H);
       // Map-image frame → texture pixels, exactly like the map texture's own UVs.
       paintLayerStack(g, spec, (lon) => ((lon + 180) / 360) * W, (lat) => ((90 - lat) / 180) * H, [-360, 0, 360], { lineWidth: drawnLineW, dim: dimOn() }, { w: W, h: H });
       o.tex.needsUpdate = true;
+      o.mesh.visible = true;
       uploadQueued = true;
       return;
     }
@@ -805,6 +822,7 @@ export async function start(ctx: StartContext): Promise<void> {
     if (e.persisted) {
       lock?.set(R!.lock);
       pointers.clear();
+      touched = false;
       resetView();
       invalidate();
     }

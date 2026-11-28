@@ -27,6 +27,8 @@ describe("e2e suite selection", () => {
   it("a suite's own file selects just that suite; shared harness files select all", () => {
     expect(select(["scripts/e2e/locks.mjs"])).toEqual(["locks"]);
     expect(select(["scripts/e2e/fixture.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/ci-timeouts.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/regions-ui.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/select.mjs", "tests/e2e-select.test.ts"])).toEqual([]);
   });
 });

@@ -32,6 +32,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   refresh: () => void;
   badge: (id: string, text: string) => void;
   show: (id: string) => void;
+  dispose: () => void;
 } {
   const mq = matchMedia(SHEET_QUERY);
   const el = h("div", { className: "ed-side" });
@@ -226,8 +227,11 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   // A pointer tap fires a click too; keyboard Enter/Space is handled above, so swallow the click.
   handle.addEventListener("click", (e) => e.preventDefault());
 
+  const onResize = (): void => {
+    if (mq.matches) setSnap(snap, false);
+  };
   mq.addEventListener("change", mode);
-  addEventListener("resize", () => mq.matches && setSnap(snap, false));
+  addEventListener("resize", onResize);
   // Measuring needs the dialog to be shown, so the editor calls refresh() after showModal().
   return {
     el,
@@ -245,6 +249,11 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     refresh: () => {
       refresh();
       mode();
+    },
+    dispose: () => {
+      mq.removeEventListener("change", mode);
+      removeEventListener("resize", onResize);
+      unfoldFor.disconnect();
     },
   };
 }

@@ -15,6 +15,8 @@ import type { SlotsFile } from "../shared/types.ts";
 
 export interface HealthDeps {
   slots: () => SlotsFile;
+  /** Whether the initial content load (regions, pins, slots) has finished. */
+  loaded: () => boolean;
   /** Opens a region (editor or the Regions tab). Returns false when it no longer exists. */
   openRegion: (id: string) => boolean;
 }
@@ -29,7 +31,7 @@ export function renderHealth(checked = false): void {
   const panel = $("#tab-health");
   const regions = regionEntries();
   const pins = pinEntries();
-  const loaded = regions.length > 0 || pins.length > 0;
+  const loaded = deps.loaded();
   const issues = loaded ? checkHealth({ regions, pins, categories: categories(), pinMaps: pinMaps(), slots: deps.slots() }) : [];
   const problems = issues.filter((i) => i.severity === "problem").length;
   const notices = issues.length - problems;

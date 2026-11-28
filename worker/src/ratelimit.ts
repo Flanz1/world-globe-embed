@@ -1,6 +1,6 @@
 /**
  * Rate limits for the public admin API, kept apart from the handler so the endpoints other features add
- * only have to be listed in `limitFor`.
+ * only have to be listed in `bucketFor`.
  *
  * Two layers:
  *  - Cloudflare's rate-limiting binding (`RATE_LIMITER`, see wrangler.toml), which counts across every
@@ -24,11 +24,16 @@ const AUTH: Bucket = { max: 20, windowMs: 60_000 };
 const GENERAL: Bucket = { max: 900, windowMs: 60_000 };
 
 const windows = new Map<string, { start: number; count: number }>();
-const MAX_KEYS = 5000;
+export const MAX_KEYS = 5000;
 
 /** Forget all counters (tests). */
 export function resetRateLimits(): void {
   windows.clear();
+}
+
+/** Number of tracked rate-limit keys (tests). */
+export function rateLimitSize(): number {
+  return windows.size;
 }
 
 function bucketFor(path: string): { name: string; bucket: Bucket } {
@@ -44,10 +49,22 @@ export async function rateLimited(ip: string | null, path: string, limiter?: Rat
   const { name, bucket } = bucketFor(path);
   const now = Date.now();
   const key = `${name}:${ip}`;
-  if (windows.size > MAX_KEYS) for (const [k, w] of windows) if (now - w.start > bucket.windowMs) windows.delete(k);
   const w = windows.get(key);
-  if (!w || now - w.start >= bucket.windowMs) windows.set(key, { start: now, count: 1 });
-  else if (++w.count > bucket.max) return true;
+  if (!w || now - w.start >= bucket.windowMs) {
+    if (w) windows.delete(key);
+    windows.set(key, { start: now, count: 1 });
+  } else if (++w.count > bucket.max) return true;
+  if (windows.size > MAX_KEYS) {
+    const maxWindow = Math.max(AUTH.windowMs, GENERAL.windowMs);
+    for (const [k, entry] of windows) {
+      if (now - entry.start < maxWindow) break;
+      windows.delete(k);
+    }
+    for (const k of windows.keys()) {
+      if (windows.size <= MAX_KEYS) break;
+      windows.delete(k);
+    }
+  }
   if (limiter) {
     try {
       if (!(await limiter.limit({ key })).success) return true;

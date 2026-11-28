@@ -1,7 +1,7 @@
 /**
- * CLI used by process-maps.yml: validates every file in content/incoming/, then
- * converts each to WebP textures + metadata and deletes the original.
- * If any file is invalid nothing is written, and the run fails with a clear message.
+ * CLI used by process-maps.yml: joins split uploads, validates every file in content/incoming/,
+ * deletes any rejected upload (reporting why in the log and job summary), and continues converting
+ * each valid image to WebP textures + metadata before deleting the original.
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, rmSync } from "node:fs";

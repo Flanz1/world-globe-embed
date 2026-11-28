@@ -59,6 +59,11 @@ export function createPinTool(o: PinToolOptions): PinTool {
   let isNew = false;
   let snapshot = "";
   let busy = false;
+  let coordEl: HTMLElement | null = null;
+  let saveBtn: HTMLButtonElement | null = null;
+
+  const coordText = (f: PinFeature, ok: boolean): string =>
+    `${f.geometry.coordinates[1].toFixed(2)}° lat, ${f.geometry.coordinates[0].toFixed(2)}° lon${ok ? " · drag the pin to move it" : ""}`;
 
   const button = h("button", { type: "button", className: "ghost", textContent: "Pin", title: "Pin (I): click the map to place a pin, click a pin to edit it, drag a pin to move it, drag the map to pan", ariaPressed: "false", dataset: { act: "pin-tool" } });
   const popover = h("div", { className: "ed-pin-pop", hidden: true, role: "dialog", ariaLabel: "Pin" });
@@ -78,6 +83,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
   function closePopover(): void {
     if (popover.contains(document.activeElement)) o.canvas.focus();
     draft = null;
+    coordEl = null;
+    saveBtn = null;
     popover.hidden = true;
     popover.replaceChildren();
     o.pins.setDraft(null);
@@ -196,6 +203,9 @@ export function createPinTool(o: PinToolOptions): PinTool {
       sync();
     });
     const cancel = h("button", { type: "button", className: "ghost", textContent: "Cancel", dataset: { act: "pin-close" } });
+    const coords = h("p", { className: "muted small", textContent: coordText(f, ok) });
+    coordEl = coords;
+    saveBtn = save;
     const form = h(
       "form",
       { className: "ed-pin-form" },
@@ -208,7 +218,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
         h("label", {}, "Pin map", pinMap),
         h("label", {}, `Description (optional)`, desc),
         h("label", {}, "Link to the note (optional)", link),
-        h("p", { className: "muted small", textContent: `${f.geometry.coordinates[1].toFixed(2)}° lat, ${f.geometry.coordinates[0].toFixed(2)}° lon${ok ? " · drag the pin to move it" : ""}` }),
+        coords,
         err,
         ok ? null : h("p", { className: "muted small", textContent: "You can look at this pin, but only the person who placed it (or someone allowed to edit others' regions) can change it." }),
       ),
@@ -321,7 +331,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
         lat = Math.max(-90, Math.min(90, lat));
         draft.geometry.coordinates = [round(lon), round(lat)];
         o.pins.setDraft(draft);
-        render();
+        if (coordEl) coordEl.textContent = coordText(draft, true);
+        if (saveBtn) saveBtn.disabled = !dirty();
       } else {
         o.view.pan(x - gesture.x, y - gesture.y);
         gesture.x = x;
@@ -342,6 +353,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
       return;
     }
     gesture = null;
+    if (g?.kind === "pin" && g.moved && draft) reposition();
     if (g?.kind === "map" && !g.moved && e.type === "pointerup" && can("regions")) {
       let [lon, lat] = o.lonLat(g.x, g.y);
       lon = ((((lon + 180) % 360) + 360) % 360) - 180;

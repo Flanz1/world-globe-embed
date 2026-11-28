@@ -175,6 +175,8 @@ export async function decide(c: ProposalCtx, id: string, status: "accepted" | "d
 /** Withdraws one's own suggestion, or clears a decided one away (the reviewer or the sender). */
 export async function remove(c: ProposalCtx, id: string): Promise<void> {
   const p = await load(c, id);
-  if (p.by.id !== c.actor.id && !(p.status !== "pending" && mayReview(c.actor, p.owner))) throw new ProposalError(403, "Only the person who sent a suggestion can withdraw it.");
+  const cur = p.by.id !== c.actor.id && p.status !== "pending" ? await c.region(p.region) : null;
+  const owner = cur?.owner ?? p.owner;
+  if (p.by.id !== c.actor.id && !(p.status !== "pending" && mayReview(c.actor, owner))) throw new ProposalError(403, "Only the person who sent a suggestion can withdraw it.");
   await store(c).delete(keyOf(id));
 }

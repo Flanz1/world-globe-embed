@@ -15,7 +15,7 @@ import type { RegionFeature } from "../shared/region.ts";
 import { clamp } from "../shared/params.ts";
 import { $, SITE, folderIcon, h, switchPopup, switchRow } from "./dom.ts";
 import type { GitHub } from "./github.ts";
-import { optimistic } from "./optimistic.ts";
+import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { loadMapImage } from "./images.ts";
 import { confirmBox, modal } from "./region-dialogs.ts";
 import { canOrganise, folderActions, folderInfo, initPinMaps, loadPinMaps, moveMapDialog, newFolder, newMap, pinMaps, removeMap, renameMap, renderTree } from "./pinmaps.ts";
@@ -92,6 +92,8 @@ export async function loadPins(): Promise<void> {
   for (const k of parsed.keys()) if (!current.has(k)) parsed.delete(k);
   loaded.sort((a, b) => a.id.localeCompare(b.id));
   await pinMapsDone;
+  // A change is still being saved: this read may predate it. The save reloads when it's done.
+  if (hasPendingSaves()) return;
   entries = loaded;
   refresh();
 }

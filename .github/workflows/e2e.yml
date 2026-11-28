@@ -17,6 +17,8 @@ on:
       - "package.json"
       - "package-lock.json"
       - "vite.config.ts"
+      - "tsconfig.json"
+      - "eslint.config.js"
       - ".github/workflows/e2e.yml"
   schedule:
     - cron: "0 3 * * *"
