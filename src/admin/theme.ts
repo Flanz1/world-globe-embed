@@ -59,7 +59,7 @@ export function adopt(p: Prefs | null): void {
   cache();
 }
 
-/** Start-up: paint from the cache (the inline script already did, before this module loaded). */
+/** Start-up: paint from the cache (public/admin-theme-boot.js already did, before this module loaded). */
 export function initTheme(): void {
   let cached: Prefs | null = null;
   try {

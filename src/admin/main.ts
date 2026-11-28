@@ -1,8 +1,9 @@
 /**
  * Admin page: list maps and slots, upload a map, switch a slot's map, draw regions, manage users.
  * People sign in with GitHub through the admin API (worker/), which checks what they may do and makes
- * every change as one commit with the site's GitHub App. The page keeps only the API's short-lived
- * session token, in sessionStorage (this tab only). It is never logged.
+ * every change as one commit with the site's GitHub App. The page keeps only the API's signed session
+ * token, in sessionStorage (this tab only) or, when "Keep me signed in" is checked, in localStorage as
+ * a rolling 30-day session. It is never logged.
  */
 import type { MapMeta, Slot, SlotsFile, ViewMode } from "../shared/types.ts";
 import { escapeHtml } from "../shared/page.ts";
@@ -395,6 +396,7 @@ async function loadAll(): Promise<void> {
   void loadActivity();
   await regionsDone;
   await pinsDone;
+  loaded = true;
   renderHealth();
 }
 
@@ -818,7 +820,7 @@ if (framed) {
   initActivity({ gh: () => gh!, openRegion: openRegionById, regionName: regionDisplayName });
   initRegions({ gh: () => gh!, maps: () => maps, slots: () => slots, act, afterCommit });
   initPins({ gh: () => gh!, maps: () => maps, slots: () => slots, act, regions: regionFeatures });
-  initHealth({ slots: () => slots, openRegion: openRegionById });
+  initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById });
   initUsers({ gh: () => gh!, act });
   wireTabs();
   setWho(__REPO__);

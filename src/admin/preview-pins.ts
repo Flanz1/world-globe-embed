@@ -17,9 +17,11 @@ export function sendPins(frame: HTMLIFrameElement, slot: string, show: string, l
   frame.contentWindow?.postMessage({ type: "wge-pins", file, show, ...(legends ? { legends } : {}), ...(groups?.length ? { groups } : {}) }, SITE.origin);
 }
 
-/** Sends the pins again whenever the preview says its viewer has started listening (it does, once it's up). */
-export function keepPinsSent(frame: HTMLIFrameElement, slot: string, show: () => string, legends?: () => PinLegends | undefined, groups?: () => { n: string; ids: string[]; off?: true }[]): void {
-  window.addEventListener("message", (e: MessageEvent) => {
+/** Sends the pins again whenever the preview says its viewer has started listening (it does, once it's up). Returns a cleanup to stop listening. */
+export function keepPinsSent(frame: HTMLIFrameElement, slot: string, show: () => string, legends?: () => PinLegends | undefined, groups?: () => { n: string; ids: string[]; off?: true }[]): () => void {
+  const onMessage = (e: MessageEvent) => {
     if (e.origin === location.origin && e.source === frame.contentWindow && e.data?.type === "wge-pins-wanted") sendPins(frame, slot, show(), legends?.(), groups?.());
-  });
+  };
+  window.addEventListener("message", onMessage);
+  return () => window.removeEventListener("message", onMessage);
 }

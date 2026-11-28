@@ -30,7 +30,7 @@ import {
 import type { Category } from "../shared/categories.ts";
 import { folderIcon, h } from "./dom.ts";
 import { GitHubError, type GitHub } from "./github.ts";
-import { optimistic } from "./optimistic.ts";
+import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { confirmBox, modal } from "./region-dialogs.ts";
 import { can, refusal } from "./session.ts";
 
@@ -58,7 +58,8 @@ async function read(gh: GitHub): Promise<PinMapsFile> {
 }
 
 export async function loadPinMaps(): Promise<void> {
-  current = await read(deps.gh());
+  const fresh = await read(deps.gh());
+  if (!hasPendingSaves()) current = fresh;
 }
 
 /**
