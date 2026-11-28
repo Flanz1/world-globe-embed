@@ -2,7 +2,7 @@
 
 `worker/` is a Cloudflare Worker at `https://admin-api.garmeley.com` (config: `worker/wrangler.toml`; auto-deployed by `.github/workflows/admin-api.yml`). It is the only thing that writes to the repository. The code is in `worker/src/handler.ts` (routes), `proposals.ts`, `comments.ts`, `presence.ts`, `ratelimit.ts`, `crypto.ts`; `index.ts` is the Worker entry and the Durable Object class.
 
-Authentication: `Authorization: Bearer <session token>`, a token signed with `SESSION_KEY`, valid for a short time, issued after GitHub sign-in. The WebSocket route sends the token in `Sec-WebSocket-Protocol` instead. Every route except `/`, `/auth/*` and `OPTIONS` needs a session. Errors are JSON `{ "message": "…" }` with the HTTP status. CORS allows the origins in `ADMIN_URLS`.
+Authentication: `Authorization: Bearer <session token>`, a token signed with `SESSION_KEY`, issued after GitHub sign-in (valid for 12 hours, or 30 days and rolled forward by `POST /session/refresh` when signed in with "Keep me signed in"). The WebSocket route sends the token in `Sec-WebSocket-Protocol` instead. Every route except `/`, `/auth/*` and `OPTIONS` needs a session. Errors are JSON `{ "message": "…" }` with the HTTP status. CORS allows the origins in `ADMIN_URLS`.
 
 Rate limit, per caller IP: 20 requests a minute on `/auth/*` and 900 a minute on everything else (a per-instance counter, plus the Cloudflare `RATE_LIMITER` binding when set; the binding in `wrangler.toml` is 900/min). Over the limit the API answers `429` with `Retry-After: 60`.
 
@@ -11,9 +11,10 @@ Rate limit, per caller IP: 20 requests a minute on `/auth/*` and 900 a minute on
 | Method and path | Who | What |
 |---|---|---|
 | `GET /` | anyone | Plain-text hello. |
-| `GET /auth/login` | anyone | Starts GitHub sign-in (redirects to GitHub). |
+| `GET /auth/login` | anyone | Starts GitHub sign-in (redirects to GitHub; pass `remember=1` for a rolling 30-day "Keep me signed in" session instead of 12 hours). |
 | `GET /auth/callback` | anyone | Finishes sign-in and redirects back to the admin page with a session token. |
 | `GET /session` | signed in | Who you are: `{ id, login, owner, permissions, repo, branch, prefs }`. Signing in as someone not on the list adds them to the waiting list (`noteWaiting`). |
+| `POST /session/refresh` | signed in | Renews a "Keep me signed in" session for another 30 days and returns `{ session, exp }` (stateless, no KV use). Regular 12-hour sessions are returned unchanged. |
 | `GET /users/<login>` | signed in | Looks a GitHub username up: `{ id, login }`. People only, not orgs or bots. |
 | `PUT /prefs` | signed in | Saves the account's colour theme `{ seed, mode }` (KV). |
 | `GET /history` | signed in | The save log (commits touching `content/`), for the activity feed, version history and trash. Query: `path`, `since` (ISO time), `limit`, `files`. |
