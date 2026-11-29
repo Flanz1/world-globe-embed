@@ -107,14 +107,33 @@ jobs:
         run: |
           in="$RUNNER_TEMP/processed"
           # Only map output and the incoming folder may change; refuse anything else.
-          ok() { case "$1" in content/maps/*|content/incoming/*|public/maps/*) case "$1" in *..*) return 1;; esac; return 0;; *) return 1;; esac; }
+          ok() {
+            case "$1" in
+              /*|*\\*|*$'\n'*|*$'\r'*|..|../*|*/../*|*/..) return 1 ;;
+              content/maps/*|content/incoming/*|public/maps/*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
           while IFS= read -r -d '' f; do ok "$f" || { echo "::error::Unexpected path from processing: $f"; exit 1; }; done < "$in/written.lst"
           while IFS= read -r -d '' f; do ok "$f" || { echo "::error::Unexpected path from processing: $f"; exit 1; }; done < "$in/deleted.lst"
-          if [ -s "$in/written.lst" ]; then tar -xf "$in/written.tar" --no-same-owner --no-overwrite-dir; fi
+          if [ -s "$in/written.lst" ]; then
+            tar -tvf "$in/written.tar" > "$in/tar.tv"
+            while IFS= read -r line; do
+              case "$line" in
+                -*) ;;
+                *) echo "::error::Non-regular entry in archive: $line"; exit 1 ;;
+              esac
+            done < "$in/tar.tv"
+            tar -tf "$in/written.tar" > "$in/tar.t"
+            while IFS= read -r entry; do
+              ok "$entry" && grep -Fzxq -- "$entry" "$in/written.lst" || { echo "::error::Unexpected archive entry: $entry"; exit 1; }
+            done < "$in/tar.t"
+            tar -xf "$in/written.tar" --no-same-owner --no-overwrite-dir
+          fi
           while IFS= read -r -d '' f; do git rm -q --ignore-unmatch -- "$f"; done < "$in/deleted.lst"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A content/ public/maps/
+          while IFS= read -r -d '' f; do git add -- "$f"; done < "$in/written.lst"
           if git diff --cached --quiet; then
             echo "Nothing to commit."
             echo "committed=false" >> "$GITHUB_OUTPUT"
@@ -124,9 +143,13 @@ jobs:
           git commit -q -m "Process uploaded maps: ${maps} [bot]"
           # Someone may have pushed meanwhile: rebase onto the latest main and retry.
           for attempt in 1 2 3 4 5; do
-            if git pull -q --rebase origin main && git push origin HEAD:main; then
-              echo "committed=true" >> "$GITHUB_OUTPUT"
-              exit 0
+            if git pull -q --rebase origin main; then
+              if git push origin HEAD:main; then
+                echo "committed=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            else
+              git rebase --abort 2>/dev/null || true
             fi
             sleep $((attempt * 5))
           done

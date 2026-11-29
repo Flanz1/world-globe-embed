@@ -75,7 +75,14 @@ export async function inspect(file: string): Promise<Inspection> {
     out.errors.push(`${name}: is not a PNG, JPEG or WebP image (checked by file contents, not extension)`);
     return out;
   }
-  const meta = await sharp(buf, { limitInputPixels: MAX_PIXELS }).metadata();
+  let meta: Awaited<ReturnType<Sharp["metadata"]>>;
+  try {
+    meta = await sharp(buf, { limitInputPixels: MAX_PIXELS }).metadata();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    out.errors.push(`${name}: could not read image (${msg})`);
+    return out;
+  }
   // EXIF orientation 5–8 means the stored image is rotated 90°.
   const swap = (meta.orientation ?? 1) >= 5;
   out.width = (swap ? meta.height : meta.width) ?? 0;
@@ -144,7 +151,7 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
   for (const w of TILE_LEVELS.filter((w) => w <= info.width)) {
     const grid = tileGrid(w, aspect);
     const level: TileLevel = { ...grid, url: `maps/${info.id}/${hash}-${w}` };
-    const { data, info: raw } = await base.clone().resize(grid.w, grid.h, { fit: "fill", kernel: "lanczos3" }).raw().toBuffer({ resolveWithObject: true });
+    const { data, info: raw } = await base.clone().resize(grid.w, grid.h, { fit: "fill", kernel: "lanczos3" }).toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
     if (w === COAST_WIDTH) coastRaster = { data, width: raw.width, height: raw.height, channels: raw.channels };
     for (let r = 0; r < grid.rows; r++)
       for (let c = 0; c < grid.cols; c++) {
@@ -165,7 +172,7 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
   if (opts.coast !== false) {
     if (!coastRaster) {
       const cw = Math.min(COAST_WIDTH, info.width);
-      const { data, info: raw } = await base.clone().resize(cw, Math.round(cw / aspect), { fit: "fill", kernel: "lanczos3" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const { data, info: raw } = await base.clone().resize(cw, Math.round(cw / aspect), { fit: "fill", kernel: "lanczos3" }).toColourspace("srgb").removeAlpha().raw().toBuffer({ resolveWithObject: true });
       coastRaster = { data, width: raw.width, height: raw.height, channels: raw.channels };
     }
     coast = coastFile(info.id, hash);
@@ -215,19 +222,35 @@ export function joinParts(paths: ContentPaths = contentPaths()): { joined: Map<s
     const name = m.slice(0, -".parts.json".length);
     const manifest = path.join(paths.incomingDir, m);
     const setFiles = [manifest, ...all.filter((f) => f.startsWith(`${name}.part`) && /\.part\d{3}$/.test(f)).map((f) => path.join(paths.incomingDir, f))];
-    let spec: { parts?: number; bytes?: number; sha256?: string };
+    if (!name || name === "." || name === ".." || name.startsWith(".") || /^readme/i.test(name) || /[/\\]/.test(name)) {
+      errors.push(`${m}: invalid upload name; upload the map again`);
+      rejected.push(...setFiles);
+      continue;
+    }
+    let parsed: unknown;
     try {
-      spec = JSON.parse(readFileSync(manifest, "utf8")) as typeof spec;
+      parsed = JSON.parse(readFileSync(manifest, "utf8"));
     } catch {
       errors.push(`${m}: is not valid JSON; upload the map again`);
       rejected.push(...setFiles);
       continue;
     }
-    const n = Number(spec.parts);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      errors.push(`${m}: is not a valid parts manifest; upload the map again`);
+      rejected.push(...setFiles);
+      continue;
+    }
+    const spec = parsed as { parts?: unknown; bytes?: number; sha256?: string };
+    const n = typeof spec.parts === "number" ? spec.parts : NaN;
+    if (!Number.isInteger(n) || n < 1 || n > 999) {
+      errors.push(`${name}: bad part count; upload the map again`);
+      rejected.push(...setFiles);
+      continue;
+    }
     const files = Array.from({ length: n }, (_, i) => `${name}.part${String(i + 1).padStart(3, "0")}`);
     const missing = files.filter((f) => !all.includes(f));
-    if (!Number.isInteger(n) || n < 1 || n > 999 || missing.length) {
-      errors.push(`${name}: ${missing.length ? `parts ${missing.join(", ")} are missing` : "bad part count"}; upload the map again`);
+    if (missing.length) {
+      errors.push(`${name}: parts ${missing.join(", ")} are missing; upload the map again`);
       rejected.push(...setFiles);
       continue;
     }

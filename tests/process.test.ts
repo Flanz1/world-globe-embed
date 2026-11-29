@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { checkAspect, inspect, mapIdFromFilename, processImage, sniff } from "../scripts/lib/process.ts";
+import { checkAspect, inspect, joinParts, mapIdFromFilename, processImage, sniff } from "../scripts/lib/process.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
 
 function tempProject() {
@@ -152,5 +152,59 @@ describe("processImage", () => {
     const src = path.join(paths.incomingDir, "fake.png");
     writeFileSync(src, "this is not an image");
     expect((await inspect(src)).errors[0]).toMatch(/not a PNG, JPEG or WebP/);
+  });
+});
+
+describe("joinParts edge cases", () => {
+  it("rejects huge part counts before allocating", () => {
+    const paths = tempProject();
+    const manifest = path.join(paths.incomingDir, "dos.png.parts.json");
+    writeFileSync(manifest, JSON.stringify({ parts: 1e9, bytes: 10, sha256: "0".repeat(64) }));
+    const res = joinParts(paths);
+    expect(res.joined.size).toBe(0);
+    expect(res.errors[0]).toMatch(/bad part count/);
+    expect(res.rejected).toEqual([manifest]);
+  });
+
+  it("rejects null and array manifests cleanly", () => {
+    const paths = tempProject();
+    const nullManifest = path.join(paths.incomingDir, "null.png.parts.json");
+    const arrManifest = path.join(paths.incomingDir, "arr.png.parts.json");
+    writeFileSync(nullManifest, "null");
+    writeFileSync(arrManifest, "[]");
+    const res = joinParts(paths);
+    expect(res.joined.size).toBe(0);
+    expect(res.errors).toHaveLength(2);
+    expect(res.rejected).toEqual(expect.arrayContaining([nullManifest, arrManifest]));
+  });
+
+  it("rejects empty-stem .parts.json and dot-prefixed manifests without writing output", () => {
+    const paths = tempProject();
+    const emptyManifest = path.join(paths.incomingDir, ".parts.json");
+    const dotManifest = path.join(paths.incomingDir, ".hidden.png.parts.json");
+    writeFileSync(emptyManifest, JSON.stringify({ parts: 1, bytes: 0, sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }));
+    writeFileSync(dotManifest, JSON.stringify({ parts: 1, bytes: 0, sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }));
+    const res = joinParts(paths);
+    expect(res.joined.size).toBe(0);
+    expect(res.errors).toHaveLength(2);
+    expect(res.rejected).toEqual(expect.arrayContaining([emptyManifest, dotManifest]));
+    expect(existsSync(path.join(paths.incomingDir, ".hidden.png"))).toBe(false);
+  });
+
+  it("rejects README-prefixed manifests without writing or touching README.md", () => {
+    const paths = tempProject();
+    const readme = path.join(paths.incomingDir, "README.md");
+    const manifest = path.join(paths.incomingDir, "README.png.parts.json");
+    const part = path.join(paths.incomingDir, "README.png.part001");
+    writeFileSync(readme, "keep me");
+    writeFileSync(part, "abc");
+    writeFileSync(manifest, JSON.stringify({ parts: 1, bytes: 3, sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" }));
+    const res = joinParts(paths);
+    expect(res.joined.size).toBe(0);
+    expect(res.errors[0]).toMatch(/invalid upload name/);
+    expect(res.rejected).toEqual(expect.arrayContaining([manifest, part]));
+    expect(res.rejected).not.toContain(readme);
+    expect(existsSync(path.join(paths.incomingDir, "README.png"))).toBe(false);
+    expect(readFileSync(readme, "utf8")).toBe("keep me");
   });
 });
