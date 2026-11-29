@@ -85,8 +85,9 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
   host.stage.append(hl, card);
   // The part the card is about, outlined on the map; redrawn whenever the view moves.
   let shown: Ring[] | null = null;
+  let painted = false;
   const redraw = (): void => {
-    if (!shown && !hl.width) return;
+    if (!painted && !shown) return;
     const w = Math.max(1, host.stage.clientWidth);
     const h = Math.max(1, host.stage.clientHeight);
     const d = Math.min(window.devicePixelRatio || 1, 2);
@@ -97,6 +98,7 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     const g = hl.getContext("2d")!;
     g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, w, h);
+    painted = !!shown;
     if (!shown) return;
     g.lineJoin = g.lineCap = "round";
     for (const [width, color] of [[6, "rgba(255,255,255,.55)"], [2.5, "#ffd36a"]] as const) {

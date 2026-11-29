@@ -131,7 +131,14 @@ export function legendRowsFor(r: RegionData, pick?: (m: RegionData) => boolean):
       })
       .filter((e) => !seenRows.has(`${e.color}\u0000${e.label}`) && !!seenRows.add(`${e.color}\u0000${e.label}`));
   }
-  if (!members || !r.clip) return members && pick ? members.filter(pick).flatMap(legendRows) : legendRows(r);
+  if (!members || !r.clip) {
+    if (!members || !pick) return legendRows(r);
+    const seen = new Set<string>();
+    return members
+      .filter(pick)
+      .flatMap(legendRows)
+      .filter((e) => !seen.has(`${e.color}\u0000${e.label}`) && !!seen.add(`${e.color}\u0000${e.label}`));
+  }
   const top = members[members.length - 1];
   const topPrepared = polygonsOf(top.geometry).map((p) => prepare(p));
   const seen = new Set<string>();
