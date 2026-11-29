@@ -48,20 +48,31 @@ const checks = inspected.filter((c) => {
   seen.set(c.id, path.basename(c.file));
   return true;
 });
-if (errors.length) {
+const reportRejected = (errs: string[], filesToRemove: Iterable<string>) => {
   // A rejected upload is removed from content/incoming/ (and the removal is committed), so one bad file can't hold up every deploy after it.
   // The people who uploaded it see why in the run's summary; the good uploads of the same push are still processed.
   console.error("\nThese uploads can't be processed, so they are removed (upload them again once fixed):\n");
-  for (const e of errors) console.error(`  ✗ ${e}`);
-  if (process.env.GITHUB_ACTIONS) for (const e of errors) console.log(`::error title=Map upload rejected::${e}`);
-  summary(`### Map upload rejected\n\n${errors.map((e) => `- ${e}`).join("\n")}\n\nThe rejected file(s) were removed from content/incoming/.`);
-  for (const f of rejected) rmSync(f, { force: true });
-}
+  for (const e of errs) console.error(`  ✗ ${e}`);
+  if (process.env.GITHUB_ACTIONS) for (const e of errs) console.log(`::error title=Map upload rejected::${e}`);
+  summary(`### Map upload rejected\n\n${errs.map((e) => `- ${e}`).join("\n")}\n\nThe rejected file(s) were removed from content/incoming/.`);
+  for (const f of filesToRemove) rmSync(f, { force: true });
+};
 
+if (errors.length) reportRejected(errors, rejected);
+
+const processErrors: string[] = [];
+const processRejected: string[] = [];
 summary("### Processed maps\n\n| Map id | Source | Sizes |\n|---|---|---|");
 for (const c of checks) {
-  const meta = await processImage(c.file, { uploadedBy: uploader(c.file) });
-  const sizes = Object.keys(meta.sizes).join(", ");
-  console.log(`✓ ${path.basename(c.file)} → map "${meta.id}" (${c.width}×${c.height}; ${sizes}px; uploaded by ${meta.uploadedBy})`);
-  summary(`| \`${meta.id}\` | ${path.basename(c.file)} (${c.width}×${c.height}) | ${sizes} |`);
+  try {
+    const meta = await processImage(c.file, { uploadedBy: uploader(c.file) });
+    const sizes = Object.keys(meta.sizes).join(", ");
+    console.log(`✓ ${path.basename(c.file)} → map "${meta.id}" (${c.width}×${c.height}; ${sizes}px; uploaded by ${meta.uploadedBy})`);
+    summary(`| \`${meta.id}\` | ${path.basename(c.file)} (${c.width}×${c.height}) | ${sizes} |`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    processErrors.push(`${path.basename(c.file)}: could not process image (${msg})`);
+    processRejected.push(c.file);
+  }
 }
+if (processErrors.length) reportRejected(processErrors, processRejected);

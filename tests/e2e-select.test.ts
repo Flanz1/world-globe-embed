@@ -31,6 +31,15 @@ describe("e2e suite selection", () => {
     expect(select(["scripts/e2e/regions-ui.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/select.mjs", "tests/e2e-select.test.ts"])).toEqual([]);
   });
+  it("e2e.yml changes run the smoke suites matching run.mjs", () => {
+    expect(select([".github/workflows/e2e.yml"])).toEqual(select(["scripts/e2e/run.mjs"]));
+    expect(select([".github/workflows/e2e.yml"])).toEqual(ALL.filter((x) => ["view", "ring-select"].includes(x)));
+  });
+  it("worker/src/index.ts changes select all WORKER-rooted suites", () => {
+    const s = select(["worker/src/index.ts"]);
+    expect(s).toEqual(select(["worker/src/handler.ts"]));
+    for (const x of ["comments", "health", "roles", "theme"]) expect(s).toContain(x);
+  });
 });
 
 describe("e2e suite registry (the header line of each scripts/e2e/<name>.mjs)", () => {

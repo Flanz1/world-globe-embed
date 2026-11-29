@@ -4,7 +4,7 @@
  * loads the real embed when the reader clicks it. Static: no Worker calls. Not linked from anywhere.
  */
 import { createHash } from "node:crypto";
-import { douglasPeucker } from "../../src/shared/geo.ts";
+import { openRing, simplifyRing } from "../../src/shared/geo.ts";
 import { defaultEmbedOptions, regionEmbedCode } from "../../src/shared/embed.ts";
 import { escapeHtml } from "../../src/shared/page.ts";
 import { childrenOf, pathName, type CategoriesFile } from "../../src/shared/categories.ts";
@@ -44,9 +44,11 @@ export function outlinePath(r: RegionFeature): string {
   const d: string[] = [];
   for (const p of polys)
     for (const ring of p) {
-      const pts = douglasPeucker(ring, tol);
-      if (pts.length < 4) continue;
-      d.push(`M${pts.slice(0, -1).map(([x, y]) => `${num(ox + (x - x0) * k * s)} ${num(oy + (y1 - y) * s)}`).join("L")}Z`);
+      const open = openRing(ring);
+      if (open.length < 3) continue;
+      const pts = simplifyRing(open, tol);
+      if (pts.length < 3) continue;
+      d.push(`M${pts.map(([x, y]) => `${num(ox + (x - x0) * k * s)} ${num(oy + (y1 - y) * s)}`).join("L")}Z`);
     }
   return d.join("");
 }
