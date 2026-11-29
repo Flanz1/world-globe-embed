@@ -29,6 +29,8 @@ export interface CommentToolOptions {
   size: () => { w: number; h: number };
   offsets: () => number[];
   view: { pan: (dxPx: number, dyPx: number) => void; zoom: (factor: number, x: number, y: number) => void };
+  /** Optional async gate before turning comments on (e.g. closing an active pin draft). */
+  beforeOn?: () => Promise<boolean>;
   /** The tool turned on or off (the editor switches the other tools off). */
   onToggle: (on: boolean) => void;
 }
@@ -41,7 +43,7 @@ export interface CommentTool {
   /** Holds the markers; goes over the map. */
   markers: HTMLElement;
   active: () => boolean;
-  toggle: (on?: boolean) => void;
+  toggle: (on?: boolean) => Promise<boolean>;
   okToLeave: () => Promise<boolean>;
   /** Closes the popover, or leaves the tool when none is open. Returns true if the tool was on. */
   escape: () => boolean;
@@ -366,13 +368,12 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
   o.canvas.addEventListener("pointercancel", up, true);
   o.canvas.addEventListener("dblclick", (e) => void own(e), true);
 
-  function toggle(v = !on): void {
-    if (v && !o.region) return;
-    if (v === on) return;
-    if (!v && dirty()) {
-      void okToLeave().then((go) => go && toggle(false));
-      return;
-    }
+  async function toggle(v = !on): Promise<boolean> {
+    if (v && !o.region) return false;
+    if (v === on) return true;
+    if (v && o.beforeOn && !(await o.beforeOn())) return false;
+    if (!v && dirty() && !(await okToLeave())) return false;
+    if (v === on) return true;
     on = v;
     button.setAttribute("aria-pressed", String(on));
     o.canvas.style.cursor = on ? "crosshair" : "";
@@ -380,8 +381,9 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     else close();
     paintMarkers(true);
     o.onToggle(on);
+    return true;
   }
-  button.addEventListener("click", () => toggle());
+  button.addEventListener("click", () => void toggle());
   const stop = onCommentsChange(() => {
     syncButton();
     if (sel && !current()) close();
@@ -403,7 +405,7 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     escape: () => {
       if (!on) return false;
       if (sel || at) void okToLeave().then((go) => go && close());
-      else toggle(false);
+      else void toggle(false);
       return true;
     },
   };
