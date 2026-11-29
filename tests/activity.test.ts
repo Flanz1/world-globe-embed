@@ -56,7 +56,7 @@ describe("activity day groups (the strip popup)", () => {
   });
 });
 
-import { PAGE_COMMIT_TRAILER, isPageCommit, withPageTrailer } from "../src/shared/history.ts";
+import { PAGE_COMMIT_TRAILER, isPageCommit, pageRuns, withPageTrailer, withoutPageTrailer } from "../src/shared/history.ts";
 
 describe("page commit marker", () => {
   it("marks a commit once and keeps its first line", () => {
@@ -70,5 +70,18 @@ describe("page commit marker", () => {
     expect(isPageCommit("Fix deploy (#12)\n\nMade-with: admin-page-not")).toBe(false);
     expect(isPageCommit("Merge pull request #5")).toBe(false);
     expect(isPageCommit(undefined)).toBe(false);
+  });
+});
+
+describe("deploys list filter", () => {
+  const page = withPageTrailer("Save region a");
+  const run = (id: number, event: string, message: string) => ({ id, event, head_commit: { message } });
+  it("keeps pushes of page commits only", () => {
+    const runs = [run(1, "push", page), run(2, "push", "Merge pull request #9"), run(3, "schedule", page), run(4, "workflow_dispatch", page), { id: 5, event: "push", head_commit: null }];
+    expect(pageRuns(runs).map((r) => r.id)).toEqual([1]);
+  });
+  it("takes the trailer off a message", () => {
+    expect(withoutPageTrailer(page)).toBe("Save region a");
+    expect(withoutPageTrailer("Save region a")).toBe("Save region a");
   });
 });

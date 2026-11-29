@@ -50,3 +50,11 @@ export const isPageCommit = (message: string | null | undefined): boolean => (me
 
 /** The message as people wrote it, without the page trailer. */
 export const withoutPageTrailer = (message: string): string => message.split("\n").filter((l) => l.trim() !== PAGE_COMMIT_TRAILER).join("\n").replace(/\s+$/, "");
+
+/**
+ * The workflow runs the Deploys list shows: pushes of commits the page made. Scheduled and manually started runs carry
+ * the branch's latest commit message, so a nightly run after a page save would otherwise look like the page's own.
+ */
+export function pageRuns<T extends { event?: string; head_commit?: { message: string } | null }>(runs: T[]): T[] {
+  return runs.filter((r) => r.event === "push" && isPageCommit(r.head_commit?.message));
+}
