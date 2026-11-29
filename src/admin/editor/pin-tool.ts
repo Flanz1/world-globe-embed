@@ -30,6 +30,8 @@ export interface PinToolOptions {
   size: () => { w: number; h: number };
   offsets: () => number[];
   view: { get: () => { cx: number; cy: number; k: number }; pan: (dxPx: number, dyPx: number) => void; zoom: (factor: number, x: number, y: number) => void };
+  /** Optional async gate before turning the pin tool on (e.g. closing an active comment draft). */
+  beforeOn?: () => Promise<boolean>;
   /** The pin tool turned on or off (the editor drops other tools' half-finished work). */
   onToggle: (on: boolean) => void;
 }
@@ -38,7 +40,7 @@ export interface PinTool {
   button: HTMLButtonElement;
   popover: HTMLElement;
   active: () => boolean;
-  toggle: (on?: boolean) => void;
+  toggle: (on?: boolean) => Promise<boolean>;
   /** Resolves true when it is fine to carry on (no pin form with unsaved changes, or the person discarded it). */
   okToLeave: () => Promise<boolean>;
   /** Closes the popover, or leaves the tool when none is open. Returns true if the tool was on. */
@@ -192,6 +194,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
       if (pinMap.value === NEW) {
         pinMap.value = p.pinMap ?? "";
         newMap(o.slot, null, (id) => {
+          if (draft !== f) return;
           p.pinMap = id;
           render();
           sync();
@@ -233,7 +236,10 @@ export function createPinTool(o: PinToolOptions): PinTool {
     del.addEventListener("click", () => void remove(err));
     form.addEventListener("keydown", (e) => {
       e.stopPropagation();
-      if (e.key === "Escape") void okToLeave().then((go) => go && closePopover());
+      if (e.key === "Escape") {
+        e.preventDefault();
+        void okToLeave().then((go) => go && closePopover());
+      }
     });
     popover.replaceChildren(form);
     reposition();
@@ -292,6 +298,11 @@ export function createPinTool(o: PinToolOptions): PinTool {
       if (pts.size > 2) return;
       const hit = o.pins.pinAt(x, y, o.offsets());
       if (hit) {
+        if (hit !== draft && dirty()) {
+          gesture = null;
+          void open(hit);
+          return;
+        }
         const editable = hit === draft ? (isNew ? can("regions") : canEdit(hit)) : canEdit(hit);
         gesture = { kind: "pin", id: hit.id, x, y, moved: false, editable };
         if (hit !== draft) void open(hit);
@@ -325,7 +336,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
       if (!gesture.moved && Math.hypot(x - gesture.x, y - gesture.y) < 4) return;
       gesture.moved = true;
       if (gesture.kind === "pin") {
-        if (!gesture.editable || !draft) return;
+        if (!gesture.editable || !draft || draft.id !== gesture.id) return;
         let [lon, lat] = o.lonLat(x, y);
         lon = ((((lon + 180) % 360) + 360) % 360) - 180;
         lat = Math.max(-90, Math.min(90, lat));
@@ -353,7 +364,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
       return;
     }
     gesture = null;
-    if (g?.kind === "pin" && g.moved && draft) reposition();
+    if (g?.kind === "pin" && g.moved && draft && draft.id === g.id) reposition();
     if (g?.kind === "map" && !g.moved && e.type === "pointerup" && can("regions")) {
       let [lon, lat] = o.lonLat(g.x, g.y);
       lon = ((((lon + 180) % 360) + 360) % 360) - 180;
@@ -365,20 +376,20 @@ export function createPinTool(o: PinToolOptions): PinTool {
   o.canvas.addEventListener("pointercancel", up, true);
   o.canvas.addEventListener("dblclick", (e) => void mine(e), true);
 
-  function toggle(v = !on): void {
-    if (v === on) return;
-    if (!v && dirty()) {
-      void okToLeave().then((go) => go && toggle(false));
-      return;
-    }
+  async function toggle(v = !on): Promise<boolean> {
+    if (v === on) return true;
+    if (v && o.beforeOn && !(await o.beforeOn())) return false;
+    if (!v && dirty() && !(await okToLeave())) return false;
+    if (v === on) return true;
     on = v;
     button.setAttribute("aria-pressed", String(on));
     o.pins.force(on);
     o.canvas.style.cursor = on ? "crosshair" : "";
     if (!on) closePopover();
     o.onToggle(on);
+    return true;
   }
-  button.addEventListener("click", () => toggle());
+  button.addEventListener("click", () => void toggle());
 
   return {
     button,
@@ -390,7 +401,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     escape: () => {
       if (!on) return false;
       if (draft) void okToLeave().then((go) => go && closePopover());
-      else toggle(false);
+      else void toggle(false);
       return true;
     },
   };
