@@ -14,7 +14,7 @@
  */
 import { diffCategories, MAX_MOVED_PER_COMMIT, regionsPerCommit, type CategoriesFile } from "../../src/shared/categories.ts";
 import { ACCESS_PATH, PERMISSIONS, checkChange, checkIdChange, pathKind, permissionsOf, regionOwner, type AccessFile, type Actor, type FileDiff, type Permission } from "../../src/shared/access.ts";
-import { HISTORY_MAX_LIMIT, HISTORY_MAX_WITH_FILES, type HistoryEntry, type HistoryPage } from "../../src/shared/history.ts";
+import { HISTORY_MAX_LIMIT, HISTORY_MAX_WITH_FILES, withPageTrailer, withoutPageTrailer, type HistoryEntry, type HistoryPage } from "../../src/shared/history.ts";
 import { appJwt, nonce, sign, verify } from "./crypto.ts";
 import { validateAccess, validateCategories, validateMap, validatePin, validatePinMaps, validatePrefs, validateRegion, validateSlots, type ValidateFn } from "./generated/validators.js";
 import { rateLimited, type RateLimiter } from "./ratelimit.ts";
@@ -399,7 +399,7 @@ async function history(req: Request, env: Env, up: Upstream, url: URL): Promise<
         parent: c.parents?.[0]?.sha ?? null,
         date: c.commit.author?.date ?? c.commit.committer?.date ?? "",
         author: { login: c.author?.login ?? c.commit.author?.name ?? "unknown", id: typeof c.author?.id === "number" ? c.author.id : null },
-        message: (c.commit.message ?? "").slice(0, 300),
+        message: withoutPageTrailer(c.commit.message ?? "").slice(0, 300),
       };
       if (withFiles) {
         const d = await ghJson<GhCommit>(env, up, `${repoPath(env)}/commits/${c.sha}`);
@@ -834,7 +834,7 @@ async function proxy(req: Request, env: Env, up: Upstream, path: string, url: UR
     if (typeof body.message !== "string" || typeof body.tree !== "string" || !Array.isArray(parents) || parents.length !== 1 || typeof parents[0] !== "string")
       throw new HttpError(422, "Bad commit.");
     const author = { name: actor.login, email: noreplyEmail(actor) };
-    return pass(await gh(env, up, `${base}/git/commits`, { method: "POST", body: JSON.stringify({ message: body.message.slice(0, 2000), tree: body.tree, parents, author }) }));
+    return pass(await gh(env, up, `${base}/git/commits`, { method: "POST", body: JSON.stringify({ message: withPageTrailer(body.message.slice(0, 1900)), tree: body.tree, parents, author }) }));
   }
   if (method === "PATCH" && (m = /^\/git\/refs\/heads\/([A-Za-z0-9._/-]{1,200})$/.exec(rest))) {
     const branch = m[1];

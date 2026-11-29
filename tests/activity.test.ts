@@ -55,3 +55,20 @@ describe("activity day groups (the strip popup)", () => {
     expect(dayGroup("not a date", now)).toBe("Earlier");
   });
 });
+
+import { PAGE_COMMIT_TRAILER, isPageCommit, withPageTrailer } from "../src/shared/history.ts";
+
+describe("page commit marker", () => {
+  it("marks a commit once and keeps its first line", () => {
+    const m = withPageTrailer("Save region margun\n");
+    expect(m).toBe(`Save region margun\n\n${PAGE_COMMIT_TRAILER}`);
+    expect(withPageTrailer(m)).toBe(m);
+    expect(parseMessage(m).raw).toBe("Save region margun");
+  });
+  it("tells page commits from code commits", () => {
+    expect(isPageCommit(withPageTrailer("Add slot x"))).toBe(true);
+    expect(isPageCommit("Fix deploy (#12)\n\nMade-with: admin-page-not")).toBe(false);
+    expect(isPageCommit("Merge pull request #5")).toBe(false);
+    expect(isPageCommit(undefined)).toBe(false);
+  });
+});
