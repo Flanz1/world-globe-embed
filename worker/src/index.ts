@@ -24,8 +24,14 @@ export class EditingRoom {
 
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket.", { status: 426 });
-    const who = JSON.parse(req.headers.get("X-Editing-Actor") ?? "null") as Who | null;
+    let who: Who | null = null;
+    try {
+      who = JSON.parse(req.headers.get("X-Editing-Actor") ?? "null") as Who | null;
+    } catch {
+      return new Response("Who is this?", { status: 400 });
+    }
     if (!who || !Number.isSafeInteger(who.id) || typeof who.login !== "string") return new Response("Who is this?", { status: 400 });
+    if (who.exp !== undefined && (typeof who.exp !== "number" || !Number.isFinite(who.exp))) return new Response("Who is this?", { status: 400 });
     const pair = new WebSocketPair();
     await this.room.join(pair[1], who);
     return new Response(null, { status: 101, webSocket: pair[0], headers: { "Sec-WebSocket-Protocol": "presence" } } as ResponseInit);

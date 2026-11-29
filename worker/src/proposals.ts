@@ -50,9 +50,12 @@ export const MAX_PENDING_PER_PERSON = 15;
 const PENDING_DAYS = 90;
 const DECIDED_DAYS = 30;
 const NOTE_MAX = 160;
+const NOTE_MAX_JSON_BYTES = 220;
 const REASON_MAX = 120;
+const REASON_MAX_JSON_BYTES = 180;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}~\d{1,15}$/;
 const REGION = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const enc = new TextEncoder();
 
 export class ProposalError extends Error {
   constructor(
@@ -79,13 +82,27 @@ const store = (c: ProposalCtx): ProposalKV => {
   return c.kv;
 };
 
-const clip = (s: unknown, n: number) => (typeof s === "string" ? [...s.trim()].slice(0, n).join("") : "");
+/** Clips text by code points and JSON-serialized UTF-8 bytes so KV metadata always stays under 1,024 bytes. */
+function clipMeta(s: unknown, maxChars: number, maxJsonBytes: number): string {
+  if (typeof s !== "string") return "";
+  const chars = [...s.trim()].slice(0, maxChars);
+  let t = chars.join("");
+  while (chars.length && enc.encode(JSON.stringify(t)).length > maxJsonBytes) {
+    chars.pop();
+    t = chars.join("");
+  }
+  return t;
+}
 
 /** May this person decide proposals for a region created by `owner`? Same rule as editing the region. */
 export const mayReview = (a: Actor, owner: number) => a.owner || canEditRegion(a.permissions, a.id, owner);
 
 const summaryOf = (p: Proposal): ProposalSummary => {
-  const s: Partial<Proposal> = { ...p };
+  const s: Partial<Proposal> = {
+    ...p,
+    note: clipMeta(p.note, NOTE_MAX, NOTE_MAX_JSON_BYTES),
+    ...(p.reason !== undefined ? { reason: clipMeta(p.reason, REASON_MAX, REASON_MAX_JSON_BYTES) } : {}),
+  };
   delete s.feature;
   return s as ProposalSummary;
 };
@@ -121,8 +138,10 @@ export async function listProposals(c: ProposalCtx): Promise<ProposalSummary[]> 
 
 export async function getProposal(c: ProposalCtx, id: string): Promise<Proposal> {
   const p = await load(c, id);
-  if (!seen(c, p)) throw new ProposalError(403, "You can't see that suggestion.");
-  return p;
+  const cur = p.by.id !== c.actor.id ? await c.region(p.region) : null;
+  const owner = cur?.owner ?? p.owner;
+  if (!seen(c, { ...p, owner })) throw new ProposalError(403, "You can't see that suggestion.");
+  return { ...p, owner };
 }
 
 /** Sends (or replaces) the signed-in person's suggestion for a region. */
@@ -145,7 +164,7 @@ export async function propose(c: ProposalCtx, body: { region?: unknown; feature?
     region: body.region,
     by: { id: c.actor.id, login: c.actor.login },
     at: new Date().toISOString(),
-    note: clip(body.note, NOTE_MAX),
+    note: clipMeta(body.note, NOTE_MAX, NOTE_MAX_JSON_BYTES),
     owner: cur.owner,
     base: cur.sha,
     status: "pending",
@@ -166,7 +185,8 @@ export async function decide(c: ProposalCtx, id: string, status: "accepted" | "d
   if (p.by.id === c.actor.id) throw new ProposalError(403, "You can't accept or decline your own suggestion: someone else has to. (You can withdraw it.)");
   if (!mayReview(c.actor, owner)) throw new ProposalError(403, `You can't decide suggestions for "${p.region}": someone else created it.`);
   if (p.status !== "pending") throw new ProposalError(409, `That suggestion was already ${p.status}.`);
-  const next: Proposal = { ...p, owner, status, decidedBy: c.actor.login, decidedAt: new Date().toISOString(), ...(status === "declined" && clip(reason, REASON_MAX) ? { reason: clip(reason, REASON_MAX) } : {}) };
+  const why = status === "declined" ? clipMeta(reason, REASON_MAX, REASON_MAX_JSON_BYTES) : "";
+  const next: Proposal = { ...p, owner, status, decidedBy: c.actor.login, decidedAt: new Date().toISOString(), ...(why ? { reason: why } : {}) };
   await save(c, next);
   const summary = summaryOf(next);
   return summary;

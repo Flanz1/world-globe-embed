@@ -194,7 +194,9 @@ export function checkChange(d: FileDiff, actor: Actor, ownerId: number): string 
     case "content":
       return actor.owner ? null : `Only the repository owner can change ${d.path}.`;
     case "maps":
-      return has("maps") ? null : "You don't have permission to change maps or slots.";
+      if (!has("maps")) return "You don't have permission to change maps or slots.";
+      if (d.path === "content/slots.json" && d.after === null) return "slots.json can't be deleted.";
+      return null;
     case "access":
       return checkAccessChange(d, actor, ownerId);
     case "region":
@@ -239,8 +241,11 @@ function checkRegionChange(d: FileDiff, actor: Actor, ownerId: number): string |
   }
   const transfer = !same(before.properties?.createdBy, after.properties?.createdBy);
   const mayTransfer = canTransferRegions(actor.permissions, actor.owner);
-  // Handing a region to someone else is allowed to the owner and admins, even for regions they couldn't otherwise edit, as long as nothing else changes.
-  if (transfer && mayTransfer && !actor.owner && !canEditRegion(actor.permissions, actor.id, owner) && onlyOwnershipDiffers(before, after)) return null;
+  // Handing a region to someone else is allowed to the owner and admins, even for regions they couldn't otherwise edit, as long as nothing else changes — but not to themselves (which would grant edit/delete access).
+  if (transfer && mayTransfer && !actor.owner && !canEditRegion(actor.permissions, actor.id, owner)) {
+    if (after.properties?.createdBy?.id === actor.id) return `You can't transfer "${id}" to yourself without permission to edit others' regions.`;
+    if (onlyOwnershipDiffers(before, after)) return null;
+  }
   if (!actor.owner && !canEditRegion(actor.permissions, actor.id, owner))
     return mine ? "You don't have permission to edit regions." : `You can't edit "${id}": someone else created it.`;
   if (transfer && !mayTransfer) return `Only the repository owner or an admin can change who created "${id}".`;
