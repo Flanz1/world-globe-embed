@@ -688,6 +688,8 @@ describe("admin API branch updates", () => {
     const blob = (await raw(ANN, "POST", "/git/blobs", { content: btoa(region("ff", ANN)), encoding: "base64" })).body.sha as string;
     const t = (await raw(ANN, "POST", "/git/trees", { base_tree: tree.sha, tree: [{ path: "content/regions/ff.json", mode: "100644", type: "blob", sha: blob }] })).body.sha as string;
     const c = (await raw(ANN, "POST", "/git/commits", { message: "x", tree: t, parents: [base] })).body.sha as string;
+    // Every commit through the API carries the marker the Deploys list filters on.
+    expect(((await raw(ANN, "GET", `/git/commits/${c}`)).body as { message: string }).message).toBe("x\n\nMade-with: admin-page");
     expect((await raw(ANN, "PATCH", "/git/refs/heads/main", { sha: c, force: true })).status).toBe(422);
     expect((await raw(ANN, "PATCH", "/git/refs/heads/other", { sha: c })).status).toBe(403);
     mock.externalWrite("main", "content/slots.json", "{}\n");

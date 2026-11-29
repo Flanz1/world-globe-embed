@@ -557,7 +557,7 @@ await step(A, "editor: save", async () => {
   check(A, "save is exactly one commit", c.length === 1, c.map((x) => x.message).join(" | ") || `editor says: ${await ed.msg()}; last requests: ${mock.requests.slice(-4).join(", ")}`);
   check(A, "…on the configured branch", c[0]?.branch === BRANCH, c[0]?.branch);
   check(A, "…touching only content/regions/test-kingdom.json", JSON.stringify(c[0]?.changes) === JSON.stringify([{ path: "content/regions/test-kingdom.json", deleted: false }]), JSON.stringify(c[0]?.changes));
-  check(A, "…with the message from the brief", c[0]?.message === "Save region test-kingdom", c[0]?.message);
+  check(A, "…with the message from the brief", c[0]?.message === "Save region test-kingdom\n\nMade-with: admin-page", c[0]?.message);
   const f = JSON.parse(mock.read(BRANCH, "content/regions/test-kingdom.json"));
   const lons = f.geometry.coordinates[0].map((p) => p[0]);
   const errs = checkGeometry(f.geometry);

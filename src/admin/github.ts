@@ -5,7 +5,7 @@
  * placed in the Authorization header of requests to the admin API.
  */
 import type { Permission } from "../shared/access.ts";
-import type { HistoryPage } from "../shared/history.ts";
+import { pageRuns, type HistoryPage } from "../shared/history.ts";
 
 /** `fn` over `items`, at most `limit` at a time; results in order, the first failure rejects. */
 export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> {
@@ -71,6 +71,7 @@ export interface WorkflowRun {
   name: string;
   status: string;
   conclusion: string | null;
+  event?: string;
   html_url: string;
   created_at: string;
   updated_at?: string;
@@ -488,9 +489,11 @@ export class GitHub {
   }
 
   async latestRuns(): Promise<WorkflowRun[]> {
+    // Only runs for commits the page made (see PAGE_COMMIT_TRAILER): code pushes and CI runs aren't this page's deploys.
+    // The list holds every run on the branch, so look further back than the four shown (pushes only: scheduled runs can't crowd them out).
     const r = await this.request<{ workflow_runs: WorkflowRun[] }>(
-      `/repos/${this.repo}/actions/runs?per_page=4&branch=${encodeURIComponent(this.branch)}`,
+      `/repos/${this.repo}/actions/runs?per_page=50&event=push&branch=${encodeURIComponent(this.branch)}`,
     );
-    return r.workflow_runs;
+    return pageRuns(r.workflow_runs).slice(0, 4);
   }
 }

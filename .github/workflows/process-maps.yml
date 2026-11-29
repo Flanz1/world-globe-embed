@@ -140,7 +140,7 @@ jobs:
             exit 0
           fi
           maps=$(git diff --cached --name-only -- content/maps | sed -E 's#content/maps/(.*)\.json#\1#' | paste -sd, - | sed 's/,/, /g')
-          git commit -q -m "Process uploaded maps: ${maps} [bot]"
+          git commit -q -m "Process uploaded maps: ${maps} [bot]" -m "Made-with: admin-page"
           # Someone may have pushed meanwhile: rebase onto the latest main and retry.
           for attempt in 1 2 3 4 5; do
             if git pull -q --rebase origin main; then
