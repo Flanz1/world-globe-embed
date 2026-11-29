@@ -188,6 +188,10 @@ describe("image frame ↔ globe frame", () => {
     const g: RegionGeometry = { type: "Polygon", coordinates: [[[170, 0], [-170, 0], [-170, 10], [170, 10], [170, 0]]] };
     expect(geometryBounds(g)).toEqual([170, 0, 190, 10]);
   });
+
+  it("returns world bounds for an empty MultiPolygon", () => {
+    expect(geometryBounds({ type: "MultiPolygon", coordinates: [] })).toEqual([-180, -90, 180, 90]);
+  });
 });
 
 describe("stored geometry", () => {

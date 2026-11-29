@@ -155,7 +155,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     }
     // Dragging a view with a region on it: repainting every part each move is the slow part, so the last frame is
     // slid across the canvas and the real repaint happens when the pointer rests for a moment or is let go.
-    const slide = panning && pointers.size === 1 && !panSettled && !ease && drawnView && drawnView.k === view.k && drawnView.w === canvas.width && drawnView.h === canvas.height && !!reg;
+    const slide = panning && pointers.size === 1 && !panSettled && !ease && drawnView && drawnView.k === view.k && drawnView.w === canvas.width && drawnView.h === canvas.height && !!reg && Math.abs(drawnView.cx - view.cx) <= 360;
     if (slide) {
       if (!panSnap) {
         panSnap = document.createElement("canvas");
@@ -175,6 +175,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       window.clearTimeout(panTimer);
       panSettled = false;
       panSnap = null;
+      const top = wantTileLevel();
+      tileTop = top ? tileLevels.indexOf(top) : -1;
       paintMap(w, h, d);
       drawnView = { cx: view.cx, cy: view.cy, k: view.k, w: canvas.width, h: canvas.height };
     }
@@ -262,7 +264,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
    * big screen, and 8192 when zoomed in further on a desktop, always after the 4096 has shown (see nextTier). ── */
   let loading = false;
   const failedTiers = new Set<number>();
-  const texLimit = deviceLimit(mobile);
+  let texLimit = deviceLimit(mobile);
   function maybeUpgrade(): void {
     if (loading || !img) return;
     const needPx = 360 * view.k * dpr();
@@ -291,7 +293,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
         root.dataset.texError = String(pick.w);
         loading = false;
         if (failedTiers.has(pick.w)) {
-          imgW = pick.w; // failed twice: don't retry this size
+          texLimit = Math.min(texLimit, pick.w - 1); // failed twice: cap below this size
           root.dataset.state = "hires";
         } else {
           failedTiers.add(pick.w); // a transient failure (network, memory under load) gets one retry
@@ -309,6 +311,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const TILE_PARALLEL = 4;
   let tilesOff = false;
   let tileTop = -1;
+  const wantTileLevel = () => (tileLevels.length && imgW >= 8192 && texLimit >= 8192 ? levelFor(tileLevels, 360 * view.k * dpr()) : undefined);
   function drawTiles(w: number, h: number, offsets: number[], span: number, top: number, height: number): void {
     if (tileTop < 0) return;
     const shown = [...tileCache.entries()].map(([, t]) => t).filter((t) => t.level <= tileTop).sort((a, b) => a.level - b.level);
@@ -326,7 +329,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     }
   }
   function maybeTiles(): void {
-    const top = tileLevels.length && imgW >= 8192 && texLimit >= 8192 ? levelFor(tileLevels, 360 * view.k * dpr()) : undefined;
+    const top = wantTileLevel();
     tileTop = top ? tileLevels.indexOf(top) : -1;
     if (!top || tilesOff) return;
     const { w, h } = size();
@@ -341,7 +344,10 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     // Lower levels first: the 16384 tiles show while the 32768 ones load.
     const need: [number, number, number][] = [];
     for (let li = 0; li <= tileTop; li++) for (const [c, r] of tilesAt(tileLevels[li], pts)) need.push([li, c, r]);
-    const missing = need.filter(([l, c, r]) => !tileCache.has(tileKey(l, c, r)));
+    const missing: [number, number, number][] = [];
+    for (const entry of need) {
+      if (tileCache.get(tileKey(entry[0], entry[1], entry[2])) === undefined) missing.push(entry);
+    }
     if (!missing.length && !tileFlight.size) {
       root.dataset.tiles = String(top.w);
       return;
@@ -455,7 +461,11 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   /* ── Controls ── */
   const btnGrid = document.getElementById("btn-grid");
   const btnFs = document.getElementById("btn-fs") as HTMLButtonElement | null;
-  const applyGrid = () => btnGrid?.setAttribute("aria-pressed", String(gridOn));
+  const legend = document.getElementById("legend");
+  const applyGrid = () => {
+    btnGrid?.setAttribute("aria-pressed", String(gridOn));
+    if (legend) legend.hidden = !(gridOn && cfg.legend);
+  };
   applyGrid();
   btnGrid?.addEventListener("click", () => {
     gridOn = !gridOn;
@@ -499,6 +509,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     return true;
   };
   void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups).then((l) => {
+    if (!l) return;
     pinLayer = l;
     schedule();
   });
@@ -532,26 +543,31 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     };
     const fitTo = (r: RegionData, animate: boolean, focus = -1) => {
       // Same bounds the page generator inlines, recomputed (the admin preview has no index).
-      const part = focus >= 0 ? polygonsOf(r.geometry)[focus] : undefined;
+      const ownGeo = r.members ? r.members[r.members.length - 1].geometry : r.geometry;
+      const part = focus >= 0 ? polygonsOf(ownGeo)[focus] : undefined;
       bounds = geometryBounds(part ? { type: "Polygon", coordinates: part } : r.geometry);
       goHome(animate);
     };
+    let layerKey = "";
+    let layerRev = -1;
     void R.data.then((r) => {
       if (!r) {
         regionNote("Region not found");
         lock?.remove();
         return schedule();
       }
-      if (R.toggle && regionKey) setupLayers(regionKey, r, visible, () => (setRegion(full!), schedule()), R.layers);
+      if (R.toggle && regionKey) {
+        layerKey = r.members?.map((m) => m.id).join(",") ?? "";
+        layerRev = R.layers?.rev ?? -1;
+        setupLayers(regionKey, r, visible, () => (setRegion(full!), schedule()), R.layers);
+      }
       setRegion(r);
       if (!R.fitted && !touched) fitTo(r, false);
       schedule();
     });
-    let layerKey = "";
-    let layerRev = -1;
     R.subscribe?.((r, centre, focus) => {
       const k = r.members?.map((m) => m.id).join(",") ?? "";
-      if (R.toggle && regionKey && (k !== layerKey || R.layers?.rev !== layerRev)) {
+      if (R.toggle && regionKey && (k !== layerKey || (R.layers?.rev ?? -1) !== layerRev)) {
         layerRev = R.layers?.rev ?? -1;
         layerKey = k;
         setupLayers(regionKey, r, visible, () => (setRegion(full!), schedule()), R.layers);

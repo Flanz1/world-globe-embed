@@ -75,7 +75,7 @@ export function regionBorders(polys: readonly Ring[][], group: (p: number) => nu
   for (let p = 0; p < polys.length && !any; p++)
     for (const ring of polys[p])
       for (const [x, y] of ring) {
-        const k = Math.round((((x % 360) + 360) % 360) * 1e4) * 2e6 + Math.round((y + 90) * 1e4);
+        const k = (Math.round((((x % 360) + 360) % 360) * 1e4) % 3600000) * 2e6 + Math.round((y + 90) * 1e4);
         const o = first.get(k);
         if (o === undefined) first.set(k, p);
         else if (o !== p) {

@@ -111,7 +111,7 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
 
   function fillTravel(): void {
     selT.replaceChildren(...travel.map((t, i) => Object.assign(document.createElement("option"), { value: String(i), textContent: `${t.label} · ${t.kmPerDay.toLocaleString("en")} km/day` })));
-    speed = Math.min(speed, travel.length - 1);
+    speed = travel.length ? Math.max(0, Math.min(speed, travel.length - 1)) : -1;
     selT.value = String(Math.max(speed, 0));
   }
   fillTravel();

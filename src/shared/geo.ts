@@ -445,6 +445,7 @@ export function geometryBounds(g: RegionGeometry): [number, number, number, numb
         s = Math.min(s, y);
         n = Math.max(n, y);
       }
+  if (!lons.length) return [-180, -90, 180, 90];
   const [w, e] = lonBounds(lons);
   return [w, s, e, n];
 }
