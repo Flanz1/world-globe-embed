@@ -285,15 +285,42 @@ export function moveCategory(c: CategoriesFile, id: string, parent: string | nul
   return file;
 }
 
+function uniqueSiblingName(name: string, taken: ReadonlySet<string>): string {
+  const base = cleanName(name) || "Folder";
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const maxStem = Math.max(1, CATEGORY_NAME_MAX - suffix.length);
+    let stem = base;
+    while (stem.length > maxStem) stem = [...stem].slice(0, -1).join("");
+    stem = stem.trimEnd() || "Folder".slice(0, maxStem);
+    const candidate = `${stem}${suffix}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
 /** Deleting a folder doesn't delete its regions (they go to "Uncategorized") or the folders inside it (they move up a level). */
 export function removeCategory(c: CategoriesFile, id: string): CategoriesFile {
   const file = copy(c);
   const up = parentOf(file, id);
+  const taken = new Set(
+    file.categories
+      .filter((x) => x.id !== id && x.parent !== id && parentOf(file, x.id) === up)
+      .map((x) => cleanName(x.name).toLowerCase()),
+  );
   file.categories = file.categories.filter((x) => x.id !== id);
-  for (const k of file.categories) {
-    if (k.parent !== id) continue;
+  const promoted = file.categories.filter((k) => k.parent === id);
+  const colliding: Category[] = [];
+  for (const k of promoted) {
     if (up) k.parent = up;
     else delete k.parent;
+    const key = cleanName(k.name).toLowerCase();
+    if (!taken.has(key)) taken.add(key);
+    else colliding.push(k);
+  }
+  for (const k of colliding) {
+    k.name = uniqueSiblingName(k.name, taken);
+    taken.add(k.name.toLowerCase());
   }
   return file;
 }

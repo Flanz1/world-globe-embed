@@ -200,8 +200,14 @@ async function renderWaiting(): Promise<void> {
               onclick: () => {
                 const p = PRESETS.find((x) => x.name === sel.value)!;
                 if (dirty()) return note("Save or undo your other changes first.", "error small");
+                const before = clone(draft);
                 draft.push(newUser(w, p.permissions));
-                void save(`Give ${w.login} ${p.name} access to the admin page`, () => deps.gh().dismissWaiting(w.id).catch(() => {}));
+                void save(`Give ${w.login} ${p.name} access to the admin page`, () => deps.gh().dismissWaiting(w.id).catch(() => {})).then((ok) => {
+                  if (!ok) {
+                    draft = before;
+                    render();
+                  }
+                });
               },
             }),
             h("button", {
@@ -231,17 +237,20 @@ function summary(): string {
   return `Admin users: ${parts.join(", ") || "update"}`;
 }
 
-async function save(message = summary(), then?: () => Promise<unknown>): Promise<void> {
+async function save(message = summary(), then?: () => Promise<unknown>): Promise<boolean> {
   const file: AccessFile = { $schema: "../schema/access.schema.json", users: draft.map((u) => ({ ...u, permissions: sortPerms(u.permissions) })) };
+  let ok = false;
   await deps.act("Saving users…", async () => {
     const sha = await deps.gh().commit(message, async () => {
       const cur = await deps.gh().fileSha(ACCESS_PATH);
       if (cur !== loadedSha) throw new Error("Someone else changed the user list since you opened it. Undo your changes (or reload the page) and try again.");
       return [{ path: ACCESS_PATH, content: JSON.stringify(file, null, 2) + "\n" }];
     });
+    ok = true;
     await then?.();
     return sha;
   });
+  return ok;
 }
 
 export function initUsers(d: UsersDeps): void {

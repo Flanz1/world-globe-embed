@@ -48,6 +48,11 @@ describe("regionBorders", () => {
     const E = [box(-180, 0, -170, 10)];
     expect(regionBorders([W, E], (p) => p).national).toHaveLength(1);
   });
+  it("matches lines at the 0 / -1e-13 wrap boundary", () => {
+    const W = [box(-10, 0, -1e-13, 10)];
+    const E = [box(0, 0, 10, 10)];
+    expect(regionBorders([W, E], (p) => p).national).toHaveLength(1);
+  });
   it("finds nothing where parts only touch at a corner or overlap", () => {
     expect(regionBorders([A, [box(10, 10, 20, 20)]], (p) => p).national).toEqual([]);
     expect(regionBorders([A, [box(5, 0, 15, 10)]], (p) => p).national).toEqual([]);

@@ -58,6 +58,7 @@ describe("pin maps and folders", () => {
     expect(checkPinMaps({ ...f, maps: f.maps.slice(1) }).some((e) => /doesn't exist/.test(e))).toBe(true);
     expect(checkPinMaps({ folders: [], maps: [{ id: "A B", name: "x", slot: "inara" }] }).length).toBe(1);
     expect(checkPinMaps({ nope: 1 }).length).toBe(1);
+    expect(checkPinMaps({ folders: [null, 42, { id: "bad", name: "Bad", regions: 123 }, { id: "str", name: "Str", regions: "abc" }], maps: [] }).length).toBeGreaterThan(0);
     expect(mapsOfSlot(f, "inara")).toHaveLength(2);
     expect(mapsOfSlot(f, "elsewhere")).toHaveLength(0);
   });

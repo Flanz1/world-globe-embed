@@ -601,7 +601,13 @@ export function openEditor(o: EditorOptions): void {
   const addKeyBtn = btn("Add colour", "Add a colour (a new folder) for parts", () => addLegendEntry(), "key-add");
   const clashList = h("ul", { className: "ed-clashes small", ariaLive: "polite" });
   const saveBtn = h("button", { type: "button", textContent: review ? "Accept suggestion" : propose ? "Send suggestion" : "Save", className: "ed-save" });
-  const declineBtn = review ? h("button", { type: "button", className: "ghost danger", textContent: "Decline", dataset: { act: "decline-suggestion" }, onclick: () => void review.decline().then((ok) => ok && close()) }) : null;
+  const dropDraftAndClose = (): void => {
+    draftHold = true;
+    window.clearTimeout(draftTimer);
+    void clearDraft(draftName);
+    close();
+  };
+  const declineBtn = review ? h("button", { type: "button", className: "ghost danger", textContent: "Decline", dataset: { act: "decline-suggestion" }, onclick: () => void review.decline().then((ok) => ok && dropDraftAndClose()) }) : null;
   const closeBtn = h("button", { type: "button", className: "ghost", textContent: "Close" });
 
   const simpRange = h("input", { type: "range", min: "0", max: "100", value: "30", ariaLabel: "Simplify tolerance" });
@@ -719,12 +725,12 @@ export function openEditor(o: EditorOptions): void {
         draw();
       },
     },
+    beforeOn: () => (commentTool.active() ? commentTool.toggle(false) : Promise.resolve(true)),
     onToggle: (on) => {
       if (on) {
         drawing = null;
         closeCombine(true);
       }
-      if (on) commentTool.toggle(false);
       canvas.style.cursor = on ? "crosshair" : tool === "select" ? "default" : "crosshair";
       changed();
     },
@@ -748,9 +754,9 @@ export function openEditor(o: EditorOptions): void {
         draw();
       },
     },
+    beforeOn: () => (pinTool.active() ? pinTool.toggle(false) : Promise.resolve(true)),
     onToggle: (on) => {
       if (on) {
-        pinTool.toggle(false);
         drawing = null;
         closeCombine(true);
       }
@@ -945,9 +951,20 @@ export function openEditor(o: EditorOptions): void {
     ringCache.version = -1;
     draw();
   });
-  if (map) void loadMapImage(map, 2048).then((i) => ((img = i), (imgW = 2048), draw()), () => setMsg("The map image isn't deployed yet; you can still draw.", "error"));
+  if (map)
+    void loadMapImage(map, 2048).then(
+      (i) => {
+        if (!dlg.isConnected) return;
+        img = i;
+        imgW = 2048;
+        draw();
+      },
+      () => {
+        if (dlg.isConnected) setMsg("The map image isn't deployed yet; you can still draw.", "error");
+      },
+    );
   function maybeUpgrade(): void {
-    if (!map || upgrading) return;
+    if (!map || upgrading || !dlg.isConnected) return;
     const need = 360 * view.k * (window.devicePixelRatio || 1);
     const want = need >= 6000 ? 8192 : need >= 3000 ? 4096 : 2048;
     const pick = nextTier(TEXTURE_WIDTHS.filter((w) => map.sizes[`${w}`]).map((w) => ({ w, url: "" })), imgW, want, deviceLimit(false));
@@ -956,9 +973,10 @@ export function openEditor(o: EditorOptions): void {
     upgrading = true;
     void loadMapImage(map, w).then(
       (i) => {
+        upgrading = false;
+        if (!dlg.isConnected) return;
         img = i;
         imgW = w;
-        upgrading = false;
         draw();
         maybeUpgrade(); // 8192 after 4096, if still zoomed in that far
       },
@@ -1002,6 +1020,7 @@ export function openEditor(o: EditorOptions): void {
     }
   }
   function maybeTiles(): void {
+    if (!dlg.isConnected) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     // Once any tile level is wanted, go all the way to the finest one (16384 shows while 32768 loads),
     // whatever the screen: tracing borders wants the sharpest map, not the one that just fills the pixels.
@@ -1036,9 +1055,10 @@ export function openEditor(o: EditorOptions): void {
       im.src = tileUrl(tileLevels[l], c, r);
       void im.decode().then(
         () => {
+          tileFlight.delete(key);
+          if (!dlg.isConnected) return;
           tileCache.set(key, { img: im, level: l, c, r }, keep);
           tileVersion++;
-          tileFlight.delete(key);
           draw(); // the render calls maybeTiles again for the next ones
         },
         () => {
@@ -1220,6 +1240,7 @@ export function openEditor(o: EditorOptions): void {
   /* ── Rendering ── */
   let raf = 0;
   function draw(): void {
+    if (!dlg.isConnected) return;
     if (!raf) raf = requestAnimationFrame(render);
   }
   function offsets(): number[] {
@@ -1394,6 +1415,7 @@ export function openEditor(o: EditorOptions): void {
   }
   function render(): void {
     raf = 0;
+    if (!dlg.isConnected) return;
     syncLayerBar();
     const { w, h: hh } = size();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -2444,9 +2466,9 @@ export function openEditor(o: EditorOptions): void {
     changed();
   }
   function removeFolder(k: number): void {
-    const shifted = [...folded].map((v) => (v > k ? v - 1 : v)).filter((v) => v !== k || !folded.has(k));
+    const shifted = [...folded].filter((v) => v !== k).map((v) => (v > k ? v - 1 : v));
     folded.clear();
-    for (const v of shifted) if (v !== k) folded.add(v);
+    for (const v of shifted) folded.add(v);
     const n = hist.state.styles.filter((v) => v === k).length;
     hist.apply("Remove colour", live ? removeLiveEntry(hist.state, k) : removeLegendEntry(hist.state, k));
     setMsg(n ? `Colour removed; its ${n === 1 ? "part goes" : `${n} parts go`} to ${live ? "their region's own colour" : entryName(OWN_COLOUR)}.` : "Colour removed.", "ok");
@@ -2786,30 +2808,38 @@ export function openEditor(o: EditorOptions): void {
   const lineTarget = () => target === "split" || target === "border";
   /** The drawing tool Add part, Cut and Split use: freehand until the polygon tool is picked. */
   let drawTool: "polygon" | "freehand" = "freehand";
+  const afterPlaceTools = (fn: () => void): void => {
+    if (!pinTool.active() && !commentTool.active()) return fn();
+    void (async () => {
+      if (pinTool.active() && !(await pinTool.toggle(false))) return;
+      if (commentTool.active() && !(await commentTool.toggle(false))) return;
+      fn();
+    })();
+  };
   function setTool(t: Tool): void {
-    if (pinTool.active()) pinTool.toggle(false);
-    if (commentTool.active()) commentTool.toggle(false);
-    if (drawing && t !== "polygon" && !(t === "freehand" && keepOpen)) drawing = null;
-    tool = t;
-    if (t === "polygon" || t === "freehand") drawTool = t;
-    if (t !== "polygon" && t !== "freehand") target = "part";
-    canvas.style.cursor = t === "select" ? "default" : "crosshair";
-    toggleSimplify(false);
-    closeCombine(true);
-    changed();
+    afterPlaceTools(() => {
+      if (drawing && t !== "polygon" && !(t === "freehand" && keepOpen)) drawing = null;
+      tool = t;
+      if (t === "polygon" || t === "freehand") drawTool = t;
+      if (t !== "polygon" && t !== "freehand") target = "part";
+      canvas.style.cursor = t === "select" ? "default" : "crosshair";
+      toggleSimplify(false);
+      closeCombine(true);
+      changed();
+    });
   }
   function startDraw(t: DrawTarget): void {
-    if (pinTool.active()) pinTool.toggle(false);
-    if (commentTool.active()) commentTool.toggle(false);
-    closeCombine(true);
-    if ((t === "cut" || t === "split" || t === "border") && !parts().length) return setMsg(`Draw a part first, then ${t === "border" ? "draw province borders in it" : `${t} it`}.`, "error");
-    selLine = -1;
-    target = t;
-    drawing = null;
-    tool = drawTool;
-    canvas.style.cursor = "crosshair";
-    setMsg("");
-    changed();
+    afterPlaceTools(() => {
+      closeCombine(true);
+      if ((t === "cut" || t === "split" || t === "border") && !parts().length) return setMsg(`Draw a part first, then ${t === "border" ? "draw province borders in it" : `${t} it`}.`, "error");
+      selLine = -1;
+      target = t;
+      drawing = null;
+      tool = drawTool;
+      canvas.style.cursor = "crosshair";
+      setMsg("");
+      changed();
+    });
   }
 
   /** Closes the open freehand line into an outline (a stroke overshooting the start is trimmed back to the loop). */
@@ -3628,8 +3658,12 @@ export function openEditor(o: EditorOptions): void {
       // Pinch: abandon whatever the first finger started.
       if (drag && drag.kind !== "pan" && hist.dragging) hist.cancel();
       drag = null;
+      problem = null;
+      dragBase = null;
+      snapHint = null;
       const [a, b] = [...pointers.values()];
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+      draw();
       return;
     }
     if (e.button === 2) return;
@@ -4044,8 +4078,14 @@ export function openEditor(o: EditorOptions): void {
   canvas.addEventListener("dblclick", (e) => {
     if (tool !== "polygon" || !drawing) return;
     e.preventDefault();
-    // The double-click's second click added a point on top of the previous one; drop it.
-    const pts = drawing.filter((p, i) => i === 0 || Math.hypot(sx(p[0]) - sx(drawing![i - 1][0]), sy(p[1]) - sy(drawing![i - 1][1])) > 3);
+    // The double-click's second click added a point on top of the previous one; drop only that trailing duplicate so traced border vertices stay intact.
+    const pts = drawing.slice();
+    while (pts.length >= 2) {
+      const a = pts[pts.length - 2];
+      const b = pts[pts.length - 1];
+      if (Math.hypot(sx(b[0]) - sx(a[0]), sy(b[1]) - sy(a[1])) > 3) break;
+      pts.pop();
+    }
     if (lineTarget()) {
       if (pts.length >= 2) finishLine(pts);
     } else if (pts.length >= 3) finishRing(pts);
@@ -4119,7 +4159,8 @@ export function openEditor(o: EditorOptions): void {
     }
     if ((e.key === "i" || e.key === "I") && !mod && !e.altKey) {
       e.preventDefault();
-      return pinTool.toggle();
+      void pinTool.toggle();
+      return;
     }
     if (mod && e.key.toLowerCase() === "z") {
       e.preventDefault();
@@ -4271,6 +4312,18 @@ export function openEditor(o: EditorOptions): void {
    * The file for state `s` saved as region `fid`, without who saved it when (the caller adds that), or
    * why it can't be saved.
    */
+  /** Groups with nothing in them are not saved; a nameless one is named after its first member. */
+  const cleanLayerGroups = (gs: LayerGroup[]): LayerGroup[] =>
+    gs
+      .filter((g) => g.regions.length)
+      .slice(0, GROUPS_MAX)
+      .map((g) => ({
+        name: (g.name.trim() || regionName(g.regions[0].id)).slice(0, GROUP_NAME_MAX),
+        regions: g.regions.map((e) => ({ id: e.id, ...(e.label?.trim() ? { label: e.label.trim().slice(0, LEGEND_LABEL_MAX) } : {}), ...(underFill(e.fill) !== undefined ? { fill: underFill(e.fill) } : {}) })),
+        ...(typeof g.on === "boolean" ? { on: g.on } : {}),
+        ...(underFill(g.fill) !== undefined ? { fill: underFill(g.fill) } : {}),
+      }));
+
   function featureOf(s: EditorState, fid: string): RegionFeature | string {
     const { geometry, partLegend, partLabels, partLabelHidden, partOccupied, partLocked } = toStyledGeometry(s.parts, s.styles, s.labels, s.contested, s.locked, s.labelHidden);
     const provinceLines = storedLines(s.lines ?? []);
@@ -4280,16 +4333,7 @@ export function openEditor(o: EditorOptions): void {
     ];
     if (errs.length) return errs[0];
     const props = s.props;
-    // Groups with nothing in them are not saved; a nameless one is named after its first member.
-    const keptGroups = (props.layerGroups ?? [])
-      .filter((g) => g.regions.length)
-      .slice(0, GROUPS_MAX)
-      .map((g) => ({
-        name: (g.name.trim() || regionName(g.regions[0].id)).slice(0, GROUP_NAME_MAX),
-        regions: g.regions.map((e) => ({ id: e.id, ...(e.label?.trim() ? { label: e.label.trim().slice(0, LEGEND_LABEL_MAX) } : {}), ...(underFill(e.fill) !== undefined ? { fill: underFill(e.fill) } : {}) })),
-        ...(typeof g.on === "boolean" ? { on: g.on } : {}),
-        ...(underFill(g.fill) !== undefined ? { fill: underFill(g.fill) } : {}),
-      }));
+    const keptGroups = cleanLayerGroups(props.layerGroups ?? []);
     const keptPinGroups = (props.pinGroups ?? [])
       .filter((g) => g.pinMaps.length)
       .slice(0, GROUPS_MAX)
@@ -4338,6 +4382,7 @@ export function openEditor(o: EditorOptions): void {
     if (!(await pinTool.okToLeave())) return;
     if (live) return saveLive();
     const s = hist.state;
+    const snap = JSON.stringify(s);
     if (isNew) {
       if (o.takenIds.has(id)) {
         // Someone saved a region with this id since the editor opened: take the next free one.
@@ -4361,7 +4406,7 @@ export function openEditor(o: EditorOptions): void {
       setMsg("Sending…");
       try {
         await propose.send(feature, note);
-        saved = JSON.stringify(hist.state);
+        saved = snap;
         setMsg("Suggestion sent. The people who can edit this region will see it in their Regions tab. Sending again replaces it.", "ok");
       } catch (e) {
         setMsg((e as Error).message, "error");
@@ -4383,8 +4428,8 @@ export function openEditor(o: EditorOptions): void {
       sha = await gitBlobSha(text);
       isNew = false;
       o.takenIds.add(id);
-      saved = JSON.stringify(hist.state);
-      draftSync(true);
+      saved = snap;
+      draftSync(!dirty());
       setMsg(`Saved in commit ${commitSha.slice(0, 7)} to ${o.gh.branch}.`, "ok");
       syncPanel();
       if (review) await review.accepted().catch(() => setMsg(`Saved in commit ${commitSha.slice(0, 7)}, but the suggestion couldn't be marked as accepted. Close it in the Regions tab.`, "error"));
@@ -4410,6 +4455,7 @@ export function openEditor(o: EditorOptions): void {
 
   async function saveLive(): Promise<void> {
     if (!live) return;
+    const snap = JSON.stringify(hist.state);
     const changedNow = liveChanged();
     const bad = changedNow.find((x) => x.problem);
     if (bad) return setMsg(bad.problem!, "error");
@@ -4446,8 +4492,8 @@ export function openEditor(o: EditorOptions): void {
       } else {
         const lp = link.feature.properties;
         const made = link.sha && lp.createdBy ? { ...(lp.created ? { created: lp.created } : {}), createdBy: lp.createdBy } : { created: stamp(), createdBy: account() };
-        const groups = groupsNow().filter((g) => g.regions.length);
-        const core: RegionFeature = { ...r.feature, properties: { ...(lp.name ? { name: lp.name } : {}), ...r.feature.properties, linked: live.map((x) => x.id), ...(groups.length ? { layerGroups: structuredClone(groups) } : {}), ...(names ? { linkedNames: names } : {}), ...made } };
+        const groups = cleanLayerGroups(groupsNow());
+        const core: RegionFeature = { ...r.feature, properties: { ...(lp.name ? { name: lp.name } : {}), ...r.feature.properties, linked: live.map((x) => x.id), ...(groups.length ? { layerGroups: groups } : {}), ...(names ? { linkedNames: names } : {}), ...made } };
         const strip = (f: RegionFeature) => {
           const rest = { ...f.properties };
           delete rest.updated;
@@ -4501,8 +4547,8 @@ export function openEditor(o: EditorOptions): void {
         }
         done += chunk.length;
       }
-      saved = JSON.stringify(hist.state);
-      draftSync(true);
+      saved = snap;
+      draftSync(!dirty());
       void o.afterCommit(lastSha);
       setMsg(`Saved ${ids.length > 6 ? `${ids.length} regions` : ids.join(", ")} in ${chunks.length > 1 ? `${chunks.length} commits` : `commit ${lastSha.slice(0, 7)}`} to ${o.gh.branch}.${linkWarning}`, linkWarning ? "error" : "ok");
       syncPanel();
@@ -4521,22 +4567,22 @@ export function openEditor(o: EditorOptions): void {
   }
 
   /** Opens the editor again on another set of regions, keeping unsaved changes of the ones that stay. */
-  function reopen(sources: NonNullable<EditorOptions["live"]>["sources"]): void {
+  function reopen(sources: NonNullable<EditorOptions["live"]>["sources"], keepLinkEdits = true): void {
     if (!o.live) return;
     // The new editor (other set of regions) keeps its own draft; this set's is stale.
     draftHold = true;
     window.clearTimeout(draftTimer);
     void clearDraft(draftName);
     // Names of the linked region's own that haven't been saved yet come along.
-    if (link) {
+    if (link && keepLinkEdits) {
       const names = linkedNamesOf(hist.state, liveSources);
       const props = { ...link.feature.properties };
       delete props.linkedNames;
       delete props.under;
       delete props.underTitle;
       delete props.layerGroups;
-      const groups = groupsNow().filter((g) => g.regions.length);
-      link.feature = { ...link.feature, properties: { ...props, ...(groups.length ? { layerGroups: structuredClone(groups) } : {}), ...(names ? { linkedNames: names } : {}) } };
+      const groups = cleanLayerGroups(groupsNow());
+      link.feature = { ...link.feature, properties: { ...props, ...(groups.length ? { layerGroups: groups } : {}), ...(names ? { linkedNames: names } : {}) } };
     }
     close();
     const ids = new Set(sources.map((x) => x.id));
@@ -4552,15 +4598,24 @@ export function openEditor(o: EditorOptions): void {
     );
     if (!reload || !live) return setMsg("Not saved. The version on GitHub is newer.", "error");
     try {
-      const fresh = await Promise.all(
-        live.map(async (x) => {
-          const f = await o.gh.readFile(regionPath(x.id)).catch(() => null);
-          return f ? { id: x.id, sha: f.sha, feature: JSON.parse(f.text) as RegionFeature } : null;
-        }),
-      );
+      const [fresh, freshLink] = await Promise.all([
+        Promise.all(
+          live.map(async (x) => {
+            const f = await o.gh.readFile(regionPath(x.id)).catch(() => null);
+            return f ? { id: x.id, sha: f.sha, feature: JSON.parse(f.text) as RegionFeature } : null;
+          }),
+        ),
+        link ? o.gh.readFile(regionPath(link.id)).catch(() => null) : Promise.resolve(null),
+      ]);
       const kept = fresh.filter((x): x is NonNullable<typeof x> => !!x);
-      if (!kept.length) return close();
-      reopen(kept);
+      if (link && freshLink) {
+        link.sha = freshLink.sha;
+        link.feature = JSON.parse(freshLink.text) as RegionFeature;
+      } else if (link && link.sha) {
+        link.sha = null;
+      }
+      if (!kept.length) return dropDraftAndClose();
+      reopen(kept, false);
     } catch (e) {
       setMsg((e as Error).message, "error");
     }
@@ -4639,7 +4694,7 @@ export function openEditor(o: EditorOptions): void {
       "Keep editing",
     );
     if (!reload) return setMsg("Not saved. The version on GitHub is newer.", "error");
-    if (gone) return close();
+    if (gone) return dropDraftAndClose();
     try {
       const f = await o.gh.readFile(regionPath(id));
       const fresh = JSON.parse(f.text) as RegionFeature;

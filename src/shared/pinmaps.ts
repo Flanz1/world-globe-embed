@@ -76,7 +76,10 @@ export function checkPinMaps(f: unknown): string[] {
     }
     if (typeof m.slot !== "string" || !PINMAP_ID.test(m.slot)) errs.push(`${where}.slot must be a slot id.`);
   }
-  for (const k of file.folders) for (const id of k.regions ?? []) if (typeof id === "string" && !ids.has(id)) errs.push(`The folder "${k.id}" lists the pin map "${id}", which doesn't exist.`);
+  for (const k of file.folders) {
+    if (!k || typeof k !== "object" || !Array.isArray(k.regions)) continue;
+    for (const id of k.regions) if (typeof id === "string" && !ids.has(id)) errs.push(`The folder "${k.id}" lists the pin map "${id}", which doesn't exist.`);
+  }
   return errs;
 }
 

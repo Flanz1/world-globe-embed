@@ -106,6 +106,9 @@ if (regionId !== null) {
       // The admin page sends the region it's editing; only same-origin messages from the parent count.
       const subs: ((r: RegionData, centre: boolean, focus: number) => void)[] = [];
       let first: (r: RegionData) => void = () => {};
+      let resolved = false;
+      let pending: { r: RegionData; centre: boolean; focus: number } | null = null;
+      let seq = 0;
       regionData = new Promise((res) => (first = res));
       // The edited region's underlays (RegionMessage.under), kept between messages.
       let under: { regions: RegionData[]; clip: boolean } = { regions: [], clip: true };
@@ -128,12 +131,29 @@ if (regionId !== null) {
           previewLayers.hidden = Array.isArray(u.hidden) ? u.hidden.filter((x: unknown): x is string => typeof x === "string") : [];
         }
         const r = under.regions.length ? mergeRegions([...under.regions, own], under.clip) : own;
-        first(r);
         const f = e.data.focus;
         const focus = typeof f === "number" && Number.isInteger(f) && f >= 0 && f < 1000 ? f : -1;
-        for (const cb of subs) cb(r, e.data.centre === true, focus);
+        const centre = e.data.centre === true;
+        seq++;
+        if (!resolved) {
+          resolved = true;
+          first(r);
+        } else if (!subs.length) {
+          pending = { r, centre, focus };
+        }
+        for (const cb of subs) cb(r, centre, focus);
       });
-      subscribe = (cb) => void subs.push(cb);
+      subscribe = (cb) => {
+        subs.push(cb);
+        if (pending) {
+          const p = pending;
+          const at = seq;
+          pending = null;
+          void regionData.then(() => {
+            if (seq === at) cb(p.r, p.centre, p.focus);
+          });
+        }
+      };
     } else {
       // Starts now, in parallel with the first texture.
       const load = (id: string): Promise<RegionData | null> =>
@@ -185,7 +205,7 @@ if (regionId !== null) {
                 ...Object.fromEntries(stackUnder.map((s) => [underId(s), s.label ?? ""])),
               },
               title: "",
-              own: false,
+              own: true,
               hidden: stackUnder.filter((s) => !s.on).map(underId),
             },
           }
@@ -197,7 +217,7 @@ if (regionId !== null) {
                 : {},
               title: "",
               ...(under.length && entry?.lg?.length ? { groups: entry.lg } : {}),
-              own: entry?.ot === true,
+              own: !under.length || entry?.ot === true,
               hidden: under.length ? under.filter((e, i) => (e.on === undefined ? i > 0 : !e.on)).map((e) => e.id) : [],
             },
           }

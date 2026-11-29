@@ -117,18 +117,23 @@ const allowedUrls = (env: Env) =>
 
 /** Whether the sign-in may send its session to `url`: only the admin page itself, never anywhere else. */
 export function returnAllowed(url: string, env: Env): boolean {
+  for (let i = 0; i < url.length; i++) {
+    const c = url.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return false;
+  }
   let u: URL;
   try {
     u = new URL(url);
   } catch {
     return false;
   }
-  if (u.username || u.password) return false;
+  if (u.origin === "null" || u.username || u.password) return false;
   const clean = `${u.origin}${u.pathname}`;
   return allowedUrls(env).some((p) => {
     try {
       const a = new URL(p);
-      return u.origin === a.origin && clean.startsWith(`${a.origin}${a.pathname}`);
+      const base = `${a.origin}${a.pathname}`;
+      return u.origin === a.origin && (clean === base || clean.startsWith(base.endsWith("/") ? base : `${base}/`));
     } catch {
       return false;
     }
@@ -157,6 +162,23 @@ async function readJson<T>(r: Response | Request): Promise<T> {
     return (await r.json()) as T;
   } catch {
     return {} as T;
+  }
+}
+
+async function readObject(r: Request): Promise<Record<string, unknown>> {
+  try {
+    const v: unknown = await r.json();
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function decodeParam(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    throw new HttpError(400, "Bad URL.");
   }
 }
 
@@ -289,10 +311,11 @@ async function authLogin(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const ret = url.searchParams.get("return") ?? "";
   if (!returnAllowed(ret, env)) return new Response("This sign-in link doesn't come from the admin page.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  const normalizedRet = new URL(ret).href;
   // The admin page keeps a random value for this tab and gets it back with the session, so a session link from somewhere else is refused.
   const tab = url.searchParams.get("nonce") ?? "";
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(tab)) return new Response("This sign-in link doesn't come from the admin page.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-  const state = await sign({ r: ret, n: nonce(), c: tab, ...(url.searchParams.get("remember") === "1" ? { m: 1 } : {}), exp: Math.floor(Date.now() / 1000) + 600 }, env.SESSION_KEY);
+  const state = await sign({ r: normalizedRet, n: nonce(), c: tab, ...(url.searchParams.get("remember") === "1" ? { m: 1 } : {}), exp: Math.floor(Date.now() / 1000) + 600 }, env.SESSION_KEY);
   const to = new URL(`${WEB}/login/oauth/authorize`);
   to.searchParams.set("client_id", env.APP_CLIENT_ID);
   to.searchParams.set("redirect_uri", new URL("/auth/callback", url).href);
@@ -304,8 +327,10 @@ async function authLogin(req: Request, env: Env): Promise<Response> {
 async function authCallback(req: Request, env: Env, up: Upstream): Promise<Response> {
   const url = new URL(req.url);
   const st = await verify<{ r: string; c?: string; m?: 1; exp: number }>(url.searchParams.get("state") ?? "", env.SESSION_KEY);
-  if (!st || !returnAllowed(st.r, env)) return new Response("This sign-in link has expired. Go back to the admin page and sign in again.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-  const back = (fragment: string) => new Response(null, { status: 302, headers: { Location: `${st.r.split("#")[0]}#${fragment}&nonce=${st.c ?? ""}`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  if (!st || typeof st.r !== "string" || !returnAllowed(st.r, env)) return new Response("This sign-in link has expired. Go back to the admin page and sign in again.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  const retUrl = new URL(st.r);
+  retUrl.hash = "";
+  const back = (fragment: string) => new Response(null, { status: 302, headers: { Location: `${retUrl.href}#${fragment}&nonce=${encodeURIComponent(st.c ?? "")}`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
   const code = url.searchParams.get("code");
   if (!code) return back(`signin-error=${encodeURIComponent("GitHub sign-in was cancelled.")}`);
   const tok = await up(`${WEB}/login/oauth/access_token`, {
@@ -467,11 +492,13 @@ async function editingLive(req: Request, env: Env, up: Upstream): Promise<Respon
   if (!env.EDITING_ROOM) throw new HttpError(501, "Live editing notices aren't set up.");
   const [proto, token] = (req.headers.get("Sec-WebSocket-Protocol") ?? "").split(",").map((s) => s.trim());
   if (proto !== "presence" || !token) throw new HttpError(401, "You're signed out (the session expired). Sign in again.");
-  const actor = await listedActor(new Request(req.url, { headers: { Authorization: `Bearer ${token}` } }), env, up);
+  const s = await session(new Request(req.url, { headers: { Authorization: `Bearer ${token}` } }), env);
+  const actor = actorOf(s, await cachedAccess(env, up), env);
+  if (!actor) throw new HttpError(403, `${s.login} isn't on the admin list yet. Ask the site's owner to add you in the Users tab.`, { notListed: true, login: s.login });
   const room = env.EDITING_ROOM.get(env.EDITING_ROOM.idFromName("editing"));
   return room.fetch(
     new Request("https://editing-room/live", {
-      headers: { Upgrade: "websocket", "X-Editing-Actor": JSON.stringify({ id: actor.id, login: actor.login, write: canWriteAnything(actor) }) },
+      headers: { Upgrade: "websocket", "X-Editing-Actor": JSON.stringify({ id: actor.id, login: actor.login, write: canWriteAnything(actor), exp: s.exp }) },
     }),
   );
 }
@@ -506,22 +533,27 @@ async function suggestions(req: Request, env: Env, up: Upstream, p: string): Pro
     let m: RegExpExecArray | null;
     if (req.method === "GET" && p === "/proposals") return json(200, await proposals.listProposals(ctx));
     if (req.method === "POST" && p === "/proposals") {
+      const len = Number(req.headers.get("Content-Length") ?? NaN);
+      if (len > proposals.MAX_PROPOSAL_BYTES) throw new HttpError(413, "That suggestion is too big.");
       const raw = await req.text();
-      let body: { region?: unknown; feature?: unknown; note?: unknown } = {};
+      const bytes = new TextEncoder().encode(raw).length;
+      if (bytes > proposals.MAX_PROPOSAL_BYTES) throw new HttpError(413, "That suggestion is too big.");
+      let parsed: unknown;
       try {
-        body = JSON.parse(raw);
+        parsed = JSON.parse(raw);
       } catch {
         throw new HttpError(400, "Bad suggestion.");
       }
-      return json(201, await proposals.propose(ctx, body, raw.length));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpError(400, "Bad suggestion.");
+      return json(201, await proposals.propose(ctx, parsed as { region?: unknown; feature?: unknown; note?: unknown }, bytes));
     }
-    if (req.method === "GET" && (m = /^\/proposals\/([^/]+)$/.exec(p))) return json(200, await proposals.getProposal(ctx, decodeURIComponent(m[1])));
+    if (req.method === "GET" && (m = /^\/proposals\/([^/]+)$/.exec(p))) return json(200, await proposals.getProposal(ctx, decodeParam(m[1])));
     if (req.method === "POST" && (m = /^\/proposals\/([^/]+)\/(accepted|declined)$/.exec(p))) {
-      const body = m[2] === "declined" ? await readJson<{ reason?: unknown }>(req) : {};
-      return json(200, await proposals.decide(ctx, decodeURIComponent(m[1]), m[2] as "accepted" | "declined", (body as { reason?: unknown }).reason));
+      const body = m[2] === "declined" ? await readObject(req) : {};
+      return json(200, await proposals.decide(ctx, decodeParam(m[1]), m[2] as "accepted" | "declined", body.reason));
     }
     if (req.method === "DELETE" && (m = /^\/proposals\/([^/]+)$/.exec(p))) {
-      await proposals.remove(ctx, decodeURIComponent(m[1]));
+      await proposals.remove(ctx, decodeParam(m[1]));
       return new Response(null, { status: 204 });
     }
   } catch (e) {
@@ -547,10 +579,10 @@ async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): P
   try {
     let m: RegExpExecArray | null;
     if (req.method === "GET" && p === "/comments") return json(200, await comments.listComments(ctx, new URL(req.url).searchParams.get("region") ?? undefined));
-    if (req.method === "POST" && p === "/comments") return json(201, await comments.postComment(ctx, await readJson(req)));
-    if (req.method === "POST" && (m = /^\/comments\/([^/]+)\/(open|resolved)$/.exec(p))) return json(200, await comments.setStatus(ctx, decodeURIComponent(m[1]), m[2] as "open" | "resolved"));
+    if (req.method === "POST" && p === "/comments") return json(201, await comments.postComment(ctx, await readObject(req)));
+    if (req.method === "POST" && (m = /^\/comments\/([^/]+)\/(open|resolved)$/.exec(p))) return json(200, await comments.setStatus(ctx, decodeParam(m[1]), m[2] as "open" | "resolved"));
     if (req.method === "DELETE" && (m = /^\/comments\/([^/]+)$/.exec(p))) {
-      await comments.removeComment(ctx, decodeURIComponent(m[1]));
+      await comments.removeComment(ctx, decodeParam(m[1]));
       return new Response(null, { status: 204 });
     }
   } catch (e) {
@@ -785,12 +817,12 @@ async function proxy(req: Request, env: Env, up: Upstream, path: string, url: UR
       if (body.length > MAX_BLOB_REQUEST) throw new HttpError(413, "That upload part is too big.");
       return pass(await gh(env, up, `${base}/git/blobs`, { method: "POST", body }));
     }
-    const body = await readJson<Record<string, unknown>>(req);
+    const body = await readObject(req);
     if (rest === "/git/trees") {
       const tree = body.tree;
       if (typeof body.base_tree !== "string" || !Array.isArray(tree) || tree.length > MAX_CHANGED_FILES) throw new HttpError(422, "Bad tree.");
       for (const e of tree as Record<string, unknown>[]) {
-        if (typeof e?.path !== "string" || e.mode !== "100644" || e.type !== "blob" || !(e.sha === null || typeof e.sha === "string") || "content" in e)
+        if (!e || typeof e !== "object" || typeof e.path !== "string" || e.mode !== "100644" || e.type !== "blob" || !(e.sha === null || typeof e.sha === "string") || "content" in e)
           throw new HttpError(422, "Bad tree entry.");
         const why = pathKind(e.path) === "outside" ? `Only files in content/ can be changed from the admin page (not ${e.path}).` : null;
         if (why) throw new HttpError(403, why);
@@ -807,7 +839,7 @@ async function proxy(req: Request, env: Env, up: Upstream, path: string, url: UR
   if (method === "PATCH" && (m = /^\/git\/refs\/heads\/([A-Za-z0-9._/-]{1,200})$/.exec(rest))) {
     const branch = m[1];
     if (branch !== branchOf(env)) throw new HttpError(403, `The admin API only writes to the branch ${branchOf(env)}.`);
-    const body = await readJson<{ sha?: unknown; force?: unknown }>(req);
+    const body = await readObject(req);
     if (typeof body.sha !== "string" || !/^[0-9a-f]{40}$/.test(body.sha) || body.force) throw new HttpError(422, "Bad branch update.");
     const head = (await ghJson<{ object: { sha: string } }>(env, up, `${base}/git/ref/heads/${branch}`)).object.sha;
     const commit = await ghJson<{ parents?: { sha: string }[]; author?: { email?: string } }>(env, up, `${base}/git/commits/${body.sha}`);
@@ -852,11 +884,11 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     let m: RegExpExecArray | null;
     if (req.method === "GET" && p === "/session") return withCors(await sessionInfo(req, env, up));
     if (req.method === "POST" && p === "/session/refresh") return withCors(await refreshSession(req, env));
-    if (req.method === "GET" && (m = /^\/users\/([^/]+)$/.exec(p))) return withCors(await lookupUser(req, env, up, decodeURIComponent(m[1])));
+    if (req.method === "GET" && (m = /^\/users\/([^/]+)$/.exec(p))) return withCors(await lookupUser(req, env, up, decodeParam(m[1])));
     if (req.method === "PUT" && p === "/prefs") return withCors(await savePrefs(req, env, up));
     if (req.method === "GET" && p === "/history") return withCors(await history(req, env, up, url));
     if (req.method === "GET" && p === "/waiting") return withCors(await waitingList(req, env, up));
-    if (req.method === "DELETE" && (m = /^\/waiting\/([^/]+)$/.exec(p))) return withCors(await dismissWaiting(req, env, up, m[1]));
+    if (req.method === "DELETE" && (m = /^\/waiting\/([^/]+)$/.exec(p))) return withCors(await dismissWaiting(req, env, up, decodeParam(m[1])));
     // Not wrapped in withCors: copying the response would lose its WebSocket.
     if (req.method === "GET" && p === "/editing/live") return await editingLive(req, env, up);
     if (p === "/proposals" || p.startsWith("/proposals/")) return withCors((await suggestions(req, env, up, p))!);

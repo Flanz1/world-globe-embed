@@ -173,7 +173,10 @@ export function createOverlayFilter(o: { items: OverlayItem[]; categories: Overl
   panel.addEventListener("keydown", (e) => {
     // Typing in the panel must not trigger the editor's one-key shortcuts.
     e.stopPropagation();
-    if (e.key === "Escape") toggle(false);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      toggle(false);
+    }
   });
   renderButton();
   return { button, panel, visible: (i) => pinned.has(i) || (!!byIndex.get(i) && on(byIndex.get(i)!)), close: () => toggle(false) };

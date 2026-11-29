@@ -17,8 +17,9 @@ export function renderLanding({ slots, maps }: Content): string {
 pre{white-space:pre-wrap;word-break:break-all;background:#8881;padding:.6rem;border-radius:6px;font-size:12px}li{margin-bottom:1rem}</style></head>
 <body><h1>World globe embeds</h1><p>Slots on this site. Manage them in the <a href="admin/">admin page</a> or by editing <code>content/slots.json</code>.</p>
 <ul>${rows}</ul>
-<script>for(const p of document.querySelectorAll("pre[data-slug]")){const u=new URL("v/"+p.dataset.slug+"/",location.href).href;
-p.textContent='<iframe src="'+u+'" width="100%" height="480" style="border:0;border-radius:8px;background:transparent" loading="lazy" allow="fullscreen" title="'+p.dataset.title+' globe"></iframe>'}</script>
+<script>const esc=s=>s.replace(/[&"<>]/g,c=>({"&":"&amp;",'"':"&quot;","<":"&lt;",">":"&gt;"}[c]));
+for(const p of document.querySelectorAll("pre[data-slug]")){const u=new URL("v/"+p.dataset.slug+"/",location.href).href;
+p.textContent='<iframe src="'+esc(u)+'" width="100%" height="480" style="border:0;border-radius:8px;background:transparent" loading="lazy" allow="fullscreen" title="'+esc(p.dataset.title)+' globe"></iframe>'}</script>
 </body></html>
 `;
 }

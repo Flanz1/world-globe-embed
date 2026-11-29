@@ -36,6 +36,8 @@ export interface Who {
   login: string;
   /** May this person change anything? Viewers can watch the list but never appear in it. */
   write: boolean;
+  /** When the session expires (Unix seconds). */
+  exp?: number;
 }
 
 interface Attachment extends Who {
@@ -75,13 +77,18 @@ export class PresenceRoom {
     return a && typeof a.id === "number" ? a : null;
   }
 
+  private expired(a: Attachment | null, now = this.now()): boolean {
+    return a !== null && a.exp !== undefined && now >= a.exp * 1000;
+  }
+
   /** Everyone (except `gone`) who has at least one region open. */
   list(gone?: Sock): Editing[] {
+    const now = this.now();
     const out: Editing[] = [];
     for (const ws of this.state.getWebSockets()) {
       if (ws === gone) continue;
       const a = this.att(ws);
-      if (a?.write && a.regions.length) out.push({ id: a.id, login: a.login, tab: a.tab, regions: a.regions, at: new Date(a.at).toISOString() });
+      if (a?.write && a.regions.length && !this.expired(a, now)) out.push({ id: a.id, login: a.login, tab: a.tab, regions: a.regions, at: new Date(a.at).toISOString() });
     }
     return out;
   }
@@ -105,8 +112,16 @@ export class PresenceRoom {
   async join(ws: Sock, who: Who): Promise<void> {
     this.state.acceptWebSocket(ws);
     const now = this.now();
-    const a: Attachment = { id: who.id, login: who.login, write: who.write, tab: tabId(), regions: [], at: now, seen: now };
+    const a: Attachment = { id: who.id, login: who.login, write: who.write, ...(who.exp !== undefined ? { exp: who.exp } : {}), tab: tabId(), regions: [], at: now, seen: now };
     ws.serializeAttachment(a);
+    if (this.expired(a, now)) {
+      try {
+        ws.close(4001, "Session expired.");
+      } catch {
+        /* already gone */
+      }
+      return;
+    }
     ws.send(JSON.stringify({ editing: this.list() }));
     await this.ensureSweep();
   }
@@ -115,7 +130,18 @@ export class PresenceRoom {
   message(ws: Sock, data: string): void {
     const a = this.att(ws);
     if (!a) return;
-    a.seen = this.now();
+    const now = this.now();
+    if (this.expired(a, now)) {
+      const had = a.regions.length > 0;
+      try {
+        ws.close(4001, "Session expired.");
+      } catch {
+        /* already gone */
+      }
+      if (had) this.broadcast(ws);
+      return;
+    }
+    a.seen = now;
     if (data === "ping") {
       ws.serializeAttachment(a);
       ws.send("pong");
@@ -140,13 +166,23 @@ export class PresenceRoom {
     if (had) this.broadcast(ws);
   }
 
-  /** Drops sockets that went quiet, and keeps sweeping while anyone is connected. */
+  /** Drops sockets that went quiet or whose session expired, and keeps sweeping while anyone is connected. */
   async sweep(): Promise<void> {
     const now = this.now();
     let dropped = false;
     const gone = new Set<Sock>();
     for (const ws of this.state.getWebSockets()) {
       const a = this.att(ws);
+      if (this.expired(a, now)) {
+        gone.add(ws);
+        if (a?.regions.length) dropped = true;
+        try {
+          ws.close(4001, "Session expired.");
+        } catch {
+          /* already gone */
+        }
+        continue;
+      }
       const pinged = this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
       const last = Math.max(pinged, a?.seen ?? 0);
       if (now - last > STALE_MS) {

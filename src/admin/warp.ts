@@ -16,7 +16,7 @@ import { loadMapImage } from "./images.ts";
 import { account, canEdit, currentUser } from "./session.ts";
 import { regionEntries, serialize, stamp } from "./regions.ts";
 import { pinEntries } from "./pins.ts";
-import type { GitHub, FileChange } from "./github.ts";
+import { GitHubError, type GitHub, type FileChange } from "./github.ts";
 import type { MapMeta, Slot } from "../shared/types.ts";
 import type { RegionFeature } from "../shared/region.ts";
 import { pinPath, type PinFeature } from "../shared/pins.ts";
@@ -541,8 +541,8 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   }
 
   let refitTimer = 0;
-  function changed(refit = true): void {
-    saveDraft(key, { spots, straight: options().straight, smooth: options().smoothness });
+  function changed(refit = true, persist = true): void {
+    if (persist) saveDraft(key, { spots, straight: options().straight, smooth: options().smoothness });
     if (refit) {
       const ps = pairs();
       const r = ps.length >= MIN_PAIRS ? fitWarp(ps.map((p) => p.pair), options()) : null;
@@ -767,6 +767,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       smooth.value = String(d.smooth);
       smoothVal.textContent = smooth.value;
     }
+    smooth.disabled = options().straight;
     selected = -1;
     items = itemsOf(slug, fromMap);
     void loadOld();
@@ -788,18 +789,22 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     changed();
   });
 
+  let oldLoadSeq = 0;
   async function loadOld(): Promise<void> {
-    const meta = mapOf(fromMap);
+    const seq = ++oldLoadSeq;
+    const curFrom = fromMap;
+    const meta = mapOf(curFrom);
     const name = oldHead.querySelector(".wp-old-name")!;
-    name.textContent = meta ? `${meta.name} (${meta.id})` : fromMap;
+    name.textContent = meta ? `${meta.name} (${meta.id})` : curFrom;
     oldPane.empty.hidden = true;
     let img: HTMLImageElement | null = null;
-    if (meta && fromMap !== toMap) img = await loadMapImage(meta, 4096).catch(() => null);
-    if (fromMap === toMap || !img) {
+    if (meta && curFrom !== toMap) img = await loadMapImage(meta, 4096).catch(() => null);
+    if (seq !== oldLoadSeq) return;
+    if (curFrom === toMap || !img) {
       // The old picture is gone (replaced under the same id) or never was: match the old outlines instead.
       oldPane.empty.hidden = false;
       oldPane.empty.textContent =
-        fromMap === toMap ? "These regions were drawn on this map's earlier image, which was replaced: match their outlines to the new picture." : "The old map's image isn't available: match the outlines instead.";
+        curFrom === toMap ? "These regions were drawn on this map's earlier image, which was replaced: match their outlines to the new picture." : "The old map's image isn't available: match the outlines instead.";
     }
     oldPane.setImage(img, meta?.aspect ?? toMeta?.aspect ?? 2);
   }
@@ -885,23 +890,28 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     for (let b = 0; b < batches.length; b++) {
       status.textContent = `Saving ${b + 1} of ${batches.length}…`;
       const batch = batches[b];
+      let batchSkipped: string[] = [];
       try {
         let wrote: Item[] = [];
         const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "region")} and ${plural(batch.filter((i) => i.kind === "pin").length, "pin")} from map "${fromMap}" onto "${toMap}" (${pairs().length} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
           wrote = [];
+          batchSkipped = [];
           const changes: FileChange[] = [];
           for (const it of batch) {
             let text: string;
             try {
               text = (await gh.readFile(it.path)).text;
-            } catch {
-              skipped.push(`${it.name}: it was deleted meanwhile`);
-              continue;
+            } catch (err) {
+              if (err instanceof GitHubError && err.status === 404) {
+                batchSkipped.push(`${it.name}: it was deleted meanwhile`);
+                continue;
+              }
+              throw err;
             }
             const r = rewrite(it, text, f);
             if (!r) continue;
             if ("problem" in r) {
-              skipped.push(`${it.name}: ${r.problem}`);
+              batchSkipped.push(`${it.name}: ${r.problem}`);
               continue;
             }
             changes.push({ path: it.path, content: r.content });
@@ -912,8 +922,12 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
         });
         last = sha;
         moved.push(...wrote);
+        skipped.push(...batchSkipped);
       } catch (e) {
-        if (e instanceof Nothing) continue;
+        if (e instanceof Nothing) {
+          skipped.push(...batchSkipped);
+          continue;
+        }
         failed = e as Error;
         break;
       }
@@ -939,9 +953,10 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       alert.replaceChildren(h("p", { className: "small", textContent: `Not moved: ${[...bad.map((b) => `${b.item.name}: ${b.problem}`), ...skipped].join("; ")}.` }));
     }
     status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "region")} and ${plural(moved.filter((i) => i.kind === "pin").length, "pin")} onto ${toMap}.` : failed ? "" : "Nothing needed moving.";
-    if (moved.length && !failed && go.every((i) => movedSet.has(i.path))) saveDraft(key, null);
+    const cleared = moved.length > 0 && !failed && go.every((i) => movedSet.has(i.path));
+    if (cleared) saveDraft(key, null);
     warped = new Map();
-    changed();
+    changed(true, !cleared);
     status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "region")} and ${plural(moved.filter((i) => i.kind === "pin").length, "pin")} onto ${toMap}.` : status.textContent;
     if (last) await deps.afterCommit(last);
   }
