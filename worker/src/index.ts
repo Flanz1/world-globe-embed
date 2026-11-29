@@ -24,7 +24,7 @@ export class EditingRoom {
 
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket.", { status: 426 });
-    let who: Who | null = null;
+    let who: Who | null;
     try {
       who = JSON.parse(req.headers.get("X-Editing-Actor") ?? "null") as Who | null;
     } catch {
