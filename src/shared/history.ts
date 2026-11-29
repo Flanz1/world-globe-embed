@@ -34,3 +34,27 @@ export function regionIdOf(path: string): string | null {
   const m = /^content\/regions\/([^/]+)\.json$/.exec(path);
   return m ? m[1] : null;
 }
+
+/**
+ * Written by the admin API at the end of every commit the admin/editor page makes. It is how the Deploys list tells a
+ * deploy that came from the page (a map or region save) from one caused by a code push: author and committer can't,
+ * because a developer's own commits carry the same noreply address.
+ */
+export const PAGE_COMMIT_TRAILER = "Made-with: admin-page";
+
+/** The commit message with the page trailer appended (once). */
+export const withPageTrailer = (message: string): string => (isPageCommit(message) ? message : `${message.replace(/\s+$/, "")}\n\n${PAGE_COMMIT_TRAILER}`);
+
+/** Was this commit made by the admin/editor page? */
+export const isPageCommit = (message: string | null | undefined): boolean => (message ?? "").split("\n").some((l) => l.trim() === PAGE_COMMIT_TRAILER);
+
+/** The message as people wrote it, without the page trailer. */
+export const withoutPageTrailer = (message: string): string => message.split("\n").filter((l) => l.trim() !== PAGE_COMMIT_TRAILER).join("\n").replace(/\s+$/, "");
+
+/**
+ * The workflow runs the Deploys list shows: pushes of commits the page made. Scheduled and manually started runs carry
+ * the branch's latest commit message, so a nightly run after a page save would otherwise look like the page's own.
+ */
+export function pageRuns<T extends { event?: string; head_commit?: { message: string } | null }>(runs: T[]): T[] {
+  return runs.filter((r) => r.event === "push" && isPageCommit(r.head_commit?.message));
+}
