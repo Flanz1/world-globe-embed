@@ -137,6 +137,41 @@ describe("categories", () => {
       expect(removeCategory(nested, "kingdoms").categories.find((k) => k.id === "cities")!.parent).toBeUndefined();
     });
 
+    it("deleting a folder disambiguates promoted children whose names collide with siblings", () => {
+      const long = "A".repeat(60);
+      const colliding: CategoriesFile = {
+        categories: [
+          { id: "seas", name: "Seas", regions: [] },
+          { id: "seas-top-2", name: "Seas (2)", regions: [] },
+          { id: "long-top", name: long, regions: [] },
+          { id: "kingdoms", name: "Kingdoms", regions: [] },
+          { id: "inner-seas", name: "seas", regions: [], parent: "kingdoms" },
+          { id: "inner-long", name: long, regions: [], parent: "kingdoms" },
+        ],
+      };
+      expect(checkCategories(colliding)).toEqual([]);
+      const next = removeCategory(colliding, "kingdoms");
+      expect(checkCategories(next)).toEqual([]);
+      expect(next.categories.find((k) => k.id === "inner-seas")!.name).toBe("seas (3)");
+      const promotedLong = next.categories.find((k) => k.id === "inner-long")!.name;
+      expect(promotedLong.length).toBeLessThanOrEqual(60);
+      expect(promotedLong).toMatch(/ \(2\)$/);
+
+      // A promoted sibling that already owns "Cities (2)" keeps its name while the colliding child takes "Cities (3)".
+      const multi: CategoriesFile = {
+        categories: [
+          { id: "cities-top", name: "Cities", regions: [] },
+          { id: "parent", name: "Parent", regions: [] },
+          { id: "c1", name: "Cities", regions: [], parent: "parent" },
+          { id: "c2", name: "Cities (2)", regions: [], parent: "parent" },
+        ],
+      };
+      const afterMulti = removeCategory(multi, "parent");
+      expect(checkCategories(afterMulti)).toEqual([]);
+      expect(afterMulti.categories.find((k) => k.id === "c1")!.name).toBe("Cities (3)");
+      expect(afterMulti.categories.find((k) => k.id === "c2")!.name).toBe("Cities (2)");
+    });
+
     it("↑ and ↓ move a folder among its siblings only", () => {
       expect(childrenOf(shiftCategory(nested, "seas", -1), null).map((k) => k.id)).toEqual(["seas", "kingdoms"]);
       expect(shiftCategory(nested, "cities", 1)).toEqual(nested); // the only one in Kingdoms

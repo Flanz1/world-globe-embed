@@ -105,7 +105,7 @@ async function writeAll(c: CommentCtx, all: Comment[]): Promise<void> {
 
 async function find(c: CommentCtx, id: string): Promise<{ all: Comment[]; m: Comment }> {
   if (!ID.test(id)) throw new CommentError(400, "Bad comment id.");
-  const all = await readAll(c);
+  const all = prune(await readAll(c));
   const m = all.find((x) => x.id === id);
   if (!m) throw new CommentError(404, "That comment is gone (it may have been deleted or expired).");
   return { all, m };
@@ -114,7 +114,7 @@ async function find(c: CommentCtx, id: string): Promise<{ all: Comment[]; m: Com
 /** The comments this person may see (their own, and those on regions they may edit), newest first. One region, or all of them. */
 export async function listComments(c: CommentCtx, region?: string): Promise<Comment[]> {
   if (region !== undefined && !REGION.test(region)) throw new CommentError(400, "Bad region id.");
-  return (await readAll(c))
+  return prune(await readAll(c))
     .filter((m) => (!region || m.region === region) && seen(c, m))
     .sort((a, b) => b.at.localeCompare(a.at));
 }
