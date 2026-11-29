@@ -170,6 +170,23 @@ describe("admin API sign-in", () => {
     expect(returnAllowed("https://evil.example/?https://flanz1.github.io/world-globe-embed/admin/", env)).toBe(false);
     expect(returnAllowed("https://user:pw@flanz1.github.io/world-globe-embed/admin/", env)).toBe(false);
     expect(returnAllowed("javascript:alert(1)", env)).toBe(false);
+    // An ADMIN_URLS entry without trailing slash must not match sibling prefixes like /admin-evil.
+    const noSlash = { ...env, ADMIN_URLS: "https://flanz1.github.io/world-globe-embed/admin" };
+    expect(returnAllowed("https://flanz1.github.io/world-globe-embed/admin", noSlash)).toBe(true);
+    expect(returnAllowed("https://flanz1.github.io/world-globe-embed/admin/index.html", noSlash)).toBe(true);
+    expect(returnAllowed("https://flanz1.github.io/world-globe-embed/admin-evil", noSlash)).toBe(false);
+    // Raw control characters (CRLF/tab) in return URLs are rejected.
+    expect(returnAllowed(`${ADMIN}?x=1\r\nSet-Cookie: a=1`, env)).toBe(false);
+    expect(returnAllowed(`${ADMIN}?x=1\t`, env)).toBe(false);
+  });
+
+  it("refuses CRLF in return URLs during login and callback without throwing 500", async () => {
+    const NONCE = "n".repeat(24);
+    const badLogin = await call(`${API}/auth/login?return=${encodeURIComponent(`${ADMIN}?x=1\r\nSet-Cookie: a=1`)}&nonce=${NONCE}`);
+    expect(badLogin.status).toBe(400);
+    const badState = await sign({ r: `${ADMIN}?x=1\r\nSet-Cookie: a=1`, c: NONCE, exp: Math.floor(Date.now() / 1000) + 600 }, KEY);
+    const badCb = await call(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}&state=${encodeURIComponent(badState)}`);
+    expect(badCb.status).toBe(400);
   });
 
   it("signs in through GitHub and hands the admin page a session for that account", async () => {
@@ -274,7 +291,7 @@ describe("admin API sign-in", () => {
         headers: { Upgrade: "websocket", Origin: new URL(ADMIN).origin, ...(a ? { "Sec-WebSocket-Protocol": `presence, ${await session(a)}` } : {}), ...headers },
       });
     expect((await ws(ANN)).status).toBe(200);
-    expect(JSON.parse(seen[0].headers.get("X-Editing-Actor")!)).toEqual({ id: ANN.id, login: ANN.login, write: true });
+    expect(JSON.parse(seen[0].headers.get("X-Editing-Actor")!)).toEqual({ id: ANN.id, login: ANN.login, write: true, exp: expect.any(Number) });
     expect(seen[0].headers.get("Upgrade")).toBe("websocket");
     // No token, a forged one, someone not on the list, another site, or no upgrade: never reaches the room.
     expect((await ws(null)).status).toBe(401);
@@ -373,6 +390,9 @@ describe("admin API permissions", () => {
     expect(await tryCommit(mgr, [put("content/regions/ann-land.json", region("ann-land", BO, MANAGER, { color: "#abcdef" }))])).toMatch(/can't edit/);
     // Regions with no creator recorded can be handed to their real author.
     expect(await tryCommit(mgr, [put("content/regions/old-land.json", region("old-land", SIMON, MANAGER))])).toBeNull();
+    // ...but an admin without Edit others' regions cannot transfer someone else's region to themselves.
+    expect(await tryCommit(mgr, [put("content/regions/ann-land.json", region("ann-land", MANAGER, MANAGER))])).toMatch(/transfer "ann-land" to yourself/);
+    expect(await tryCommit(mgr, [put("content/regions/old-land.json", region("old-land", MANAGER, MANAGER))])).toMatch(/transfer "old-land" to yourself/);
     // The owner can too.
     expect(await tryCommit(await client(OWNER), [put("content/regions/old-land.json", region("old-land", ANN, OWNER))])).toBeNull();
   });
@@ -386,6 +406,9 @@ describe("admin API permissions", () => {
     expect(mock.read("main", "content/regions/mixed.json")).toBeNull();
     const simon = await client(SIMON);
     expect(await tryCommit(simon, [put("content/incoming/x.webp", "RIFF"), put("content/slots.json", '{"slots":{}}\n')])).toBeNull();
+    // Deleting content/slots.json is refused even for people with Maps & slots or the owner.
+    expect(await tryCommit(simon, [del("content/slots.json")])).toMatch(/slots\.json can't be deleted/);
+    expect(await tryCommit(await client(OWNER), [del("content/slots.json")])).toMatch(/slots\.json can't be deleted/);
   });
 
   it("never writes outside content/, not even for the owner", async () => {
@@ -859,6 +882,45 @@ describe("admin API hardening", () => {
     expect(await tryCommit(owner, [put("content/maps/new-map.json", map("other-id"))])).toMatch(/must have the id "new-map"/);
     expect(await tryCommit(owner, [put("content/maps/new-map.json", map("new-map")), put("content/slots.json", JSON.stringify({ slots: { aerthos: { map: "new-map" } } }))])).toBeNull();
   });
+
+  it("handles null/non-object JSON bodies and malformed percent-encoding without returning 500", async () => {
+    const annHdr = { ...(await bearer(ANN)), "Content-Type": "application/json" };
+    const mgrHdr = { ...(await bearer(MANAGER)), "Content-Type": "application/json" };
+    const simonHdr = { ...(await bearer(SIMON)), "Content-Type": "application/json" };
+    // Malformed percent-encoding in URL parameters returns 400.
+    for (const [method, url, hdr] of [
+      ["GET", `${API}/users/%ZZ`, mgrHdr],
+      ["DELETE", `${API}/waiting/%ZZ`, mgrHdr],
+      ["GET", `${API}/proposals/%ZZ`, annHdr],
+      ["POST", `${API}/proposals/%ZZ/declined`, annHdr],
+      ["DELETE", `${API}/proposals/%ZZ`, annHdr],
+      ["POST", `${API}/comments/%ZZ/resolved`, annHdr],
+      ["DELETE", `${API}/comments/%ZZ`, annHdr],
+    ] as const) {
+      const r = await call(url, { method, headers: hdr });
+      expect(r.status, `${method} ${url}`).toBe(400);
+    }
+    // Null or non-object JSON bodies return 400/422, never 500.
+    for (const bad of ["null", "[]", "123", '"str"']) {
+      expect((await call(`${API}/proposals`, { method: "POST", headers: annHdr, body: bad })).status).toBe(400);
+      expect((await call(`${API}/comments`, { method: "POST", headers: annHdr, body: bad })).status).toBe(400);
+      expect((await call(`${API}/gh/repos/${REPO}/git/trees`, { method: "POST", headers: annHdr, body: bad })).status).toBe(422);
+      expect((await call(`${API}/gh/repos/${REPO}/git/commits`, { method: "POST", headers: annHdr, body: bad })).status).toBe(422);
+      expect((await call(`${API}/gh/repos/${REPO}/git/refs/heads/main`, { method: "PATCH", headers: annHdr, body: bad })).status).toBe(422);
+    }
+    // POST /proposals/:id/declined with null JSON body does not throw 500.
+    await (await client(ANN)).suggest("simon-land", JSON.parse(region("simon-land", SIMON, ANN)), "note");
+    const dec = await call(`${API}/proposals/simon-land~${ANN.id}/declined`, { method: "POST", headers: simonHdr, body: "null" });
+    expect(dec.status).toBe(200);
+    // POST /proposals Content-Length pre-check and UTF-8 byte length limit.
+    const tooBigHdr = await call(`${API}/proposals`, { method: "POST", headers: { ...annHdr, "Content-Length": String(4 * 1024 * 1024 + 1) }, body: "{}" });
+    expect(tooBigHdr.status).toBe(413);
+    // 1.5M 3-byte UTF-8 chars: string length < 4 MiB, UTF-8 byte length > 4 MiB.
+    const utf8Over = JSON.stringify({ region: "simon-land", note: "あ".repeat(1_500_000), feature: JSON.parse(region("simon-land", SIMON, ANN)) });
+    expect(utf8Over.length).toBeLessThan(4 * 1024 * 1024);
+    const tooBigUtf8 = await call(`${API}/proposals`, { method: "POST", headers: annHdr, body: utf8Over });
+    expect(tooBigUtf8.status).toBe(413);
+  });
 });
 
 describe("suggested changes", () => {
@@ -958,6 +1020,26 @@ describe("suggested changes", () => {
     expect((await ann.suggestions()).length).toBe(0);
   });
 
+  it("checks the live region owner on getProposal and keeps KV metadata under 1024 bytes", async () => {
+    const longId = "r".repeat(64);
+    expect(await tryCommit(await client(OWNER), [put(`content/regions/${longId}.json`, region(longId, SIMON, OWNER))])).toBeNull();
+    const ann = await client(ANN);
+    // 160 4-byte emojis + escaped control chars would easily blow past KV's 1024-byte metadata limit without byte clipping.
+    const heavyNote = "🎉\u0000\"".repeat(80);
+    const heavyReason = "🗺️\u0007\\".repeat(60);
+    await ann.suggest(longId, JSON.parse(region(longId, SIMON, ANN)), heavyNote);
+    const id = `${longId}~${ANN.id}`;
+    await (await client(SIMON)).decideSuggestion(id, "declined", heavyReason);
+    const meta = kv.data.get(`p:${id}`);
+    expect(new TextEncoder().encode(JSON.stringify(meta)).length).toBeLessThanOrEqual(1024);
+
+    // After ownership transfer from SIMON to MANAGER, getProposal enforces the live owner.
+    expect(await tryCommit(await client(OWNER), [put(`content/regions/${longId}.json`, region(longId, MANAGER, OWNER))])).toBeNull();
+    await expect((await client(SIMON)).suggestion(id)).rejects.toThrow(/can't see/);
+    const seenByMgr = await (await client(MANAGER)).suggestion(id);
+    expect(seenByMgr.owner).toBe(MANAGER.id);
+  });
+
   it("lets people who can edit a region propose too, but never decide their own", async () => {
     const bo = await client(BO);
     await send(bo, "simon-land", BO, "for Simon to check");
@@ -1020,6 +1102,25 @@ describe("reviewer comments", () => {
     for (let i = 0; i < 19; i++) await ann.addComment("simon-land", `c${i}`, 1, 1);
     await expect(ann.addComment("simon-land", "one too many", 1, 1)).rejects.toThrow(/20 open/);
     await expect(new GitHub(await session(STRANGER), REPO, API).comments()).rejects.toThrow();
+  });
+
+  it("prunes expired comments on read and blocks mutating them", async () => {
+    const oldOpen = new Date(Date.now() - 181 * 86400_000).toISOString();
+    const oldResolved = new Date(Date.now() - 15 * 86400_000).toISOString();
+    const freshAt = new Date().toISOString();
+    await kv.put(
+      "comments",
+      JSON.stringify([
+        { id: "simon-land~00000001", region: "simon-land", by: ANN, at: oldOpen, text: "expired open", lon: 1, lat: 1, owner: SIMON.id, status: "open" },
+        { id: "simon-land~00000002", region: "simon-land", by: ANN, at: freshAt, text: "expired resolved", lon: 1, lat: 1, owner: SIMON.id, status: "resolved", resolvedBy: SIMON.login, resolvedAt: oldResolved },
+        { id: "simon-land~00000003", region: "simon-land", by: ANN, at: freshAt, text: "live", lon: 1, lat: 1, owner: SIMON.id, status: "open" },
+      ]),
+    );
+    const list = await (await client(SIMON)).comments("simon-land");
+    expect(list.map((c) => c.id)).toEqual(["simon-land~00000003"]);
+    await expect((await client(SIMON)).setCommentStatus("simon-land~00000001", "resolved")).rejects.toThrow(/gone|expired/);
+    await expect((await client(SIMON)).setCommentStatus("simon-land~00000002", "open")).rejects.toThrow(/gone|expired/);
+    await expect((await client(ANN)).removeComment("simon-land~00000001")).rejects.toThrow(/gone|expired/);
   });
 
   it("prunes expired comments before checking total and per-person caps", async () => {

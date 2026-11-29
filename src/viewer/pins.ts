@@ -5,6 +5,7 @@
  * the place's note in the Obsidian vault). Everything from the data is set with textContent or checked
  * first (links must be https), and the markers are plain DOM: no extra canvas, no WebGL.
  */
+import { lonDelta } from "../shared/geo.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
 import { leftStack } from "./stack.ts";
 import { PIN_ID, PIN_KINDS, kindInfo, cleanLegends, kindLabel, legendTitle, markerSize, resolveLegend, type PinLegends, parsePinsFile, parsePinsParam, pinColor, pinShown, safeLink, type PinData } from "../shared/pins.ts";
@@ -89,7 +90,7 @@ function cleanGroups(v: unknown): PinGroupsView | undefined {
 export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: PinLegends, groups?: PinGroupsView): Promise<PinLayer | null> {
   const sel = parsePinsParam(new URLSearchParams(search).get("pins") ?? fallback);
   // The admin preview page has no pins file of its own: it gets them from the admin page (watchPreviewPins).
-  if (!sel || !PIN_ID.test(slug)) return null;
+  if (!sel || slug === "preview" || !PIN_ID.test(slug)) return null;
   let file: ReturnType<typeof parsePinsFile>;
   try {
     const r = await fetch(new URL(`../../pins/${slug}.json`, location.href));
@@ -148,10 +149,13 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   );
 
   let open: HTMLButtonElement | null = null;
+  let lastProject: ((at: [number, number]) => PinPoint) | null = null;
   const close = () => {
+    const wasOpen = !!open;
     open?.setAttribute("aria-expanded", "false");
     open = null;
     card.hidden = true;
+    if (wasOpen && lastProject) cluster(lastProject);
   };
   const show = (btn: HTMLButtonElement, p: PinData) => {
     if (open === btn) return close();
@@ -226,7 +230,6 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   const off = new Set<string>();
   const counts = new Map<string, number>();
   for (const p of pins) counts.set(p.kind, (counts.get(p.kind) ?? 0) + 1);
-  let lastProject: ((at: [number, number]) => PinPoint) | null = null;
   let panel: HTMLElement | null = null;
   // Pin groups: one switch each (a lone group needs none unless it starts hidden). Their pin maps' pins go with the switch.
   const offMaps = new Set<string>();
@@ -338,6 +341,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
           closeList();
           b.hidden = false;
           show(b, p);
+          if (lastProject) cluster(lastProject);
           b.focus();
         });
         return it;
@@ -376,7 +380,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     if (!d) return;
     closeList();
     const pts = d.members.map((m) => m.p.at);
-    const spread = Math.max(...pts.map((a) => Math.abs(a[0] - pts[0][0]) + Math.abs(a[1] - pts[0][1])));
+    const spread = Math.max(...pts.map((a) => Math.abs(lonDelta(pts[0][0], a[0])) + Math.abs(a[1] - pts[0][1])));
     if (spread < 1e-4 || !zoomTo || !zoomTo(pts)) showList(d.members, d.x, d.y);
   });
 

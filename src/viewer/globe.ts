@@ -153,7 +153,7 @@ export async function start(ctx: StartContext): Promise<void> {
   renderer.setPixelRatio(dpr());
   const maxTex = renderer.capabilities.maxTextureSize;
   /** Largest map texture this device loads: 8192 on desktops whose GPU takes it, otherwise 4096. */
-  const texLimit = deviceLimit(device.mobile, maxTex);
+  let texLimit = deviceLimit(device.mobile, maxTex);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
   const scene = new Scene();
@@ -315,12 +315,12 @@ export async function start(ctx: StartContext): Promise<void> {
       o.tex.flipY = true;
       o.tex.premultiplyAlpha = true;
       o.tex.dispose();
-      resized = false;
+      uploadedW = uploadedH = 0;
     } else if (o.canvas.width !== w || o.canvas.height !== h) {
       o.canvas.width = w;
       o.canvas.height = h;
       o.tex.dispose();
-      resized = false;
+      uploadedW = uploadedH = 0;
     }
     return o.canvas;
   }
@@ -345,14 +345,14 @@ export async function start(ctx: StartContext): Promise<void> {
         if (!overlay || e.data.id !== paintSeq) return e.data.bitmap.close();
         paintBusy = false;
         const old = overlay.tex.image;
-        if (resized) {
-          resized = false;
-          overlay.tex.dispose();
-        }
+        const { width, height } = e.data.bitmap;
+        if (uploadedW && (width !== uploadedW || height !== uploadedH)) overlay.tex.dispose();
         // An ImageBitmap upload ignores flipY / premultiplyAlpha: the worker paints it upside down, and it is premultiplied already.
         overlay.tex.image = e.data.bitmap;
         overlay.tex.flipY = false;
         overlay.tex.premultiplyAlpha = false;
+        uploadedW = width;
+        uploadedH = height;
         if (old && typeof (old as ImageBitmap).close === "function") (old as ImageBitmap).close();
         overlay.tex.needsUpdate = true;
         overlay.mesh.visible = true;
@@ -369,6 +369,7 @@ export async function start(ctx: StartContext): Promise<void> {
         if (old && typeof (old as ImageBitmap).close === "function") (old as ImageBitmap).close();
         overlay.tex.image = null;
         overlay.tex.dispose();
+        uploadedW = uploadedH = 0;
         overlay.mesh.visible = false;
         paintBusy = false;
         requestPaint();
@@ -379,7 +380,8 @@ export async function start(ctx: StartContext): Promise<void> {
       return null;
     }
   }
-  let resized = false;
+  let uploadedW = 0;
+  let uploadedH = 0;
   let paintSeq = 0;
   let paintBusy = false;
   let paintWanted = false;
@@ -576,6 +578,7 @@ export async function start(ctx: StartContext): Promise<void> {
     return true;
   };
   void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups).then((l) => {
+    if (!l) return;
     pinLayer = l;
     invalidate();
   });
@@ -839,12 +842,15 @@ export async function start(ctx: StartContext): Promise<void> {
     if (lock.locked) spinning = false;
     const fit = (focus = -1) => {
       if (!reg) return;
-      const part = focus >= 0 ? polygonsOf(reg.geometry)[focus] : undefined;
+      const ownGeo = reg.members ? reg.members[reg.members.length - 1].geometry : reg.geometry;
+      const part = focus >= 0 ? polygonsOf(ownGeo)[focus] : undefined;
       const f = regionFit(part ? { type: "Polygon", coordinates: part } : reg.geometry, { north: pad.north, south: pad.south, shift });
       if (!R.explicit.lon) cfg.lon = f.lon;
       if (!R.explicit.lat) cfg.lat = f.lat;
       if (!R.explicit.zoom) cfg.zoom = f.zoom;
     };
+    let layerKey = "";
+    let layerRev = -1;
     void R.data.then((r) => {
       if (!r) {
         regionNote("Region not found");
@@ -852,7 +858,11 @@ export async function start(ctx: StartContext): Promise<void> {
         return invalidate();
       }
       reg = r;
-      if (R.toggle && regionKey) setupLayers(regionKey, r, visible, () => (drawRegion(), invalidate()), R.layers);
+      if (R.toggle && regionKey) {
+        layerKey = r.members?.map((m) => m.id).join(",") ?? "";
+        layerRev = R.layers?.rev ?? -1;
+        setupLayers(regionKey, r, visible, () => (drawRegion(), invalidate()), R.layers);
+      }
       drawRegion();
       // No inline index (the admin preview): frame it now, unless the reader already moved the view.
       if (!R.fitted) {
@@ -861,13 +871,11 @@ export async function start(ctx: StartContext): Promise<void> {
       }
       invalidate();
     });
-    let layerKey = "";
-    let layerRev = -1;
     R.subscribe?.((r, centre, focus) => {
       reg = r;
       // The preview's underlays changed: new toggles.
       const k = r.members?.map((m) => m.id).join(",") ?? "";
-      if (R.toggle && regionKey && (k !== layerKey || R.layers?.rev !== layerRev)) {
+      if (R.toggle && regionKey && (k !== layerKey || (R.layers?.rev ?? -1) !== layerRev)) {
         layerRev = R.layers?.rev ?? -1;
         layerKey = k;
         setupLayers(regionKey, r, visible, () => (drawRegion(), invalidate()), R.layers);
@@ -975,7 +983,7 @@ export async function start(ctx: StartContext): Promise<void> {
       root.dataset.texError = String(pick.w);
       upgrading = false;
       if (failedTiers.has(pick.w)) {
-        texW = pick.w; // failed twice: don't retry this size; keep the current texture
+        texLimit = Math.min(texLimit, pick.w - 1); // failed twice: cap below this size; keep the current texture
         root.dataset.state = "hires";
       } else {
         failedTiers.add(pick.w); // a transient failure (network, memory under load) gets one retry
@@ -993,8 +1001,8 @@ export async function start(ctx: StartContext): Promise<void> {
       // A region overlay re-rasterised to match the zoom (never smaller than it already is, to avoid flapping).
       if (overlay && reg && overlayWidth() > overlay.w) {
         overlay.w = overlayWidth();
-        resized = true; // the old texture is dropped once the new, larger paint is in
         drawRegion();
+        if (!overlay.worker) invalidate();
       } else if (overlay && reg && Math.abs(overlayLineWidth(overlay.w) / drawnLineW - 1) > 0.3) {
         // Keep the borders about the same on-screen thickness as the flat map. (A repaint of a big overlay is
         // expensive, so it waits for a clear change rather than following every zoom step.)

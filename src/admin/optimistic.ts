@@ -28,6 +28,8 @@ let queue: Promise<void> = Promise.resolve();
 let pending = 0;
 let stale = false;
 
+let failedError: string | null = null;
+
 export const initOptimistic = (h: OptimisticHooks) => void (hooks = h);
 export const hasPendingSaves = () => pending > 0;
 
@@ -58,29 +60,45 @@ export function optimistic<S>(c: OptimisticChange<S>): Promise<void> {
   pending++;
   hooks.setStatus(`${c.label}… saving`);
   hooks.setCheck({ id: "save", label: pending > 1 ? `Saving ${pending} changes in the background` : "Passed the save rules, saving in the background", state: "pending", detail: c.label });
-  const run = async () => {
+  const run = async (): Promise<void> => {
+    let sha: string;
     try {
-      const sha = await c.commit();
-      pending--;
-      // Reload only when nothing else is waiting, or it would wipe the changes still being saved.
-      if (pending === 0) {
-        await hooks.committed(sha, true);
-        stale = false;
-        hooks.setCheck({ id: "save", label: "Last change saved", state: "ok", detail: c.label });
-      } else await hooks.committed(sha, false);
+      sha = await c.commit();
     } catch (e) {
       pending--;
       const msg = `Couldn't save "${c.label}": ${(e as Error).message}`;
       if (pending === 0 && !stale) {
         c.undo(before);
         c.render();
-      } else stale = true; // later changes are built on this one: put it all right from the server below
+      } else {
+        stale = true; // later changes are built on this one: put it all right from the server below
+        failedError = `${msg} The change was undone.`;
+      }
       hooks.setStatus(`${msg} The change was undone.`, "error");
       hooks.setCheck({ id: "save", label: "Last save failed, change undone", state: "error", detail: (e as Error).message });
       if (pending === 0) {
         stale = false;
+        failedError = null;
         await hooks.reload().catch(() => {});
         hooks.setStatus(`${msg} The change was undone.`, "error");
+      }
+      return;
+    }
+    pending--;
+    // Reload only when nothing else is waiting, or it would wipe the changes still being saved.
+    const last = pending === 0;
+    const prevErr = last ? failedError : null;
+    if (last) {
+      stale = false;
+      failedError = null;
+    }
+    await hooks.committed(sha, last).catch(() => {});
+    if (last) {
+      if (prevErr) {
+        hooks.setStatus(prevErr, "error");
+        hooks.setCheck({ id: "save", label: "An earlier save failed, change undone", state: "error", detail: prevErr });
+      } else {
+        hooks.setCheck({ id: "save", label: "Last change saved", state: "ok", detail: c.label });
       }
     }
   };

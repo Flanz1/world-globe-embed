@@ -32,9 +32,15 @@ function chunksOf(key: string): { file: string; imports: string[] } {
   const entry = manifest[key];
   if (!entry) throw new Error(`${key} missing from the Vite manifest`);
   const imports: string[] = [];
+  const seen = new Set<string>();
   const walk = (k: string) => {
+    if (seen.has(k)) return;
+    seen.add(k);
     for (const imp of manifest[k]?.imports ?? []) {
-      if (!imports.includes(manifest[imp].file)) imports.push(manifest[imp].file);
+      if (seen.has(imp)) continue;
+      const chunk = manifest[imp];
+      if (!chunk) continue;
+      if (!imports.includes(chunk.file)) imports.push(chunk.file);
       walk(imp);
     }
   };

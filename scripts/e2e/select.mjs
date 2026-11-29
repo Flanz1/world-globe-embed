@@ -25,7 +25,7 @@ export const GROUPS = {
   ADMIN: ["src/admin/main.ts"],
   EDITOR: ["src/admin/editor/editor.ts"],
   VIEWER: ["src/viewer/boot.ts", "src/viewer/globe.ts", "src/viewer/flat.ts", "src/viewer/region-ui.ts"],
-  WORKER: ["worker/src/handler.ts"],
+  WORKER: ["worker/src/handler.ts", "worker/src/index.ts"],
 };
 /**
  * Files the editor imports but that the editor suites don't test (the Regions tab, sign-in session,
@@ -85,6 +85,7 @@ const RULES = [
   [/\.md$/, []],
   [/^scripts\/e2e\/select\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts
   [/^scripts\/e2e\/run\.mjs$/, ["view", "ring-select"]], // a quick smoke of the runner
+  [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
   [/^scripts\/e2e\/(fixture|ports|mock-github|admin-api|ci-timeouts|regions-ui)\.(mjs|d\.mts)$/, ALL],
   [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m) => (ALL.includes(m[1]) ? [m[1]] : [])],
   [/^(package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|eslint\.config\.js)$/, ALL],

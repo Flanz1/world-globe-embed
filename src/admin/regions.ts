@@ -1443,7 +1443,7 @@ async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> {
 /** Puts a region deleted a moment ago back, exactly as it was (the snackbar's Undo). */
 function undoDelete(e: RegionEntry): void {
   const feature = e.feature;
-  if (!feature) return;
+  if (!feature || entries.some((x) => x.id === e.id)) return;
   const text = restoredFile(serialize(feature));
   if (!text) return;
   void optimistic({
@@ -1451,7 +1451,7 @@ function undoDelete(e: RegionEntry): void {
     check: () => refusal({ path: e.path, before: null, after: text }),
     apply: () => {
       const before = entries;
-      entries = [...entries, e];
+      if (!entries.some((x) => x.id === e.id)) entries = [...entries, e];
       return before;
     },
     undo: (before) => void (entries = before),
@@ -1462,13 +1462,13 @@ function undoDelete(e: RegionEntry): void {
 
 function del(e: RegionEntry): void {
   openDelete(e.id, () => {
-    if (e.feature) showSnackbar(`Deleted region ${e.id}`, { label: "Undo", run: () => undoDelete(e) });
     void optimistic({
       label: `Delete region ${e.id}`,
       check: () => refusal({ path: e.path, before: e.feature ? serialize(e.feature) : "", after: null }),
       apply: () => {
         const before = entries;
-        entries = entries.filter((x) => x !== e);
+        entries = entries.filter((x) => x.id !== e.id);
+        if (e.feature) showSnackbar(`Deleted region ${e.id}`, { label: "Undo", run: () => undoDelete(e) });
         return before;
       },
       undo: (before) => void (entries = before),
@@ -1543,7 +1543,7 @@ async function saveName(e: RegionEntry, name: string): Promise<void> {
     check: () => refusal({ path: e.path, before: serialize(e.feature!), after: serialize(withName(e.feature!, name)) }),
     apply: () => {
       const before = entries;
-      entries = entries.map((x) => (x === e ? { ...x, feature: withName(x.feature!, name) } : x));
+      entries = entries.map((x) => (x.id === e.id && x.feature ? { ...x, feature: withName(x.feature, name) } : x));
       return before;
     },
     undo: (before) => void (entries = before),
@@ -1592,6 +1592,7 @@ async function recolour(ids: string[], color: string): Promise<void> {
   const all = byIds(ids);
   for (let i = 0; i < all.length; i += perCommit()) {
     const part = all.slice(i, i + perCommit());
+    const partIds = new Set(part.map((x) => x.id));
     const message = `Change colour of ${nameOf(part)} to ${color}`;
     await optimistic({
       label: message,
@@ -1604,7 +1605,7 @@ async function recolour(ids: string[], color: string): Promise<void> {
       },
       apply: () => {
         const before = entries;
-        entries = entries.map((e) => (part.includes(e) ? { ...e, feature: withColour(e.feature!, color) } : e));
+        entries = entries.map((e) => (partIds.has(e.id) && e.feature ? { ...e, feature: withColour(e.feature, color) } : e));
         return before;
       },
       undo: (before) => void (entries = before),
@@ -1647,6 +1648,7 @@ async function removeMany(ids: string[]): Promise<void> {
   const all = byIds(ids);
   for (let i = 0; i < all.length; i += perCommit()) {
     const part = all.slice(i, i + perCommit());
+    const partIds = new Set(part.map((x) => x.id));
     const message = `Delete ${nameOf(part)}`;
     await optimistic({
       label: message,
@@ -1659,7 +1661,7 @@ async function removeMany(ids: string[]): Promise<void> {
       },
       apply: () => {
         const before = entries;
-        entries = entries.filter((x) => !part.includes(x));
+        entries = entries.filter((x) => !partIds.has(x.id));
         return before;
       },
       undo: (before) => void (entries = before),

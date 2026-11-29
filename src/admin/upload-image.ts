@@ -131,8 +131,8 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   }
 
   const bmp = await createImageBitmap(file);
-  checkShape(bmp.width, bmp.height);
   try {
+    checkShape(bmp.width, bmp.height);
     // Full size (up to 16384), then smaller if the browser can't make a canvas that big.
     const first = Math.min(bmp.width, REENCODE_MAX);
     for (const w of [first, ...[8192, 4096].filter((t) => t < first)]) {

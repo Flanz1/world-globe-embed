@@ -294,7 +294,7 @@ export function makeLegend(stage: HTMLElement): {
       }
       list.replaceChildren(...rows);
       count = rows.length;
-      box.hidden = !count && layerBox.hidden;
+      box.hidden = !count && !layerBox.childElementCount;
     },
   };
 }
@@ -456,8 +456,8 @@ export function setupLayers(
   const members = r.members;
   visible.grouped.clear();
   if (!members) return legend.layers([], visible.hidden, () => {});
-  // A region over its underlays (r.clip) is always shown, with no toggle, unless it is given one of its own (layers.own).
-  const top = r.clip && !layers?.own ? members[members.length - 1] : undefined;
+  // A region over its underlays is always shown, with no toggle, unless it is given one of its own (layers.own).
+  const top = layers?.own === false || (r.clip && !layers?.own) ? members[members.length - 1] : undefined;
   const byId = new Map(members.map((m) => [m.id, m]));
   const taken = new Set<string>();
   const sections: LegendSection[] = [];
@@ -475,8 +475,12 @@ export function setupLayers(
   const build = (): void =>
     legend.layers(sections, visible.hidden, (ids, show) => {
       if (show) ids.forEach((id) => visible.hidden.delete(id));
-      else if (top || members.length - new Set([...visible.hidden, ...ids]).size >= 1) ids.forEach((id) => visible.hidden.add(id));
-      else return build();
+      else {
+        const nextHidden = new Set([...visible.hidden, ...ids]);
+        const left = members.some((m) => !nextHidden.has(m.id) && !(m.underOf && nextHidden.has(m.underOf)));
+        if (top || left) ids.forEach((id) => visible.hidden.add(id));
+        else return build();
+      }
       redraw();
     });
   build();

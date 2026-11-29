@@ -43,6 +43,14 @@ describe("atlas", () => {
     const d = outlinePath(regions.get("a")!);
     expect(d).toMatch(/^M[\d. L-]+Z$/);
   });
+  it("preserves a narrow triangular ring instead of collapsing and dropping it", () => {
+    const tri = {
+      ...region("tri"),
+      geometry: { type: "Polygon", coordinates: [[[0, 0], [10, 0], [5, 0.02], [0, 0]]] },
+    } as unknown as RegionFeature;
+    const d = outlinePath(tri);
+    expect(d).toMatch(/^M[\d. -]+L[\d. -]+L[\d. -]+Z$/);
+  });
   it("renders a static, escaped page per slot with no iframe until clicked, and a CSP matching its script", () => {
     const pages = generateAtlasPages(content, cats);
     expect(pages.map((p) => p.path)).toEqual(["v/inara/atlas/index.html", "v/empty/atlas/index.html"]);
