@@ -490,9 +490,9 @@ export class GitHub {
 
   async latestRuns(): Promise<WorkflowRun[]> {
     // Only runs for commits the page made (see PAGE_COMMIT_TRAILER): code pushes and CI runs aren't this page's deploys.
-    // The list holds every run on the branch, so look further back than the four shown.
+    // The list holds every run on the branch, so look further back than the four shown (pushes only: scheduled runs can't crowd them out).
     const r = await this.request<{ workflow_runs: WorkflowRun[] }>(
-      `/repos/${this.repo}/actions/runs?per_page=30&branch=${encodeURIComponent(this.branch)}`,
+      `/repos/${this.repo}/actions/runs?per_page=50&event=push&branch=${encodeURIComponent(this.branch)}`,
     );
     return pageRuns(r.workflow_runs).slice(0, 4);
   }

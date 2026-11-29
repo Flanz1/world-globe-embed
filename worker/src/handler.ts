@@ -806,7 +806,7 @@ async function proxy(req: Request, env: Env, up: Upstream, path: string, url: UR
     if (/^\/git\/trees\/[0-9a-f]{40}$/.test(rest)) return pass(await gh(env, up, `${base}${rest}`), "private, max-age=31536000, immutable");
     if (/^\/git\/commits\/[0-9a-f]{40}$/.test(rest)) return pass(await gh(env, up, `${base}${rest}`));
     if (rest === "/commits") return pass(await gh(env, up, `${base}/commits${q(["path", "sha", "per_page"])}`));
-    if (rest === "/actions/runs") return pass(await gh(env, up, `${base}/actions/runs${q(["per_page", "branch"])}`));
+    if (rest === "/actions/runs") return pass(await gh(env, up, `${base}/actions/runs${q(["per_page", "branch", "event"])}`));
   }
   if (method === "POST" && ["/git/blobs", "/git/trees", "/git/commits"].includes(rest)) {
     if (!canWriteAnything(actor)) throw new HttpError(403, "You can look around, but you don't have permission to change anything.");
