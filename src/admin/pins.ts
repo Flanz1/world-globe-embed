@@ -250,9 +250,23 @@ function makeMarker(id: string): HTMLButtonElement {
       return;
     }
     b.setPointerCapture(e.pointerId);
-    select(id);
+    if (id !== selected) select(id);
     const f = draft;
     drag = { x: e.clientX, y: e.clientY, moved: false, start: f ? [...f.geometry.coordinates] : [0, 0] };
+  });
+  b.addEventListener("click", (e) => {
+    if (e.detail !== 0) return; // pointer clicks are handled by pointerdown
+    if (sel.on) {
+      sel.toggle(id);
+      refreshSelection();
+      return;
+    }
+    if (id === selected) return;
+    if (dirty()) {
+      void leave().then((ok) => ok && select(id));
+      return;
+    }
+    select(id);
   });
   b.addEventListener("pointermove", (e) => {
     if (!drag || !draft || !editable()) return;
@@ -704,7 +718,7 @@ export async function deletePinById(id: string): Promise<string | null> {
     label: `Delete pin "${name}"`,
     apply: () => {
       const was = entries;
-      entries = entries.filter((x) => x !== e);
+      entries = entries.filter((x) => x.id !== e.id);
       return was;
     },
     undo: (was) => void (entries = was),
@@ -730,7 +744,7 @@ async function remove_(): Promise<void> {
     label: `Delete pin "${name}"`,
     apply: () => {
       const before = entries;
-      entries = entries.filter((x) => x !== e);
+      entries = entries.filter((x) => x.id !== e.id);
       selected = null;
       draft = null;
       adding = false;
@@ -778,6 +792,7 @@ const pinMatches = (e: PinEntry, q: string): boolean => (!kindFilter.size || kin
 const pinsIn = (m: PinMap | null): PinEntry[] => slotPins().filter((e) => (m ? e.feature!.properties.pinMap === m.id : !e.feature!.properties.pinMap || !mapById(pinMaps(), e.feature!.properties.pinMap)));
 
 function renderList(): void {
+  if (!built) return;
   const q = search.trim().toLowerCase();
   sel.keepOnly(new Set(slotPins().map((e) => e.id)));
   const bad = entries.filter((e) => !e.feature);
@@ -1093,19 +1108,9 @@ function build(): void {
       h("div", { className: "pn-body" }, pane, h("div", { className: "pn-side", id: "pn-inspector", role: "region", ariaLabel: "Details" }, form), h("div", { className: "pn-below" }, count, kindBar, kindNote, h("div", { className: "pn-listbar" }, addMap, addFolder, selectBtn), list)),
     ),
   );
-  slotSel.addEventListener("change", () => {
-    sel.clear();
-    if (slotSel.value !== slot && dirty()) {
-      const to = slotSel.value;
-      slotSel.value = slot;
-      void leave().then((go) => {
-        if (!go) return;
-        slotSel.value = to;
-        slotSel.dispatchEvent(new Event("change"));
-      });
-      return;
-    }
-    slot = slotSel.value;
+  const switchSlot = (to: string): void => {
+    slot = to;
+    slotSel.value = to;
     selected = null;
     draft = null;
     adding = false;
@@ -1113,6 +1118,19 @@ function build(): void {
     renderForm(true);
     refresh();
     void loadImage();
+  };
+  slotSel.addEventListener("change", () => {
+    sel.clear();
+    const to = slotSel.value;
+    if (to !== slot && dirty()) {
+      slotSel.value = slot;
+      void leave().then((go) => {
+        if (!go) return;
+        switchSlot(to);
+      });
+      return;
+    }
+    switchSlot(to);
   });
   searchBox.addEventListener("input", () => {
     search = searchBox.value;
@@ -1280,6 +1298,7 @@ async function movePins(ids: string[], pinMap: string): Promise<void> {
   const all = byIds(ids);
   for (let i = 0; i < all.length; i += perCommit()) {
     const part = all.slice(i, i + perCommit());
+    const partIds = new Set(part.map((x) => x.id));
     const label = pinMap ? `Move ${nameOf(part)} to pin map ${mapById(pinMaps(), pinMap)?.name ?? pinMap}` : `Take ${nameOf(part)} out of their pin map`;
     await optimistic<PinEntry[]>({
       label,
@@ -1292,7 +1311,7 @@ async function movePins(ids: string[], pinMap: string): Promise<void> {
       },
       apply: () => {
         const before = entries;
-        entries = entries.map((e) => (part.includes(e) ? { ...e, feature: withPinMap(e.feature!, pinMap) } : e));
+        entries = entries.map((e) => (partIds.has(e.id) && e.feature ? { ...e, feature: withPinMap(e.feature, pinMap) } : e));
         return before;
       },
       undo: (before) => void (entries = before),
@@ -1338,6 +1357,7 @@ async function removeMany(ids: string[]): Promise<void> {
   const all = byIds(ids);
   for (let i = 0; i < all.length; i += perCommit()) {
     const part = all.slice(i, i + perCommit());
+    const partIds = new Set(part.map((x) => x.id));
     const label = `Delete ${nameOf(part)}`;
     await optimistic<PinEntry[]>({
       label,
@@ -1350,7 +1370,7 @@ async function removeMany(ids: string[]): Promise<void> {
       },
       apply: () => {
         const before = entries;
-        entries = entries.filter((x) => !part.includes(x));
+        entries = entries.filter((x) => !partIds.has(x.id));
         return before;
       },
       undo: (before) => void (entries = before),
@@ -1365,7 +1385,14 @@ async function removeMany(ids: string[]): Promise<void> {
 
 export function initPins(d: PinsDeps): void {
   deps = d;
-  initPinMaps({ gh: d.gh, render: () => renderList() });
+  initPinMaps({
+    gh: d.gh,
+    render: () => {
+      if (!built) return;
+      renderList();
+      renderForm(true);
+    },
+  });
   bar = selectionBar(
     sel,
     "pin",

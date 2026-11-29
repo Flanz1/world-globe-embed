@@ -18,7 +18,7 @@ let current: Prefs = { ...DEFAULT_PREFS };
 let saver: ((p: Prefs) => Promise<unknown>) | null = null;
 let onSaveError: (() => void) | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
-const views: (() => void)[] = [];
+const views: { el: HTMLElement; sync: () => void; mounted: boolean }[] = [];
 
 const darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
 /** Whether the page is dark right now (the choice, or the system's when following it). */
@@ -34,13 +34,22 @@ function setVars(vars: Record<string, string> | null): void {
   }
 }
 
+function pruneViews(): void {
+  for (let i = views.length - 1; i >= 0; i--) {
+    const v = views[i];
+    if (v.el.isConnected) v.mounted = true;
+    else if (v.mounted) views.splice(i, 1);
+  }
+}
+
 function paint(): void {
   const root = document.documentElement;
   if (current.mode === "system") root.removeAttribute("data-theme");
   else root.dataset.theme = current.mode;
   // Gold is what admin.css already declares for both modes; any other seed is set for the mode that shows now.
   setVars(current.seed === DEFAULT_SEED ? null : themeVars(current.seed, isDark()));
-  views.forEach((v) => v());
+  pruneViews();
+  views.forEach((v) => v.sync());
 }
 
 function cache(): void {
@@ -126,7 +135,8 @@ export function modeButton(): HTMLButtonElement {
     b.replaceChildren(icon(dark ? SUN : MOON));
   };
   b.addEventListener("click", () => choose({ mode: isDark() ? "light" : "dark" }));
-  views.push(sync);
+  pruneViews();
+  views.push({ el: b, sync, mounted: b.isConnected });
   sync();
   return b;
 }
@@ -193,7 +203,8 @@ export function colourMenu(): HTMLElement {
     // Each dot is that preset's primary for the mode showing now, so what you pick is what you get.
     for (const d of dots) d.el.style.background = schemeFromSeed(d.seed, isDark()).primary;
   };
-  views.push(sync);
+  pruneViews();
+  views.push({ el: swatch, sync, mounted: swatch.isConnected });
   sync();
 
   const focusable = () => [...menu.querySelectorAll<HTMLElement>("button, input")];
