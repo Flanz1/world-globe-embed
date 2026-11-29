@@ -117,7 +117,10 @@ const allowedUrls = (env: Env) =>
 
 /** Whether the sign-in may send its session to `url`: only the admin page itself, never anywhere else. */
 export function returnAllowed(url: string, env: Env): boolean {
-  if (/[\x00-\x1f\x7f]/.test(url)) return false;
+  for (let i = 0; i < url.length; i++) {
+    const c = url.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return false;
+  }
   let u: URL;
   try {
     u = new URL(url);
