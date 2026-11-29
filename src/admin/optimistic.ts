@@ -47,20 +47,20 @@ export interface OptimisticChange<S> {
   commit: () => Promise<string>;
 }
 
-/** Shows the change now and saves it in the background. Resolves true once saved, false if refused or undone. */
-export function optimistic<S>(c: OptimisticChange<S>): Promise<boolean> {
+/** Shows the change now and saves it in the background. Resolves once saved (or undone). */
+export function optimistic<S>(c: OptimisticChange<S>): Promise<void> {
   const problem = c.check?.();
   if (problem) {
     hooks.setStatus(problem, "error");
     hooks.setCheck({ id: "save", label: "Change refused before saving", state: "error", detail: problem });
-    return Promise.resolve(false);
+    return Promise.resolve();
   }
   const before = c.apply();
   c.render();
   pending++;
   hooks.setStatus(`${c.label}… saving`);
   hooks.setCheck({ id: "save", label: pending > 1 ? `Saving ${pending} changes in the background` : "Passed the save rules, saving in the background", state: "pending", detail: c.label });
-  const run = async (): Promise<boolean> => {
+  const run = async (): Promise<void> => {
     let sha: string;
     try {
       sha = await c.commit();
@@ -82,7 +82,7 @@ export function optimistic<S>(c: OptimisticChange<S>): Promise<boolean> {
         await hooks.reload().catch(() => {});
         hooks.setStatus(`${msg} The change was undone.`, "error");
       }
-      return false;
+      return;
     }
     pending--;
     // Reload only when nothing else is waiting, or it would wipe the changes still being saved.
@@ -101,10 +101,9 @@ export function optimistic<S>(c: OptimisticChange<S>): Promise<boolean> {
         hooks.setCheck({ id: "save", label: "Last change saved", state: "ok", detail: c.label });
       }
     }
-    return true;
   };
   const done = queue.then(run);
-  queue = done.then(() => {});
+  queue = done;
   return done;
 }
 
