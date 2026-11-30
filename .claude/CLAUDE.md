@@ -4,7 +4,8 @@
 - Give each agent a clear objective, context, scope, constraints, and completion criteria. Never pass my prompt through raw.
 - Assign non-overlapping file/area ownership; sequence shared changes.
 - Coding agents work in isolated git worktrees on `agent/<task>`.
-- Route to subagents:
+- **Single-task rule:** When there is only one task at hand, do **not** spin up a `devops` or `ui-ux` subagent—handle it directly in the current session (reading `.claude/agents/<role>.md` for any role-specific safety/approval rules). Only spawn subagents when running multiple tasks in parallel or isolating a separate workstream.
+- Route to subagents (parallel/multi-task work only):
   - CI/CD, build, containers, dependencies, deploys → `devops`
   - New UX flows, redesigns, complex styling/accessibility → `ui-ux`
   - Application logic, data, APIs, features (including small/medium UI using existing components) → feature agents
