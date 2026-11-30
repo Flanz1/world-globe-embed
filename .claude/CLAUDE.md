@@ -42,7 +42,7 @@
 
 ## Code review (Neon + Antigravity)
 - Before opening a PR for non-trivial code changes, run once from your worktree root (after local checks pass):
-  `pwsh -NoProfile -File "<path-to-script>\neon-review.ps1"` (pass `-Base main` if already committed; skip for fast-track JSON, trivial CSS/copy tweaks, docs-only, or tiny <30-line mechanical diffs).
+  `pwsh -NoProfile -File "C:\Users\marko\bin\neon-review.ps1"` (pass `-Base main` if already committed; skip for fast-track JSON, trivial CSS/copy tweaks, docs-only, or tiny <30-line mechanical diffs).
 - After it finishes, run `git diff --stat`, re-read **only** files the fixer modified, confirm edits stayed in your ownership, and re-run local checks.
 - Exit codes:
   - **`0`** → clean; note any `low` findings under **Unresolved** if deferred.
