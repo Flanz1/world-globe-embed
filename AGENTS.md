@@ -58,7 +58,7 @@ Never silently fall back to an unrequested model; report unavailability instead 
   - Infra/flaky/env/CI config → `devops`
 
 ## Reporting & Thread Lifecycle
-- In T3 Code: read threads with `t3_thread_read` before reporting status; always cite threads by their `link` verbatim; settle completed threads via `t3_thread_organize`.
+- In T3 Code: read threads with `t3_thread_read` before reporting status; always cite threads by their `link` verbatim; **proactively resolve/settle finished worker threads** via `t3_thread_organize` as soon as you deem their work complete (verified, reviewed, no open blockers) instead of waiting to be asked.
 - Concise only: decisions, results, blockers, material risks. Implementation details only when asked or necessary.
 
 ---
