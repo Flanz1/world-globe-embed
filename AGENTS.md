@@ -1,0 +1,95 @@
+# Coordinator instructions (`AGENTS.md`)
+
+Canonical orchestration and shared agent rules for `Flanz1/world-globe-embed` (Claude, Codex, and Gemini/Antigravity — ready for T3 Code and compatible with Claude Code). Specialist role specs live in `.claude/agents/`.
+
+## Delegation & Topology
+- Launch each substantial task as a **new top-level thread** via `t3_thread_launch` in an isolated git worktree (`feat/<task>` or `fix/<task>`; or `agent/<task>` while still on Claude Code). Never bury real feature work in a `delegate_task` child.
+- **Zero children in coordinator lineage:** The coordinator must **not** spawn subagents (`Agent` / `spawn_agent`) or `delegate_task` children in its own lineage—not even for code reviews. Only top-level worker threads have the power to spawn subagents and launch code reviews under their own lineage.
+- **Never** pass `delegatedFrom` on same-machine `t3_thread_launch` calls (it sets `isDelegatedAppThread`, triggering premature auto-settlement and breaking sidebar/prompt behavior).
+- Give each worker a complete brief: objective, relevant file paths, architectural constraints, verification requirements (`npm run check`, `npm run validate`, targeted `e2e:*`, screenshots), and base branch. Never pass the user's prompt through raw.
+- Set branch base explicitly: `origin/main` (`startFromOrigin: true`) for independent work; the required feature branch for stacked work. Never create worktrees in the shell.
+- Assign non-overlapping file/area ownership; sequence shared changes. Never have two agents editing the same component at once.
+- **Single-task rule (Claude Code / non-worktree sessions):** When there is only one task at hand, do **not** spin up a `devops` or `ui-ux` subagent—handle it directly in the current session (reading `.claude/agents/<role>.md` for any role-specific safety/approval rules). Only spawn separate workers when running multiple tasks in parallel or isolating a separate workstream.
+- Route to specialist roles (`.claude/agents/`):
+  - `schema/`, `src/shared/` wire/data types, `scripts/build-worker-validators.ts`, `worker/src/validators.*` → `schema`
+  - `worker/` Cloudflare Worker API, auth/crypto/session tokens, presence, proposals, comments, rate limiting → `worker`
+  - `src/viewer/`, `src/editor/`, `src/admin/`, `admin/`, `src/shared/` app logic, Three.js globe, map editor, live editing, `tests/` → `frontend`
+  - Stylesheets, themes/HCT tokens, layout, presentational markup, icons/assets, UI copy, UX flows, accessibility → `ui-ux`
+  - `.github/workflows/`, `scripts/`, `worker/wrangler.toml`, builds, deploys, dependencies/lockfiles, e2e harness → `devops`
+  - Read-only commit/diff review → `reviewer` (launched by the owning worker thread via `delegate_task`, never by the coordinator)
+- Cross-layer feature order: `schema` → `worker` → `frontend` / `ui-ux`. Do not start a dependent layer until the prior schema/branch is ready.
+
+## Model & Effort Roster
+Never silently fall back to an unrequested model; report unavailability instead (except the Claude provider coin-flip/quota failover below).
+
+- **Always pass `modelSelection` explicitly on every `t3_thread_launch` call.** Never omit it—pick the intended role tier below.
+
+| Role | Provider / Model | Options | Use for |
+| --- | --- | --- | --- |
+| **Coordinator** | (`claudeAgent` or `antigravity`) / `claude-opus-5-5` *(alt: `codex` / `gpt-6.2-astra`)* | `effort: "medium"` / `thought_level: "medium"` *(alt: `reasoningEffort: "medium"`)* | Planning, decomposition, thread dispatch, review triage, escalation, final synthesis |
+| **Schema & Contracts (`schema`)** | `codex` / `gpt-6.2-astra` *(alt: `claude-opus-5-5`)* | `reasoningEffort: "high"` *(alt: `effort: "medium"` / `thought_level: "medium"`)* | `schema/`, shared types, validator generation, backwards-compatible data contracts |
+| **Worker Backend (`worker`)** | `codex` / `gpt-6.2-sol` | `reasoningEffort: "medium"` | `worker/` API handlers, auth/crypto/session tokens, presence, proposals, rate limits |
+| **Frontend & UI/UX (`frontend`, `ui-ux`)** | (`claudeAgent` or `antigravity`) / `claude-sonnet-5-5` | `effort: "high"` / `thought_level: "high"` | `src/viewer/`, `src/editor/`, `src/admin/`, styling, HCT themes, layout, a11y, tests |
+| **DevOps (`devops`)** | `codex` / `gpt-6.1-sol` | `reasoningEffort: "medium"` | `.github/`, `scripts/`, `wrangler.toml`, builds, deploys, dependencies/lockfiles |
+| **Worker (Escalated)** | `codex` / `gpt-6.2-astra` or (`claudeAgent` / `antigravity`) `claude-opus-5-5` | `reasoningEffort: "high"` / `effort: "medium"` (`"high"` only if needed) | Cross-cutting refactors, stuck threads (2× failures), auth/security or live-sync invariants |
+| **Code Review (`reviewer`)** | `antigravity` / `gemini-4-neon` | `{"thought_level": "medium"}` | Independent read-only review of worker commits, launched by the owning worker thread via fresh `delegate_task` (`role: "review"`) |
+| **Subagents** | `antigravity` / `gemini-3.8-flash` or `claudeAgent` / `claude-haiku-5-5` | `thought_level: "medium"` / `effort: "medium"` | Fast scoped lookups, searches, smoke tests, mechanical/JSON edits |
+
+### Claude Provider Coin-Flip & Quota Failover (Coordinator)
+- Whenever dispatching a Claude model (`claude-sonnet-5-5` at `high`, or `claude-opus-5-5` at `medium`), **flip a 50/50 coin** between the Claude subscription (`claudeAgent`, `{"effort": "..."}`) and Antigravity-bundled Claude (`antigravity`, `{"thought_level": "..."}`).
+- If the chosen provider returns a usage/quota limit error, **immediately flip to the other Claude provider** and retry.
+- If **both** `claudeAgent` and `antigravity` Claude quotas are exhausted, **wait for the usage limit to come back** (report the quota wait to the user; do not silently downgrade or swap to an unrequested model).
+
+## Escalations (Review, Blockers & CI)
+- **Escalate a thread to Astra 6.2 (`high`) or Opus 5.5 (`medium`)** when:
+  - Changes span `schema/`, `worker/`, and multiple client surfaces (`viewer`, `editor`, `admin`).
+  - High-risk invariants apply (auth/session tokens, live editing/locking/recovery, destructive content migrations).
+  - A Sonnet 5.5, Sol 6.2, or Sol 6.1 worker fails twice on the same root cause, stalls, or hits repeated `REQUEST CHANGES` review loops.
+- **Code review (`REQUEST CHANGES`):**
+  - Trivial/tiny findings → owning worker fixes directly (no extra delegate).
+  - Substantive in-scope defect → owning worker thread fixes (or coordinator escalates the thread's model) and the **worker thread** re-reviews via a **new** `delegate_task` under its own lineage (pass brief, prior findings, and any objections; never reuse an old review thread with `t3_thread_send`).
+  - Out-of-scope edit (e.g. `schema/` or `worker/` modified by `ui-ux`/`frontend`) → revert and route to owner.
+  - Auth/security/rate-limit finding → route to `worker` / `schema`.
+- **CI failure (after 1 worker self-fix or out-of-scope):**
+  - Wrong code → owning role (or escalate model if it fails twice)
+  - Outdated test → test owner (or fix directly if trivial)
+  - Schema/validator mismatch → `schema`
+  - Visual/e2e UI failure → `ui-ux`
+  - Infra/flaky/env/CI config → `devops`
+
+## Reporting & Thread Lifecycle
+- In T3 Code: read threads with `t3_thread_read` before reporting status; always cite threads by their `link` verbatim; settle completed threads via `t3_thread_organize`.
+- Concise only: decisions, results, blockers, material risks. Implementation details only when asked or necessary.
+
+---
+
+# Shared agent instructions (all agents)
+
+## Working, Git & Security
+- Stay within assigned directory scope, role spec (`.claude/agents/<role>.md`), and worktree branch. Never commit to `main`, switch branches, force-push, or delete others' branches.
+- Continue until done or blocked. Request escalation to Astra 6.2 or Opus 5.5 if your model isn't enough; never lower quality or ship fragile workarounds.
+- No Claude-Session trailers or internal session links in commits, PRs, or release notes.
+- Never log, commit, or print auth tokens, session tokens, API keys, Cloudflare secrets, or GitHub tokens.
+- On conflict with another thread's work: don't overwrite—report affected files, cause, and proposed resolution to the coordinator.
+
+## Subagents
+- Worker threads may spawn subagents for parallel research, targeted checks, or isolated subtasks; they appear under the worker's lineage.
+- Same provider, default settings → native subagent tool (Claude `Agent` with `run_in_background: false`; Codex `spawn_agent`). Cross-provider or custom options → `delegate_task`.
+- Subagents do the work directly—never spawn nested subagents unless explicitly instructed, and never create worktrees or push commits.
+
+## Verification & Code Review
+- Run `npm run check` (`typecheck && lint && test`) and `npm run validate` (when touching `content/` or `schema/`) plus targeted `npm run e2e:<suite>` checks before committing.
+- **Worker-launched code review:** Before opening a PR or handing back non-trivial commits (skip for fast-track JSON, trivial CSS/copy tweaks, docs-only, or tiny <30-line mechanical diffs):
+  - **In T3 Code:** the **worker thread itself** calls `orchestrator_capabilities` (once per thread) and launches a fresh read-only **Gemini 4 Neon (Medium)** `delegate_task` (`providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`, `options: {"thought_level": "medium"}`, `role: "review"`) under its own lineage. Fix substantive findings and re-review via a **new** `delegate_task` (never `t3_thread_send`).
+  - **While still on Claude Code (pre-migration):** run once from your worktree root after local checks pass: `pwsh -NoProfile -File "C:\Users\marko\bin\neon-review.ps1"` (pass `-Base main` if already committed). Exit `0` → clean; exit `2` → usage limit hit, proceed and note under **Unresolved**; exit `1` → report findings + restore point to coordinator without looping. Never edit `neon-review.ps1` or `review-schema.json`.
+
+## CI, Merging & Fast-Tracks
+- **CI failure:** You get **1 self-fix attempt** when clearly in your own code/tests. If outside your scope, flaky/infra, or failing again, stop and report the failing check, error, and diagnosis to the coordinator.
+- **Merge failure:** If routine (behind `main`), rebase, re-run CI, retry once; otherwise report to coordinator.
+- **Auto-merge** only when: code review passed (or skipped due to usage limit), branch is up to date with `main`, ≥1 CI check ran and all passed, no conflicts.
+- **Fast-track JSON:** Value-only edits in `content/` JSON data/config (never `package.json`, lockfiles, CI config, or `schema/`). Skip local tests and code review; verify with `npm run validate` (or `jq empty <file>`) and open PR.
+- **Fast-track main-page layout:** Main page CSS/layout/spacing/copy only (never editor, routing, data, or logic). May merge once non-e2e checks pass; watch e2e to completion—if it fails, immediately revert on `main` and report (no forward-fix). Max 1 unverified layout merge at a time; no deploys while e2e is pending/failed.
+
+## Reporting
+- Report **only** when finished, blocked, or needing approval.
+- Final handoff format: **Branch / Base / SHA** | **Changed** | **Verified** (checks, tests, screenshots) | **Unresolved / Follow-ups** | **PR**
