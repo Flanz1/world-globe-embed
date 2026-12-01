@@ -13,6 +13,7 @@ Applies to Claude models running in `Flanz1/world-globe-embed` (both Claude Code
   - Escalations: `codex` / `gpt-6.2-astra` (`high`) or `claude-opus-5-5` (`medium`, `high` only if strictly needed)
 - In T3 Code: start implementation work with `t3_thread_launch` + `workspaceStrategy` (worktree)—never `delegate_task` and never `delegatedFrom` on same-machine launches.
 - **Zero children in coordinator lineage (T3 Code):** Never spawn `Agent` subagents or `delegate_task` children (not even code reviews) in the coordinator's own lineage. Only worker threads spawn subagents and launch their own code reviews under their lineage.
+- **Proactively resolve finished threads (T3 Code):** Once you verify a worker thread's work is finished (checks and code review passed, no open blockers), resolve/settle it immediately via `t3_thread_organize` instead of leaving it open.
 - **Claude provider coin-flip & quota failover:** For any Claude dispatch (`claude-sonnet-5-5` at `high`, or `claude-opus-5-5` at `medium`), flip a 50/50 coin between `claudeAgent` (`{"effort": "..."}`) and `antigravity` (`{"thought_level": "..."}`). If one returns no usage left, flip to the other; if both are exhausted, wait for the usage limit to come back.
 
 ## Worker Agents (Sonnet 5.5 / Escalated Opus 5.5)
