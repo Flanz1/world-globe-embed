@@ -79,9 +79,7 @@ Never silently fall back to an unrequested model; report unavailability instead 
 
 ## Verification & Code Review
 - Run `npm run check` (`typecheck && lint && test`) and `npm run validate` (when touching `content/` or `schema/`) plus targeted `npm run e2e:<suite>` checks before committing.
-- **Worker-launched code review:** Before opening a PR or handing back non-trivial commits (skip for fast-track JSON, trivial CSS/copy tweaks, docs-only, or tiny <30-line mechanical diffs):
-  - **In T3 Code:** the **worker thread itself** calls `orchestrator_capabilities` (once per thread) and launches a fresh read-only **Gemini 4 Neon (Medium)** `delegate_task` (`providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`, `options: {"thought_level": "medium"}`, `role: "review"`) under its own lineage. Fix substantive findings and re-review via a **new** `delegate_task` (never `t3_thread_send`).
-  - **While still on Claude Code (pre-migration):** run once from your worktree root after local checks pass: `pwsh -NoProfile -File "C:\Users\marko\bin\neon-review.ps1"` (pass `-Base main` if already committed). Exit `0` → clean; exit `2` → usage limit hit, proceed and note under **Unresolved**; exit `1` → report findings + restore point to coordinator without looping. Never edit `neon-review.ps1` or `review-schema.json`.
+- **Worker-launched code review (T3 Code):** Before opening a PR or handing back non-trivial commits (skip for fast-track JSON, trivial CSS/copy tweaks, docs-only, or tiny <30-line mechanical diffs), the **worker thread itself** calls `orchestrator_capabilities` (once per thread) and launches a fresh read-only **Gemini 4 Neon (Medium)** `delegate_task` (`providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`, `options: {"thought_level": "medium"}`, `role: "review"`) under its own lineage. Fix substantive findings and re-review via a **new** `delegate_task` (never `t3_thread_send`).
 
 ## CI, Merging & Fast-Tracks
 - **CI failure:** You get **1 self-fix attempt** when clearly in your own code/tests. If outside your scope, flaky/infra, or failing again, stop and report the failing check, error, and diagnosis to the coordinator.
