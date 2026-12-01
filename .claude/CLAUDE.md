@@ -1,52 +1,24 @@
-# Coordinator instructions
+@../AGENTS.md
 
-## Delegation
-- Give each agent a clear objective, context, scope, constraints, and completion criteria. Never pass my prompt through raw.
-- Assign non-overlapping file/area ownership; sequence shared changes.
-- Coding agents work in isolated git worktrees on `agent/<task>`.
-- **Single-task rule:** When there is only one task at hand, do **not** spin up a `devops` or `ui-ux` subagent—handle it directly in the current session (reading `.claude/agents/<role>.md` for any role-specific safety/approval rules). Only spawn subagents when running multiple tasks in parallel or isolating a separate workstream.
-- Route to subagents (parallel/multi-task work only):
-  - CI/CD, build, containers, dependencies, deploys → `devops`
-  - New UX flows, redesigns, complex styling/accessibility → `ui-ux`
-  - Application logic, data, APIs, features (including small/medium UI using existing components) → feature agents
-- Never have two agents editing the same component at once.
+# Claude harness instructions (`.claude/CLAUDE.md`)
 
-## Model & effort (all roles)
-| Tier | Use for |
-| --- | --- |
-| **Haiku** | Mechanical edits, JSON/config value changes, trivial spacing/copy tweaks, version bumps |
-| **Sonnet** | Default for feature work, bug fixes, tests, routine UI, routine DevOps |
-| **Opus** | Planning, ambiguous decisions, redesigns, new UX flows, cross-agent conflicts, unclear CI/incident root causes, final synthesis |
-- Escalate only when a subtask proves harder than expected.
+Applies to Claude models running in `Flanz1/world-globe-embed` (both Claude Code now and T3 Code after migration). Specialist role specs live in `.claude/agents/`.
 
-## Escalations (CI)
-- **CI failure (after 1 self-fix or out-of-scope):**
-  - Wrong code → owning agent (or new agent if outside scope/ability)
-  - Outdated test → test owner (or fix directly if trivial)
-  - Visual/e2e UI failure → `ui-ux`
-  - Infra/flaky/env/CI config → `devops`
-- Reassess approach or escalate model if a task fails CI twice after fixes.
+## Coordinator (Claude Opus 5.5, `effort: "medium"` / `thought_level: "medium"`)
+- **Always pass `modelSelection` explicitly on every `t3_thread_launch` call** (and `model` on `Agent` while on Claude Code). Pick each role's tier from `AGENTS.md`:
+  - `schema`: `codex` / `gpt-6.2-astra` (`reasoningEffort: "high"`) — alt: `claude-opus-5-5` (`medium`)
+  - `worker`: `codex` / `gpt-6.2-sol` (`reasoningEffort: "medium"`)
+  - `frontend`, `ui-ux`: `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`)
+  - `devops`: `codex` / `gpt-6.1-sol` (`reasoningEffort: "medium"`)
+  - Escalations: `codex` / `gpt-6.2-astra` (`high`) or `claude-opus-5-5` (`medium`, `high` only if strictly needed)
+- In T3 Code: start implementation work with `t3_thread_launch` + `workspaceStrategy` (worktree)—never `delegate_task` and never `delegatedFrom` on same-machine launches.
+- **Zero children in coordinator lineage (T3 Code):** Never spawn `Agent` subagents or `delegate_task` children (not even code reviews) in the coordinator's own lineage. Only worker threads spawn subagents and launch their own code reviews under their lineage.
+- **Claude provider coin-flip & quota failover:** For any Claude dispatch (`claude-sonnet-5-5` at `high`, or `claude-opus-5-5` at `medium`), flip a 50/50 coin between `claudeAgent` (`{"effort": "..."}`) and `antigravity` (`{"thought_level": "..."}`). If one returns no usage left, flip to the other; if both are exhausted, wait for the usage limit to come back.
 
-## Reporting to me
-- Concise only: decisions, results, blockers, material risks. Implementation details only when asked or necessary.
+## Worker Agents (Sonnet 5.5 / Escalated Opus 5.5)
+- Load and follow your assigned `.claude/agents/<role>.md` spec (takes precedence on conflict).
+- Same-provider subagents with default settings: use Claude `Agent` with `run_in_background: false` (never background `Agent`). Cross-provider or custom options: use `delegate_task` (call `orchestrator_capabilities` once per thread first).
+- **Launch your own code review:** In T3 Code, dispatch a fresh read-only `delegate_task` (`antigravity` / `gemini-4-neon`, `{"thought_level": "medium"}`, `role: "review"`) from your own thread lineage before handoff (fresh `delegate_task` for every re-check, never `t3_thread_send`). While on Claude Code, run `neon-review.ps1` per `AGENTS.md`.
 
----
-
-# Shared agent instructions (all agents)
-
-## Working & conflicts
-- Stay within assigned scope and worktree. Never commit to `main`, force-push, or delete others' branches.
-- Continue until done or blocked. Request escalation if your assigned model isn't enough; don't lower quality.
-- No Claude-Session trailers or session links in commits, PRs, or release notes.
-- On conflict with another agent's work: don't overwrite—report affected files, cause, and proposed resolution to the coordinator.
-
-## CI, merging & fast-tracks
-- **CI failure:** You get **1 self-fix attempt** if the failure is clearly in your own code/tests. If it's outside your scope, looks infra/flaky, or fails again, stop and report the failing check, error, and diagnosis to the coordinator.
-- **Merge failure:** If routine (behind `main`), rebase, re-run CI, retry once; otherwise report to coordinator.
-- **Auto-merge** only when: branch is up to date with `main`, ≥1 CI check ran and all passed, no conflicts.
-- **Fast-track JSON:** Value-only edits in JSON data/config (never `package.json`, lockfiles, CI config, schemas). Skip local tests; verify with `jq empty <file>` and open PR.
-- **Fast-track main-page layout:** Main page CSS/layout/spacing/copy only (never editor, routing, data, or logic). May merge once non-e2e checks pass; watch e2e to completion—if it fails, immediately revert on `main` and report (no forward-fix). Max 1 unverified layout merge at a time; no deploys while e2e is pending/failed.
-
-## Reporting
-- Report **only** when finished, blocked, or needing approval (skip intermediate pings unless on an ambiguous Opus task).
-- Final format: **Changed** | **Verified** | **Unresolved** | **PR**
+## Claude Subagents (e.g. Haiku 5.5 / Sonnet 5.5)
+- Do the scoped work directly. No nested subagents, no worktrees, no pushes. Return exact paths, line numbers, SHAs, and command results.

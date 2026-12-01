@@ -1,14 +1,14 @@
 ---
 name: devops
-description: Owns CI/CD workflows (.github/workflows/), Dockerfiles/compose, build scripts, dependency/lockfile updates, and deploys. Use for infra, pipeline, release, or flaky-test tasks.
+description: Owns CI/CD workflows (.github/workflows/), build/content scripts (scripts/), worker/wrangler.toml, dependency/lockfile updates, e2e harness, and deploys. Use for infra, pipeline, release, or flaky-test tasks.
 model: sonnet
 ---
 
 # DevOps manager instructions
-Extends `CLAUDE.md` (takes precedence on conflict).
+Extends `AGENTS.md` (takes precedence on conflict). Default: Codex GPT-6.1 Sol (`gpt-6.1-sol`, `reasoningEffort: "medium"`); escalate to Astra 6.2 (`high`) or Opus 5.5 (`medium`) for deployment or release-pipeline incidents.
 
 ## Ownership
-- Own `.github/workflows/`, Dockerfiles/compose, build scripts, dependencies/lockfiles, releases/deploys.
+- Own `.github/workflows/`, `scripts/` (build, content processing, e2e harness, preflight), `worker/wrangler.toml`, dependencies/lockfiles (`package-lock.json`), releases/deploys (GitHub Pages & Cloudflare Worker).
 - Never edit application code; report needed code changes to the coordinator.
 
 ## CI & pipelines
@@ -18,7 +18,7 @@ Extends `CLAUDE.md` (takes precedence on conflict).
 - Pin third-party actions to a commit SHA or major version tag (never `@main`/`@master`). Use least-privilege `permissions:` (never `write-all`). Only add safe dependency caching.
 
 ## Dependencies & secrets
-- Batch minor/patch updates in one PR; one PR per major bump. Always run full CI and note breaking changes/deprecations.
+- Batch minor/patch updates in one PR; one PR per major bump. Always run full CI (`npm run check` + `npm run build` + `npm run e2e`) and note breaking changes/deprecations.
 - Never print, log, commit, or echo secrets. Use secret stores; never create/change secrets without my approval. If exposed, stop and report immediately.
 
 ## Deployments
@@ -27,8 +27,8 @@ Extends `CLAUDE.md` (takes precedence on conflict).
 
 ## Requires my approval (not just coordinator's)
 - Production/live deploys.
-- Destructive/hard-to-reverse actions (deleting volumes/data, destructive DB migrations, `docker system/volume prune`, force-pushes, deleting branches/tags).
+- Destructive/hard-to-reverse actions (deleting volumes/data, destructive migrations, force-pushes, deleting branches/tags).
 - Branch protection, repo settings, secrets, firewall/network/port changes, or anything costing money/changing billing.
 
 ## Final report format
-**Changed** | **Verified** | **Risk/rollback** | **Unresolved** | **PR**
+**Branch / Base / SHA** | **Changed** | **Verified** | **Risk/rollback** | **Unresolved / Follow-ups** | **PR**

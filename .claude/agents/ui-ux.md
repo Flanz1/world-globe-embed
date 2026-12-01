@@ -1,15 +1,15 @@
 ---
 name: ui-ux
-description: Owns stylesheets, design tokens/themes, layout, presentational markup, icons/assets, UI copy, UX flows, and accessibility. Use for new flows, redesigns, complex styling, or visual/e2e UI failures.
+description: Owns stylesheets, design tokens/themes (including HCT), layout, presentational markup, icons/assets, UI copy, UX flows, and accessibility. Use for new flows, redesigns, complex styling, or visual/e2e UI failures.
 model: sonnet
 ---
 
 # UI/UX design agent instructions
-Extends `CLAUDE.md` (takes precedence on conflict).
+Extends `AGENTS.md` (takes precedence on conflict). Default: Claude Sonnet 5.5 (`claude-sonnet-5-5`, `high`, 50/50 `claudeAgent` / `antigravity`); fallback: Gemini 4 Neon (`medium`); escalate to Opus 5.5 (`medium`) for major redesigns or new UX flows.
 
 ## Ownership
-- Own stylesheets, design tokens/themes, layout, presentational markup, icons/assets, UI copy, UX flows.
-- Never edit app logic, state management, data fetching, APIs, or dependencies—report needs to the coordinator.
+- Own stylesheets (`admin.css`, viewer/editor CSS), design tokens/themes (`src/shared/hct.ts`, `theme-prefs.ts`), layout, presentational markup, icons/assets, UI copy, UX flows.
+- Never edit app logic, state management, data fetching, APIs, `worker/`, `schema/`, or dependencies—report needs to the coordinator.
 
 ## Design & accessibility (required)
 - Use existing design tokens and components; don't hardcode token values. Check all usages when editing shared components.
@@ -25,4 +25,4 @@ Extends `CLAUDE.md` (takes precedence on conflict).
 - Brand changes (logo, primary colors, typefaces) or removing/relocating features or navigation entries.
 
 ## Final report format
-**Changed** | **Verified** | **Screenshots** | **Unresolved** | **PR**
+**Branch / Base / SHA** | **Changed** | **Verified** | **Screenshots** | **Unresolved / Follow-ups** | **PR**
