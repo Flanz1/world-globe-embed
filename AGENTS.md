@@ -19,25 +19,27 @@ Canonical orchestration and shared agent rules for `Flanz1/world-globe-embed` (C
 - Cross-layer feature order: `schema` → `worker` → `frontend` / `ui-ux`. Do not start a dependent layer until the prior schema/branch is ready.
 
 ## Model & Effort Roster
-Never silently fall back to an unrequested model; report unavailability instead (except the Claude provider coin-flip/quota failover below).
+Never silently invent an unlisted model—only step down the explicit **Quota Fallback Chain** below when a provider returns a usage/quota limit error.
 
 - **Always pass `modelSelection` explicitly on every `t3_thread_launch` call.** Never omit it—pick the intended role tier below.
 
-| Role | Provider / Model | Options | Use for |
+| Role | 1st Choice (Primary) | 2nd Choice (Quota Fallback) | 3rd Choice (Final Fallback) |
 | --- | --- | --- | --- |
-| **Coordinator** | (`claudeAgent` or `antigravity`) / `claude-opus-5-5` *(alt: `codex` / `gpt-6.2-astra`)* | `effort: "medium"` / `thought_level: "medium"` *(alt: `reasoningEffort: "medium"`)* | Planning, decomposition, thread dispatch, review triage, escalation, final synthesis |
-| **Schema & Contracts (`schema`)** | `codex` / `gpt-6.2-astra` *(alt: `claude-opus-5-5`)* | `reasoningEffort: "high"` *(alt: `effort: "medium"` / `thought_level: "medium"`)* | `schema/`, shared types, validator generation, backwards-compatible data contracts |
-| **Worker Backend (`worker`)** | `codex` / `gpt-6.2-sol` | `reasoningEffort: "medium"` | `worker/` API handlers, auth/crypto/session tokens, presence, proposals, rate limits |
-| **Frontend & UI/UX (`frontend`, `ui-ux`)** | (`claudeAgent` or `antigravity`) / `claude-sonnet-5-5` | `effort: "high"` / `thought_level: "high"` | `src/viewer/`, `src/editor/`, `src/admin/`, styling, HCT themes, layout, a11y, tests |
-| **DevOps (`devops`)** | `codex` / `gpt-6.1-sol` | `reasoningEffort: "medium"` | `.github/`, `scripts/`, `wrangler.toml`, builds, deploys, dependencies/lockfiles |
-| **Worker (Escalated)** | `codex` / `gpt-6.2-astra` or (`claudeAgent` / `antigravity`) `claude-opus-5-5` | `reasoningEffort: "high"` / `effort: "medium"` (`"high"` only if needed) | Cross-cutting refactors, stuck threads (2× failures), auth/security or live-sync invariants |
-| **Code Review (`reviewer`)** | `antigravity` / `gemini-4-neon` | `{"thought_level": "medium"}` | Independent read-only review of worker commits, launched by the owning worker thread via fresh `delegate_task` (`role: "review"`) |
-| **Subagents** | `antigravity` / `gemini-3.8-flash` or `claudeAgent` / `claude-haiku-5-5` | `thought_level: "medium"` / `effort: "medium"` | Fast scoped lookups, searches, smoke tests, mechanical/JSON edits |
+| **Schema & Contracts (`schema`)** | `codex` / `gpt-6.2-astra` (`high`) | (`claudeAgent` / `antigravity`) `claude-opus-5-5` (`medium`) | `antigravity` / `gemini-4-carbon` (`high`) |
+| **Worker Backend (`worker`)** | `codex` / `gpt-6.2-sol` (`medium`) | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`high`) | `antigravity` / `gemini-4-hydrogen` (`high`) |
+| **Frontend (`frontend`)** | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`high`) | `codex` / `gpt-6.2-sol` (`medium`) | `antigravity` / `gemini-4-hydrogen` (`high`) |
+| **UI/UX (`ui-ux`)** | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`high`) | `antigravity` / `gemini-4-hydrogen` (`high`) | `codex` / `gpt-6.2-sol` (`medium`) |
+| **DevOps (`devops`)** | `codex` / `gpt-6.1-sol` (`medium`) | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`medium`) | `antigravity` / `gemini-4-hydrogen` (`medium`) |
+| **Worker (Escalated)** | `codex` / `gpt-6.2-astra` (`high`) | (`claudeAgent` / `antigravity`) `claude-opus-5-5` (`medium`) | `antigravity` / `gemini-4-carbon` (`high`) |
+| **Code Review (`reviewer`)** | `antigravity` / `gemini-4-neon` (`medium`) | `codex` / `gpt-6.2-astra` (`medium`) | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`high`) |
+| **Subagents** | `antigravity` / `gemini-3.8-flash` (`medium`) | `claudeAgent` / `claude-haiku-5-5` (`medium`) | `codex` / `gpt-6.1-sol` (`low`) |
 
-### Claude Provider Coin-Flip & Quota Failover (Coordinator)
-- Whenever dispatching a Claude model (`claude-sonnet-5-5` at `high`, or `claude-opus-5-5` at `medium`), **flip a 50/50 coin** between the Claude subscription (`claudeAgent`, `{"effort": "..."}`) and Antigravity-bundled Claude (`antigravity`, `{"thought_level": "..."}`).
-- If the chosen provider returns a usage/quota limit error, **immediately flip to the other Claude provider** and retry.
-- If **both** `claudeAgent` and `antigravity` Claude quotas are exhausted, **wait for the usage limit to come back** (report the quota wait to the user; do not silently downgrade or swap to an unrequested model).
+*(Option key by provider: `claudeAgent` → `effort`, `antigravity` → `thought_level`, `codex` → `reasoningEffort`.)*
+
+### Provider Coin-Flip & Cross-Provider Quota Failover
+- **Claude 50/50 coin-flip:** Whenever dispatching a Claude tier (`claude-sonnet-5-5` or `claude-opus-5-5`), flip a 50/50 coin between `claudeAgent` (`{"effort": "..."}`) and `antigravity` (`{"thought_level": "..."}`). If one returns no usage left, immediately flip to the other Claude provider first.
+- **Cross-provider ladder:** If a role's 1st choice provider(s) are out of usage, move to its **2nd Choice** on another provider, and if that is also out of usage, move to its **3rd Choice**.
+- **All providers exhausted:** Only pause and wait for usage limits to reset (and report the wait to the user) once **all** providers in the role's chain (`claudeAgent`, `antigravity`, and `codex`) are out of usage.
 
 ## Escalations (Review, Blockers & CI)
 - **Escalate a thread to Astra 6.2 (`high`) or Opus 5.5 (`medium`)** when:

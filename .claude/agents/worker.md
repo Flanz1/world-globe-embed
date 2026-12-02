@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Worker backend agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Codex GPT-6.2 Sol (`gpt-6.2-sol`, `reasoningEffort: "medium"`); escalate to Astra 6.2 (`high`) or Opus 5.5 (`medium`) for auth/crypto/session or live-presence concurrency invariants.
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.2-sol` (`medium`) → `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`high`); escalate to Astra 6.2 (`high`) / Opus 5.5 (`medium`) for auth/crypto/session or live-presence invariants.
 
 ## Ownership
 - Own `worker/src/` (`handler.ts`, `index.ts`, `crypto.ts`, `presence.ts`, `proposals.ts`, `comments.ts`, `ratelimit.ts`) and worker-specific tests (`tests/session-token.test.ts`, `tests/presence.test.ts`, `tests/live*.test.ts`, etc.).
