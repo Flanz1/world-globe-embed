@@ -67,7 +67,8 @@ Never silently invent an unlisted model—only step down the explicit **Quota Fa
 # Shared agent instructions (all agents)
 
 ## Working, Git & Security
-- Stay within assigned directory scope, role spec (`.claude/agents/<role>.md`), and worktree branch. Never commit to `main`, switch branches, force-push, or delete others' branches.
+- Stay within assigned directory scope, role spec (`.claude/agents/<role>.md`), and worktree branch. Never commit or merge directly to `main`, switch branches, force-push, or delete others' branches.
+- **PR workflow (own repo only):** Once local checks and code review pass, **push your worktree branch to `origin` and open a PR automatically** targeting **`Flanz1/world-globe-embed`** (`gh pr create --repo Flanz1/world-globe-embed --base <main-or-base-branch>`). Do **not** merge the PR until the user explicitly confirms.
 - Continue until done or blocked. Request escalation to Astra 6.2 or Opus 5.5 if your model isn't enough; never lower quality or ship fragile workarounds.
 - No Claude-Session trailers or internal session links in commits, PRs, or release notes.
 - Never log, commit, or print auth tokens, session tokens, API keys, Cloudflare secrets, or GitHub tokens.
@@ -85,7 +86,7 @@ Never silently invent an unlisted model—only step down the explicit **Quota Fa
 ## CI, Merging & Fast-Tracks
 - **CI failure:** You get **1 self-fix attempt** when clearly in your own code/tests. If outside your scope, flaky/infra, or failing again, stop and report the failing check, error, and diagnosis to the coordinator.
 - **Merge failure:** If routine (behind `main`), rebase, re-run CI, retry once; otherwise report to coordinator.
-- **Auto-merge** only when: code review passed (or skipped due to usage limit), branch is up to date with `main`, ≥1 CI check ran and all passed, no conflicts.
+- **Merging:** Never auto-merge—open the PR and wait for explicit user confirmation before merging (branch up to date with `main`, code review passed, CI green, no conflicts).
 - **Fast-track JSON:** Value-only edits in `content/` JSON data/config (never `package.json`, lockfiles, CI config, or `schema/`). Skip local tests and code review; verify with `npm run validate` (or `jq empty <file>`) and open PR.
 - **Fast-track main-page layout:** Main page CSS/layout/spacing/copy only (never editor, routing, data, or logic). May merge once non-e2e checks pass; watch e2e to completion—if it fails, immediately revert on `main` and report (no forward-fix). Max 1 unverified layout merge at a time; no deploys while e2e is pending/failed.
 
