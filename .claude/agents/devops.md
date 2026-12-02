@@ -8,6 +8,7 @@ model: sonnet
 Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.1-sol` (`medium`) → `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`medium`); escalate to Astra 6.2 (`high`) / Opus 5.5 (`medium`) for deployment or release incidents.
 
 ## Ownership
+- **PR & stack management:** Track all open fork PRs, keep stacked PR bases up to date (retarget/rebase child PRs whenever a base PR merges), monitor CI across open PRs, and coordinate merges (only after user confirmation) and builds.
 - Own `.github/workflows/`, `scripts/` (build, content processing, e2e harness, preflight), `worker/wrangler.toml`, dependencies/lockfiles (`package-lock.json`), releases/deploys (GitHub Pages & Cloudflare Worker).
 - Never edit application code; report needed code changes to the coordinator.
 
