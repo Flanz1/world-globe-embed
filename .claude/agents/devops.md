@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # DevOps manager instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Codex GPT-6.1 Sol (`gpt-6.1-sol`, `reasoningEffort: "medium"`); escalate to Astra 6.2 (`high`) or Opus 5.5 (`medium`) for deployment or release-pipeline incidents.
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.1-sol` (`medium`) → `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`medium`); escalate to Astra 6.2 (`high`) / Opus 5.5 (`medium`) for deployment or release incidents.
 
 ## Ownership
 - Own `.github/workflows/`, `scripts/` (build, content processing, e2e harness, preflight), `worker/wrangler.toml`, dependencies/lockfiles (`package-lock.json`), releases/deploys (GitHub Pages & Cloudflare Worker).
