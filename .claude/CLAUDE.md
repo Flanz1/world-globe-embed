@@ -21,6 +21,7 @@ Applies to Claude models running in `Flanz1/world-globe-embed` (both Claude Code
 - Load and follow your assigned `.claude/agents/<role>.md` spec (takes precedence on conflict).
 - Same-provider subagents with default settings: use Claude `Agent` with `run_in_background: false` (never background `Agent`). Cross-provider or custom options: use `delegate_task` (call `orchestrator_capabilities` once per thread first).
 - **Launch your own code review (T3 Code):** Dispatch a fresh read-only `delegate_task` (`antigravity` / `gemini-4-neon`, `{"thought_level": "medium"}`, `role: "review"`) from your own thread lineage before handoff (fresh `delegate_task` for every re-check, never `t3_thread_send`).
+- **PR workflow (own repo only):** Once checks and code review pass, push your worktree branch to `origin` and open a PR targeting **`--repo Flanz1/world-globe-embed`**. Never merge directly to `main` or merge a PR without explicit user confirmation.
 
 ## Claude Subagents (e.g. Haiku 5.5 / Sonnet 5.5)
 - Do the scoped work directly. No nested subagents, no worktrees, no pushes. Return exact paths, line numbers, SHAs, and command results.
