@@ -9,7 +9,6 @@ Canonical orchestration and shared agent rules for `Flanz1/world-globe-embed` (C
 - Give each worker a complete brief: objective, relevant file paths, architectural constraints, verification requirements (`npm run check`, `npm run validate`, targeted `e2e:*`, screenshots), and base branch. Never pass the user's prompt through raw.
 - Set branch base explicitly: `origin/main` (`startFromOrigin: true`) for independent work; the required feature branch for stacked work. Never create worktrees in the shell.
 - Assign non-overlapping file/area ownership; sequence shared changes. Never have two agents editing the same component at once.
-- **Single-task rule (Claude Code / non-worktree sessions):** When there is only one task at hand, do **not** spin up a `devops` or `ui-ux` subagent—handle it directly in the current session (reading `.claude/agents/<role>.md` for any role-specific safety/approval rules). Only spawn separate workers when running multiple tasks in parallel or isolating a separate workstream.
 - Route to specialist roles (`.claude/agents/`):
   - `schema/`, `src/shared/` wire/data types, `scripts/build-worker-validators.ts`, `worker/src/validators.*` → `schema`
   - `worker/` Cloudflare Worker API, auth/crypto/session tokens, presence, proposals, comments, rate limiting → `worker`
