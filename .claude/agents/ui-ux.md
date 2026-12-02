@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # UI/UX design agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`high`) → `codex` / `gpt-6.2-sol` (`medium`); escalate to Opus 5.5 (`medium`) for major redesigns or new UX flows.
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `codex` / `gpt-6.2-sol` (`medium`) → `antigravity` / `gemini-4-hydrogen` (`medium`); escalate to Opus 5.5 (`medium`) for major redesigns or new UX flows.
 
 ## Ownership
 - Own stylesheets (`admin.css`, viewer/editor CSS), design tokens/themes (`src/shared/hct.ts`, `theme-prefs.ts`), layout, presentational markup, icons/assets, UI copy, UX flows.

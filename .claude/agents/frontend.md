@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Frontend agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`) → `codex` / `gpt-6.2-sol` (`medium`) → `antigravity` / `gemini-4-hydrogen` (`high`).
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.2-sol` (`medium`) → `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`medium`).
 
 ## Ownership
 - Own `src/viewer/`, `src/editor/`, `src/admin/`, `admin/`, app logic in `src/shared/` (geometry, borders, coast, layers, tiles, snap, warp, optimistic updates, session/live sync), and `tests/`.

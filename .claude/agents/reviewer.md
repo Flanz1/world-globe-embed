@@ -5,7 +5,7 @@ model: gemini-4-neon
 ---
 
 # Code review agent instructions
-Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Always invoked by the **owning worker thread** as a fresh `delegate_task` (`role: "review"`). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`).
+Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked **once** by the coordinator via `t3_thread_launch` to review the entire chain of changes (`origin/<default>...<chain-tip>`) once all PRs in the batch are ready (cap: 1 review + max 1 re-check). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`).
 
 ## Operating rules
 - **Strictly read-only.** Never edit files, stage/commit, modify git state, or spawn subagents.
