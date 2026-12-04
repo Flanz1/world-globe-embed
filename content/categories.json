@@ -236,6 +236,12 @@
         "vulpus"
       ],
       "parent": "ilrakhan"
+    },
+    {
+      "id": "meadrath",
+      "name": "Meadrath",
+      "regions": [],
+      "parent": "ilrakhan"
     }
   ]
 }
