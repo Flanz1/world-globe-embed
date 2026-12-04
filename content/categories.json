@@ -241,6 +241,7 @@
       "id": "meadrath",
       "name": "Meadrath",
       "regions": [
+        "altfeeld",
         "ginz"
       ],
       "parent": "ilrakhan"
