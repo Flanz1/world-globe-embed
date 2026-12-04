@@ -240,7 +240,9 @@
     {
       "id": "meadrath",
       "name": "Meadrath",
-      "regions": [],
+      "regions": [
+        "ginz"
+      ],
       "parent": "ilrakhan"
     }
   ]
