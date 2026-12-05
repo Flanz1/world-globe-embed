@@ -136,7 +136,7 @@ jobs:
         env:
           SITE: ${{ steps.pages.outputs.base_url }}
           MAX_AGE_HOURS: ${{ github.event_name == 'schedule' && '0' || '12' }}
-        run: npm run usage -- --out dist/usage.json --previous "${SITE%/}/usage.json" --max-age-hours "$MAX_AGE_HOURS"
+        run: npx tsx scripts/embed-usage.ts --out dist/usage.json --previous "${SITE%/}/usage.json" --max-age-hours "$MAX_AGE_HOURS"
 
       # The commit the site was built from; the deploy job reads the live copy to never publish an older one.
       - name: Stamp the build
