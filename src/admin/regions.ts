@@ -27,8 +27,7 @@ import { compareBy, creatorChoices, creatorId, matchesQuery, type Filterable } f
 import { openHistory } from "./region-history.ts";
 import { openTrash, restoredFile } from "./trash.ts";
 import { showSnackbar } from "./snackbar.ts";
-import { Selection, blockedList, cardBox, groupBox, refreshBoxes, selectionBar } from "./bulk.ts";
-import { TRASH_DAYS } from "../shared/trash.ts";
+import { Selection, blockedList, bulkDeleteDialog, bulkMoveDialog, cardBox, entriesFor, groupBox, nameOf as nameOfMany, refreshBoxes, saveInBatches, screenOrder, selectionBar } from "./bulk.ts";
 import { alertBox, confirmBox, modal, nameDialog, openDelete, openEmbedDialog, openRegionPreview } from "./region-dialogs.ts";
 import { initComments, loadComments, onCommentsChange, openCountFor } from "./comments.ts";
 import { declineSuggestion, initSuggestions, loadSuggestions, markAccepted, pendingFor } from "./suggestions.ts";
@@ -1457,14 +1456,13 @@ const refreshSelection = (): void => {
   bar?.update();
 };
 /** The ids of the region cards on screen, top to bottom (for "select all shown" and shift+click ranges). */
-const domOrder = (): string[] => [...document.querySelectorAll<HTMLElement>("#r-tree .rrow[data-region]:not(.broken)")].map((c) => c.dataset.region ?? "");
-const byIds = (ids: string[]): RegionEntry[] => ids.map((id) => entries.find((x) => x.id === id)).filter((e): e is RegionEntry => !!e?.feature);
+const domOrder = screenOrder(() => document, "#r-tree .rrow[data-region]:not(.broken)", "region");
+const byIds = (ids: string[]): RegionEntry[] => entriesFor(ids, (id) => entries.find((x) => x.id === id));
 const perCommit = (): number => regionsPerCommit(!!currentUser()?.owner);
-const nameOf = (part: RegionEntry[]) => (part.length === 1 ? `region ${part[0].id}` : `${part.length} regions`);
+const nameOf = (part: RegionEntry[]) => nameOfMany(part, "region", (e) => e.id);
 
 function setSelecting(on: boolean): void {
-  sel.on = on;
-  if (!on) sel.clear();
+  sel.setMode(on);
   const b = $("#r-select");
   b.setAttribute("aria-pressed", String(on));
   renderRegions();
@@ -1527,17 +1525,8 @@ const bulkWhy = {
 };
 
 function bulkMove(ids: string[]): void {
-  const m = modal("Move to folder");
   const cats = categories().categories;
-  const select = h("select", { ariaLabel: "Folder", dataset: { field: "bulk-folder" } }, h("option", { value: "", textContent: "Uncategorized (no folder)" }), ...cats.map((k) => h("option", { value: k.id, textContent: pathName(categories(), k.id) })));
-  const go = h("button", { type: "button", textContent: `Move ${plural(ids.length, "region")}`, dataset: { action: "confirm-bulk-move" } });
-  go.addEventListener("click", () => {
-    m.close();
-    void moveRegions(ids, select.value || null);
-  });
-  m.body.append(h("p", { className: "muted small", textContent: `Puts ${plural(ids.length, "region")} in one folder${ids.length > 24 ? ` (several saves, ${24} at a time)` : ""}. The regions themselves don't change.` }), h("label", {}, "Folder ", select));
-  m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
-  select.focus();
+  bulkMoveDialog({ title: "Move to folder", ids, noun: "region", where: "folder", field: "bulk-folder", none: "Uncategorized (no folder)", options: cats.map((k) => [k.id, pathName(categories(), k.id)]), perSave: 24, run: (folder) => void moveRegions(ids, folder || null) });
 }
 
 function bulkColour(ids: string[]): void {
@@ -1554,88 +1543,21 @@ function bulkColour(ids: string[]): void {
   input.focus();
 }
 
-async function recolour(ids: string[], color: string): Promise<void> {
-  const all = byIds(ids);
-  for (let i = 0; i < all.length; i += perCommit()) {
-    const part = all.slice(i, i + perCommit());
-    const partIds = new Set(part.map((x) => x.id));
-    const message = `Change colour of ${nameOf(part)} to ${color}`;
-    await optimistic({
-      label: message,
-      check: () => {
-        for (const e of part) {
-          const why = refusal({ path: e.path, before: serialize(e.feature!), after: serialize(withColour(e.feature!, color)) });
-          if (why) return `Can't change the colour of ${e.id}: ${why}`;
-        }
-        return null;
-      },
-      apply: () => {
-        const before = entries;
-        entries = entries.map((e) => (partIds.has(e.id) && e.feature ? { ...e, feature: withColour(e.feature, color) } : e));
-        return before;
-      },
-      undo: (before) => void (entries = before),
-      render: renderRegions,
-      commit: () =>
-        deps.gh().commit(message, async () => {
-          const out: FileChange[] = [];
-          for (const e of part) out.push({ path: e.path, content: serialize(withColour(JSON.parse((await deps.gh().readFile(e.path)).text) as RegionFeature, color)) });
-          return out;
-        }),
-    });
-  }
-}
+const batches = {
+  entries: { get: () => entries, set: (next: RegionEntry[]) => void (entries = next) },
+  gh: () => deps.gh(),
+  render: renderRegions,
+};
+
+const recolour = (ids: string[], color: string): Promise<void> =>
+  saveInBatches<RegionFeature, RegionEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Change colour of ${nameOf(part)} to ${color}`, change: (f) => withColour(f, color), verb: "change the colour of" });
 
 function bulkDelete(ids: string[]): void {
-  const m = modal(`Delete ${plural(ids.length, "region")}`, "danger");
-  const shown = ids.slice(0, 10);
-  const go = h("button", { type: "button", className: "danger", textContent: `Delete ${plural(ids.length, "region")}`, dataset: { action: "confirm-bulk-delete" } });
-  go.addEventListener("click", () => {
-    m.close();
-    void removeMany(ids);
-  });
-  const cancel = h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close });
-  m.body.append(
-    h("p", {}, `This deletes ${plural(ids.length, "region")}${ids.length > perCommit() ? ` (in several saves, ${perCommit()} at a time)` : " in one save"}:`),
-    h("ul", { className: "bulk-list" }, ...shown.map((id) => h("li", {}, h("code", { textContent: id }))), ids.length > shown.length ? h("li", { className: "muted", textContent: `and ${ids.length - shown.length} more` }) : null),
-    h(
-      "div",
-      { className: "rename-note", role: "note" },
-      h("span", { className: "rename-note-icon", ariaHidden: "true", textContent: "⚠" }),
-      h("div", {}, h("strong", { textContent: "Embeds that show these regions will stop showing them." }), " They fall back to the plain globe with a small “Region not found” note."),
-    ),
-    h("p", { className: "muted small", textContent: `They stay in Recently deleted for ${TRASH_DAYS} days, where you can restore them.` }),
-  );
-  m.foot.append(cancel, go);
-  cancel.focus();
+  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: "They fall back to the plain globe with a small “Region not found” note.", run: removeMany });
 }
 
-async function removeMany(ids: string[]): Promise<void> {
-  const all = byIds(ids);
-  for (let i = 0; i < all.length; i += perCommit()) {
-    const part = all.slice(i, i + perCommit());
-    const partIds = new Set(part.map((x) => x.id));
-    const message = `Delete ${nameOf(part)}`;
-    await optimistic({
-      label: message,
-      check: () => {
-        for (const e of part) {
-          const why = refusal({ path: e.path, before: serialize(e.feature!), after: null });
-          if (why) return `Can't delete ${e.id}: ${why}`;
-        }
-        return null;
-      },
-      apply: () => {
-        const before = entries;
-        entries = entries.filter((x) => !partIds.has(x.id));
-        return before;
-      },
-      undo: (before) => void (entries = before),
-      render: renderRegions,
-      commit: () => deps.gh().commit(message, async () => part.map((e) => ({ path: e.path, content: "", delete: true }))),
-    });
-  }
-}
+const removeMany = (ids: string[]): Promise<void> =>
+  saveInBatches<RegionFeature, RegionEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Delete ${nameOf(part)}`, change: null, verb: "delete" });
 
 export function initRegions(d: RegionsDeps): void {
   deps = d;
