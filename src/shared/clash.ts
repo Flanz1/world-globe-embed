@@ -5,7 +5,7 @@
  * A polygon inside the other's hole doesn't clash with it, and touching along a shared edge or at a
  * vertex doesn't either. Longitudes are compared modulo 360, so parts across the antimeridian work.
  */
-import { openRing, unwrapRing, type Position, type Ring } from "./geo.ts";
+import { openRing, pointSegmentDistance, unwrapRing, type Position, type Ring } from "./geo.ts";
 
 /** Distances below this (degrees) count as "on the border". Stored coordinates have 4 decimals. */
 const ON_EDGE = 1e-7;
@@ -94,16 +94,6 @@ export function prepare(poly: readonly Ring[]): Prepared {
   };
 }
 
-/** Distance from p to segment ab (planar degrees). */
-function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const l2 = dx * dx + dy * dy;
-  let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-
 /** 1 strictly inside (holes excluded), 0 on the border, -1 outside. `px` is in p's own frame. */
 export function classify(p: Prepared, px: number, py: number): -1 | 0 | 1 {
   if (py < p.y0 - ON_EDGE || py > p.y1 + ON_EDGE || px < p.x0 - ON_EDGE || px > p.x1 + ON_EDGE) return -1;
@@ -117,7 +107,7 @@ export function classify(p: Prepared, px: number, py: number): -1 | 0 | 1 {
     const ay = E[i + 1];
     const bx = E[i + 2];
     const by = E[i + 3];
-    if (segDist(px, py, ax, ay, bx, by) < ON_EDGE) return 0;
+    if (pointSegmentDistance(px, py, ax, ay, bx, by) < ON_EDGE) return 0;
     if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) inside = !inside;
   }
   return inside ? 1 : -1;

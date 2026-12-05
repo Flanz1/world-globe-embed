@@ -10,8 +10,6 @@ export const GROUPS_MAX = 8;
 export const GROUP_NAME_MAX = 40;
 /** Most regions in all of a region's groups together (the old `under` limit). */
 export const GROUP_REGIONS_MAX = 8;
-/** Most pin maps in all of a region's pin groups together. */
-export const GROUP_PINMAPS_MAX = 8;
 
 /** A group of regions shown under the main one: one switch, one fill, its members in order (bottom first). */
 export interface LayerGroup {

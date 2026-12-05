@@ -72,9 +72,6 @@ export const contrastRatio = (a: string, b: string): number => {
 /** Near-black or white, whichever reads better on `bg`. */
 export const onColour = (bg: string): string => (contrastRatio(bg, "#1b1812") >= contrastRatio(bg, "#ffffff") ? "#1b1812" : "#ffffff");
 
-/** "dark" or "light": which a panel colour looks like. */
-export const modeOf = (panel: string): "dark" | "light" => (luminance(panel) > 0.18 ? "light" : "dark");
-
 /** Inline custom properties for the given colours (only the ones that are set). */
 export function themeVars(c: ThemeColours): Record<string, string> {
   const out: Record<string, string> = {};
