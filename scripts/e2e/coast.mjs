@@ -2,7 +2,7 @@
 /**
  * Browser checks for coast snapping in the region editor, in headless Chromium.
  *
- *   npm run e2e:coast
+ *   npm run e2e -- coast
  *
  * A test map with a wavy island (plus a river into it, a lake in it and sea lettering beside it) is
  * processed like an upload, which traces its coast. In the editor: the Coast button shows and is on;

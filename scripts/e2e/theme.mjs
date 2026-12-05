@@ -5,7 +5,7 @@
  * sign-in even with the browser's own storage cleared, that two accounts keep their own, that the page paints
  * in the cached colours before the API answers, and that the API refuses values that aren't a theme.
  *
- *   npm run e2e:theme
+ *   npm run e2e -- theme
  */
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";

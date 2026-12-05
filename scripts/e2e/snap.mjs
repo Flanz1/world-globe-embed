@@ -3,7 +3,7 @@
  * Browser checks for snapping, border tracing, attached vertices and shared-border drawing, in
  * headless Chromium.
  *
- *   npm run e2e:snap
+ *   npm run e2e -- snap
  *
  * Province border tool: draws a line inside the region without changing the parts; click selects, Delete removes.
  * Editor: snapping is on by default (S toggles it); the polygon tool traces along a border between

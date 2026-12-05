@@ -2,8 +2,8 @@
 /**
  * Browser checks for the tile levels past 8192, in headless Chromium (system Playwright).
  *
- *   npm run e2e:tiles                       synthetic 32768 px map
- *   env TILES_MAP=path/to/map.jpg npm run e2e:tiles     your own map (at least 16384 px wide)
+ *   npm run e2e -- tiles                                   synthetic 32768 px map
+ *   env TILES_MAP=path/to/map.jpg npm run e2e -- tiles     your own map (at least 16384 px wide)
  *
  * Builds a throwaway copy of the repo with a map at least 16384 wide, then checks that:
  * - processing the map (process-maps' processImage) writes the 16384 (and 32768) tile levels;

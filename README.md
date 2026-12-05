@@ -295,19 +295,19 @@ env SLUG=inara QUERY='region=old-kingdom&view=flat' npm run measure
 
 # Browser checks for regions: builds a throwaway copy with test content and drives the embeds
 # and the admin editor in headless Chromium against a fake GitHub API (nothing is pushed).
-# Screenshots and report.json go to .e2e/regions/
-npm run e2e:regions
-npm run e2e:layers    # layered parts and colour folders (embeds and editor), moving parts; .e2e/layers/
-npm run e2e:cut       # Cut and Split in the region editor (holes, splits, zones, antimeridian); .e2e/cut/
-npm run e2e:locks     # locked parts in the region editor: no moving, vertices and midpoints still edit; .e2e/locks/
-npm run e2e:snap      # snapping, border tracing, attached vertices, national/provincial borders; .e2e/snap/
-npm run e2e:coast     # coast snapping and tracing on a test island (river, lake, sea lettering); .e2e/coast/
-npm run coast         # (re)trace the coastline of maps already processed: npm run coast -- <map-id> [--mask mask.png]
-npm run e2e:tiers     # which texture sizes load, and in what order (1024 → 4096 → 8192 when zoomed in)
-npm run e2e:tiles     # close-up tiles at max zoom (synthetic 32768 map; env TILES_MAP=your.jpg for your own)
-npm run e2e:upload    # a big admin upload in 8 MB parts, with the progress bar (env UPLOAD_FILE=your.jpg for your own)
-npm run e2e:view      # a slot's default view (globe or flat) in the embed and the admin preview
-npm run e2e:ruler     # the real-size ruler in the embed, and the world size in the admin preview
+# Screenshots and report.json go to .e2e/<suite>/. `npm run e2e` runs every suite, `npm run e2e -- <name> …` just those named.
+npm run e2e -- regions
+npm run e2e -- layers     # layered parts and colour folders (embeds and editor), moving parts; .e2e/layers/
+npm run e2e -- cut        # Cut and Split in the region editor (holes, splits, zones, antimeridian); .e2e/cut/
+npm run e2e -- locks      # locked parts in the region editor: no moving, vertices and midpoints still edit; .e2e/locks/
+npm run e2e -- snap       # snapping, border tracing, attached vertices, national/provincial borders; .e2e/snap/
+npm run e2e -- coast      # coast snapping and tracing on a test island (river, lake, sea lettering); .e2e/coast/
+npm run coast             # (re)trace the coastline of maps already processed: npm run coast -- <map-id> [--mask mask.png]
+npm run e2e -- tiers      # which texture sizes load, and in what order (1024 → 4096 → 8192 when zoomed in)
+npm run e2e -- tiles      # close-up tiles at max zoom (synthetic 32768 map; env TILES_MAP=your.jpg for your own)
+npm run e2e -- upload     # a big admin upload in 8 MB parts, with the progress bar (env UPLOAD_FILE=your.jpg for your own)
+npm run e2e -- view       # a slot's default view (globe or flat) in the embed and the admin preview
+npm run e2e -- ruler      # the real-size ruler in the embed, and the world size in the admin preview
 ```
 
 ### Layout

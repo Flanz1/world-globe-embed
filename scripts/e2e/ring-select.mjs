@@ -2,7 +2,7 @@
 /**
  * Browser checks for selecting a whole ring by clicking its line in the region editor, in headless Chromium.
  *
- *   npm run e2e:ring-select
+ *   npm run e2e -- ring-select
  *
  * A region with one part (outer ring plus a hole): clicking a line selects every vertex of that ring only;
  * Shift adds; dragging from a line still moves the part; dragging a midpoint still inserts a vertex;

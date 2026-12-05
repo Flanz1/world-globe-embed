@@ -1,6 +1,6 @@
 // e2e-suite: roots=VIEWER weight=4
 /**
- * Region cards with computed facts (npm run e2e:facts), in headless Chromium:
+ * Region cards with computed facts (npm run e2e -- facts), in headless Chromium:
  *  1. The build writes facts/<region>.json (area share, bordering regions, pins inside); nothing is fetched
  *     before a click.
  *  2. Flat and globe region embeds: a click on a part opens a card with the area (checked against an independent

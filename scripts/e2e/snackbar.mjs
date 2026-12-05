@@ -3,7 +3,7 @@
  * Browser checks for the snackbar (short success messages, with Undo after deleting a region) and the error banner,
  * in headless Chromium.
  *
- *   npm run e2e:snackbar
+ *   npm run e2e -- snackbar
  *
  * Deleting a region shows "Deleted region …" with Undo; Undo restores the file in one commit; a plain success message
  * waits until a message with Undo has had its time; the snackbar disappears by itself; the test-branch warning is

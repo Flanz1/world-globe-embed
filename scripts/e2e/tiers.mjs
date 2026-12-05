@@ -2,7 +2,7 @@
 /**
  * Browser checks for the texture stages, in headless Chromium (system Playwright, like `npm run measure`).
  *
- *   npm run e2e:tiers
+ *   npm run e2e -- tiers
  *
  * Builds a throwaway copy of the repo with an 8192 × 4096 test map, a slot and a small region on it,
  * then checks which textures each embed loads, and in what order:

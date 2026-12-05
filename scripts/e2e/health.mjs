@@ -5,7 +5,7 @@
  * at 375 px, and once the problem is gone the tab says all clear. E2E_SHOTS=1 also saves screenshots
  * (375/768/1440, light and dark, problems and all clear) to .e2e/health.
  *
- *   npm run e2e:health
+ *   npm run e2e -- health
  */
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";

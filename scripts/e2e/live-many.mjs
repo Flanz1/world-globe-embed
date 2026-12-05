@@ -4,7 +4,7 @@
  * headless Chromium, signed in as an editor (not the owner), against the real admin API in front of the
  * mocked GitHub.
  *
- *   npm run e2e:live-many
+ *   npm run e2e -- live-many
  *
  * 22 small regions. A save that changes 20 of them is split into commits the admin API accepts (16 files
  * each for an editor), nothing is lost, and the linked region goes in the last one. Exits non-zero if any check fails.

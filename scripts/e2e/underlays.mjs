@@ -2,7 +2,7 @@
 /**
  * Browser checks for "layer groups" in the region editor, in headless Chromium.
  *
- *   npm run e2e:underlays
+ *   npm run e2e -- underlays
  *
  * Picking a region adds its row at once; the editor map and the globe preview show it under the region
  * (cut to the region's outline); naming it, switching it off and the heading reach the preview's toggles;

@@ -2,7 +2,7 @@
 /**
  * Browser checks for the editor's Cut and Split tools, in headless Chromium.
  *
- *   npm run e2e:cut
+ *   npm run e2e -- cut
  *
  * Builds the e2e fixture (scripts/e2e/fixture.mjs) plus a region with a coloured, labelled part and an
  * old-style contested zone (it loads as a plain part in its parent's colour), then drives the editor

@@ -3,7 +3,7 @@
  * Browser checks for "Edit together": several regions open in one editor and saving writes each
  * changed one back, in headless Chromium.
  *
- *   npm run e2e:live
+ *   npm run e2e -- live
  *
  * Three regions on the test slot (live-a with two parts and a legend colour, live-b, live-c) and
  * drives the admin page against the mocked GitHub API:

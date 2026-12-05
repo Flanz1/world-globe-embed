@@ -2,7 +2,7 @@
 /**
  * Browser checks for map pins, in headless Chromium.
  *
- *   npm run e2e:pins
+ *   npm run e2e -- pins
  *
  * 1. Embeds: ?pins=1 draws the slot's pins on the flat map and on the globe, lined up with the landmark
  *    they mark (and with a region drawn on it), ?pins=city only that kind, no param (or pins=0) none and

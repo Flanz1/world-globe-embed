@@ -2,7 +2,7 @@
 /**
  * Browser checks for crash recovery of unsaved work in the region editor, in headless Chromium.
  *
- *   npm run e2e:recovery
+ *   npm run e2e -- recovery
  *
  * Opens a region in the editor (mocked GitHub API), edits it and closes the page without saving (a
  * crash or closed tab), then opens it again: the editor offers the unsaved work back (Restore /
