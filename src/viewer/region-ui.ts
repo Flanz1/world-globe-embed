@@ -353,6 +353,7 @@ export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; pl
       // The left panel stack (legend, pin panels) panel by panel, and the corner buttons.
       root.querySelectorAll(":scope > .rstack > *").forEach(add);
       add(root.querySelector("#ui") ?? document.querySelector("#ui"));
+      add(root.querySelector(".wge-inset"));
       root.querySelectorAll(".wpin").forEach(add);
       const W = root.clientWidth;
       const H = root.clientHeight;
