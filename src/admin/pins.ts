@@ -15,6 +15,7 @@ import type { RegionFeature } from "../shared/region.ts";
 import { clamp } from "../shared/params.ts";
 import { round } from "../shared/geo.ts";
 import { $, SITE, copyText, folderIcon, h, inspBtn, inspHead, svg, switchPopup, switchRow } from "./dom.ts";
+import { applyDates, datesFields } from "./dates.ts";
 import type { GitHub } from "./github.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { loadMapImage } from "./images.ts";
@@ -453,6 +454,8 @@ function renderForm(rebuild: boolean): void {
   const desc = h("textarea", { rows: 3, maxLength: PIN_DESCRIPTION_MAX, value: p.description ?? "", disabled: !ok, ariaLabel: "Description" });
   const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the place's note)", autocomplete: "off", ariaLabel: "Link" });
   const err = h("p", { className: "error small", role: "alert" });
+  // The years the place exists (src/admin/dates.ts); only applied while they make sense.
+  const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the place" });
   const save = h("button", { type: "submit", textContent: selected === "new" ? "Place pin" : "Save pin" });
   const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete pin" });
   const cancel = h("button", { type: "button", className: "ghost", textContent: selected === "new" ? "Cancel" : "Close" });
@@ -469,6 +472,7 @@ function renderForm(rebuild: boolean): void {
     const l = link.value.trim();
     if (l) p.link = l;
     else delete p.link;
+    if (!dates.problem()) applyDates(p, dates.read());
     err.textContent = "";
     updateButtons();
     redraw();
@@ -485,6 +489,7 @@ function renderForm(rebuild: boolean): void {
     h("div", { className: "pn-color" }, switchRow("Custom colour", useColor, { className: "pn-usecolor" }), color),
     h("label", {}, `Description (optional, up to ${PIN_DESCRIPTION_MAX} characters)`, desc),
     h("label", {}, "Link to the note (optional)", link),
+    dates.el,
     h("p", { className: "muted small" }, "Position: ", h("span", { className: "pn-pos", textContent: posText(f) }), ok ? " · drag the marker, or use the arrow keys (Shift: bigger steps)" : ""),
     p.createdBy ? h("p", { className: "muted small", textContent: `Placed by ${p.createdBy.login}${p.updated ? ` · saved ${new Date(p.updated).toLocaleString()}` : ""}` }) : null,
     err,
@@ -492,6 +497,7 @@ function renderForm(rebuild: boolean): void {
   );
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (dates.problem()) return void (err.textContent = dates.problem());
     void save_(err);
   });
   del.addEventListener("click", () => void remove_());
