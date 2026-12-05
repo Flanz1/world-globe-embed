@@ -11,7 +11,7 @@
  * Exits non-zero if any suite fails.
  */
 import { spawn } from "node:child_process";
-import { mkdirSync, createWriteStream, lstatSync, readdirSync, readFileSync, rmSync, unlinkSync } from "node:fs";
+import { mkdirSync, createWriteStream, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -60,25 +60,15 @@ const t00 = Date.now();
 
 // Every suite starts from the same fixture (test map rendered and processed, test regions written): make it once
 // and let each suite copy it (fixture.mjs, TEMPLATE_ENV) instead of re-running the map pipeline per suite.
-let template = "";
+// It is removed when this process exits, as each suite's copy is when the suite does (temp.mjs).
 if (suites.length > 1 && !process.env[TEMPLATE_ENV]) {
   try {
-    template = await makeTemplate();
-    process.env[TEMPLATE_ENV] = template;
+    process.env[TEMPLATE_ENV] = await makeTemplate();
     console.log(`Shared fixture ready in ${((Date.now() - t00) / 1000).toFixed(1)}s`);
   } catch (e) {
     console.log(`Shared fixture failed, each suite makes its own: ${e.message}`);
   }
 }
-process.on("exit", () => {
-  // Unlink node_modules / map links first so removing the copy can never reach into the real folders.
-  if (!template) return;
-  try {
-    const links = [path.join(template, "node_modules"), ...readdirSync(path.join(template, "public/maps")).map((m) => path.join(template, "public/maps", m))];
-    for (const l of links) if (lstatSync(l).isSymbolicLink()) unlinkSync(l);
-    rmSync(template, { recursive: true, force: true });
-  } catch { /* temp dir: the OS cleans it up */ }
-});
 const results = [];
 
 function runSuite(name, index) {

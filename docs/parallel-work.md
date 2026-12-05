@@ -34,6 +34,10 @@ There's no shared list to edit, so two branches that each add a suite don't conf
 `npm run e2e -- <name>` (package.json has no per-suite `e2e:<name>` scripts). A browser check that
 is only run by hand starts with `// e2e-tool: <why>` instead, and says in its head comment how to run it.
 
+A suite's fixture (`makeFixture()`) is removed when the suite exits. A suite or test that needs another temp
+folder gets it from `tempDir()` (`scripts/e2e/temp.mjs`, `tests/temp.ts` for unit tests), which removes it the
+same way; lint refuses `mkdtempSync`.
+
 ## Hot files
 
 These files are touched by most features, so a change to them conflicts most often: `src/viewer/globe.ts`,

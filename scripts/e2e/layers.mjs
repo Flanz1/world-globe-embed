@@ -22,13 +22,13 @@
  */
 import { createServer } from "node:http";
 import { mkdir, writeFile } from "node:fs/promises";
-import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { lstatSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { SLOT, MAP } from "./fixture.mjs";
+import { tempDir } from "./temp.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { geometryBounds } from "../../src/shared/geo.ts";
@@ -108,7 +108,7 @@ console.log(`Fixture: ${dir}`);
 let mainDir = null;
 let mainNote = "";
 if (want("identity")) {
-  const wt = mkdtempSync(path.join(tmpdir(), "wge-main-"));
+  const wt = tempDir("wge-main-");
   const link = path.join(wt, "node_modules");
   try {
     rmSync(wt, { recursive: true, force: true });
