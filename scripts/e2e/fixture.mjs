@@ -3,18 +3,21 @@
  * a map with known landmarks, a padded + shifted slot, and regions drawn exactly on those landmarks
  * (one crossing the antimeridian, one with a hostile name). Nothing here touches the real content/.
  *
- *   node scripts/e2e/fixture.mjs   → prints the temp dir
+ *   node scripts/e2e/fixture.mjs   → prints the temp dir (this one is kept; a suite's copy is removed when the suite exits)
  */
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./temp.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
+// libvips keeps the files it has read open in its cache, and on Windows an open file can't be removed with the
+// fixture's folder. Off for the whole suite: every suite that reads a fixture file with sharp imports this module.
+sharp.cache(false);
 
 /** The test map: 3600 × 2000 (1.8:1, not 2:1 on purpose). */
 export const MAP = { id: "landmarks", w: 3600, h: 2000 };
@@ -116,8 +119,9 @@ export async function makeTemplate() {
   return dir;
 }
 
-export async function makeFixture({ quiet = false, template = true } = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "wge-e2e-"));
+/** The fixture's folder. It is removed when the process that made it exits (temp.mjs), unless `keep`. */
+export async function makeFixture({ quiet = false, template = true, keep = false } = {}) {
+  const dir = tempDir("wge-e2e-", { keep });
   const from = template ? process.env[TEMPLATE_ENV] : "";
   if (from && existsSync(path.join(from, ".e2e-template"))) {
     cpSync(from, dir, { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() && path.basename(src) !== ".e2e-template" });
@@ -193,7 +197,7 @@ export async function makeFixture({ quiet = false, template = true } = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const dir = await makeFixture();
+  const dir = await makeFixture({ keep: true });
   console.log(dir);
 }
 

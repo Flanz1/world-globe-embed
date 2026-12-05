@@ -1,15 +1,15 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadContent } from "../scripts/lib/content.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
 import type { MapMeta } from "../src/shared/types.ts";
+import { tempDir } from "./temp.ts";
 
 const LQIP = "data:image/webp;base64,UklGRg==";
 
 function project(slots: unknown, maps: Partial<MapMeta>[] = [], { writeTextures = true } = {}) {
-  const paths = contentPaths(mkdtempSync(path.join(tmpdir(), "wge-c-")));
+  const paths = contentPaths(tempDir("wge-c-"));
   mkdirSync(paths.mapsDir, { recursive: true });
   writeFileSync(paths.slotsFile, typeof slots === "string" ? slots : JSON.stringify(slots));
   for (const m of maps) {
