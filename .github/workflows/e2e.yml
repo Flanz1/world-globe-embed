@@ -134,6 +134,9 @@ jobs:
       - name: Run ${{ matrix.suites }}
         env:
           SUITES: ${{ matrix.suites }}
+          # The container resolves localhost to ::1 and 127.0.0.1; servers that listen on "localhost" and Node's
+          # fetch() must agree on one, or fetch fails where the browser (which tries both) works.
+          NODE_OPTIONS: --dns-result-order=ipv4first
         run: npm run e2e -- --jobs 2 $SUITES
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
