@@ -35,6 +35,8 @@ Query parameters override the slot's defaults:
 | `north`, `south` | `0` to `49` | Percent of the globe left unmapped at each pole (pole padding) |
 | `pole` | hex colour like `%23e8dcc8` | Fill colour for the padded polar areas |
 | `shift` | `-180` to `180` | Prime meridian: moves the map east (+) or west (−) by this many degrees |
+| `theme` | `auto` / `dark` / `light` | Colours of the buttons, legend and cards. `auto` (the default) follows the reader's light/dark setting, or the Obsidian theme itself with the publish.js snippet in [docs/obsidian-theme.md](docs/obsidian-theme.md) |
+| `accent`, `panel`, `text` | hex colour like `%23c9a94e` | Override the UI's accent, panel and text colours |
 
 How it moves: on load the globe spins slowly from the slot's default view. As soon as someone drags, pinches or scrolls, the spin stops for the rest of that visit, and the globe then moves only while they move it, with no drift or momentum. Nothing is remembered between visits. With "reduce motion" turned on in the OS, the globe starts still.
 

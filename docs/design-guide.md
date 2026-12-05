@@ -6,7 +6,8 @@ the design review checks plans and PRs against them.
 ## Principles
 - **Calm and familiar.** One look across tabs: the same feature has the same name, control and place everywhere.
 - **The embed stays simple.** No settings in `/v/<slot>/`; only the small corner buttons (lock, ruler, view, grid,
-  fullscreen) and the legend. Slot settings live in the admin preview dialog, saved with *Save to slot*.
+  fullscreen) and the legend. Slot settings live in the admin preview dialog, saved with *Save to slot*. The embed's
+  UI colours come from the URL (`theme`, `accent`, `panel`, `text`) or the page around it, never from a control.
 - **Always live.** No static image exports of maps or regions: an embed must keep following the map.
 - **Works at 375 px.** Nothing on the admin page scrolls sideways at phone width.
 
@@ -24,7 +25,7 @@ the design review checks plans and PRs against them.
   `surface-container-high`; menus `surface-container`. Selected/pressed = `secondary-container` + a tick or outline.
 - Themes: light/dark follow the system; `[data-theme=light|dark]` on `<html>` overrides it. Each account picks its
   own accent seed (header swatch menu: 8 presets + Custom…) and mode (sun/moon button; System in the menu), saved
-  per account via the Worker `/prefs` (#135). The embed and region/pin/map colours are never themed.
+  per account via the Worker `/prefs` (#135). Region/pin/map colours are never themed; the embed's UI follows its own theme (see Embed).
 - Map/canvas backgrounds use `--app-map-bg` (#14120f) in both themes. Region, pin and map colours are data.
 - Native controls follow the accent (`accent-color`).
 - System UI font. Text 15 px; buttons and labels 13–14 px weight 500; tiny hints 12 px (`.small`). Card titles
@@ -72,7 +73,13 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
 
 ## Embed
 - One `.rstack` panel column holds every "what's shown" panel: the legend (layers inside it), then pin filters.
-  Background `var(--embed-panel)`; the ruler panel uses it too (#169).
+  Background `var(--wge-panel)`; the ruler panel uses it too (#169).
+- Colours: every embed UI colour is a `--wge-*` token from `src/shared/embed-theme.ts` (`--wge-panel`, `--wge-solid`
+  for cards and tooltips, `--wge-chip` for labels, `--wge-on`, `--wge-muted`, `--wge-hover`, `--wge-line`,
+  `--wge-accent`, `--wge-on-accent`, `--wge-pressed`, `--wge-off`). Never hard-code one. Dark is the old gold-on-brown
+  look; light is its counterpart. `?theme=auto` (default) follows `prefers-color-scheme` until the page sends a
+  `wge-theme` message ([obsidian-theme.md](obsidian-theme.md)). Things drawn on the map (pins, ruler line, highlight)
+  keep their own colours.
 - Placement: left edge, vertically centred at ≥768 px; top-left on phones; folds to a *Legend* button when the
   embed is under 300 px tall.
 - Bottom-right is for the reader corner buttons only, with the hint above the buttons.

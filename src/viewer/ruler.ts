@@ -29,16 +29,16 @@ export interface Ruler {
 const CSS = `
 #globe[data-ruler=on]{cursor:crosshair}
 .rl-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.rl{position:absolute;right:8px;top:8px;display:grid;gap:6px;padding:6px;max-width:min(260px,calc(100% - 16px));border-radius:6px;background:var(--embed-panel,rgba(20,18,14,.72));-webkit-backdrop-filter:var(--embed-blur);backdrop-filter:var(--embed-blur);color:#f3ead8;font:12px/1.3 system-ui,sans-serif}
+.rl{position:absolute;right:8px;top:8px;display:grid;gap:6px;padding:6px;max-width:min(260px,calc(100% - 16px));border-radius:6px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);color:var(--wge-on);font:12px/1.3 system-ui,sans-serif}
 .rl[hidden]{display:none}
 .rl-row{display:flex;gap:4px;flex-wrap:wrap}
-.rl button{all:unset;box-sizing:border-box;padding:3px 8px;border-radius:5px;cursor:pointer;background:rgba(255,255,255,.1)}
-.rl button:focus-visible{outline:2px solid #c9a94e}
-.rl button[aria-pressed=true]{background:#c9a94e;color:#1a1710}
+.rl button{all:unset;box-sizing:border-box;padding:3px 8px;border-radius:5px;cursor:pointer;background:var(--wge-hover)}
+.rl button:focus-visible{outline:2px solid var(--wge-accent)}
+.rl button[aria-pressed=true]{background:var(--wge-accent);color:var(--wge-on-accent)}
 .rl button:disabled{opacity:.4;cursor:default}
 .rl output{display:block;min-height:1.3em;white-space:pre-line}
-.rl select{all:unset;box-sizing:border-box;padding:3px 22px 3px 8px;border-radius:5px;cursor:pointer;background:rgba(255,255,255,.1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f3ead8' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 7px center;max-width:100%}
-.rl select:focus-visible{outline:2px solid #c9a94e}
+.rl select{all:unset;box-sizing:border-box;padding:3px 22px 3px 8px;border-radius:5px;cursor:pointer;background:linear-gradient(45deg,transparent 50%,currentColor 50%) no-repeat calc(100% - 11px) 50%/5px 5px,linear-gradient(-45deg,transparent 50%,currentColor 50%) no-repeat calc(100% - 7px) 50%/5px 5px,var(--wge-hover);max-width:100%}
+.rl select:focus-visible{outline:2px solid var(--wge-accent)}
 .rl select option{color:#1a1710;background:#f3ead8}
 .rl-row[hidden]{display:none}
 `;
