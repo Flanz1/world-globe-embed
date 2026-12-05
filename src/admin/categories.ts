@@ -13,11 +13,9 @@ import {
   moveCategory,
   movePin,
   pinRegion,
-  moveTargets,
   pathName,
   parentOf,
   assignRegions,
-  cleanName,
   emptyCategories,
   nameProblem,
   pruneRegions,
@@ -29,11 +27,10 @@ import {
   type Category,
   MAX_MOVED_PER_COMMIT,
 } from "../shared/categories.ts";
-import { h } from "./dom.ts";
-import { hasPendingSaves, optimistic } from "./optimistic.ts";
-import { GitHubError, type GitHub } from "./github.ts";
-import { confirmBox, modal } from "./region-dialogs.ts";
-import { can, refusal } from "./session.ts";
+import { hasPendingSaves } from "./optimistic.ts";
+import { askFolderName, confirmDeleteFolder, moveFolderDialog, readFolderFile, saveFolderFile, type FolderFile } from "./folder-dialogs.ts";
+import type { GitHub } from "./github.ts";
+import { can } from "./session.ts";
 
 export interface CategoriesDeps {
   gh: () => GitHub;
@@ -51,16 +48,25 @@ let current: CategoriesFile = emptyCategories();
 export const categories = (): CategoriesFile => current;
 export const initCategories = (d: CategoriesDeps) => void (deps = d);
 
+const file: FolderFile<CategoriesFile> = {
+  path: CATEGORIES_PATH,
+  empty: emptyCategories,
+  valid: (f) => Array.isArray(f?.categories),
+  serialize: serializeCategories,
+  get: () => current,
+  set: (f) => void (current = f),
+  gh: () => deps.gh(),
+  render: () => deps.render(),
+  tidy: (f) => pruneRegions(f, deps.regionIds()),
+  owners: (before, after) => {
+    const owners: Record<string, number | null> = {};
+    for (const k of [...before.categories, ...after.categories]) for (const id of k.regions) owners[id] = deps.regionOwner(id);
+    return owners;
+  },
+};
+
 /** Reads the file; a missing or unreadable one means no categories (everything shows as uncategorized). */
-async function read(gh: GitHub): Promise<CategoriesFile> {
-  try {
-    const f = JSON.parse(await gh.readText(CATEGORIES_PATH)) as CategoriesFile;
-    return Array.isArray(f?.categories) ? f : emptyCategories();
-  } catch (e) {
-    if (e instanceof GitHubError && e.status !== 404) throw e;
-    return emptyCategories();
-  }
-}
+const read = (gh: GitHub): Promise<CategoriesFile> => readFolderFile(file, gh);
 
 export async function loadCategories(): Promise<void> {
   const fresh = await read(deps.gh());
@@ -72,36 +78,7 @@ export async function loadCategories(): Promise<void> {
 export const canAddCategory = () => can("regions");
 /* ── Saving ── */
 
-/**
- * Applies the change on screen at once and commits it in the background (see optimistic.ts). The commit
- * edits a fresh copy of the file, so changes someone else made meanwhile are kept.
- */
-function save(message: string, edit: (c: CategoriesFile) => CategoriesFile): Promise<void> {
-  let next = current;
-  return optimistic<CategoriesFile>({
-    label: message,
-    check: () => {
-      next = pruneRegions(edit(current), deps.regionIds());
-      // The same rules the admin API applies when it receives the commit.
-      const owners: Record<string, number | null> = {};
-      for (const k of [...current.categories, ...next.categories]) for (const id of k.regions) owners[id] = deps.regionOwner(id);
-      const why = refusal({ path: CATEGORIES_PATH, before: serializeCategories(current), after: serializeCategories(next), regionOwners: owners });
-      return why && `Can't ${message[0].toLowerCase()}${message.slice(1)}: ${why}`;
-    },
-    apply: () => {
-      const before = current;
-      current = next;
-      return before;
-    },
-    undo: (before) => void (current = before),
-    render: deps.render,
-    commit: () =>
-      deps.gh().commit(message, async () => {
-        const fresh = await read(deps.gh());
-        return [{ path: CATEGORIES_PATH, content: serializeCategories(pruneRegions(edit(fresh), deps.regionIds())) }];
-      }),
-  });
-}
+const save = (message: string, edit: (c: CategoriesFile) => CategoriesFile): Promise<void> => saveFolderFile(file, message, edit);
 
 /** Puts regions in a category (null = uncategorized). A big batch goes in several commits, as many as the admin API accepts at once. */
 export async function moveRegions(ids: string[], categoryId: string | null): Promise<void> {
@@ -130,32 +107,11 @@ export function shift(k: Category, by: -1 | 1): Promise<void> {
 
 /* ── Dialogs ── */
 
+const NAME_DIALOG = { aria: "Folder name", field: "category-name", action: "confirm-category" };
+
 /** Asks for a name; `except` is the category being renamed. */
-function askName(title: string, ok: string, initial: string, except: string | undefined, parent: string | null, then: (name: string) => void): void {
-  const m = modal(title);
-  const input = h("input", { type: "text", value: initial, maxLength: CATEGORY_NAME_MAX, autocomplete: "off", ariaLabel: "Folder name", dataset: { field: "category-name" } });
-  const err = h("p", { className: "error small", ariaLive: "polite" });
-  const go = h("button", { type: "submit", textContent: ok, dataset: { action: "confirm-category" } });
-  const form = h("form", { className: "dlg-body" }, h("label", {}, "Name ", input), err);
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const problem = nameProblem(current, input.value, except, parent);
-    if (problem) {
-      err.textContent = problem;
-      return;
-    }
-    m.close();
-    then(cleanName(input.value));
-  });
-  m.body.append(form);
-  m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
-  go.addEventListener("click", (e) => {
-    e.preventDefault();
-    form.requestSubmit();
-  });
-  input.focus();
-  input.select();
-}
+const askName = (title: string, ok: string, initial: string, except: string | undefined, parent: string | null, then: (name: string) => void): void =>
+  askFolderName(NAME_DIALOG, title, ok, initial, CATEGORY_NAME_MAX, (name) => nameProblem(current, name, except, parent), then);
 
 /** A new folder, at the top level or inside `parent`. */
 export function newCategory(parent: string | null = null): void {
@@ -172,37 +128,12 @@ export function rename(k: Category): void {
 /** Asks where to move a folder: the top level or another folder (not itself or what's in it). */
 export function moveFolder(k: Category): void {
   if (!canAddCategory()) return;
-  const m = modal(`Move folder "${k.name}"`);
-  const here = parentOf(current, k.id) ?? "";
-  const sel = h(
-    "select",
-    { ariaLabel: "Move into", dataset: { field: "folder-parent" } },
-    h("option", { value: "", textContent: "Top level", selected: !here }),
-    ...moveTargets(current, k.id).map((t) => h("option", { value: t.id, textContent: pathName(current, t.id), selected: t.id === here })),
-  );
-  const err = h("p", { className: "error small", ariaLive: "polite" });
-  const go = h("button", { type: "button", textContent: "Move", dataset: { action: "confirm-move-folder" } });
-  go.addEventListener("click", () => {
-    const to = sel.value || null;
-    if ((to ?? "") === here) return m.close();
-    const clash = nameProblem(current, k.name, k.id, to);
-    if (clash) {
-      err.textContent = clash;
-      return;
-    }
-    m.close();
-    void moveFolderTo(k, to);
-  });
-  m.body.append(h("div", { className: "dlg-body" }, h("label", {}, "Move into ", sel), err));
-  m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
+  moveFolderDialog(k, current, parentOf(current, k.id) ?? "", (to) => nameProblem(current, k.name, k.id, to), (to) => void moveFolderTo(k, to));
 }
 
 export async function remove(k: Category): Promise<void> {
   if (!canAddCategory()) return;
   const n = k.regions.filter((r) => deps.regionIds().has(r)).length;
   const sub = childrenOf(current, k.id).length;
-  const parts = [`"${k.name}" will be deleted.`];
-  if (n) parts.push(`Its ${n === 1 ? "region isn't" : `${n} regions aren't`} deleted: ${n === 1 ? "it goes" : "they go"} back to Uncategorized.`);
-  if (sub) parts.push(`The ${sub === 1 ? "folder" : `${sub} folders`} inside ${sub === 1 ? "it moves" : "move"} up a level.`);
-  if (await confirmBox("Delete folder?", parts.join(" "), "Delete folder", "Cancel", true)) void save(`Delete category ${k.name}`, (c) => removeCategory(c, k.id));
+  if (await confirmDeleteFolder(k.name, n, sub, "region", "Uncategorized")) void save(`Delete category ${k.name}`, (c) => removeCategory(c, k.id));
 }
