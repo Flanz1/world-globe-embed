@@ -1,5 +1,5 @@
 /**
- * The trash for deleted regions and map pins. Nothing extra is stored: a delete is a commit that removes the
+ * The trash for deleted regions, map pins and routes. Nothing extra is stored: a delete is a commit that removes the
  * file, so the repository's save log already knows what was deleted, when and by whom, and the file as it was
  * is in the commit before. A deleted item stays in the "Recently deleted" list for TRASH_DAYS days and can be
  * restored (a normal save that puts the file back); after that it just drops off the list.
@@ -10,7 +10,7 @@ export const TRASH_DAYS = 3;
 const DAY = 86_400_000;
 
 export interface TrashItem {
-  kind: "region" | "pin";
+  kind: "region" | "pin" | "route";
   id: string;
   path: string;
   /** The save that deleted it, and the save before that, which still has the file. */
@@ -25,7 +25,7 @@ export interface TrashItem {
 /** The oldest delete that is still in the trash at `now`, as an ISO time for the save log's `since`. */
 export const trashSince = (now: number): string => new Date(now - TRASH_DAYS * DAY).toISOString().replace(/\.\d+Z$/, "Z");
 
-const FILE = /^content\/(regions|pins)\/([a-z0-9][a-z0-9-]{0,63})\.json$/;
+const FILE = /^content\/(regions|pins|routes)\/([a-z0-9][a-z0-9-]{0,63})\.json$/;
 
 /**
  * What is in the trash: the files deleted within the last TRASH_DAYS days that are still gone.
@@ -44,7 +44,7 @@ export function trashItems(entries: readonly HistoryEntry[], now: number, exists
       seen.add(f.path);
       if (f.status !== "removed" || !e.parent || !(at >= now - TRASH_DAYS * DAY) || exists(f.path)) continue;
       if (files.some((g) => g.status !== "removed" && FILE.exec(g.path)?.[1] === m[1])) continue;
-      out.push({ kind: m[1] === "pins" ? "pin" : "region", id: m[2], path: f.path, sha: e.sha, parent: e.parent, deletedBy: e.author.login, deletedAt: e.date, expires: new Date(at + TRASH_DAYS * DAY).toISOString() });
+      out.push({ kind: m[1] === "pins" ? "pin" : m[1] === "routes" ? "route" : "region", id: m[2], path: f.path, sha: e.sha, parent: e.parent, deletedBy: e.author.login, deletedAt: e.date, expires: new Date(at + TRASH_DAYS * DAY).toISOString() });
     }
   }
   return out;
