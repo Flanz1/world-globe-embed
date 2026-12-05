@@ -3,6 +3,10 @@ name: Deploy
 on:
   push:
     branches: [main]
+  # Once a day, with no code change: re-reads the published Obsidian notes for usage.json (the admin page's "Used in N notes"). It
+  # builds and publishes main as it is, so it runs no e2e suite (nothing changed since the last deploy) and never commits anything.
+  schedule:
+    - cron: "23 4 * * *"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -124,6 +128,16 @@ jobs:
           VITE_ADMIN_API: ${{ vars.ADMIN_API_URL }}
         run: npm run build
 
+      # Which Obsidian notes embed what: usage.json, read by the admin page. Fetch-only and never fatal: if Obsidian Publish can't be
+      # read it warns and publishes the previous live usage.json (or none). Reading ~1,250 notes takes about 3 minutes, so an ordinary
+      # deploy keeps a usage.json younger than 12 hours; the daily run re-reads it.
+      - name: Find embeds in the published notes
+        if: steps.pending.outputs.pending != 'true'
+        env:
+          SITE: ${{ steps.pages.outputs.base_url }}
+          MAX_AGE_HOURS: ${{ github.event_name == 'schedule' && '0' || '12' }}
+        run: npm run usage -- --out dist/usage.json --previous "${SITE%/}/usage.json" --max-age-hours "$MAX_AGE_HOURS"
+
       # The commit the site was built from; the deploy job reads the live copy to never publish an older one.
       - name: Stamp the build
         if: steps.pending.outputs.pending != 'true'
@@ -165,10 +179,15 @@ jobs:
         env:
           SHA: ${{ needs.target.outputs.sha }}
           SITE: ${{ needs.build.outputs.site }}
+          EVENT: ${{ github.event_name }}
         run: |
           LIVE=$(curl -fsS --max-time 20 -H 'Cache-Control: no-cache' "${SITE%/}/version.txt?nocache=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 2>/dev/null | tr -dc '0-9a-f' | head -c 40 || true)
           echo "Live: ${LIVE:-unknown}; this run: $SHA"
-          if [ -n "$LIVE" ] && { [ "$LIVE" = "$SHA" ] || git merge-base --is-ancestor "$SHA" "$LIVE" 2>/dev/null; }; then
+          # The daily run exists to publish a fresh usage.json, so it publishes the commit that is already live; it still never replaces a newer one.
+          if [ "$EVENT" = schedule ] && [ "$LIVE" = "$SHA" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "Daily refresh of the live commit $SHA"
+          elif [ -n "$LIVE" ] && { [ "$LIVE" = "$SHA" ] || git merge-base --is-ancestor "$SHA" "$LIVE" 2>/dev/null; }; then
             echo "go=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=Already live::The site already has $LIVE, which includes $SHA."
           else
