@@ -29,12 +29,6 @@ export const HISTORY_MAX_LIMIT = 50;
 /** `files=1` costs one GitHub request per save, so it covers fewer saves per page. */
 export const HISTORY_MAX_WITH_FILES = 20;
 
-/** The region id of a changed file (`content/regions/<id>.json`), or null for any other file. */
-export function regionIdOf(path: string): string | null {
-  const m = /^content\/regions\/([^/]+)\.json$/.exec(path);
-  return m ? m[1] : null;
-}
-
 /**
  * Written by the admin API at the end of every commit the admin/editor page makes. It is how the Deploys list tells a
  * deploy that came from the page (a map or region save) from one caused by a code push: author and committer can't,

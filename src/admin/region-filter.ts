@@ -14,8 +14,6 @@ export interface Filterable {
   created: string;
 }
 
-export type SortKey = "id" | "updated" | "created" | "creator";
-
 /** Case-insensitive search over id, labels and creator; `q` must already be trimmed and lower-cased. */
 export const matchesQuery = (q: string, it: Filterable): boolean =>
   !q || it.id.includes(q) || it.labels.toLowerCase().includes(q) || it.creator.toLowerCase().includes(q);

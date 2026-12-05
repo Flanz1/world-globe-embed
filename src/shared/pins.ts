@@ -5,6 +5,7 @@
  * ?pins=1 (every pin) or ?pins=holy-sites,city (only the pins of those pin maps, or of those kinds).
  */
 import type { Account } from "./access.ts";
+import { round } from "./geo.ts";
 import { clamp } from "./params.ts";
 
 export const PIN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -114,8 +115,6 @@ export function checkPin(f: PinFeature, where = `pin "${f.id}"`): string[] {
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) out.push(`${where}: the position is outside the map`);
   return out;
 }
-
-const round = (n: number) => Math.round(n * 10000) / 10000;
 
 /** A pin as the embed gets it. */
 export function pinData(f: PinFeature): PinData {
