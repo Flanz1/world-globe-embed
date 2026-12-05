@@ -233,6 +233,8 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     multi = false;
     if (!s || wasMulti || e.button > 0 || host.canvas.dataset.ruler === "on") return;
     if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 6 || performance.now() - s.t > 700) return;
+    // The click hit a route line (viewer/routes.ts), which opens its own card.
+    if (host.canvas.dataset.routeHit) return close();
     const reg = host.region();
     if (!reg) return;
     const rect = host.canvas.getBoundingClientRect();
