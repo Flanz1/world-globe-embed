@@ -828,6 +828,12 @@ body.bulk-on { padding-bottom: 96px; }
 .hl-row .link { overflow-wrap: anywhere; }
 .hl-row[data-severity="problem"] > .small:first-child { color: var(--md-sys-color-error); }
 .hl-row[data-severity="notice"] > .small:first-child { color: var(--app-warn); }
+.hl-spot .tiny { margin-left: auto; }
+/* A gap or sliver the Health tab opened the editor on: what it is, Snap to neighbour, Hide marker (top left of the map). */
+.ed-spot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px 6px 12px; max-width: 100%; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
+.ed-map-tl > .ed-spot-bar { position: static; }
+.ed-spot-text { font-size: 13px; color: var(--md-sys-color-on-surface); overflow-wrap: anywhere; }
+.ed-spot-act { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Touch: keep the 28-32 px look, but give every small button a 44 px hit area (an invisible ::after centred on the
    button). The editor toolbar buttons get 40 px for real. Fine pointers (mouse) are untouched. */
