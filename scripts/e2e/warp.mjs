@@ -2,7 +2,7 @@
 /**
  * Browser checks for "Warp regions…" (Maps & slots → a slot's More… menu), in headless Chromium.
  *
- *   npm run e2e:warp
+ *   npm run e2e -- warp
  *
  * The slot "align" is switched to a redrawn copy of its map (landmarks-v2), so its regions show the usual
  * "drawn on a different map" badge and nothing opens by itself. The owner opens the tool from More…, places point
@@ -12,19 +12,15 @@
  *
  * Runs against the mock GitHub and admin API (no live data).
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture, MAP, SLOT } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
-import { useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { useAdminApi } from "./admin-api.mjs";
+import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/warp");
 const BRANCH = "test/warp";
@@ -32,11 +28,7 @@ const SITE = `http://localhost:${port(4173)}`;
 const NEW = "landmarks-v2";
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(name, ok, detail = "") {
-  results.push({ name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
-}
+const { results, check, finish } = recorder();
 
 const dir = await makeFixture({ quiet: true });
 // A "redrawn" map: the same picture under a new id, which the slot now shows.
@@ -68,36 +60,14 @@ const before = Object.fromEntries(
     .map((r) => [r.id, r]),
 );
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const site = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch();
+const browser = await launchBrowser({ gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
-const onBranch = (p) => (mock.read(BRANCH, p) ? JSON.parse(mock.read(BRANCH, p).toString()) : null);
-const waitCommit = async (page, n) => {
-  const t0 = Date.now();
-  while (mock.log.length <= n && Date.now() - t0 < 20000) await page.waitForTimeout(100);
-  await page.waitForTimeout(400);
-};
-async function adminPage(as, viewport = { width: 1440, height: 900 }, scheme = "light", storage = null) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: scheme });
-  if (storage) await ctx.addInitScript((s) => Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)), storage);
-  await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-  await useAdminApi(ctx, mock, { branch: BRANCH, as });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-  await page.goto(`${SITE}/admin/#regions`);
-  await page.waitForSelector("#regions .rrow", { timeout: 15000 });
-  return { ctx, page, errors };
-}
+const onBranch = branchReader(mock, BRANCH);
+const waitCommit = commitWaiter(mock, { timeout: 20000 });
+const openAdmin = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
+const adminPage = (as, viewport, colorScheme = "light", storage) => openAdmin(as, { viewport, colorScheme, storage });
 const slotCard = (page) => page.locator("#slots .slot", { has: page.locator(`code:text-is("${SLOT.slug}")`) });
 async function openWarp(page) {
   await page.click("#tab-btn-maps");
@@ -259,7 +229,4 @@ try {
 
 await browser.close();
 site.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify({ results, shots }, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${failed.map((f) => `  ${f.name} ${f.detail}`).join("\n")}` : ""}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT, { results, shots });

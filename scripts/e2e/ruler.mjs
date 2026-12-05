@@ -1,6 +1,6 @@
 // e2e-suite: roots=VIEWER,src/admin/preview.ts weight=4
 /**
- * The real-size ruler (npm run e2e:ruler):
+ * The real-size ruler (npm run e2e -- ruler):
  *  1. Embed: a slot with a world radius gets the ruler button; one without doesn't; controls=0 hides it.
  *  2. Flat map: two clicks give the great-circle distance for that radius (checked against an independent
  *     calculation), the area tool measures a triangle, km/mi switches, undo/clear work, drags don't add points.
@@ -9,19 +9,16 @@
  *
  * Screenshots and report.json go to .e2e/ruler/. Exits non-zero if any check fails.
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture, SLOT } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 
 import { port } from "./ports.mjs";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/ruler");
 const BRANCH = "test/region-overlays";
@@ -29,18 +26,7 @@ const SITE = `http://localhost:${port(4173)}`;
 const RADIUS = 6371;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { check, step, finish } = recorder({ grouped: true });
 
 const dir = await makeFixture({ quiet: true });
 const slotsFile = path.join(dir, "content/slots.json");
@@ -58,17 +44,9 @@ writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const site = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const ready = (frame) => frame.waitForFunction(() => ["hires", "interactive", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: 30000 });
+const browser = await launchBrowser();
 
 /** Great-circle distance (km) on a sphere of RADIUS, positions [lon, lat] in degrees. */
 const rad = (d) => (d * Math.PI) / 180;
@@ -305,7 +283,4 @@ await step(A, "world size in the preview dialog", async () => {
 
 await browser.close();
 site.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed. Screenshots: ${OUT}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);

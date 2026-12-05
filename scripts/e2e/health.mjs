@@ -5,39 +5,24 @@
  * at 375 px, and once the problem is gone the tab says all clear. E2E_SHOTS=1 also saves screenshots
  * (375/768/1440, light and dark, problems and all clear) to .e2e/health.
  *
- *   npm run e2e:health
+ *   npm run e2e -- health
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, statSync, writeFileSync, rmSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
-import { useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { useAdminApi } from "./admin-api.mjs";
+import { apiPages, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/health");
 const PORT = port(4173);
 const ADMIN = `http://localhost:${PORT}/admin/`;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { results, check, step, finish } = recorder({ grouped: true });
 
 const dir = await makeFixture({ quiet: true });
 writeFileSync(
@@ -56,30 +41,13 @@ writeFileSync(
 );
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain", ".bin": "application/octet-stream" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(PORT, "localhost");
+const site = serveDir(DIST, PORT);
 
-const browser = await chromium.launch();
+const browser = await launchBrowser({ gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main"] });
 
-async function open(as, { colorScheme = "light", width = 1440, mockOf = mock } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme });
-  await ctx.addInitScript(() => {
-    window.__csp = [];
-    document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
-  });
-  const api = await useAdminApi(ctx, mockOf, { branch: "main", as, adminUrl: ADMIN });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  return { ctx, page, api, errors };
-}
+const openApi = apiPages({ browser, mock, useAdminApi, adminUrl: ADMIN, csp: true });
+const open = (as, { colorScheme = "light", width = 1440, mockOf = mock } = {}) => openApi(as, { viewport: { width, height: 900 }, colorScheme, mock: mockOf });
 const waitFor = async (page, fn, ms = 10000) => {
   const t0 = Date.now();
   while (!(await fn()) && Date.now() - t0 < ms) await page.waitForTimeout(100);
@@ -143,8 +111,4 @@ await step(T, "all clear once the problem is gone", async () => {
 
 await browser.close();
 site.close();
-const failed = results.filter((r) => !r.ok);
-await writeFile(path.join(OUT, "report.json"), JSON.stringify({ results }, null, 2));
-console.log(`\n${results.length - failed.length}/${results.length} checks passed. Report in ${OUT}`);
-for (const f of failed) console.log(`  ✗ [${f.group}] ${f.name}: ${f.detail}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT, { results });
