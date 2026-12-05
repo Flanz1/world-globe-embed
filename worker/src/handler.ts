@@ -503,9 +503,9 @@ async function editingLive(req: Request, env: Env, up: Upstream): Promise<Respon
   );
 }
 
-/** A region as it is on the branch now: its blob SHA and creator's id, or null when there is none. */
-async function regionInfo(env: Env, up: Upstream, id: string): Promise<{ sha: string; owner: number } | null> {
-  const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(branchOf(env))}`);
+/** A region as it is on the branch now (or at commit `ref`): its blob SHA and creator's id, or null when there is none. Regions saved before owners existed belong to the repository owner. */
+async function regionInfo(env: Env, up: Upstream, id: string, ref = branchOf(env)): Promise<{ sha: string; owner: number } | null> {
+  const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(ref)}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new HttpError(502, `Couldn't read the region ${id} (${r.status}).`);
   const f = await readJson<{ content?: string; encoding?: string; sha: string }>(r);
@@ -665,16 +665,7 @@ async function regionOwners(env: Env, up: Upstream, ref: string, ids: string[]):
   await Promise.all(
     ids.map(async (id) => {
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) return void (out[id] = null);
-      const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(ref)}`);
-      if (r.status === 404) return void (out[id] = null);
-      if (!r.ok) throw new HttpError(502, `Couldn't read the region ${id} (${r.status}).`);
-      const f = await readJson<{ content?: string; encoding?: string; sha?: string }>(r);
-      const text = await contentsText(env, up, f);
-      try {
-        out[id] = regionOwner(JSON.parse(text) as { properties?: { createdBy?: { id: number; login: string } } }, ownerId(env));
-      } catch {
-        out[id] = ownerId(env);
-      }
+      out[id] = (await regionInfo(env, up, id, ref))?.owner ?? null;
     }),
   );
   return out;
