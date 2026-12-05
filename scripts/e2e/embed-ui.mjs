@@ -4,17 +4,14 @@
  * on focus, Esc hides, never on touch), lock state mark, 44 px touch targets, and the one-time "drag to move" hint.
  * Screenshots and report.json go to .e2e/embed-ui/.
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture, SLOT } from "./fixture.mjs";
 
 import { port } from "./ports.mjs";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/embed-ui");
 const BRANCH = "test/region-overlays";
@@ -22,18 +19,7 @@ const SITE = `http://localhost:${port(4173)}`;
 const RADIUS = 6371;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { check, step, finish } = recorder({ grouped: true });
 
 const dir = await makeFixture({ quiet: true });
 const slotsFile = path.join(dir, "content/slots.json");
@@ -43,17 +29,9 @@ slots.slots[SLOT.slug].radius = RADIUS;
 writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const site = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const ready = (frame) => frame.waitForFunction(() => ["hires", "interactive", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: 30000 });
+const browser = await launchBrowser();
 const tip = (page, id) => page.evaluate((i) => parseFloat(getComputedStyle(document.getElementById(i), "::after").opacity), id);
 const URL_REGION = `${SITE}/v/${SLOT.slug}/?region=landmark-disc`;
 
@@ -149,9 +127,6 @@ await step(S, "screenshots at 375/768/1440 (locked, tooltip on the lock)", async
   }
 });
 
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
 await browser.close();
 site.close();
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);
