@@ -72,6 +72,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/comments.ts` | Reviewer comments on the admin page: one list read once and kept up to date by the person's own actions (never polled). |
 | `src/admin/dom.ts` | Tiny DOM helpers for the admin page. |
 | `src/admin/editing.ts` | A live link to the admin API's "who has a region open" room (worker/src/presence.ts). |
+| `src/admin/folder-dialogs.ts` | What region folders and pin-map folders share: reading and optimistically saving their file, the name and move-folder dialogs, the delete confirmation text. |
 | `src/admin/github.ts` | Minimal GitHub REST client for the admin page. |
 | `src/admin/health.ts` | Health tab: lists what the content health check finds, from the regions, pins and folders already loaded (no extra requests). |
 | `src/admin/images.ts` | Same-origin map images for the admin page's canvases (thumbnails and the region editor), cached. |
