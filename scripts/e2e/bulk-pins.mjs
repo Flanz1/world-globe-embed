@@ -9,30 +9,22 @@
  *
  * Runs against the mock GitHub and admin API (no live data). Screenshots and report.json go to .e2e/bulk-pins/.
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture, SLOT } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
-import { useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { useAdminApi } from "./admin-api.mjs";
+import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/bulk-pins");
 const BRANCH = "test/bulk-pins";
 const SITE = `http://localhost:${port(4173)}`;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(name, ok, detail = "") {
-  results.push({ name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
-}
+const { check, finish } = recorder();
 
 const OWNER = { id: 45669787, login: "Flanz1" };
 const pin = (id, name, kind, at, extra = {}) => ({
@@ -68,37 +60,19 @@ writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const site = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await launchBrowser();
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
-const onBranch = (p) => (mock.read(BRANCH, p) ? JSON.parse(mock.read(BRANCH, p).toString()) : null);
-const waitCommit = async (page, n) => {
-  const t0 = Date.now();
-  while (mock.log.length <= n && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-  await page.waitForTimeout(400);
-};
+const onBranch = branchReader(mock, BRANCH);
+const waitCommit = commitWaiter(mock);
+const openAdmin = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 async function adminPage(as, width = 1440, height = 900) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
-  await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-  await useAdminApi(ctx, mock, { branch: BRANCH, as });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-  await page.goto(`${SITE}/admin/#pins`);
-  await page.waitForSelector("#tab-pins .pn-pane", { timeout: 15000 });
-  await page.selectOption("#tab-pins select[aria-label=Slot]", SLOT.slug);
-  await page.waitForSelector(".pn-row", { timeout: 15000 });
-  await page.waitForTimeout(500);
-  return { ctx, page, errors };
+  const o = await openAdmin(as, { viewport: { width, height }, tab: "pins", wait: "#tab-pins .pn-pane" });
+  await o.page.selectOption("#tab-pins select[aria-label=Slot]", SLOT.slug);
+  await o.page.waitForSelector(".pn-row", { timeout: 15000 });
+  await o.page.waitForTimeout(500);
+  return o;
 }
 const tick = (page, id) => page.locator(`#tab-pins .pn-item[data-pin="${id}"] input.bulk-box`).check();
 
@@ -159,7 +133,4 @@ try {
 
 await browser.close();
 site.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${failed.map((f) => `  ${f.name} ${f.detail}`).join("\n")}` : ""}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);
