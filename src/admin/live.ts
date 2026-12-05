@@ -97,8 +97,9 @@ async function savesSince(live: string, date: string | null): Promise<HistoryEnt
   const waiting = after.slice(0, MAX_SAVES);
   // Files are only in the log when asked for, one request per save: fetch just the newest saves we haven't read before.
   const need = waiting.reduce((n, e, i) => (filesCache.has(e.sha) ? n : i + 1), 0);
+  // (The same page size for every page, or the pages wouldn't line up.)
+  const limit = Math.min(20, need);
   for (let got = 0, page = 1; got < need; page++) {
-    const limit = Math.min(20, need - got);
     const r = await gh.history({ limit, page, files: true, since });
     for (const e of r.entries) filesCache.set(e.sha, e.files ?? []);
     got += r.entries.length;
