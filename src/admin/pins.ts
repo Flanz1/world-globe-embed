@@ -18,14 +18,13 @@ import { $, SITE, folderIcon, h, switchPopup, switchRow } from "./dom.ts";
 import type { GitHub } from "./github.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { loadMapImage } from "./images.ts";
-import { loadParsed, plural, stamp, type Parsed } from "./helpers.ts";
+import { loadParsed, stamp, type Parsed } from "./helpers.ts";
 import { confirmBox, modal } from "./region-dialogs.ts";
 import { canOrganise, folderActions, folderInfo, initPinMaps, loadPinMaps, moveMapDialog, newFolder, newMap, pinMaps, removeMap, renameMap, renderTree } from "./pinmaps.ts";
 import { folderOf, mapById, mapsOfSlot, treeOf, type PinMap } from "../shared/pinmaps.ts";
 import { pathName } from "../shared/categories.ts";
 import { account, can, canDelete, canEdit, refusal } from "./session.ts";
-import { Selection, blockedList, cardBox, groupBox, refreshBoxes, selectionBar } from "./bulk.ts";
-import { TRASH_DAYS } from "../shared/trash.ts";
+import { Selection, blockedList, bulkDeleteDialog, bulkMoveDialog, cardBox, entriesFor, groupBox, nameOf as nameOfMany, refreshBoxes, saveInBatches, screenOrder, selectionBar } from "./bulk.ts";
 
 export interface PinsDeps {
   gh: () => GitHub;
@@ -1189,10 +1188,10 @@ const refreshSelection = (): void => {
   redraw();
 };
 /** The ids of the pin rows on screen, top to bottom (for "select all shown" and shift+click ranges). */
-const domOrder = (): string[] => [...el.list.querySelectorAll<HTMLElement>(".pn-item[data-pin]")].map((c) => c.dataset.pin ?? "");
-const byIds = (ids: string[]): PinEntry[] => ids.map((id) => entryOf(id)).filter((e): e is PinEntry => !!e?.feature);
+const domOrder = screenOrder(() => el.list, ".pn-item[data-pin]", "pin");
+const byIds = (ids: string[]): PinEntry[] => entriesFor(ids, entryOf);
 const perCommit = (): number => 16;
-const nameOf = (part: PinEntry[]) => (part.length === 1 ? `pin "${part[0].feature!.properties.name}"` : `${part.length} pins`);
+const nameOf = (part: PinEntry[]) => nameOfMany(part, "pin", (e) => `"${e.feature!.properties.name}"`);
 
 async function setSelecting(on: boolean): Promise<void> {
   if (on === sel.on) return;
@@ -1202,11 +1201,10 @@ async function setSelecting(on: boolean): Promise<void> {
     adding = false;
     draft = null;
     selected = null;
-    sel.on = true;
+    sel.setMode(true);
     renderForm(true);
   } else {
-    sel.on = false;
-    sel.clear();
+    sel.setMode(false);
   }
   renderList();
   syncControls();
@@ -1227,107 +1225,35 @@ const withPinMap = (f: PinFeature, pinMap: string): PinFeature => {
 };
 
 function bulkMove(ids: string[]): void {
-  const m = modal("Change pin map");
   const maps = mapsOfSlot(pinMaps(), slot);
-  const select = h("select", { ariaLabel: "Pin map", dataset: { field: "bulk-pinmap" } }, h("option", { value: "", textContent: "None (not in a pin map)" }), ...maps.map((x) => h("option", { value: x.id, textContent: x.name })));
-  const go = h("button", { type: "button", textContent: `Move ${plural(ids.length, "pin")}`, dataset: { action: "confirm-bulk-move" } });
-  go.addEventListener("click", () => {
-    m.close();
-    void movePins(ids, select.value);
-  });
-  m.body.append(h("p", { className: "muted small", textContent: `Puts ${plural(ids.length, "pin")} in one pin map${ids.length > perCommit() ? ` (several saves, ${perCommit()} at a time)` : ""}. The pins themselves don't change.` }), h("label", {}, "Pin map ", select));
-  m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
-  select.focus();
+  bulkMoveDialog({ title: "Change pin map", ids, noun: "pin", where: "pin map", field: "bulk-pinmap", none: "None (not in a pin map)", options: maps.map((x) => [x.id, x.name]), perSave: perCommit(), run: (pinMap) => void movePins(ids, pinMap) });
 }
 
-async function movePins(ids: string[], pinMap: string): Promise<void> {
-  const all = byIds(ids);
-  for (let i = 0; i < all.length; i += perCommit()) {
-    const part = all.slice(i, i + perCommit());
-    const partIds = new Set(part.map((x) => x.id));
-    const label = pinMap ? `Move ${nameOf(part)} to pin map ${mapById(pinMaps(), pinMap)?.name ?? pinMap}` : `Take ${nameOf(part)} out of their pin map`;
-    await optimistic<PinEntry[]>({
-      label,
-      check: () => {
-        for (const e of part) {
-          const why = refusal({ path: e.path, before: serialize(e.feature!), after: serialize(withPinMap(e.feature!, pinMap)) });
-          if (why) return `Can't change ${e.id}: ${why}`;
-        }
-        return null;
-      },
-      apply: () => {
-        const before = entries;
-        entries = entries.map((e) => (partIds.has(e.id) && e.feature ? { ...e, feature: withPinMap(e.feature, pinMap) } : e));
-        return before;
-      },
-      undo: (before) => void (entries = before),
-      render: () => {
-        renderList();
-        redraw();
-      },
-      commit: () =>
-        deps.gh().commit(label, async () => {
-          const out: { path: string; content: string }[] = [];
-          for (const e of part) out.push({ path: e.path, content: serialize(withPinMap(JSON.parse((await deps.gh().readFile(e.path)).text) as PinFeature, pinMap)) });
-          return out;
-        }),
-    });
-  }
-}
+const batches = {
+  entries: { get: () => entries, set: (next: PinEntry[]) => void (entries = next) },
+  gh: () => deps.gh(),
+  render: () => {
+    renderList();
+    redraw();
+  },
+};
+
+const movePins = (ids: string[], pinMap: string): Promise<void> =>
+  saveInBatches<PinFeature, PinEntry>({
+    ...batches,
+    all: byIds(ids),
+    size: perCommit(),
+    label: (part) => (pinMap ? `Move ${nameOf(part)} to pin map ${mapById(pinMaps(), pinMap)?.name ?? pinMap}` : `Take ${nameOf(part)} out of their pin map`),
+    change: (f) => withPinMap(f, pinMap),
+    verb: "change",
+  });
 
 function bulkDelete(ids: string[]): void {
-  const m = modal(`Delete ${plural(ids.length, "pin")}`, "danger");
-  const shown = ids.slice(0, 10);
-  const go = h("button", { type: "button", className: "danger", textContent: `Delete ${plural(ids.length, "pin")}`, dataset: { action: "confirm-bulk-delete" } });
-  go.addEventListener("click", () => {
-    m.close();
-    void removeMany(ids);
-  });
-  const cancel = h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close });
-  m.body.append(
-    h("p", {}, `This deletes ${plural(ids.length, "pin")}${ids.length > perCommit() ? ` (in several saves, ${perCommit()} at a time)` : " in one save"}:`),
-    h("ul", { className: "bulk-list" }, ...shown.map((id) => h("li", {}, h("code", { textContent: id }))), ids.length > shown.length ? h("li", { className: "muted", textContent: `and ${ids.length - shown.length} more` }) : null),
-    h(
-      "div",
-      { className: "rename-note", role: "note" },
-      h("span", { className: "rename-note-icon", ariaHidden: "true", textContent: "⚠" }),
-      h("div", {}, h("strong", { textContent: "Embeds that show these pins will stop showing them." }), " They disappear once the site has rebuilt."),
-    ),
-    h("p", { className: "muted small", textContent: `They stay in Recently deleted for ${TRASH_DAYS} days, where you can restore them.` }),
-  );
-  m.foot.append(cancel, go);
-  cancel.focus();
+  bulkDeleteDialog({ ids, noun: "pin", perSave: perCommit(), effect: "They disappear once the site has rebuilt.", run: removeMany });
 }
 
-async function removeMany(ids: string[]): Promise<void> {
-  const all = byIds(ids);
-  for (let i = 0; i < all.length; i += perCommit()) {
-    const part = all.slice(i, i + perCommit());
-    const partIds = new Set(part.map((x) => x.id));
-    const label = `Delete ${nameOf(part)}`;
-    await optimistic<PinEntry[]>({
-      label,
-      check: () => {
-        for (const e of part) {
-          const why = refusal({ path: e.path, before: serialize(e.feature!), after: null });
-          if (why) return `Can't delete ${e.id}: ${why}`;
-        }
-        return null;
-      },
-      apply: () => {
-        const before = entries;
-        entries = entries.filter((x) => !partIds.has(x.id));
-        return before;
-      },
-      undo: (before) => void (entries = before),
-      render: () => {
-        renderList();
-        redraw();
-      },
-      commit: () => deps.gh().commit(label, async () => part.map((e) => ({ path: e.path, content: "", delete: true }))),
-    });
-  }
-}
+const removeMany = (ids: string[]): Promise<void> =>
+  saveInBatches<PinFeature, PinEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Delete ${nameOf(part)}`, change: null, verb: "delete" });
 
 export function initPins(d: PinsDeps): void {
   deps = d;
