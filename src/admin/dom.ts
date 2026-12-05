@@ -15,21 +15,63 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+/** A small round colour chip (the dot before a region's name). */
+export function swatch(color: string): HTMLSpanElement {
+  const el = h("span", { className: "swatch", ariaHidden: "true" });
+  el.style.backgroundColor = color;
+  return el;
+}
+
+/** The inspector's top line (Regions and Pins tabs): icon or swatch, the name as a heading, a count, and Close (phones and tablets) when `close` is given. */
+export function inspHead(lead: Element | null, title: string, count: string | null, close: (() => void) | null): HTMLElement {
+  return h(
+    "div",
+    { className: "r-insp-head" },
+    lead,
+    h("h3", { className: "r-insp-title", tabIndex: -1, textContent: title }),
+    count ? h("span", { className: "rcount", textContent: count }) : null,
+    close ? h("button", { type: "button", className: "text r-insp-close", textContent: "Close", ariaLabel: "Close the details", onclick: close }) : null,
+  );
+}
+
+/** An action button in an inspector: disabled with `why` as its tooltip, `action` as data-action. */
+export const inspBtn = (text: string, action: string, onclick: () => void, why = "", cls = "ghost"): HTMLButtonElement => h("button", { type: "button", className: cls, textContent: text, onclick, disabled: !!why, title: why, dataset: { action } });
+
+/**
+ * Copies `text` and says "Copied" in `status`. If the clipboard can't be reached, says so instead: with `field` (the box
+ * showing the text) it selects it for Ctrl+C, without it points at the text to select.
+ */
+export function copyText(text: string, status: HTMLElement, field?: HTMLInputElement | HTMLTextAreaElement): void {
+  void navigator.clipboard.writeText(text).then(
+    () => (status.textContent = "Copied"),
+    () => {
+      field?.select();
+      status.textContent = field ? "Couldn't reach the clipboard; the code is selected, press Ctrl+C." : "Couldn't reach the clipboard: select the address and press Ctrl+C.";
+    },
+  );
+}
+
 /** The site root (the admin page lives at <root>/admin/). */
 export const SITE = new URL("../", location.href);
 
 const SVGNS = "http://www.w3.org/2000/svg";
-/** The folder icon in the Regions and Pins trees. */
-export function folderIcon(): SVGSVGElement {
-  const svg = document.createElementNS(SVGNS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("class", "r-ficon");
-  const path = document.createElementNS(SVGNS, "path");
-  path.setAttribute("d", "M3 6.5A1.5 1.5 0 014.5 5H9l2 2h8.5A1.5 1.5 0 0121 8.5v9a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 17.5z");
-  svg.append(path);
-  return svg;
+
+/** An SVG icon (24 x 24 viewBox) with one <path> per entry of `paths` (its `d`). `attrs` go on the <svg> (aria-hidden by default), `pathAttrs` on every path. */
+export function svg(paths: string[], attrs: Record<string, string> = { "aria-hidden": "true" }, pathAttrs: Record<string, string> = {}): SVGSVGElement {
+  const el = document.createElementNS(SVGNS, "svg");
+  el.setAttribute("viewBox", "0 0 24 24");
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  for (const d of paths) {
+    const path = document.createElementNS(SVGNS, "path");
+    path.setAttribute("d", d);
+    for (const [k, v] of Object.entries(pathAttrs)) path.setAttribute(k, v);
+    el.append(path);
+  }
+  return el;
 }
+
+/** The folder icon in the Regions and Pins trees. */
+export const folderIcon = (): SVGSVGElement => svg(["M3 6.5A1.5 1.5 0 014.5 5H9l2 2h8.5A1.5 1.5 0 0121 8.5v9a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 17.5z"], { "aria-hidden": "true", class: "r-ficon" });
 
 /** A Material You switch: the checkbox gets role=switch and the .md-switch look; `word` adds the On/Off word (standalone switches only). */
 export function switchCtl(box: HTMLInputElement, word = false): HTMLElement {

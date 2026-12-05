@@ -7,6 +7,7 @@
 import { ACCESS_PATH, LOGIN, PERMISSIONS, PERMISSION_LABELS, PRESETS, presetOf, summaryOf, type AccessFile, type AccessUser, type Permission } from "../shared/access.ts";
 import { $, h, switchPopup, switchRow } from "./dom.ts";
 import { GitHubError, type GitHub } from "./github.ts";
+import { stamp } from "./helpers.ts";
 import { OWNER_ID, can, currentUser } from "./session.ts";
 
 export interface UsersDeps {
@@ -20,7 +21,6 @@ let loaded: AccessFile = { users: [] };
 let loadedSha: string | null = null;
 let draft: AccessUser[] = [];
 
-const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const clone = (u: AccessUser[]) => u.map((x) => ({ ...x, permissions: [...x.permissions] }));
 const sortPerms = (p: Permission[]) => PERMISSIONS.filter((x) => p.includes(x));
 const dirty = () => JSON.stringify(draft) !== JSON.stringify(loaded.users);

@@ -7,7 +7,7 @@ import type { EmbedTheme } from "../shared/embed-theme.ts";
 import type { RegionData } from "../shared/region.ts";
 import { DEFAULT_VIEW, type Slot } from "../shared/types.ts";
 import type { RegionMessage } from "../viewer/contract.ts";
-import { SITE, h, switchRow } from "./dom.ts";
+import { SITE, copyText, h, switchRow } from "./dom.ts";
 import type { PinLegends } from "../shared/pins.ts";
 import { keepPinsSent } from "./preview-pins.ts";
 
@@ -157,14 +157,7 @@ export function openEmbedDialog(t: EmbedTarget): void {
       type: "button",
       textContent: "Copy embed code",
       className: "copy-embed",
-      onclick: () =>
-        void navigator.clipboard.writeText(code.value).then(
-          () => (copied.textContent = "Copied"),
-          () => {
-            code.select();
-            copied.textContent = "Couldn't reach the clipboard; the code is selected, press Ctrl+C.";
-          },
-        ),
+      onclick: () => copyText(code.value, copied, code),
     }),
   );
   update();
