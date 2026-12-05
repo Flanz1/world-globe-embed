@@ -15,6 +15,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+/** A small round colour chip (the dot before a region's name). */
+export function swatch(color: string): HTMLSpanElement {
+  const el = h("span", { className: "swatch", ariaHidden: "true" });
+  el.style.backgroundColor = color;
+  return el;
+}
+
 /** The site root (the admin page lives at <root>/admin/). */
 export const SITE = new URL("../", location.href);
 
