@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR,VIEWER weight=9
+// e2e-suite: roots=EDITOR,VIEWER weight=6
 /**
  * Browser checks for layered parts and colour folders, in headless Chromium.
  *

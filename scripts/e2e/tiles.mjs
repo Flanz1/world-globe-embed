@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER,src/shared/tiers.ts,src/shared/tiles.ts,src/shared/raster.ts weight=3
+// e2e-suite: roots=VIEWER,src/shared/tiers.ts,src/shared/tiles.ts,src/shared/raster.ts weight=16
 /**
  * Browser checks for the tile levels past 8192, in headless Chromium (system Playwright).
  *
@@ -6,7 +6,7 @@
  *   env TILES_MAP=path/to/map.jpg npm run e2e:tiles     your own map (at least 16384 px wide)
  *
  * Builds a throwaway copy of the repo with a map at least 16384 wide, then checks that:
- * - process-maps writes the 16384 (and 32768) tile levels;
+ * - processing the map (process-maps' processImage) writes the 16384 (and 32768) tile levels;
  * - a region embed at max zoom loads 1024 → 4096 → 8192, then only the tiles under the view,
  *   16384 before 32768, and shows them (globe and flat);
  * - the default zoom loads no tiles, and a phone loads none;
@@ -29,6 +29,8 @@ import { useAdminApi } from "./admin-api.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
+import { processImage } from "../lib/process.ts";
+import { contentPaths } from "../lib/paths.ts";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 const { chromium, devices } = require("playwright");
@@ -71,7 +73,9 @@ const srcMeta = await sharp(incoming, { limitInputPixels: false }).metadata();
 console.log(`Source ${srcMeta.width}×${srcMeta.height}, ${(statSync(incoming).size / 1048576).toFixed(1)} MB`);
 const run = (cmd, args) => execFileSync(cmd, args, { shell: process.platform === "win32", cwd: dir, env: { ...process.env, GITHUB_ACTOR: "e2e" }, stdio: "pipe" });
 let t0 = Date.now();
-run("npx", ["tsx", "scripts/process-maps.ts"]);
+// process-maps' own step, minus the coast lines (traced from the 16384 level, ~20 s here): nothing below uses them,
+// and the coast suite checks them. Run in-process on the fixture's paths instead of through the CLI.
+await processImage(incoming, { uploadedBy: "e2e", coast: false, paths: contentPaths(dir) });
 const processSeconds = Math.round((Date.now() - t0) / 1000);
 const meta = JSON.parse(readFileSync(path.join(dir, "content/maps/huge-map.json"), "utf8"));
 const levels = Object.keys(meta.tiles ?? {});
