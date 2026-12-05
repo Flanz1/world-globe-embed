@@ -33,25 +33,25 @@ const CSS = `
 .wpin[hidden]{display:none}
 .wpin:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .wpin[aria-expanded=true]{box-shadow:0 0 0 3px rgba(255,255,255,.55),0 1px 4px rgba(0,0,0,.55);z-index:2}
-.wpin::after{content:attr(data-name);position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);padding:2px 7px;border-radius:5px;background:rgba(20,18,14,.85);color:#f3ead8;font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .12s}
+.wpin::after{content:attr(data-name);position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);padding:2px 7px;border-radius:5px;background:var(--wge-solid);color:var(--wge-on);font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .12s}
 .wpin:hover::after,.wpin:focus-visible::after{opacity:1}
 .wpin:hover,.wpin:focus-visible{z-index:2}
-.wpin-card{position:absolute;left:8px;bottom:8px;z-index:3;box-sizing:border-box;width:min(300px,calc(100% - 16px));max-height:60%;overflow:auto;padding:10px 12px;border-radius:8px;background:rgba(20,18,14,.9);color:#f3ead8;font:13px/1.4 system-ui,sans-serif;pointer-events:auto}
+.wpin-card{position:absolute;left:8px;bottom:8px;z-index:3;box-sizing:border-box;width:min(300px,calc(100% - 16px));max-height:60%;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--wge-solid);color:var(--wge-on);font:13px/1.4 system-ui,sans-serif;pointer-events:auto}
 .wpin-card[hidden]{display:none}
 .wpin-card h3{margin:0 24px 2px 0;font:700 14px/1.3 system-ui,sans-serif;overflow-wrap:anywhere}
 .wpin-card .kind{margin:0 0 6px;font-size:11px;opacity:.7}
 .wpin-card p{margin:0 0 8px;overflow-wrap:anywhere}
-.wpin-card a{display:inline-block;padding:4px 10px;border-radius:6px;background:#c9a94e;color:#1b1812;font-weight:600;text-decoration:none}
-.wpin-card a:focus-visible,.wpin-card .x:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.wpin-card a{display:inline-block;padding:4px 10px;border-radius:6px;background:var(--wge-accent);color:var(--wge-on-accent);font-weight:600;text-decoration:none}
+.wpin-card a:focus-visible,.wpin-card .x:focus-visible{outline:2px solid var(--wge-on);outline-offset:2px}
 .wpin-card .x{all:unset;position:absolute;right:6px;top:6px;width:22px;height:22px;display:grid;place-items:center;border-radius:5px;cursor:pointer;font-size:16px;line-height:1}
-.wpin-card .x:hover{background:rgba(255,255,255,.15)}
-.wpin.wcl{border-color:rgba(243,234,216,.9);background:rgba(20,18,14,.92);color:#f3ead8;font:700 12px/1 system-ui,sans-serif;box-shadow:0 0 0 3px var(--ring,rgba(243,234,216,.3)),0 1px 4px rgba(0,0,0,.55)}
-.wcl-list{position:absolute;z-index:3;box-sizing:border-box;width:min(240px,calc(100% - 16px));max-height:50%;overflow:auto;padding:4px;border-radius:8px;background:rgba(20,18,14,.92);color:#f3ead8;font:13px/1.3 system-ui,sans-serif;pointer-events:auto}
+.wpin-card .x:hover{background:var(--wge-hover)}
+.wpin.wcl{border-color:color-mix(in srgb,var(--wge-on) 90%,transparent);background:var(--wge-solid);color:var(--wge-on);font:700 12px/1 system-ui,sans-serif;box-shadow:0 0 0 3px var(--ring,color-mix(in srgb,var(--wge-on) 30%,transparent)),0 1px 4px rgba(0,0,0,.55)}
+.wcl-list{position:absolute;z-index:3;box-sizing:border-box;width:min(240px,calc(100% - 16px));max-height:50%;overflow:auto;padding:4px;border-radius:8px;background:var(--wge-solid);color:var(--wge-on);font:13px/1.3 system-ui,sans-serif;pointer-events:auto}
 .wcl-list[hidden]{display:none}
 .wcl-list button{all:unset;box-sizing:border-box;display:block;width:100%;padding:6px 8px;border-radius:5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wcl-list button:hover{background:rgba(255,255,255,.15)}
-.wcl-list button:focus-visible{outline:2px solid #f3ead8;outline-offset:-2px}
-.wpl{border-radius:10px;background:var(--embed-panel,rgba(20,18,14,.8));-webkit-backdrop-filter:var(--embed-blur);backdrop-filter:var(--embed-blur);color:#f3ead8;font:12px/1.3 system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;order:2}
+.wcl-list button:hover{background:var(--wge-hover)}
+.wcl-list button:focus-visible{outline:2px solid var(--wge-on);outline-offset:-2px}
+.wpl{border-radius:10px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);color:var(--wge-on);font:12px/1.3 system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;order:2}
 .wpl[hidden]{display:none}
 .wpl-head{all:unset;box-sizing:border-box;display:block;width:100%;padding:4px 8px;font-weight:600;cursor:pointer}
 .wpl-head::after{content:"▾";margin-left:6px;opacity:.7}.wpl-head[aria-expanded=false]::after{content:"▸"}
@@ -60,15 +60,15 @@ const CSS = `
 .wpl-group{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;padding:0 4px 0 6px;cursor:pointer}
 .wpl-group span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wpl-chip{all:unset;box-sizing:border-box;display:flex;align-items:center;min-height:28px;cursor:pointer}
-.wpl-pill{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:14px;border:1px solid rgba(243,234,216,.45);background:rgba(243,234,216,.16);white-space:nowrap}
+.wpl-pill{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--wge-on) 45%,transparent);background:color-mix(in srgb,var(--wge-on) 16%,transparent);white-space:nowrap}
 .wpl-pill i{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%}
 .wpl-pill span{overflow:hidden;text-overflow:ellipsis}
 .wpl-pill .n{margin-left:auto;padding-left:8px;opacity:.75;text-decoration:none}
 .wpl-pill::after{content:"✓";flex:none;width:12px;text-align:center}
-.wpl-chip[aria-pressed=false] .wpl-pill{background:none;border-color:rgba(243,234,216,.3)}
+.wpl-chip[aria-pressed=false] .wpl-pill{background:none;border-color:color-mix(in srgb,var(--wge-on) 30%,transparent)}
 .wpl-chip[aria-pressed=false] .wpl-pill::after{content:""}
 .wpl-chip[aria-pressed=false] .wpl-pill span:not(.n){text-decoration:line-through;opacity:.8}
-.wpl-chip:focus-visible .wpl-pill,.wpl-head:focus-visible{outline:2px solid #f3ead8;outline-offset:1px}
+.wpl-chip:focus-visible .wpl-pill,.wpl-head:focus-visible{outline:2px solid var(--wge-on);outline-offset:1px}
 .wpl-head:focus-visible{outline-offset:-2px}
 @media (pointer:coarse){.wpl-chips{max-height:none;gap:0}.wpl-chip,.wpl-group{min-height:44px}}
 `.replace(/\n/g, "");
@@ -440,7 +440,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
       c.textContent = String(n);
       c.dataset.name = `${n} pins`;
       c.setAttribute("aria-label", `${n} pins, zoom in`);
-      c.style.setProperty("--ring", kinds.size === 1 ? kindInfo([...kinds][0]).color : "rgba(243,234,216,.3)");
+      c.style.setProperty("--ring", kinds.size === 1 ? kindInfo([...kinds][0]).color : "color-mix(in srgb,var(--wge-on) 30%,transparent)");
       c.hidden = false;
       c.style.transform = `translate(${Math.round(x - csize / 2)}px,${Math.round(y - csize / 2)}px)`;
       clusterData.set(c, { members: g.members, x, y });

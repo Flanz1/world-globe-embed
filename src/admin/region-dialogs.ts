@@ -3,6 +3,7 @@
  * Built with h()/textContent only; region names and descriptions are untrusted text.
  */
 import { defaultEmbedOptions, regionEmbedCode, type EmbedOptions } from "../shared/embed.ts";
+import type { EmbedTheme } from "../shared/embed-theme.ts";
 import type { RegionData } from "../shared/region.ts";
 import { DEFAULT_VIEW, type Slot } from "../shared/types.ts";
 import type { RegionMessage } from "../viewer/contract.ts";
@@ -118,15 +119,36 @@ export function openEmbedDialog(t: EmbedTarget): void {
     if (Number.isFinite(v) && v > 0) o.height = v;
     update();
   });
+  const theme = h(
+    "select",
+    { ariaLabel: "Colours", onchange: () => ((o.theme = theme.value as EmbedTheme), update()) },
+    h("option", { value: "auto", textContent: "Follow the page" }),
+    h("option", { value: "dark", textContent: "Always dark" }),
+    h("option", { value: "light", textContent: "Always light" }),
+  );
+  theme.value = o.theme ?? "auto";
+  const accent = h("input", { type: "color", value: "#c9a94e", disabled: true, ariaLabel: "Accent colour", oninput: () => ((o.accent = accent.value), update()) });
+  const ownAccent = h("input", {
+    type: "checkbox",
+    dataset: { opt: "accent" },
+    onchange: () => {
+      accent.disabled = !ownAccent.checked;
+      o.accent = ownAccent.checked ? accent.value : undefined;
+      update();
+    },
+  });
   m.body.append(
     h(
       "div",
       { className: "embed-opts" },
       h("fieldset", {}, h("legend", { textContent: "View" }), radio("globe", "Globe"), radio("flat", "Flat map")),
       h("label", {}, "Height (px)", height),
+      h("label", {}, "Colours", theme),
+      h("label", {}, "Accent", accent),
     ),
-    h("div", { className: "sw-list" }, check("label", "Show label"), check("dim", "Dim outside the region"), check("lock", "Start locked"), ...(t.region.hasLegend ? [check("key", "Show legend")] : []), check("pins", "Show map pins")),
+    h("div", { className: "sw-list" }, check("label", "Show label"), check("dim", "Dim outside the region"), check("lock", "Start locked"), ...(t.region.hasLegend ? [check("key", "Show legend")] : []), check("pins", "Show map pins"), switchRow("Own accent colour", ownAccent)),
     code,
+    h("p", { className: "muted small", textContent: "“Follow the page” matches the reader's light or dark setting, and the Obsidian theme's own colours once the site's publish.js sends them." }),
     h("p", { className: "muted small", textContent: "Paste this into an Obsidian note. Changing the region's id (More… → Change id…) or deleting the region breaks this embed." }),
   );
   m.foot.append(

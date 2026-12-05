@@ -1,6 +1,7 @@
 /** Embed snippets for regions. Uses the same escapeHtml as the slot snippet and the page generator. */
 import { escapeHtml } from "./page.ts";
 import { clamp } from "./params.ts";
+import { parseColour, type EmbedTheme } from "./embed-theme.ts";
 
 /* ── Embed code ── */
 
@@ -14,6 +15,10 @@ export interface EmbedOptions {
   key: boolean;
   /** Draw the slot's map pins on top (pins=1). */
   pins?: boolean;
+  /** UI colours: follow the page (auto, the default), or always dark / light. */
+  theme?: EmbedTheme;
+  /** Accent colour (#rrggbb) for buttons and switches; the theme's own when unset. */
+  accent?: string;
 }
 
 export const defaultEmbedOptions = (region: { label?: boolean }): EmbedOptions => ({
@@ -33,6 +38,9 @@ export function regionEmbedUrl(site: string | URL, slot: string, region: { id: s
   if (!o.lock) q.set("lock", "0");
   if (o.key === false) q.set("key", "0");
   if (o.pins) q.set("pins", "1");
+  if (o.theme && o.theme !== "auto") q.set("theme", o.theme);
+  const accent = parseColour(o.accent);
+  if (accent) q.set("accent", accent.slice(1));
   return new URL(`v/${encodeURIComponent(slot)}/?${q}`, site).href;
 }
 
