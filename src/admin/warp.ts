@@ -11,6 +11,7 @@
  * The placed points are kept in this browser (localStorage) until applied.
  */
 import { h } from "./dom.ts";
+import { plural } from "./helpers.ts";
 import { modal } from "./region-dialogs.ts";
 import { loadMapImage } from "./images.ts";
 import { account, canEdit, currentUser } from "./session.ts";
@@ -23,7 +24,7 @@ import { pinPath, type PinFeature } from "../shared/pins.ts";
 import { regionsPerCommit } from "../shared/categories.ts";
 import { stringifyCompact } from "../shared/json.ts";
 import { traceGeometry } from "../shared/raster.ts";
-import { mapGeometry, polygonsOf, round, type Position, type RegionGeometry } from "../shared/geo.ts";
+import { mapGeometry, polygonsOf, round, wrapLonHalfOpen, type Position, type RegionGeometry } from "../shared/geo.ts";
 import { MIN_PAIRS, fitWarp, warpPoint, warpShape, type WarpFit, type WarpPair } from "../shared/warp.ts";
 
 export interface WarpDeps {
@@ -173,8 +174,7 @@ class Pane {
   toMap(px: number, py: number): Position {
     const u = this.cu + (px - this.w / 2) / (this.s * this.aspect);
     const v = this.cv + (py - this.hgt / 2) / this.s;
-    let lon = u * 360 - 180;
-    lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+    const lon = wrapLonHalfOpen(u * 360 - 180);
     return [lon, Math.max(-90, Math.min(90, 90 - v * 180))];
   }
   zoomAt(px: number, py: number, f: number): void {
@@ -744,7 +744,6 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   function counts(): { regions: number; pins: number } {
     return { regions: items.filter((i) => i.on && i.kind === "region").length, pins: items.filter((i) => i.on && i.kind === "pin").length };
   }
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const perSave = () => Math.max(1, regionsPerCommit(!!currentUser()?.owner) - 2);
 
   function renderFoot(): void {

@@ -7,6 +7,7 @@
  *
  * The popover looks like the Pin tool's (same form classes and rules, a bottom sheet on phones). The markers are real buttons laid over the canvas.
  */
+import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { h, switchRow } from "../dom.ts";
 import type { MapComment } from "../github.ts";
 import { addComment, commentsFor, deleteComment, loadComments, onCommentsChange, openCountFor, setCommentStatus } from "../comments.ts";
@@ -14,9 +15,7 @@ import { confirmBox } from "../region-dialogs.ts";
 import { canEditCreatedBy, currentUser } from "../session.ts";
 
 export const COMMENT_MAX = 240;
-const round = (n: number) => Math.round(n * 10000) / 10000;
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-const wrapLon = (lon: number) => ((((lon + 180) % 360) + 360) % 360) - 180;
 
 export interface CommentToolOptions {
   canvas: HTMLCanvasElement;
@@ -109,7 +108,7 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
   async function openNew(lon: number, lat: number): Promise<void> {
     if (!(await okToLeave())) return;
     sel = null;
-    at = [round(wrapLon(lon)), round(Math.max(-90, Math.min(90, lat)))];
+    at = [round(wrapLonHalfOpen(lon)), round(Math.max(-90, Math.min(90, lat)))];
     text = "";
     render();
     popover.hidden = false;

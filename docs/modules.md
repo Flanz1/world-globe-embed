@@ -8,6 +8,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | File | Purpose |
 |---|---|
 | `src/viewer/boot.ts` | Tiny inline boot script, compiled to an IIFE and inlined into every slot page: poster, query params, starts loading the viewer. |
+| `src/viewer/common.ts` | What the globe and flat viewers both need: decoding a texture, releasing a bitmap, the phone check, the fullscreen button and the region legend's layer switches. |
 | `src/viewer/contract.ts` | The JSON inlined into each slot page (`#wge-data`): the shape the page generator writes and the boot script and viewers read. |
 | `src/viewer/flat.ts` | The flat (2D) viewer for view=flat. |
 | `src/viewer/globe-tiles.ts` | The globe's tile layers above 8192 (see shared/tiles.ts). |
@@ -32,6 +33,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/combine.ts` | Combining several saved regions into one new region. |
 | `src/shared/embed.ts` | Embed snippets for regions. |
 | `src/shared/facts.ts` | Region facts, worked out at build time: each part's share of the world, the regions it borders (shared edges) and the pins inside it; also parses the file the embed fetches. |
+| `src/shared/flat-tiles.ts` | The close-up tile layer of a flat map on a 2D canvas (tile levels above 8192, see tiles.ts), for the flat embed and the admin region editor. |
 | `src/shared/geo.ts` | Small geometry toolkit for regions, shared by the validator, the page generator, the viewer and the admin editor. |
 | `src/shared/groups.ts` | Layer groups: hand-picked sets of underlay regions or pin maps shown as one legend section with one switch (replacing the older flat `under` and `pinMaps` lists while still loading them). |
 | `src/shared/hct.ts` | HCT colour space (hue and chroma from CAM16, tone = CIE L*) and the Material You (M3) colour scheme the admin page and editor use. |
@@ -39,7 +41,6 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/history.ts` | The save log: who changed what in content/, and when, as the admin API's GET /history serves it. |
 | `src/shared/json.ts` | Region files as text: pretty-printed JSON, except that a position stays on one line. |
 | `src/shared/label-place.ts` | Where and how a region label sits: visual centre of each part (with size and long-axis direction for narrow parts) in flat lon/lat, projected by both viewers. |
-| `src/shared/layers.ts` | Layer order for regions saved before parts were layers. |
 | `src/shared/measure.ts` | Real-size maths for the embed's ruler and the editor's area readout. |
 | `src/shared/page.ts` | Renders the static HTML for one slot (/v/<slug>/index.html). |
 | `src/shared/params.ts` | Reads and normalises the embed's query parameters (`grid`, `bg`, `zoom`, pole padding, …) and the slot defaults they override. |
@@ -70,8 +71,10 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/comments.ts` | Reviewer comments on the admin page: one list read once and kept up to date by the person's own actions (never polled). |
 | `src/admin/dom.ts` | Tiny DOM helpers for the admin page. |
 | `src/admin/editing.ts` | A live link to the admin API's "who has a region open" room (worker/src/presence.ts). |
+| `src/admin/folder-dialogs.ts` | What region folders and pin-map folders share: reading and optimistically saving their file, the name and move-folder dialogs, the delete confirmation text. |
 | `src/admin/github.ts` | Minimal GitHub REST client for the admin page. |
 | `src/admin/health.ts` | Health tab: lists what the content health check finds, from the regions, pins and folders already loaded (no extra requests). |
+| `src/admin/helpers.ts` | Small helpers with no DOM in them that several admin tabs share: the `updated` stamp, plural counts, the region colour fallback, a bounded-parallel loop and the blob-SHA parse cache the Regions and Pins tabs load through. |
 | `src/admin/images.ts` | Same-origin map images for the admin page's canvases (thumbnails and the region editor), cached. |
 | `src/admin/legend-names.ts` | "Legend names" dialog for customising a pin map's embed legend title and per-kind labels on a region. |
 | `src/admin/main.ts` | Admin page: list maps and slots, upload a map, switch a slot's map, draw regions, manage users. |
@@ -150,11 +153,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/process.ts` | Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. |
 | `scripts/make-sample.ts` | Generates a procedural equirectangular test world (seamless, sampled on the sphere) and runs it through the same processing as uploads. |
 | `scripts/measure.mjs` | Cold-load measurement in a headless browser, with the embed in a cross-origin iframe. |
-| `scripts/migrate-groups.ts` | One-off: rewrites saved regions from the older flat `under` + `underTitle` and `pinMaps` into `layerGroups` and `pinGroups` (`src/shared/groups.ts`). |
-| `scripts/migrate-layers.ts` | One-off: puts the parts of saved regions into layer order (see src/shared/layers.ts), so regions drawn before parts were layers look as they did: where parts overlap, the smaller one stays on top. |
 | `scripts/preflight.mjs` | Pre-merge checks for a feature branch: run it before saying a PR is ready, and again after a rebase. |
 | `scripts/process-maps.ts` | CLI used by process-maps.yml: joins split uploads, validates every file in content/incoming/, removes any rejected upload (reporting why), and converts each valid image to WebP textures + metadata before deleting the original. |
-| `scripts/region-owners.ts` | One-off migration: gives every region without a creator (properties.createdBy) the GitHub account that first committed its file, read from the commit's GitHub noreply address (<id>+<login>@users.noreply.github.com). |
 | `scripts/validate-content.ts` | CLI: validate content/ and exit non-zero with readable errors. |
 
 ## Other

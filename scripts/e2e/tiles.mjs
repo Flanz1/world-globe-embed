@@ -2,8 +2,8 @@
 /**
  * Browser checks for the tile levels past 8192, in headless Chromium (system Playwright).
  *
- *   npm run e2e:tiles                       synthetic 32768 px map
- *   env TILES_MAP=path/to/map.jpg npm run e2e:tiles     your own map (at least 16384 px wide)
+ *   npm run e2e -- tiles                                   synthetic 32768 px map
+ *   env TILES_MAP=path/to/map.jpg npm run e2e -- tiles     your own map (at least 16384 px wide)
  *
  * Builds a throwaway copy of the repo with a map at least 16384 wide, then checks that:
  * - processing the map (process-maps' processImage) writes the 16384 (and 32768) tile levels;
@@ -15,9 +15,8 @@
  *
  * Screenshots (the region at 8192 and with tiles) and report.json go to .e2e/tiles/.
  */
-import { createServer } from "node:http";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, mkdirSync, readdirSync } from "node:fs";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -31,18 +30,15 @@ import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
 import { processImage } from "../lib/process.ts";
 import { contentPaths } from "../lib/paths.ts";
+import { launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
-const { chromium, devices } = require("playwright");
+const { devices } = require("playwright");
 
 const OUT = path.resolve(".e2e/tiles");
 const SITE = `http://localhost:${port(4175)}`;
 await mkdir(OUT, { recursive: true });
-const results = [];
-function check(name, ok, detail = "") {
-  results.push({ name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
-}
+const { results, check, finish } = recorder();
 
 /* ── Fixture ── */
 const dir = mkdtempSync(path.join(tmpdir(), "wge-tiles-"));
@@ -108,15 +104,8 @@ run("npm", ["run", "build"]);
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4175), "localhost");
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const site = serveDir(DIST, port(4175));
+const browser = await launchBrowser();
 
 const label = (u) => {
   const t = /-(\d+)-(\d+)-(\d+)\.webp$/.exec(u);
@@ -294,7 +283,4 @@ for (const view of ["globe", "flat"]) {
 await browser.close();
 site.close();
 console.log(`\nSizes: ${JSON.stringify(sizes)}`);
-await writeFile(path.join(OUT, "report.json"), JSON.stringify({ source: { width: srcMeta.width, height: srcMeta.height }, processSeconds, sizes, results }, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} passed. Screenshots and report.json in ${OUT}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT, { source: { width: srcMeta.width, height: srcMeta.height }, processSeconds, sizes, results });

@@ -2,7 +2,7 @@
 /**
  * Browser checks for map pins, in headless Chromium.
  *
- *   npm run e2e:pins
+ *   npm run e2e -- pins
  *
  * 1. Embeds: ?pins=1 draws the slot's pins on the flat map and on the globe, lined up with the landmark
  *    they mark (and with a region drawn on it), ?pins=city only that kind, no param (or pins=0) none and
@@ -13,38 +13,24 @@
  *
  * Screenshots and report.json go to .e2e/pins/. Exits non-zero if any check fails.
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture, SLOT, DISC, edTab } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
-import { useAdminApi } from "./admin-api.mjs";
 
 import { port } from "./ports.mjs";
 import { pickPinFolder, pickPinMap, pickRegion } from "./regions-ui.mjs";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { useAdminApi } from "./admin-api.mjs";
+import { adminPages, branchReader, commitWaiter, launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/pins");
 const BRANCH = "test/pins";
 const SITE = `http://localhost:${port(4173)}`;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: three saved pins on the alignment slot, one with markup in its name, plus a contributor ── */
 const OWNER = { id: 45669787, login: "Flanz1" };
@@ -102,17 +88,9 @@ execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const site = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const ready = (page) => page.waitForFunction(() => ["hires", "interactive", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: 30000 });
+const browser = await launchBrowser();
 const centre = async (loc) => {
   const b = await loc.boundingBox();
   return [b.x + b.width / 2, b.y + b.height / 2];
@@ -329,27 +307,16 @@ for (const view of ["flat", "globe"]) {
 /* ═════════════ 2. Admin ═════════════ */
 const A = "admin";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
+const openAdmin = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 async function adminPage(as) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-  await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-  await useAdminApi(ctx, mock, { branch: BRANCH, as });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-  await page.goto(`${SITE}/admin/#pins`);
-  await page.waitForSelector("#tab-pins .pn-pane", { timeout: 15000 });
-  await page.selectOption("#tab-pins select[aria-label=Slot]", SLOT.slug);
-  await page.waitForSelector(".pn-row", { timeout: 15000 });
-  await page.waitForTimeout(500);
-  return { ctx, page, errors };
+  const o = await openAdmin(as, { tab: "pins", wait: "#tab-pins .pn-pane" });
+  await o.page.selectOption("#tab-pins select[aria-label=Slot]", SLOT.slug);
+  await o.page.waitForSelector(".pn-row", { timeout: 15000 });
+  await o.page.waitForTimeout(500);
+  return o;
 }
-const waitCommit = async (page, n) => {
-  const t0 = Date.now();
-  while (mock.log.length <= n && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-  await page.waitForTimeout(400);
-};
-const onBranch = (p) => (mock.read(BRANCH, p) ? JSON.parse(mock.read(BRANCH, p).toString()) : null);
+const waitCommit = commitWaiter(mock);
+const onBranch = branchReader(mock, BRANCH);
 
 await step(A, "the region editor lists pin maps in collapsible folders", async () => {
   const { ctx, page, errors } = await adminPage("Flanz1");
@@ -903,7 +870,4 @@ await step(E, "a region embed shows its pin map's legend words", async () => {
 
 await browser.close();
 site.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${failed.map((f) => `  [${f.group}] ${f.name} ${f.detail}`).join("\n")}` : ""}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);
