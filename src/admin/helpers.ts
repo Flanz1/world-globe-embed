@@ -1,0 +1,77 @@
+/**
+ * Small helpers with no DOM in them that several admin tabs repeated: the timestamp written into saved files,
+ * singular/plural counts, the region colour fallback, a bounded-parallel loop, and the cache of parsed files
+ * (by blob SHA) that the Regions and Pins tabs both read their content through.
+ */
+import { REGION_COLOR } from "../shared/region.ts";
+import type { GitHub } from "./github.ts";
+
+type TreeFile = Awaited<ReturnType<GitHub["listTree"]>>[number];
+
+/** Now, as ISO 8601 UTC without milliseconds: the `updated` stamp of a saved file. */
+export const stamp = (): string => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+
+/** "1 region", "3 regions". */
+export const plural = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+/** A region's colour, or grey when it isn't a #rrggbb value. */
+export const safeColor = (c: unknown): string => (typeof c === "string" && REGION_COLOR.test(c) ? c : "#888888");
+
+/** Runs `work` on every item, at most `limit` at a time. */
+export async function pool<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) await work(items[next++]);
+    }),
+  );
+}
+
+export interface Parsed<F> {
+  feature: F | null;
+  problem?: string;
+}
+
+/** One loaded content file: what the tab keeps per region or pin. */
+export interface Loaded<F> {
+  id: string;
+  path: string;
+  /** Blob SHA when loaded, to notice concurrent edits. */
+  sha: string;
+  feature: F | null;
+  problem?: string;
+}
+
+/**
+ * Reads every `.json` file in `files` (at most 8 at a time) and parses it with `parse`, which returns the feature and
+ * what is wrong with it, or throws for a file that isn't of the right kind. A blob never changes, so parsed files are
+ * cached by SHA in `cache`; a reload after a save only reads the file that changed, and files no longer current are
+ * forgotten. Each entry gets a copy of the cached feature, so editing an entry in memory can't change the cache.
+ * The result is sorted by id.
+ */
+export async function loadParsed<F>(gh: GitHub, files: TreeFile[], cache: Map<string, Parsed<F>>, parse: (text: string) => Parsed<F>, badFile: string): Promise<Loaded<F>[]> {
+  const loaded: Loaded<F>[] = [];
+  await pool(files, 8, async (f) => {
+    const id = f.name.slice(0, -5);
+    let hit = cache.get(f.sha);
+    if (!hit) {
+      try {
+        const text = await gh.readBlob(f.sha);
+        try {
+          hit = parse(text);
+        } catch {
+          hit = { feature: null, problem: badFile };
+        }
+        cache.set(f.sha, hit);
+      } catch (e) {
+        loaded.push({ id, path: f.path, sha: "", feature: null, problem: (e as Error).message });
+        return;
+      }
+    }
+    loaded.push({ id, path: f.path, sha: f.sha, feature: hit.feature ? structuredClone(hit.feature) : null, problem: hit.problem });
+  });
+  const current = new Set(files.map((f) => f.sha));
+  for (const k of cache.keys()) if (!current.has(k)) cache.delete(k);
+  loaded.sort((a, b) => a.id.localeCompare(b.id));
+  return loaded;
+}

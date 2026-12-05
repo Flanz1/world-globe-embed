@@ -63,6 +63,7 @@ import { clampPadding } from "../../shared/params.ts";
 import { TEXTURE_WIDTHS, type MapMeta, type SlotsFile, type TextureWidth } from "../../shared/types.ts";
 import { deviceLimit, nextTier } from "../../shared/tiers.ts";
 import { h, switchRow } from "../dom.ts";
+import { plural } from "../helpers.ts";
 import { iconify, withIcon, type IconName } from "./icons.ts";
 import { SHEET_QUERY, sidePanel } from "./sheet.ts";
 import { mapLimit, type GitHub } from "../github.ts";
@@ -2034,7 +2035,6 @@ export function openEditor(o: EditorOptions): void {
   /** Folded state per group ("r0", "p1"…); undefined: the first of each kind starts open. */
   const groupOpen = new Map<string, boolean>();
   const isOpen = (key: string): boolean => groupOpen.get(key) ?? key.endsWith("0");
-  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const uniqueGroupName = (base: string, names: string[]): string => {
     let n = 1;
     let name = base;
