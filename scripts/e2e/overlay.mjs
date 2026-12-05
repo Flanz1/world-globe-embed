@@ -62,7 +62,7 @@ const dir = await makeFixture({ quiet: true });
 for (const f of readdirSync(path.join(dir, "content/regions"))) rmSync(path.join(dir, "content/regions", f));
 for (const r of regions) writeFileSync(path.join(dir, "content/regions", `${r.id}.json`), JSON.stringify(r, null, 2) + "\n");
 writeFileSync(path.join(dir, "content/categories.json"), JSON.stringify({ categories: [{ id: "north", name: "Northern realms", regions: ["ov-alpha", "ov-beta"], createdBy: { id: 12, login: "amy" } }] }, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 console.log(`Fixture: ${dir}`);
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };

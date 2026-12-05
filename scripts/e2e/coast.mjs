@@ -72,7 +72,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${MAPW}" height="${M
 
 const dir = await makeFixture({ quiet: true });
 await sharp(Buffer.from(svg)).png().toFile(path.join(dir, "content/incoming", "coastal.png"));
-execFileSync("npx", ["tsx", "scripts/process-maps.ts"], { cwd: dir, env: { ...process.env, GITHUB_ACTOR: "e2e" }, stdio: "pipe" });
+execFileSync("npx", ["tsx", "scripts/process-maps.ts"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, GITHUB_ACTOR: "e2e" }, stdio: "pipe" });
 const meta = JSON.parse(readFileSync(path.join(dir, "content/maps/coastal.json"), "utf8"));
 const slotsFile = path.join(dir, "content/slots.json");
 const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
@@ -97,7 +97,7 @@ const neighbour = {
   geometry: { type: "Polygon", coordinates: [[N, [N[0] + 3, N[1]], [N[0] + 3, N[1] + 3], N]] },
 };
 writeFileSync(path.join(dir, "content/regions/coast-neighbour.json"), JSON.stringify(neighbour, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 console.log(`Fixture: ${dir}`);
 
 const P = "process";
