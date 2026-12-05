@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,VIEWER weight=8
+// e2e-suite: roots=ADMIN,VIEWER weight=20
 /**
  * Browser checks for regions, in headless Chromium (system Playwright, like `npm run measure`).
  *

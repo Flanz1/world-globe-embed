@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR,VIEWER weight=4
+// e2e-suite: roots=EDITOR,VIEWER weight=2
 /**
  * Browser checks for "layer groups" in the region editor, in headless Chromium.
  *

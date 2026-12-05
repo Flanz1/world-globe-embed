@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER weight=2
+// e2e-suite: roots=VIEWER weight=9
 /**
  * Browser checks for stacked regions in the embed, in headless Chromium.
  *
