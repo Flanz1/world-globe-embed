@@ -50,7 +50,8 @@ export function eraPanel(initial: Dated & { eraOf?: string }, o: { id: () => str
     el: dates.el,
     problem: dates.problem,
     sync(p) {
-      if (!dates.el.contains(document.activeElement)) dates.set(p);
+      // Not while the person is typing a year (their text stays as typed).
+      if (!(document.activeElement instanceof HTMLInputElement && dates.el.contains(document.activeElement))) dates.set(p);
       show(p);
     },
   };
