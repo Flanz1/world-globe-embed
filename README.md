@@ -38,6 +38,8 @@ Query parameters override the slot's defaults:
 | `theme` | `auto` / `dark` / `light` | Colours of the buttons, legend and cards. `auto` (the default) follows the reader's light/dark setting, or the Obsidian theme itself with the publish.js snippet in [docs/obsidian-theme.md](docs/obsidian-theme.md) |
 | `accent`, `panel`, `text` | hex colour like `%23c9a94e` | Override the UI's accent, panel and text colours |
 | `inset` | `0` / `1` | The locator inset: a small globe in the top-right corner showing where the view is on the planet. On by default for region embeds (`region=`, `regions=`), off for plain slot embeds; `1` turns it on for any embed (it then shows once the view is zoomed in), `0` off. See [Locator inset](#locator-inset) |
+| `year` | a whole year, e.g. `1250` or `-40` | The year shown at load (the slot's timeline year otherwise); see [Dates, eras and the year slider](#dates-eras-and-the-year-slider) |
+| `timeline` | `0` / `1` | `0` hides the year slider (the year still applies); `1` shows it even when nothing shown is dated |
 
 How it moves: on load the globe spins slowly from the slot's default view. As soon as someone drags, pinches or scrolls, the spin stops for the rest of that visit, and the globe then moves only while they move it, with no drift or momentum. Nothing is remembered between visits. With "reduce motion" turned on in the OS, the globe starts still.
 
@@ -121,6 +123,8 @@ Each region is a GeoJSON Feature in `content/regions/<id>.json`, checked against
 - `properties.colorLabel` is the legend label of the region's own `color` (the "Default colour" folder); leave it out for none. The parts' order in the geometry is their layer order (later on top).
 - `properties.partLocked` is an optional list with one `true`/`false` per part: `true` for a part locked in the editor, `false` for one left unlocked. It doesn't change the embed. Locked is the default, so leave it out when every part is locked (a missing list or entry means locked).
 - `properties.provinceBorders` is an optional list of open lines (each at least 2 `[lon, lat]` positions, in the map image's frame; at most 5,000 positions in all) drawn dotted inside the region's normal parts. Leave it out when there are none.
+- `properties.from` and `properties.to` are optional whole years (−1,000,000 to 1,000,000): the first year the region exists, and the first year it no longer does. `from` must be before `to`.
+- `properties.eraOf` makes the region a later era of another region (its base): the base must exist, be on the same slot and not be an era itself. Validation fails otherwise, except that an era whose base was deleted only warns and shows as a region of its own.
 - `properties.slot` must name an existing slot. `properties.map` records which map it was drawn on; if the slot now shows a different map, validation warns (it doesn't fail) and the admin card says "drawn on a different map".
 
 ### Embedding a region
@@ -146,7 +150,7 @@ Region embeds take these parameters on top of the ones above:
 | `inset` | `0` / `1` | `0` hides the locator inset (shown by default on region embeds) |
 | `lat`, `lon`, `zoom` | as above | Override the automatic framing (in the flat view: centre in map degrees and a zoom multiplier) |
 
-`rotate` defaults to off for region embeds.
+`rotate` defaults to off for region embeds. `year` and `timeline` (above) also work here; a region with eras shows the era of that year.
 
 **View lock:** a region embed starts locked on the region. While locked, dragging, scrolling and pinching over it do nothing to the view and go to the page instead, so the note scrolls as usual. Press the padlock (bottom right) to unlock and move freely; press it again to glide back (in under 300 ms, instantly with "reduce motion") to the region and lock. Nothing is remembered: every load, reload or back-navigation starts locked again. The padlock shows even with `controls=0`.
 
@@ -159,6 +163,18 @@ A region embed starts zoomed in on the region, so a small **locator inset** (top
 - **No extra cost.** It is drawn on a 2D canvas from the 1024 px map texture the embed has already downloaded (no extra request, no Three.js in the flat view), after the map is up. It repaints only when the view moves.
 - **Looks.** Its panel, border and focus ring follow `theme`, `accent` and `panel`; the map, region and outline colours are data and do not change with the theme.
 
+### Dates, eras and the year slider
+
+Regions and pins can carry the years they exist, so an embed can show the world as it was in a given year.
+
+**Dating a region or pin.** In the region editor's side panel (Region tab), **Dates** has a **From** year (the first year it exists) and an **Until (not included)** year (the first year it no longer does); the Pins tab's pin form has the same two fields. Leave either empty for no limit, use negative years for before year 0. Anything undated always shows. The Regions tab shows a region's years as a badge on its row and card.
+
+**Turning on the timeline for a slot.** Dates only matter on a slot with a timeline: in the admin page's **Maps & slots** tab, open the slot's preview and, under **Timeline**, turn on **Year slider**, then set its **Start** and **End** years, the year it **Starts at**, and an optional short **Era label** written after every year ("AR", "BCE"…), and press **Save to slot**. Without a timeline, embeds ignore dates unless the address has `?year=`.
+
+**The year slider.** An embed of a slot with a timeline shows a year slider at the top of its left-hand panels whenever something it shows has dates or eras: a `?regions=` stack, a region's layers, a region with eras, or pins. It shows the year (and the label), small ticks at the years where something appears or disappears, and ‹ › buttons that jump to the previous or next of those years. It works with the keyboard (arrow keys, Page Up/Down, Home/End on the slider). Moving it hides and shows regions, layers and pins at once, without reloading anything; with "reduce motion" on nothing animates. `?year=1250` opens the embed on that year (kept inside the timeline); `?timeline=0` hides the slider but still shows only what exists in that year; `?timeline=1` shows it even when nothing shown is dated.
+
+**Eras: redrawing a region for a new period.** When a kingdom's borders change, give it eras instead of one outline. Open the region in the editor, give it its years, and press **New era from year…** under Dates. Type the year the new borders start and the new era's id (`<id>-<year>` by default; it's permanent, like any region id) and press **Save both**: in one commit the region now ends in that year, and a copy of it, a new region with `eraOf` set to the first one (the *base*), starts then. Open the new era from the Regions tab, where it's listed indented under its base, and redraw it. Repeat on the latest era for later periods; every era points at the same base. An embed of the base or of any of its eras (`?region=old-kingdom` or `?region=old-kingdom-1300`) shows the era of the year chosen, and the slider swaps between them (each era's file is fetched the first time it's needed, then kept). Each era is an ordinary region otherwise: its own colours, labels, layers and facts.
+
 ## Map pins
 
 A pin marks one place (a city, a ruin, a battle site, a port…) on a slot's map. Embeds draw pins as small round markers on top of the map and of any region, on both the globe and the flat map. Hover or focus a marker for its name; click it for a card with its kind, a short description and, if it has one, an **Open note** button that opens the place's note (an `https://` address, normally in the Obsidian vault) in a new tab.
@@ -169,7 +185,7 @@ A pin marks one place (a city, a ruin, a battle site, a port…) on a slot's map
 
 **Pin maps and folders.** A pin map is a named set of pins on one slot, such as “Holy sites” or “Battles”, that an embed can show by itself. In the Pins tab press **+ Pin map**, name it, then choose it in a pin's form. Pin maps sit in **folders** that nest like the Regions tab's (**+ Folder**, **+ Subfolder**, Move, Rename, ↑ ↓, Delete); a pin map's own buttons are Embed code…, Move (into a folder), Rename and Delete (its pins stay, they just stop being in it). Pins in no pin map are listed under “Not in a pin map”. Folders and pin maps have no owner: *Create regions* is enough to add, rename, move and delete any of them. They are saved in `content/pinmaps.json` (checked against `schema/pinmaps.schema.json`). To show pin maps on a region, open it in the editor and tick them under **Show pin maps on this region**; the same pin map can be on several regions.
 
-**How pins are stored.** Each pin is a GeoJSON Point Feature in `content/pins/<id>.json`, checked against `schema/pin.schema.json` by `npm run validate` and in CI. Coordinates are `[longitude, latitude]` in the map image's own frame, exactly like regions, so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The build bundles each slot's pins into `pins/<slot>.json` (without who placed them), which embeds fetch only when `?pins=` is given. At most 2,000 pins per slot; links must be `https://`.
+**How pins are stored.** Each pin is a GeoJSON Point Feature in `content/pins/<id>.json`, checked against `schema/pin.schema.json` by `npm run validate` and in CI. Coordinates are `[longitude, latitude]` in the map image's own frame, exactly like regions, so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The build bundles each slot's pins into `pins/<slot>.json` (without who placed them), which embeds fetch only when `?pins=` is given. At most 2,000 pins per slot; links must be `https://`. `properties.from` and `properties.to` are optional years, as for regions.
 
 ## How to change the map (no coding needed)
 
@@ -232,6 +248,7 @@ Each action is a single commit made under your own GitHub account.
 | `north`, `south` | `0` | Pole padding: percent of the globe's height left unmapped at each pole, as in the desktop app |
 | `pole` | `"#e8dcc8"` | Colour of the padded polar areas |
 | `shift` | `0` | Prime meridian: degrees to move the map east (+) or west (−) so its own prime meridian lines up with the grid's red line (the desktop app's "Horizontal Shift") |
+| `timeline` | none | `{ "start": 1000, "end": 1500, "year": 1100, "label": "AR" }` turns on dates and the year slider in this slot's embeds: the slider's range, the year embeds open on (between `start` and `end`), and an optional label of up to 12 characters written after each year. Set it under *Timeline* in the admin preview |
 
 The schema is in `schema/slots.schema.json`. Editors like VS Code use it for autocomplete and error highlighting. To rename a map, edit `"name"` in its `content/maps/<id>.json`. Leave the other fields alone.
 
