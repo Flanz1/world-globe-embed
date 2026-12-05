@@ -14,7 +14,7 @@ import type { MapMeta, SlotsFile } from "../shared/types.ts";
 import type { RegionFeature } from "../shared/region.ts";
 import { clamp } from "../shared/params.ts";
 import { round } from "../shared/geo.ts";
-import { $, SITE, folderIcon, h, switchPopup, switchRow } from "./dom.ts";
+import { $, SITE, folderIcon, h, inspBtn, inspHead, switchPopup, switchRow } from "./dom.ts";
 import type { GitHub } from "./github.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { loadMapImage } from "./images.ts";
@@ -351,19 +351,6 @@ function pickGroup(next: typeof group): void {
   });
 }
 
-function inspHead(lead: Element | null, title: string, count: string | null, close: boolean): HTMLElement {
-  return h(
-    "div",
-    { className: "r-insp-head" },
-    lead,
-    h("h3", { className: "r-insp-title", tabIndex: -1, textContent: title }),
-    count ? h("span", { className: "rcount", textContent: count }) : null,
-    close ? h("button", { type: "button", className: "text r-insp-close", textContent: "Close", ariaLabel: "Close the details", onclick: () => pickGroup(null) }) : null,
-  );
-}
-
-const inspBtn = (text: string, action: string, onclick: () => void, why = "", cls = "ghost") => h("button", { type: "button", className: cls, textContent: text, onclick, disabled: !!why, title: why, dataset: { action } });
-
 /** A pin map in the inspector: its actions, then its pins. */
 function pinMapInspector(id: string): HTMLElement | null {
   const m = mapById(pinMaps(), id);
@@ -375,7 +362,7 @@ function pinMapInspector(id: string): HTMLElement | null {
   return h(
     "div",
     { className: "r-insp-body", dataset: { inspPinmap: m.id } },
-    inspHead(null, m.name, String(all.length), true),
+    inspHead(null, m.name, String(all.length), () => pickGroup(null)),
     h("p", { className: "muted small r-insp-sub", textContent: sub }),
     h(
       "div",
@@ -398,7 +385,7 @@ function folderInspector(id: string): HTMLElement | null {
   return h(
     "div",
     { className: "r-insp-body", dataset: { inspPinfolder: id } },
-    inspHead(folderIcon(), f.k.name || "(no name)", String(f.maps.length), true),
+    inspHead(folderIcon(), f.k.name || "(no name)", String(f.maps.length), () => pickGroup(null)),
     h("p", { className: "muted small r-insp-sub", textContent: `${pathName(treeOf(pinMaps()), id)} · ${parts.join(", ")}` }),
     h("div", { className: "r-insp-actions" }, ...folderActions(f, slot)),
   );
@@ -490,7 +477,7 @@ function renderForm(rebuild: boolean): void {
   const form = h(
     "form",
     { className: "pn-form" },
-    inspHead(null, selected === "new" ? "New pin" : p.name || "Pin", null, false),
+    inspHead(null, selected === "new" ? "New pin" : p.name || "Pin", null, null),
     h("div", { className: "row pn-form-actions" }, ok ? save : null, selected !== "new" && canDelete(entryOf(selected)?.feature) ? del : null, cancel),
     h("label", {}, "Name", name),
     h("div", { className: "pn-field" }, kindLabel, kind),

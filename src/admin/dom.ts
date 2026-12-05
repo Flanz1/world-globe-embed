@@ -22,6 +22,21 @@ export function swatch(color: string): HTMLSpanElement {
   return el;
 }
 
+/** The inspector's top line (Regions and Pins tabs): icon or swatch, the name as a heading, a count, and Close (phones and tablets) when `close` is given. */
+export function inspHead(lead: Element | null, title: string, count: string | null, close: (() => void) | null): HTMLElement {
+  return h(
+    "div",
+    { className: "r-insp-head" },
+    lead,
+    h("h3", { className: "r-insp-title", tabIndex: -1, textContent: title }),
+    count ? h("span", { className: "rcount", textContent: count }) : null,
+    close ? h("button", { type: "button", className: "text r-insp-close", textContent: "Close", ariaLabel: "Close the details", onclick: close }) : null,
+  );
+}
+
+/** An action button in an inspector: disabled with `why` as its tooltip, `action` as data-action. */
+export const inspBtn = (text: string, action: string, onclick: () => void, why = "", cls = "ghost"): HTMLButtonElement => h("button", { type: "button", className: cls, textContent: text, onclick, disabled: !!why, title: why, dataset: { action } });
+
 /** The site root (the admin page lives at <root>/admin/). */
 export const SITE = new URL("../", location.href);
 

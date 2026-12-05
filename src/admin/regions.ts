@@ -12,7 +12,7 @@ import { NAME_MAX, nameFromId, REGION_COLOR, REGION_ID, copyId, randomId, slugif
 import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta, SlotsFile } from "../shared/types.ts";
 import { categories, canAddCategory, initCategories, loadCategories, moveFolder, moveFolderTo, moveRegions, newCategory, pin as pinRegion, reorderPin, remove as removeCategory, rename as renameCategory, shift as shiftCategory } from "./categories.ts";
-import { $, SITE, folderIcon, h, swatch } from "./dom.ts";
+import { $, SITE, folderIcon, h, inspBtn, inspHead, swatch } from "./dom.ts";
 import { loadParsed, plural, pool, safeColor, stamp, type Parsed } from "./helpers.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { openEditor, type EditorOptions } from "./editor/editor.ts";
@@ -557,18 +557,6 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
   return el;
 }
 
-/** The inspector's top line: icon or swatch, the name as a heading, a count, and (on phones and tablets) Close. */
-function inspHead(lead: Element | null, title: string, count: string | null): HTMLElement {
-  return h(
-    "div",
-    { className: "r-insp-head" },
-    lead,
-    h("h3", { className: "r-insp-title", tabIndex: -1, textContent: title }),
-    count ? h("span", { className: "rcount", textContent: count }) : null,
-    h("button", { type: "button", className: "text r-insp-close", textContent: "Close", ariaLabel: "Close the details", onclick: () => pick(null) }),
-  );
-}
-
 /** A folder's actions and the regions directly in it. */
 function folderInspector(id: string): HTMLElement | null {
   const f = folderInfo.get(id);
@@ -576,8 +564,6 @@ function folderInspector(id: string): HTMLElement | null {
   const { k, title, members, subs, total, pos } = f;
   const noEdit = k && !canAddCategory() ? "You don't have permission to change folders." : "";
   const noOrder = canAddCategory() ? "" : "You don't have permission to reorder folders.";
-  const act = (text: string, action: string, onclick: () => void, why = "", cls = "ghost") =>
-    h("button", { type: "button", className: cls, textContent: text, onclick, disabled: !!why, title: why, dataset: { action } });
   const path = k ? pathName(categories(), k.id) : title;
   const summary = `${path === title ? "" : `${path.replace(/ › [^›]*$/, "")} › ${title} · `}${total} region${total === 1 ? "" : "s"}${subs ? `, ${subs} subfolder${subs === 1 ? "" : "s"}` : k ? ", no subfolders" : ""}`;
   const rows = (k ? pinFirst(k, members) : members).map((e) => {
@@ -594,18 +580,18 @@ function folderInspector(id: string): HTMLElement | null {
   return h(
     "div",
     { className: "r-insp-body", dataset: { inspFolder: id } },
-    inspHead(folderIcon(), title, String(total)),
+    inspHead(folderIcon(), title, String(total), () => pick(null)),
     h("p", { className: "muted small r-insp-sub", textContent: summary }),
     k
       ? h(
           "div",
           { className: "r-insp-actions" },
-          act("+ Subfolder", "subfolder", () => newCategory(k.id), canAddCategory() ? "" : "You don't have permission to create folders.", "tonal"),
-          act("Rename", "rename", () => renameCategory(k), noEdit),
-          act("↑ Move up", "up", () => void shiftCategory(k, -1), pos.first ? "Already first" : noOrder),
-          act("↓ Move down", "down", () => void shiftCategory(k, 1), pos.last ? "Already last" : noOrder),
-          act("Move to…", "move", () => moveFolder(k), noEdit),
-          act("Delete", "delete", () => void removeCategory(k), noEdit, "ghost danger"),
+          inspBtn("+ Subfolder", "subfolder", () => newCategory(k.id), canAddCategory() ? "" : "You don't have permission to create folders.", "tonal"),
+          inspBtn("Rename", "rename", () => renameCategory(k), noEdit),
+          inspBtn("↑ Move up", "up", () => void shiftCategory(k, -1), pos.first ? "Already first" : noOrder),
+          inspBtn("↓ Move down", "down", () => void shiftCategory(k, 1), pos.last ? "Already last" : noOrder),
+          inspBtn("Move to…", "move", () => moveFolder(k), noEdit),
+          inspBtn("Delete", "delete", () => void removeCategory(k), noEdit, "ghost danger"),
         )
       : h("p", { className: "muted small", textContent: "Regions that aren't in a folder. Move them into one with a region's Folder menu, or by dragging." }),
     members.length ? h("h4", { className: "r-insp-h", textContent: k ? "Regions in this folder" : "Regions" }) : null,
@@ -636,7 +622,7 @@ function regionInspector(id: string): HTMLElement | null {
   }
   const acts = c.querySelector(":scope > .actions");
   if (acts) c.prepend(acts);
-  return h("div", { className: "r-insp-body", dataset: { inspRegion: id } }, inspHead(swatchOf(e), regionTitle(e), null), h("p", { className: "muted small r-insp-sub", textContent: `Id: ${e.id} · ${k ? `${pathName(categories(), k.id)} · ` : ""}${partsText(e)}` }), c);
+  return h("div", { className: "r-insp-body", dataset: { inspRegion: id } }, inspHead(swatchOf(e), regionTitle(e), null, () => pick(null)), h("p", { className: "muted small r-insp-sub", textContent: `Id: ${e.id} · ${k ? `${pathName(categories(), k.id)} · ` : ""}${partsText(e)}` }), c);
 }
 
 function renderInspector(): void {
