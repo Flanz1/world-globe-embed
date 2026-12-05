@@ -13,7 +13,7 @@
  */
 import type { Actor } from "../../src/shared/access.ts";
 import type { KV } from "./handler.ts";
-import { mayReview } from "./proposals.ts";
+import { StoreError, mayReview, seen, storeOf } from "./proposals.ts";
 
 export interface CommentKV extends KV {
   get(key: string): Promise<string | null>;
@@ -45,15 +45,6 @@ const RESOLVED_DAYS = 14;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}~[0-9a-f]{8}$/;
 const REGION = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export class CommentError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
 export interface CommentCtx {
   kv: CommentKV | undefined;
   actor: Actor;
@@ -61,12 +52,7 @@ export interface CommentCtx {
   region: (id: string) => Promise<{ owner: number } | null>;
 }
 
-const store = (c: CommentCtx): CommentKV => {
-  if (!c.kv) throw new CommentError(501, "Comments aren't set up on this admin API (it has no key-value store).");
-  return c.kv;
-};
-
-const seen = (c: CommentCtx, m: Comment) => m.by.id === c.actor.id || mayReview(c.actor, m.owner);
+const store = (c: CommentCtx) => storeOf(c.kv, "Comments aren't set up on this admin API (it has no key-value store).");
 
 /** The text, trimmed and cut to its limits (characters, and bytes so records stay small in the single-value "comments" JSON store). */
 export function cleanText(s: unknown): string {
@@ -104,34 +90,34 @@ async function writeAll(c: CommentCtx, all: Comment[]): Promise<void> {
 }
 
 async function find(c: CommentCtx, id: string): Promise<{ all: Comment[]; m: Comment }> {
-  if (!ID.test(id)) throw new CommentError(400, "Bad comment id.");
+  if (!ID.test(id)) throw new StoreError(400, "Bad comment id.");
   const all = prune(await readAll(c));
   const m = all.find((x) => x.id === id);
-  if (!m) throw new CommentError(404, "That comment is gone (it may have been deleted or expired).");
+  if (!m) throw new StoreError(404, "That comment is gone (it may have been deleted or expired).");
   return { all, m };
 }
 
 /** The comments this person may see (their own, and those on regions they may edit), newest first. One region, or all of them. */
 export async function listComments(c: CommentCtx, region?: string): Promise<Comment[]> {
-  if (region !== undefined && !REGION.test(region)) throw new CommentError(400, "Bad region id.");
+  if (region !== undefined && !REGION.test(region)) throw new StoreError(400, "Bad region id.");
   return prune(await readAll(c))
-    .filter((m) => (!region || m.region === region) && seen(c, m))
+    .filter((m) => (!region || m.region === region) && seen(c.actor, m))
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
 export async function postComment(c: CommentCtx, body: { region?: unknown; text?: unknown; lon?: unknown; lat?: unknown }): Promise<Comment> {
-  if (typeof body.region !== "string" || !REGION.test(body.region)) throw new CommentError(400, "Bad region id.");
+  if (typeof body.region !== "string" || !REGION.test(body.region)) throw new StoreError(400, "Bad region id.");
   const text = cleanText(body.text);
-  if (!text) throw new CommentError(422, "Write something in the comment.");
+  if (!text) throw new StoreError(422, "Write something in the comment.");
   const lon = coord(body.lon, 180);
   const lat = coord(body.lat, 90);
-  if (lon === null || lat === null) throw new CommentError(422, "A comment needs a spot on the map.");
+  if (lon === null || lat === null) throw new StoreError(422, "A comment needs a spot on the map.");
   const cur = await c.region(body.region);
-  if (!cur) throw new CommentError(404, `There's no region "${body.region}" to comment on.`);
+  if (!cur) throw new StoreError(404, `There's no region "${body.region}" to comment on.`);
   const all = prune(await readAll(c));
-  if (all.length >= MAX_TOTAL) throw new CommentError(429, "There are too many comments on this site right now. Ask a reviewer to clear some.");
+  if (all.length >= MAX_TOTAL) throw new StoreError(429, "There are too many comments on this site right now. Ask a reviewer to clear some.");
   const mine = all.filter((m) => m.by.id === c.actor.id && m.status === "open").length;
-  if (mine >= MAX_OPEN_PER_PERSON) throw new CommentError(429, `You already have ${MAX_OPEN_PER_PERSON} open comments. Delete some first.`);
+  if (mine >= MAX_OPEN_PER_PERSON) throw new StoreError(429, `You already have ${MAX_OPEN_PER_PERSON} open comments. Delete some first.`);
   const rnd = crypto.getRandomValues(new Uint8Array(4));
   const m: Comment = {
     id: `${body.region}~${[...rnd].map((b) => b.toString(16).padStart(2, "0")).join("")}`,
@@ -153,7 +139,7 @@ export async function setStatus(c: CommentCtx, id: string, status: "open" | "res
   const { all, m } = await find(c, id);
   const cur = await c.region(m.region);
   const owner = cur?.owner ?? m.owner;
-  if (!mayReview(c.actor, owner)) throw new CommentError(403, `You can't resolve comments on "${m.region}": someone else created it.`);
+  if (!mayReview(c.actor, owner)) throw new StoreError(403, `You can't resolve comments on "${m.region}": someone else created it.`);
   if (m.status === status) return m;
   const next: Comment = { ...m, owner, status };
   delete next.resolvedBy;
@@ -167,6 +153,6 @@ export async function setStatus(c: CommentCtx, id: string, status: "open" | "res
 export async function removeComment(c: CommentCtx, id: string): Promise<void> {
   const { all, m } = await find(c, id);
   const cur = await c.region(m.region);
-  if (m.by.id !== c.actor.id && !mayReview(c.actor, cur?.owner ?? m.owner)) throw new CommentError(403, "Only the person who wrote a comment, or someone who can edit the region, can delete it.");
+  if (m.by.id !== c.actor.id && !mayReview(c.actor, cur?.owner ?? m.owner)) throw new StoreError(403, "Only the person who wrote a comment, or someone who can edit the region, can delete it.");
   await writeAll(c, all.filter((x) => x.id !== id));
 }
