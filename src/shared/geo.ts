@@ -43,6 +43,15 @@ export function wrapLon(lon: number): number {
   return ((((lon + 180) % 360) + 360) % 360) - 180;
 }
 
+/**
+ * Wraps a longitude into [-180, 180) by the plain modulo formula, so 180 (and 540, …) becomes -180. Unlike wrapLon,
+ * which leaves every value in [-180, 180] alone, this one always applies the formula: use it where a freshly computed
+ * longitude (a click on the map) is stored.
+ */
+export function wrapLonHalfOpen(lon: number): number {
+  return ((((lon + 180) % 360) + 360) % 360) - 180;
+}
+
 /** Signed shortest longitude difference b - a, in (-180, 180]. */
 export function lonDelta(a: number, b: number): number {
   let d = (b - a) % 360;
@@ -75,6 +84,15 @@ export const round = (v: number, d = DECIMALS): number => {
   const r = Math.round(v * k) / k;
   return Object.is(r, -0) ? 0 : r;
 };
+
+/** Distance from point (px, py) to the segment (ax, ay)-(bx, by), in the units of the arguments. */
+export function pointSegmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
 
 /** Longitude extent (degrees) of an unwrapped ring. */
 export function lonSpan(unwrapped: Ring): number {
@@ -618,21 +636,4 @@ export function partAnchor(rings: Ring[]): Position | null {
     }
   }
   return best ?? outer[0];
-}
-
-/**
- * A label point for each polygon of `g` (see partAnchor), in map-image lon/lat. Rings are unwrapped
- * first, with holes moved next to their outer ring, so parts across ±180° work; the longitude may
- * leave ±180 by up to one turn.
- */
-export function partAnchors(g: RegionGeometry): (Position | null)[] {
-  return polygonsOf(g).map((poly) => {
-    const rings = poly.map((r) => openRing(unwrapRing(r)));
-    const lon0 = rings[0]?.[0]?.[0] ?? 0;
-    return partAnchor(rings.map((r, i) => {
-      if (i === 0 || !r.length) return r;
-      const k = Math.round((lon0 - r[0][0]) / 360) * 360;
-      return k ? r.map(([x, y]) => [x + k, y] as Position) : r;
-    }));
-  });
 }
