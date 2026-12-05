@@ -14,6 +14,7 @@
     "preview": "vite preview --port 4173",
     "validate": "tsx scripts/validate-content.ts",
     "health": "tsx scripts/content-health.ts",
+    "usage": "tsx scripts/embed-usage.ts",
     "process-maps": "tsx scripts/process-maps.ts",
     "import-map": "tsx scripts/import-map.ts",
     "coast": "tsx scripts/coast.ts",
