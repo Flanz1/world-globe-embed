@@ -519,8 +519,7 @@ async function regionInfo(env: Env, up: Upstream, id: string, ref = branchOf(env
 
 /* ── Suggested changes (worker/src/proposals.ts) ── */
 
-async function suggestions(req: Request, env: Env, up: Upstream, p: string): Promise<Response | null> {
-  if (p !== "/proposals" && !p.startsWith("/proposals/")) return null;
+async function suggestions(req: Request, env: Env, up: Upstream, p: string): Promise<Response> {
   const actor = await listedActor(req, env, up);
   const ctx: proposals.ProposalCtx = {
     kv: env.PROPOSALS ?? (env.WAITING as proposals.ProposalKV | undefined),
@@ -565,8 +564,7 @@ async function suggestions(req: Request, env: Env, up: Upstream, p: string): Pro
 
 /* ── Reviewer comments (worker/src/comments.ts) ── */
 
-async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): Promise<Response | null> {
-  if (p !== "/comments" && !p.startsWith("/comments/")) return null;
+async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): Promise<Response> {
   const actor = await listedActor(req, env, up);
   const ctx: comments.CommentCtx = {
     kv: env.COMMENTS ?? env.PROPOSALS ?? (env.WAITING as comments.CommentKV | undefined),
@@ -883,8 +881,8 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     if (req.method === "DELETE" && (m = /^\/waiting\/([^/]+)$/.exec(p))) return withCors(await dismissWaiting(req, env, up, decodeParam(m[1])));
     // Not wrapped in withCors: copying the response would lose its WebSocket.
     if (req.method === "GET" && p === "/editing/live") return await editingLive(req, env, up);
-    if (p === "/proposals" || p.startsWith("/proposals/")) return withCors((await suggestions(req, env, up, p))!);
-    if (p === "/comments" || p.startsWith("/comments/")) return withCors((await commentRoutes(req, env, up, p))!);
+    if (p === "/proposals" || p.startsWith("/proposals/")) return withCors(await suggestions(req, env, up, p));
+    if (p === "/comments" || p.startsWith("/comments/")) return withCors(await commentRoutes(req, env, up, p));
     if (p.startsWith("/gh/")) return withCors(await proxy(req, env, up, p.slice(3), url));
     if (p === "/") return new Response("World globe admin API. Sign in from the admin page.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     throw new HttpError(404, "Not found.");
