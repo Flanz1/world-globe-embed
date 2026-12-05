@@ -13,7 +13,7 @@
  * `handle` takes the upstream fetch as an argument so tests can point it at an in-memory GitHub.
  */
 import { diffCategories, MAX_MOVED_PER_COMMIT, regionsPerCommit, type CategoriesFile } from "../../src/shared/categories.ts";
-import { ACCESS_PATH, PERMISSIONS, checkChange, checkIdChange, pathKind, permissionsOf, regionOwner, type AccessFile, type Actor, type FileDiff, type Permission } from "../../src/shared/access.ts";
+import { ACCESS_PATH, PERMISSIONS, checkChange, checkIdChange, pathKind, permissionsOf, regionOwner, type AccessFile, type Actor, type FileDiff, type PathKind, type Permission } from "../../src/shared/access.ts";
 import { HISTORY_MAX_LIMIT, HISTORY_MAX_WITH_FILES, withPageTrailer, withoutPageTrailer, type HistoryEntry, type HistoryPage } from "../../src/shared/history.ts";
 import { appJwt, nonce, sign, verify } from "./crypto.ts";
 import { validateAccess, validateCategories, validateMap, validatePin, validatePinMaps, validatePrefs, validateRegion, validateSlots, type ValidateFn } from "./generated/validators.js";
@@ -694,6 +694,9 @@ async function checkMapsFile(env: Env, up: Upstream, path: string, blob: string,
   return null;
 }
 
+/** The files whose text the API reads and checks, with the schema each must match (any other kind: only whether it exists matters). */
+const SCHEMA_OF: Partial<Record<PathKind, ValidateFn>> = { region: validateRegion, pin: validatePin, access: validateAccess, categories: validateCategories, pinmaps: validatePinMaps };
+
 /** Checks a commit the admin page wants to put on the branch; returns the reasons it's refused (empty = fine). */
 export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentSha: string, commitSha: string): Promise<string[]> {
   const [parent, next] = await Promise.all([
@@ -702,10 +705,7 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
   ]);
   const changes = await diffTrees(env, up, parent.tree.sha, next.tree.sha);
   const problems: string[] = [];
-  const reads = changes.filter((c) => {
-    const k = pathKind(c.path);
-    return k === "region" || k === "pin" || k === "access" || k === "categories" || k === "pinmaps";
-  });
+  const reads = changes.filter((c) => SCHEMA_OF[pathKind(c.path)]);
   const maxReads = regionsPerCommit(actor.owner);
   if (reads.length > maxReads) return [`That commit changes ${reads.length} regions; the admin page saves at most ${maxReads} at a time.`];
   const idProblem = checkIdChange(changes.map((c) => ({ path: c.path, before: !!c.before, after: !!c.after })), actor);
@@ -720,8 +720,9 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
       continue;
     }
     const kind = pathKind(c.path);
+    const schema = SCHEMA_OF[kind];
     const d: FileDiff = { path: c.path, before: null, after: null };
-    if (kind === "region" || kind === "pin" || kind === "access" || kind === "categories" || kind === "pinmaps") {
+    if (schema) {
       // The owner may change any region, so what one was before doesn't matter: not reading it halves the subrequests of a big save.
       const skipBefore = actor.owner && (kind === "region" || kind === "pin") && c.after !== null;
       [d.before, d.after] = await Promise.all([c.before ? (skipBefore ? "{}" : blobText(env, up, c.before)) : null, c.after ? blobText(env, up, c.after) : null]);
@@ -747,7 +748,7 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
       const err = await checkMapsFile(env, up, c.path, c.after, commitSha);
       if (err) problems.push(err);
     }
-    if (d.after !== null && (kind === "region" || kind === "pin" || kind === "access" || kind === "categories" || kind === "pinmaps")) {
+    if (d.after !== null && schema) {
       let data: unknown;
       try {
         data = JSON.parse(d.after);
@@ -755,7 +756,7 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
         problems.push(`${c.path} isn't valid JSON.`);
         continue;
       }
-      const err = schemaError(kind === "region" ? validateRegion : kind === "pin" ? validatePin : kind === "access" ? validateAccess : kind === "pinmaps" ? validatePinMaps : validateCategories, data, c.path);
+      const err = schemaError(schema, data, c.path);
       if (err) problems.push(err);
     }
   }
