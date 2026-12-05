@@ -40,7 +40,7 @@ const EPS = 1e-12;
 /** Wraps a longitude into [-180, 180]. Values already in range (including ±180) are returned as is. */
 export function wrapLon(lon: number): number {
   if (lon >= -180 && lon <= 180) return lon;
-  return ((((lon + 180) % 360) + 360) % 360) - 180;
+  return wrapLonHalfOpen(lon);
 }
 
 /**
@@ -51,6 +51,9 @@ export function wrapLon(lon: number): number {
 export function wrapLonHalfOpen(lon: number): number {
   return ((((lon + 180) % 360) + 360) % 360) - 180;
 }
+
+/** A key for a position, the same in every copy of the map (longitude taken modulo 360). */
+export const posKey = ([x, y]: Position): string => `${Math.round((((x % 360) + 360) % 360) * 1e6) % 360000000}:${Math.round(y * 1e6)}`;
 
 /** Signed shortest longitude difference b - a, in (-180, 180]. */
 export function lonDelta(a: number, b: number): number {
