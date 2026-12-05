@@ -58,7 +58,7 @@ const accessFile = path.join(dir, "content/access.json");
 const access = JSON.parse(readFileSync(accessFile, "utf8"));
 access.users.push({ id: 5003, login: "drafter-bo", permissions: ["maps", "regions"] });
 writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 
 const before = Object.fromEntries(

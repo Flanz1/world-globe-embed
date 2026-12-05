@@ -22,7 +22,7 @@
  */
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -112,7 +112,7 @@ async function build(fixtureModule, regions, branch) {
   const { makeFixture: make } = await import(pathToFileURL(fixtureModule).href);
   const dir = await make({ quiet: true });
   for (const r of regions) writeFileSync(path.join(dir, "content/regions", `${r.id}.json`), JSON.stringify(r, null, 2) + "\n");
-  execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: branch }, stdio: "pipe" });
+  execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: branch }, stdio: "pipe" });
   return dir;
 }
 const dir = await build(path.resolve("scripts/e2e/fixture.mjs"), extra, BRANCH);
@@ -120,11 +120,12 @@ console.log(`Fixture: ${dir}`);
 let mainDir = null;
 let mainNote = "";
 if (want("identity")) {
+  const wt = mkdtempSync(path.join(tmpdir(), "wge-main-"));
+  const link = path.join(wt, "node_modules");
   try {
-    const wt = mkdtempSync(path.join(tmpdir(), "wge-main-"));
     rmSync(wt, { recursive: true, force: true });
     execFileSync("git", ["worktree", "add", "--detach", wt, "origin/main"], { stdio: "pipe" });
-    symlinkSync(path.resolve("node_modules"), path.join(wt, "node_modules"), "dir");
+    symlinkSync(path.resolve("node_modules"), link, "junction");
     // The embeds' line width was made thinner on purpose: give the main build the same widths so only the zone work is compared
     // (a no-op once main has them).
     for (const [file, from, to] of [["src/viewer/flat.ts", "lineWidth: 2,", "lineWidth: 1.2,"], ["src/viewer/globe.ts", "lineWidth: (W / 2048) * 2.5,", "lineWidth: (W / 2048) * 1.5,"]]) {
@@ -132,10 +133,13 @@ if (want("identity")) {
       writeFileSync(f, readFileSync(f, "utf8").replace(from, to));
     }
     mainDir = await build(path.join(wt, "scripts/e2e/fixture.mjs"), [], BRANCH);
-    execFileSync("git", ["worktree", "remove", "--force", wt], { stdio: "pipe" });
     console.log(`origin/main fixture: ${mainDir}`);
   } catch (e) {
     mainNote = `couldn't build origin/main: ${(e && e.message) || e}`.slice(0, 300);
+  } finally {
+    // Drop the node_modules link first so removing the worktree can never reach into the real node_modules.
+    try { if (lstatSync(link).isSymbolicLink()) unlinkSync(link); } catch { /* not created */ }
+    try { execFileSync("git", ["worktree", "remove", "--force", wt], { stdio: "pipe" }); } catch { /* not created */ }
   }
 }
 

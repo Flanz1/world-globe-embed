@@ -100,7 +100,11 @@ const RULES = [
 ];
 
 let graph;
-/** suite → Set of repo-relative files its entries import. Built once with esbuild. */
+/**
+ * suite → Set of repo-relative files its entries import. Built once with esbuild.
+ * The cut is applied by walking the metafile's import edges rather than through esbuild's `external`,
+ * which doesn't match absolute paths on Windows (so the cut silently did nothing there).
+ */
 function importGraph() {
   if (graph) return graph;
   const { buildSync } = createRequire(path.join(ROOT, "package.json"))("esbuild");
@@ -108,18 +112,32 @@ function importGraph() {
   for (const [suite, entries] of Object.entries(SUITE_ROOTS)) {
     const r = buildSync({
       entryPoints: entries.map((e) => path.join(ROOT, e)),
+      absWorkingDir: ROOT,
       bundle: true,
       write: false,
       metafile: true,
       outdir: "out",
       platform: "browser",
       packages: "external",
-      external: CUTS[suite].map((f) => path.join(ROOT, f)),
       logLevel: "silent",
       loader: { ".css": "empty" },
       define: { "import.meta.env": "{}" },
     });
-    graph[suite] = new Set(Object.keys(r.metafile.inputs).map((f) => f.replace(/\\/g, "/")));
+    const norm = (f) => f.replace(/\\/g, "/");
+    const inputs = Object.fromEntries(Object.entries(r.metafile.inputs).map(([f, v]) => [norm(f), v]));
+    const cut = new Set(CUTS[suite]);
+    const seen = new Set();
+    const todo = entries.filter((e) => !cut.has(e));
+    while (todo.length) {
+      const f = todo.pop();
+      if (seen.has(f)) continue;
+      seen.add(f);
+      for (const imp of inputs[f]?.imports ?? []) {
+        const p = norm(imp.path);
+        if (!imp.external && p in inputs && !cut.has(p) && !seen.has(p)) todo.push(p);
+      }
+    }
+    graph[suite] = seen;
   }
   return graph;
 }

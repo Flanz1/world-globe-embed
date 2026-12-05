@@ -12,6 +12,7 @@ import { applyParams, diameterFraction, distanceForZoom, posterVars } from "../s
 import { REGION_ID, flatFit, mergeRegions, parseRegionData, parseRegionIds, underFill, type RegionData } from "../shared/region.ts";
 import { cleanTravel } from "../shared/measure.ts";
 import type { ViewerConfig } from "../shared/types.ts";
+import { parseThemeMessage, themeParams, themeVars, type ThemeColours } from "../shared/embed-theme.ts";
 import type { BootData, FlatStartContext, RegionContext, StartContext, ViewMode } from "./contract.ts";
 
 const data = JSON.parse(document.getElementById("wge-data")!.textContent!) as BootData;
@@ -19,6 +20,39 @@ const cfg: ViewerConfig = applyParams(data.cfg, location.search);
 const q = new URLSearchParams(location.search);
 const root = document.documentElement;
 const $ = (id: string) => document.getElementById(id)!;
+
+/* ── UI colours (see src/shared/embed-theme.ts) ── */
+{
+  const fromUrl = themeParams(location.search);
+  // ?theme=dark|light pins the mode; otherwise follow the reader's setting until the page says otherwise.
+  root.dataset.wgeTheme = fromUrl.theme ?? "auto";
+  const paint = (c: ThemeColours) => {
+    for (const [k, v] of Object.entries(themeVars(c))) root.style.setProperty(k, v);
+  };
+  paint(fromUrl.colours);
+  if (window.parent !== window) {
+    // The page around the embed (an Obsidian publish.js, docs/obsidian-theme.md) may send its theme, from any origin:
+    // only colours are taken from it, each checked, and whatever the URL pins wins.
+    window.addEventListener("message", (e: MessageEvent) => {
+      if (e.source !== window.parent) return;
+      const m = parseThemeMessage(e.data);
+      if (!m) return;
+      if (m.theme && !fromUrl.theme) root.dataset.wgeTheme = m.theme;
+      // With the mode pinned by the URL, the page's panel and text colours (made for its own mode) would clash: take only its accent.
+      const page: ThemeColours = fromUrl.theme ? { accent: m.colours.accent } : m.colours;
+      const c: ThemeColours = { ...page, ...fromUrl.colours };
+      // Drop colours the page no longer sends (e.g. after it switched theme).
+      for (const k of ["--wge-bg", "--wge-on", "--wge-accent", "--wge-on-accent"]) root.style.removeProperty(k);
+      paint(c);
+    });
+    // Ask once in case the page's script ran before this embed loaded.
+    try {
+      window.parent.postMessage({ type: "wge-theme-request" }, "*");
+    } catch {
+      /* no parent to ask */
+    }
+  }
+}
 // The slot's default view (cfg.view), or ?view= when given. Pages built without the flat viewer always show the globe.
 const view: ViewMode = cfg.view === "flat" && data.flat ? "flat" : "globe";
 

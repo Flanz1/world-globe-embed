@@ -14,7 +14,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, createWriteStream, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Slowest first, so the long ones start immediately and short ones fill the gaps.
@@ -61,7 +61,7 @@ function runSuite(name, index) {
     const t0 = Date.now();
     const logFile = path.join(LOGS, `${name}.log`);
     const log = createWriteStream(logFile);
-    const child = spawn(process.execPath, ["--import", "tsx", "--import", path.join(HERE, "ci-timeouts.mjs"), path.join(HERE, `${name}.mjs`)], {
+    const child = spawn(process.execPath, ["--import", "tsx", "--import", pathToFileURL(path.join(HERE, "ci-timeouts.mjs")).href, path.join(HERE, `${name}.mjs`)], {
       env: { ...process.env, E2E_PORT_BASE: String(20000 + index * 20) },
       stdio: ["ignore", "pipe", "pipe"],
     });

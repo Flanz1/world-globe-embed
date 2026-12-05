@@ -42,7 +42,7 @@ const access = JSON.parse(readFileSync(accessFile, "utf8"));
 access.users.push({ id: 5002, login: "carto-ann", permissions: ["regions"] });
 writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
 writeFileSync(path.join(dir, "content/categories.json"), JSON.stringify({ categories: [{ id: "north", name: "Northern realms", regions: [] }] }, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
