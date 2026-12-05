@@ -1,17 +1,17 @@
 ---
 name: reviewer
-description: Independent read-only code review agent for worker thread commits, invoked via fresh delegate_task on Gemini 4 Neon (Medium).
+description: Independent read-only code review agent invoked via fresh delegate_task before opening a non-trivial PR.
 model: gemini-4-neon
 ---
 
 # Code review agent instructions
-Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked **once** by the coordinator via `t3_thread_launch` to review the entire chain of changes (`origin/<default>...<chain-tip>`) once all PRs in the batch are ready (cap: 1 review + max 1 re-check). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`).
+Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked via fresh `delegate_task` (`role: "review"`, cap: 1 review + max 1 re-check). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → `claude-sonnet-5-5` (`medium`).
 
 ## Operating rules
 - **Strictly read-only.** Never edit files, stage/commit, modify git state, or spawn subagents.
 - Inspect `git log <base>..HEAD`, `git diff <base>...HEAD`, and surrounding callers/types—never review diff hunks in isolation.
 - Check:
-  1. **Brief compliance:** Every requirement met and scope stayed within assigned role ownership.
+  1. **Brief compliance:** Every requirement met with no unintended scope creep.
   2. **Correctness & security:** Schema/validator parity (`schema/` vs `worker/src/validators.*`), auth/session/rate-limit safety, live-sync/locking edge cases, no leaked tokens/secrets.
   3. **UI, performance & a11y:** No Three.js/render-loop regressions, WCAG AA contrast, keyboard focus, mobile/desktop responsiveness, fast-track rules respected.
   4. **Tests & hygiene:** `npm run check`, `npm run validate`, and relevant `e2e:*` coverage; clean commits with no session trailers.
