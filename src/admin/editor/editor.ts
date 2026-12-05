@@ -21,6 +21,7 @@ import {
   polygonsOf,
   round,
   wrapLon,
+  wrapLonHalfOpen,
   simplifyRing,
   unwrapRing,
   type Position,
@@ -1839,7 +1840,7 @@ export function openEditor(o: EditorOptions): void {
     if (snapHint && snapOn) line += ` · snaps to ${snapName(snapHint.snap, snapHint.rings)}`;
     if (tool === "polygon" && drawing && pendingTail()?.traced) line += ` · follows the border${traceFlip ? " the other way" : ""} (Tab: ${traceFlip ? "back" : "other way"})`;
     if (cursor) {
-      const lon = ((((cursor[0] + 180) % 360) + 360) % 360) - 180;
+      const lon = wrapLonHalfOpen(cursor[0]);
       line += ` · lon ${round(lon, 3)}, lat ${round(cursor[1], 3)}`;
     }
     if (commentTool.active()) line = `Comment · click the map to leave a comment, click a marker to read it${cursor ? line.slice(line.indexOf(" · lon ")) : ""}`;
