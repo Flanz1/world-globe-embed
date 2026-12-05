@@ -8,14 +8,12 @@
  * Rings may be open or closed (a closing position is ignored). Edge i of a ring runs from its open
  * ring's vertex i to vertex i + 1 (wrapping), so the indices match tracing the closed ring.
  */
-import { openRing, unwrapRing, type Position, type Ring } from "./geo.ts";
+import { openRing, posKey, unwrapRing, type Position, type Ring } from "./geo.ts";
 
-/** A key for a position, the same in every copy of the map. */
-const pkey = ([x, y]: Position): string => `${Math.round((((x % 360) + 360) % 360) * 1e6) % 360000000}:${Math.round(y * 1e6)}`;
 /** A key for a line, the same either way round. */
 const ekey = (a: Position, b: Position): string => {
-  const ka = pkey(a);
-  const kb = pkey(b);
+  const ka = posKey(a);
+  const kb = posKey(b);
   return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
 };
 
@@ -24,7 +22,7 @@ function ringKeys(open: Ring): string[] {
   const n = open.length;
   return open.map((p, i) => {
     const q = open[(i + 1) % n];
-    return pkey(p) === pkey(q) ? "" : ekey(p, q);
+    return posKey(p) === posKey(q) ? "" : ekey(p, q);
   });
 }
 
