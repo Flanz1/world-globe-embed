@@ -2,11 +2,11 @@ import { defineConfig, type Plugin } from "vite";
 import { buildBoot } from "./scripts/lib/build-boot.ts";
 import { loadContent } from "./scripts/lib/content.ts";
 import { renderLanding } from "./scripts/lib/landing.ts";
-import { generatePinFiles, generatePreviewPage, generateRegionFiles, generateSlotPages, type ViewerModules } from "./scripts/lib/pages.ts";
+import { generatePinFiles, generatePreviewPage, generateRouteFiles, generateRegionFiles, generateSlotPages, type ViewerModules } from "./scripts/lib/pages.ts";
 
 const DEV_MODULES: ViewerModules = { globe: "/src/viewer/globe.ts", flat: "/src/viewer/flat.ts" };
 
-/** Dev server only: serves /v/<slug>/, /preview/, /regions/<id>.json and / from content/ on the fly. */
+/** Dev server only: serves /v/<slug>/, /preview/, /regions/<id>.json, /pins/, /routes/ and / from content/ on the fly. */
 function devSlotPages(): Plugin {
   return {
     name: "dev-slot-pages",
@@ -18,7 +18,8 @@ function devSlotPages(): Plugin {
         const preview = url.pathname === "/preview/";
         const pin = /^\/pins\/([a-z0-9][a-z0-9-]{0,63})\.json$/.exec(url.pathname);
         const region = /^\/regions\/([a-z0-9][a-z0-9-]{0,63})\.json$/.exec(url.pathname);
-        if (!m && !preview && !region && !pin && url.pathname !== "/" && url.pathname !== "/index.html") return next();
+        const route = /^\/routes\/([a-z0-9][a-z0-9-]{0,63})\.json$/.exec(url.pathname);
+        if (!m && !preview && !region && !pin && !route && url.pathname !== "/" && url.pathname !== "/index.html") return next();
         const { content, errors } = loadContent();
         if (region) {
           const f = content && generateRegionFiles(content).find((r) => r.path === `regions/${region[1]}.json`);
@@ -28,6 +29,12 @@ function devSlotPages(): Plugin {
         }
         if (pin) {
           const f = content && generatePinFiles(content).find((p) => p.path === `pins/${pin[1]}.json`);
+          if (!f) return next();
+          res.setHeader("Content-Type", "application/json");
+          return res.end(f.json);
+        }
+        if (route) {
+          const f = content && generateRouteFiles(content).find((p) => p.path === `routes/${route[1]}.json`);
           if (!f) return next();
           res.setHeader("Content-Type", "application/json");
           return res.end(f.json);

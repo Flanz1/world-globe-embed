@@ -7,7 +7,7 @@ import { generateFactsFiles } from "./lib/facts.ts";
 import { loadContent } from "./lib/content.ts";
 import { generateAtlasPages } from "./lib/atlas.ts";
 import { renderLanding } from "./lib/landing.ts";
-import { generatePinFiles, generatePreviewPage, generateRegionFiles, generateSlotPages, type ViewerModules } from "./lib/pages.ts";
+import { generatePinFiles, generatePreviewPage, generateRouteFiles, generateRegionFiles, generateSlotPages, type ViewerModules } from "./lib/pages.ts";
 import { ROOT } from "./lib/paths.ts";
 
 interface ManifestChunk {
@@ -81,6 +81,12 @@ for (const f of pinFiles) {
   mkdirSync(path.dirname(out), { recursive: true });
   writeFileSync(out, f.json);
 }
+const routeFiles = generateRouteFiles(content);
+for (const f of routeFiles) {
+  const out = path.join(dist, f.path);
+  mkdirSync(path.dirname(out), { recursive: true });
+  writeFileSync(out, f.json);
+}
 writeFileSync(path.join(dist, "index.html"), renderLanding(content));
 writeFileSync(path.join(dist, "robots.txt"), "User-agent: *\nDisallow: /admin/\nDisallow: /preview/\nDisallow: /v/*/atlas/\n");
 rmSync(path.join(dist, ".vite"), { recursive: true, force: true });
@@ -102,6 +108,7 @@ console.log(`Total globe path JS: ${kb(viewerGz + bootGz)} gzipped`);
 console.log(`Flat viewer JS (no Three.js): ${kb(flatGz)} gzipped (${flatFiles.join(", ")})`);
 console.log(`Total flat path JS: ${kb(flatGz + bootGz)} gzipped`);
 if (pinFiles.length) console.log(`Pins: ${pinFiles.length} file(s): ${pinFiles.map((f) => `${f.path} (${kb(f.json.length)})`).join(", ")}`);
+if (routeFiles.length) console.log(`Routes: ${routeFiles.length} file(s): ${routeFiles.map((f) => `${f.path} (${kb(f.json.length)})`).join(", ")}`);
 if (factsFiles.length) console.log(`Facts: ${factsFiles.length} file(s); largest ${kb(Math.max(...factsFiles.map((f) => f.json.length)))}`);
 if (regionFiles.length) {
   const sizes = regionFiles.map((r) => r.json.length).sort((a, b) => a - b);
