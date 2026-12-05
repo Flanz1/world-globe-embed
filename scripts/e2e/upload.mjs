@@ -10,8 +10,7 @@
  * progress bar that moves; that its metadata is stripped; and that process-maps' joinParts puts the
  * parts back together into exactly the bytes that were sent. Nothing touches GitHub.
  */
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -24,6 +23,7 @@ import { contentPaths } from "../lib/paths.ts";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
+import { tempDir } from "./temp.mjs";
 import { launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
@@ -31,7 +31,7 @@ const SITE = `http://localhost:${port(4177)}`;
 
 const { check, finish } = recorder();
 
-const dir = mkdtempSync(path.join(tmpdir(), "wge-upload-"));
+const dir = tempDir("wge-upload-");
 copyRepo(dir);
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
@@ -97,7 +97,7 @@ check("status says it's done", /^Uploaded /.test(await page.textContent("#upload
 check("no page errors", errors.length === 0, errors.join("; "));
 
 // Hand the committed files to process-maps' joiner, like the workflow would see them.
-const work = mkdtempSync(path.join(tmpdir(), "wge-join-"));
+const work = tempDir("wge-join-");
 const paths = contentPaths(work);
 mkdirSync(paths.incomingDir, { recursive: true });
 for (const p of [...parts, "content/incoming/big-upload.jpg.parts.json"]) writeFileSync(path.join(work, p), mock.blobs.get(files.get(p)));

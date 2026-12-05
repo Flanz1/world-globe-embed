@@ -15,9 +15,8 @@
  *
  * Screenshots (the region at 8192 and with tiles) and report.json go to .e2e/tiles/.
  */
-import { cpSync, mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, mkdirSync, readdirSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync, existsSync, statSync, mkdirSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -28,6 +27,7 @@ import { useAdminApi } from "./admin-api.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
+import { tempDir } from "./temp.mjs";
 import { processImage } from "../lib/process.ts";
 import { contentPaths } from "../lib/paths.ts";
 import { launchBrowser, recorder, serveDir } from "./harness.mjs";
@@ -41,7 +41,7 @@ await mkdir(OUT, { recursive: true });
 const { results, check, finish } = recorder();
 
 /* ── Fixture ── */
-const dir = mkdtempSync(path.join(tmpdir(), "wge-tiles-"));
+const dir = tempDir("wge-tiles-");
 copyRepo(dir);
 const incoming = path.join(dir, "content/incoming/huge-map.jpg");
 // Region: a 6° × 4° box at lon 20, lat 10 (image frame).

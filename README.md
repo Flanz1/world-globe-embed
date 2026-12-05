@@ -304,8 +304,8 @@ env VITE_ADMIN_API=https://admin-api.garmeley.com npm run build
 env SLUG=inara QUERY='region=old-kingdom' npm run measure
 env SLUG=inara QUERY='region=old-kingdom&view=flat' npm run measure
 
-# Browser checks for regions: builds a throwaway copy with test content and drives the embeds
-# and the admin editor in headless Chromium against a fake GitHub API (nothing is pushed).
+# Browser checks for regions: builds a throwaway copy with test content (removed again when the suite exits) and
+# drives the embeds and the admin editor in headless Chromium against a fake GitHub API (nothing is pushed).
 # Screenshots and report.json go to .e2e/<suite>/. `npm run e2e` runs every suite, `npm run e2e -- <name> …` just those named.
 npm run e2e -- regions
 npm run e2e -- layers     # layered parts and colour folders (embeds and editor), moving parts; .e2e/layers/

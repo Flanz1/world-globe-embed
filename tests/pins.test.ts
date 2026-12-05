@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadContent } from "../scripts/lib/content.ts";
 import { generatePinFiles } from "../scripts/lib/pages.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
+import { tempDir } from "./temp.ts";
 import { checkChange, pathKind, type Actor, type Permission } from "../src/shared/access.ts";
 import { checkPin, parsePinsFile, parsePinsParam, pinShown, pinsJson, safeLink, type PinFeature } from "../src/shared/pins.ts";
 import { validatePin } from "../worker/src/generated/validators.js";
@@ -98,7 +98,7 @@ describe("pin files", () => {
 describe("pins in content", () => {
   const LQIP = "data:image/webp;base64,UklGRg==";
   function project(pins: Record<string, unknown>) {
-    const paths = contentPaths(mkdtempSync(path.join(tmpdir(), "wge-p-")));
+    const paths = contentPaths(tempDir("wge-p-"));
     mkdirSync(paths.mapsDir, { recursive: true });
     mkdirSync(paths.pinsDir, { recursive: true });
     mkdirSync(path.join(paths.publicDir, "maps/terra"), { recursive: true });

@@ -4,10 +4,9 @@
  * the only thing that can write to the repository.
  */
 import { generateKeyPairSync, createVerify } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { GitHub, GitHubError, NotListed, mapLimit, retrying, type FileChange } from "../src/admin/github.ts";
 import { MAX_KEYS, rateLimited, rateLimitSize, resetRateLimits } from "../worker/src/ratelimit.ts";
 import { handle, resetCaches, returnAllowed, type Env, type KV } from "../worker/src/handler.ts";
@@ -16,6 +15,7 @@ import { MockGitHub, mockFetch } from "../scripts/e2e/mock-github.mjs";
 import { VALIDATORS_FILE, generateValidators } from "../scripts/build-worker-validators.ts";
 import type { AccessFile } from "../src/shared/access.ts";
 import type { CategoriesFile } from "../src/shared/categories.ts";
+import { tempDir } from "./temp.ts";
 
 const REPO = "Flanz1/world-globe-embed";
 const API = "https://admin-api.test";
@@ -89,10 +89,8 @@ const ACCESS: AccessFile = {
   ],
 };
 
-const roots: string[] = [];
 function fixture(): string {
-  const root = mkdtempSync(path.join(tmpdir(), "wge-api-"));
-  roots.push(root);
+  const root = tempDir("wge-api-");
   mkdirSync(path.join(root, "content/regions"), { recursive: true });
   mkdirSync(path.join(root, "content/maps"), { recursive: true });
   writeFileSync(path.join(root, "content/slots.json"), JSON.stringify({ slots: { aerthos: { map: "globe-map" } } }, null, 2));
@@ -103,9 +101,6 @@ function fixture(): string {
   writeFileSync(path.join(root, "content/regions/old-land.json"), region("old-land"));
   return root;
 }
-afterAll(() => {
-  for (const r of roots) rmSync(r, { recursive: true, force: true });
-});
 
 let mock: MockGitHub;
 let kv: MemoryKV;
