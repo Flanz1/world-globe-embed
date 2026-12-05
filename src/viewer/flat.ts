@@ -12,33 +12,18 @@ import { FLAT_K_MAX, flatFit, flatMinK, regionLabelPoints, type FlatView, type L
 import { paintLayerStack, type PaintLayer } from "../shared/raster.ts";
 import { hasContestedLayers, regionPaintLayers } from "../shared/region-paint.ts";
 import { deviceLimit, nextTier } from "../shared/tiers.ts";
-import { TILE_BUDGET, TileCache, levelFor, tileRect, tilesAt, tileUrl } from "../shared/tiles.ts";
+import { flatTiles } from "../shared/flat-tiles.ts";
+import { levelFor } from "../shared/tiles.ts";
+import { closeImage, decode, isMobileDevice, layerSwitches, setupFullscreen } from "./common.ts";
 import type { FlatStartContext, PreviewMessage } from "./contract.ts";
 import { setupRegionCard } from "./region-card.ts";
 import { setupRuler } from "./ruler.ts";
-import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLayers, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
+import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
 import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
 
 type Img = ImageBitmap | HTMLImageElement;
 
-async function decode(blob: Blob): Promise<Img> {
-  if (typeof createImageBitmap === "function") {
-    try {
-      return await createImageBitmap(blob);
-    } catch {
-      /* fall through */
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    return img;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+const decodeImg = async (blob: Blob): Promise<Img> => (await decode(blob, false)).src;
 
 export async function start(ctx: FlatStartContext): Promise<void> {
   const { cfg, canvas } = ctx;
@@ -48,7 +33,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const g = canvas.getContext("2d", { alpha: true })!;
   const aspect = cfg.aspect ?? 2;
   const ky = 2 / aspect;
-  const mobile = /Android|iPhone|iPad|iPod|webOS/i.test(navigator.userAgent) || (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
+  const mobile = isMobileDevice();
   const dpr = () => Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const size = () => ({ w: Math.max(1, stage.clientWidth), h: Math.max(1, stage.clientHeight) });
@@ -175,14 +160,13 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       window.clearTimeout(panTimer);
       panSettled = false;
       panSnap = null;
-      const top = wantTileLevel();
-      tileTop = top ? tileLevels.indexOf(top) : -1;
+      tiles.refresh();
       paintMap(w, h, d);
       drawnView = { cx: view.cx, cy: view.cy, k: view.k, w: canvas.width, h: canvas.height };
     }
     paintOverlays(w, h);
     if (!slide) maybeUpgrade();
-    maybeTiles();
+    tiles.update(view, ky, size);
   }
   function paintMap(w: number, h: number, d: number): void {
     g.setTransform(d, 0, 0, d, 0, 0);
@@ -199,7 +183,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = "high";
       for (const off of offsets) g.drawImage(img, sx(-180 + off, w), top, span, height);
-      drawTiles(w, h, offsets, span, top, height);
+      tiles.draw(g, sx, w, h, offsets, span, top, height);
     }
     if (gridOn) drawGrid(w, h, offsets);
     if (reg && spec) {
@@ -277,12 +261,12 @@ export async function start(ctx: FlatStartContext): Promise<void> {
         if (!r.ok) throw new Error(String(r.status));
         return r.blob();
       })
-      .then(decode)
+      .then(decodeImg)
       .then((next) => {
         const old = img;
         img = next;
         imgW = pick.w;
-        if (old && "close" in old) old.close();
+        closeImage(old);
         loading = false;
         root.dataset.state = "hires";
         root.dataset.tex = String(pick.w);
@@ -304,78 +288,20 @@ export async function start(ctx: FlatStartContext): Promise<void> {
 
   /* ── Tiles past 8192 (16384, then 32768), only those under the view; see shared/tiles.ts ── */
   const tileLevels = cfg.tiles ?? [];
-  type FlatTile = { img: Img; level: number; c: number; r: number };
-  const tileCache = new TileCache<FlatTile>(TILE_BUDGET, (t) => "close" in t.img && t.img.close());
-  const tileKey = (l: number, c: number, r: number) => `${l}:${c}:${r}`;
-  const tileFlight = new Set<string>();
-  const TILE_PARALLEL = 4;
-  let tilesOff = false;
-  let tileTop = -1;
-  const wantTileLevel = () => (tileLevels.length && imgW >= 8192 && texLimit >= 8192 ? levelFor(tileLevels, 360 * view.k * dpr()) : undefined);
-  function drawTiles(w: number, h: number, offsets: number[], span: number, top: number, height: number): void {
-    if (tileTop < 0) return;
-    const shown = [...tileCache.entries()].map(([, t]) => t).filter((t) => t.level <= tileTop).sort((a, b) => a.level - b.level);
-    for (const t of shown) {
-      const [u0, v0, u1, v1] = tileRect(tileLevels[t.level], t.c, t.r);
-      const y = top + v0 * height;
-      const th = (v1 - v0) * height;
-      if (y > h || y + th < 0) continue;
-      for (const off of offsets) {
-        const x = sx(-180 + off, w) + u0 * span;
-        const tw = (u1 - u0) * span;
-        if (x > w || x + tw < 0) continue;
-        g.drawImage(t.img, x, y, tw, th);
-      }
-    }
-  }
-  function maybeTiles(): void {
-    const top = wantTileLevel();
-    tileTop = top ? tileLevels.indexOf(top) : -1;
-    if (!top || tilesOff) return;
-    const { w, h } = size();
-    const pts: [number, number][] = [];
-    const steps = [-0.15, 0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1, 1.15];
-    for (const [fx, fy] of [[0.5, 0.5], ...steps.flatMap((a) => steps.map((b) => [a, b]))]) {
-      const lon = view.cx + (fx * w - w / 2) / view.k;
-      const lat = view.cy - (fy * h - h / 2) / (view.k * ky);
-      if (lat > 90 || lat < -90) continue;
-      pts.push([(lon + 180) / 360, (90 - lat) / 180]);
-    }
-    // Lower levels first: the 16384 tiles show while the 32768 ones load.
-    const need: [number, number, number][] = [];
-    for (let li = 0; li <= tileTop; li++) for (const [c, r] of tilesAt(tileLevels[li], pts)) need.push([li, c, r]);
-    const missing: [number, number, number][] = [];
-    for (const entry of need) {
-      if (tileCache.get(tileKey(entry[0], entry[1], entry[2])) === undefined) missing.push(entry);
-    }
-    if (!missing.length && !tileFlight.size) {
-      root.dataset.tiles = String(top.w);
-      return;
-    }
-    const keep = new Set(need.map(([l, c, r]) => tileKey(l, c, r)));
-    // Several tiles at once (the round trip, not the decode, is what makes a new area slow to appear).
-    for (const [l, c, r] of missing) {
-      if (tileFlight.size >= TILE_PARALLEL) break;
-      const key = tileKey(l, c, r);
-      if (tileFlight.has(key)) continue;
-      tileFlight.add(key);
-      void fetch(tileUrl(tileLevels[l], c, r))
+  const tiles = flatTiles<Img>({
+    levels: tileLevels,
+    load: (url) =>
+      fetch(url)
         .then((res) => {
           if (!res.ok) throw new Error(String(res.status));
           return res.blob();
         })
-        .then(decode)
-        .then((im) => {
-          tileCache.set(key, { img: im, level: l, c, r }, keep);
-          tileFlight.delete(key);
-          schedule(); // the render calls maybeTiles again for the next ones
-        })
-        .catch(() => {
-          tileFlight.delete(key);
-          tilesOff = true; // a broken tile: keep what's there, load no more
-        });
-    }
-  }
+        .then(decodeImg),
+    want: () => (tileLevels.length && imgW >= 8192 && texLimit >= 8192 ? levelFor(tileLevels, 360 * view.k * dpr()) : undefined),
+    stateEl: root,
+    repaint: schedule,
+    dispose: closeImage,
+  });
 
   /* ── Input: direct manipulation only, while unlocked ── */
   const pointers = new Map<number, { x: number; y: number }>();
@@ -472,13 +398,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     applyGrid();
     schedule();
   });
-  if (btnFs) {
-    if (!document.fullscreenEnabled) btnFs.hidden = true;
-    btnFs.addEventListener("click", () => {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else void root.requestFullscreen().catch(() => {});
-    });
-  }
+  setupFullscreen(btnFs);
 
   const goHome = (animate: boolean) => {
     const to = home();
@@ -548,30 +468,20 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       bounds = geometryBounds(part ? { type: "Polygon", coordinates: part } : r.geometry);
       goHome(animate);
     };
-    let layerKey = "";
-    let layerRev = -1;
+    const layerBar = layerSwitches(R, regionKey, visible, () => (setRegion(full!), schedule()));
     void R.data.then((r) => {
       if (!r) {
         regionNote("Region not found");
         lock?.remove();
         return schedule();
       }
-      if (R.toggle && regionKey) {
-        layerKey = r.members?.map((m) => m.id).join(",") ?? "";
-        layerRev = R.layers?.rev ?? -1;
-        setupLayers(regionKey, r, visible, () => (setRegion(full!), schedule()), R.layers);
-      }
+      layerBar.init(r);
       setRegion(r);
       if (!R.fitted && !touched) fitTo(r, false);
       schedule();
     });
     R.subscribe?.((r, centre, focus) => {
-      const k = r.members?.map((m) => m.id).join(",") ?? "";
-      if (R.toggle && regionKey && (k !== layerKey || (R.layers?.rev ?? -1) !== layerRev)) {
-        layerRev = R.layers?.rev ?? -1;
-        layerKey = k;
-        setupLayers(regionKey, r, visible, () => (setRegion(full!), schedule()), R.layers);
-      }
+      layerBar.update(r);
       setRegion(r);
       if (centre) fitTo(r, true, focus);
       schedule();
@@ -610,7 +520,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     schedule();
   });
 
-  img = await decode(await ctx.firstTexture);
+  img = await decodeImg(await ctx.firstTexture);
   imgW = cfg.textures[0].w;
   root.dataset.tex = String(imgW);
   render();
