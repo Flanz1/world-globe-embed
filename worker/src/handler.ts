@@ -174,6 +174,18 @@ async function readObject(r: Request): Promise<Record<string, unknown>> {
   }
 }
 
+/**
+ * The request body as text, refused with 413 when it is over `max`: by its Content-Length header first, then by `measure`d size
+ * (callers differ: the suggestion limit counts UTF-8 bytes, the upload limit UTF-16 code units).
+ */
+async function readCapped(req: Request, max: number, tooBig: string, measure: (text: string) => number): Promise<{ text: string; size: number }> {
+  if (Number(req.headers.get("Content-Length") ?? NaN) > max) throw new HttpError(413, tooBig);
+  const text = await req.text();
+  const size = measure(text);
+  if (size > max) throw new HttpError(413, tooBig);
+  return { text, size };
+}
+
 function decodeParam(s: string): string {
   try {
     return decodeURIComponent(s);
@@ -532,11 +544,7 @@ async function suggestions(req: Request, env: Env, up: Upstream, p: string): Pro
     let m: RegExpExecArray | null;
     if (req.method === "GET" && p === "/proposals") return json(200, await proposals.listProposals(ctx));
     if (req.method === "POST" && p === "/proposals") {
-      const len = Number(req.headers.get("Content-Length") ?? NaN);
-      if (len > proposals.MAX_PROPOSAL_BYTES) throw new HttpError(413, "That suggestion is too big.");
-      const raw = await req.text();
-      const bytes = new TextEncoder().encode(raw).length;
-      if (bytes > proposals.MAX_PROPOSAL_BYTES) throw new HttpError(413, "That suggestion is too big.");
+      const { text: raw, size: bytes } = await readCapped(req, proposals.MAX_PROPOSAL_BYTES, "That suggestion is too big.", (s) => new TextEncoder().encode(s).length);
       let parsed: unknown;
       try {
         parsed = JSON.parse(raw);
@@ -801,10 +809,7 @@ async function proxy(req: Request, env: Env, up: Upstream, path: string, url: UR
   if (method === "POST" && ["/git/blobs", "/git/trees", "/git/commits"].includes(rest)) {
     if (!canWriteAnything(actor)) throw new HttpError(403, "You can look around, but you don't have permission to change anything.");
     if (rest === "/git/blobs") {
-      const len = Number(req.headers.get("Content-Length") ?? NaN);
-      if (len > MAX_BLOB_REQUEST) throw new HttpError(413, "That upload part is too big.");
-      const body = await req.text();
-      if (body.length > MAX_BLOB_REQUEST) throw new HttpError(413, "That upload part is too big.");
+      const { text: body } = await readCapped(req, MAX_BLOB_REQUEST, "That upload part is too big.", (s) => s.length);
       return pass(await gh(env, up, `${base}/git/blobs`, { method: "POST", body }));
     }
     const body = await readObject(req);
