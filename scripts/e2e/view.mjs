@@ -50,7 +50,7 @@ const slotsFile = path.join(dir, "content/slots.json");
 const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
 slots.slots[SLOT.slug].view = "flat";
 writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 

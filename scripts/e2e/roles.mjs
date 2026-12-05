@@ -69,7 +69,7 @@ const discRegion = JSON.parse(readFileSync(disc, "utf8"));
 discRegion.properties.createdBy = ANN;
 discRegion.properties.created = "2026-11-10T10:00:00Z";
 writeFileSync(disc, JSON.stringify(discRegion, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 

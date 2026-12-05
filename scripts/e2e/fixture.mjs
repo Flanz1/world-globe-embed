@@ -10,8 +10,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 
@@ -91,8 +92,8 @@ export function copyRepo(dir) {
   // The fixture's own map is written to a real public/maps/<id>/ beside the links.
   cpSync(path.join(ROOT, "public"), path.join(dir, "public"), { recursive: true, filter: (src) => !src.startsWith(path.join(ROOT, "public/maps/")) });
   mkdirSync(path.join(dir, "public/maps"), { recursive: true });
-  for (const m of readdirSync(path.join(ROOT, "public/maps"))) symlinkSync(path.join(ROOT, "public/maps", m), path.join(dir, "public/maps", m), "dir");
-  symlinkSync(path.join(ROOT, "node_modules"), path.join(dir, "node_modules"), "dir");
+  for (const m of readdirSync(path.join(ROOT, "public/maps"))) symlinkSync(path.join(ROOT, "public/maps", m), path.join(dir, "public/maps", m), "junction");
+  symlinkSync(path.join(ROOT, "node_modules"), path.join(dir, "node_modules"), "junction");
 }
 
 export async function makeFixture({ quiet = false } = {}) {
@@ -101,7 +102,7 @@ export async function makeFixture({ quiet = false } = {}) {
 
   await sharp(Buffer.from(mapSvg())).png().toFile(path.join(dir, "content/incoming", `${MAP.id}.png`));
   const run = (cmd, args, env = {}) =>
-    execFileSync(cmd, args, { cwd: dir, env: { ...process.env, ...env }, stdio: quiet ? "pipe" : "inherit" });
+    execFileSync(cmd, args, { shell: process.platform === "win32", cwd: dir, env: { ...process.env, ...env }, stdio: quiet ? "pipe" : "inherit" });
   run("npx", ["tsx", "scripts/process-maps.ts"], { GITHUB_ACTOR: "e2e" });
 
   const slotsFile = path.join(dir, "content/slots.json");

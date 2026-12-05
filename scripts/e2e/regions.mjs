@@ -55,11 +55,11 @@ async function step(group, name, fn) {
 
 /* ── Build the fixture ── */
 const dir = await makeFixture({ quiet: true });
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 if (process.env.E2E_PROFILE) {
   const env = { ...process.env, VITE_CONTENT_BRANCH: BRANCH };
-  execFileSync("npx", ["vite", "build", "--minify", "false"], { cwd: dir, env, stdio: "pipe" });
-  execFileSync("npx", ["tsx", "scripts/generate-pages.ts"], { cwd: dir, env, stdio: "pipe" });
+  execFileSync("npx", ["vite", "build", "--minify", "false"], { shell: process.platform === "win32", cwd: dir, env, stdio: "pipe" });
+  execFileSync("npx", ["tsx", "scripts/generate-pages.ts"], { shell: process.platform === "win32", cwd: dir, env, stdio: "pipe" });
 }
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);

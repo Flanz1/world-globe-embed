@@ -70,7 +70,7 @@ const put = (id, props, polys) =>
 put("live-a", { color: "#c0392b", description: "Alpha", legend: [{ label: "Hills", color: "#28b463" }], partLegend: [-1, 0], partLabels: ["A one", "A two"] }, [box(100, -56, 110, -46), box(112, -56, 120, -46)]);
 put("live-b", { color: "#2e86c1", colorLabel: "Beta", fillOpacity: 0.6, partLabels: ["B one"] }, [box(124, -56, 132, -46)]);
 put("live-c", { color: "#8e44ad", partLabels: ["C one"] }, [box(136, -56, 144, -46)]);
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 console.log(`Fixture: ${dir}`);
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };

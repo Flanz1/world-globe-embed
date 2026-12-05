@@ -98,7 +98,7 @@ const accessFile = path.join(dir, "content/access.json");
 const access = JSON.parse(readFileSync(accessFile, "utf8"));
 access.users.push({ id: 5002, login: "carto-ann", permissions: ["regions"] });
 writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 

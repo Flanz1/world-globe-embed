@@ -70,7 +70,7 @@ const slotsFile = path.join(dir, "content/slots.json");
 const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
 slots.slots[SLOT.slug].radius = RADIUS;
 writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };

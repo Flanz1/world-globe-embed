@@ -22,10 +22,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
@@ -68,7 +69,7 @@ if (process.env.TILES_MAP) {
 }
 const srcMeta = await sharp(incoming, { limitInputPixels: false }).metadata();
 console.log(`Source ${srcMeta.width}×${srcMeta.height}, ${(statSync(incoming).size / 1048576).toFixed(1)} MB`);
-const run = (cmd, args) => execFileSync(cmd, args, { cwd: dir, env: { ...process.env, GITHUB_ACTOR: "e2e" }, stdio: "pipe" });
+const run = (cmd, args) => execFileSync(cmd, args, { shell: process.platform === "win32", cwd: dir, env: { ...process.env, GITHUB_ACTOR: "e2e" }, stdio: "pipe" });
 let t0 = Date.now();
 run("npx", ["tsx", "scripts/process-maps.ts"]);
 const processSeconds = Math.round((Date.now() - t0) / 1000);

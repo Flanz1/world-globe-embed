@@ -46,7 +46,7 @@ const grouped = structuredClone(f);
 grouped.id = "grouped";
 grouped.properties.layerGroups = [{ name: "Overlays", regions: [{ id: "landmark-disc" }, { id: "dateline-box" }], on: true, fill: 0.6 }];
 writeFileSync(path.join(dir, "content/regions/grouped.json"), JSON.stringify(grouped, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { cwd: dir, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
