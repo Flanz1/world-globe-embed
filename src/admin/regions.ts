@@ -12,7 +12,7 @@ import { NAME_MAX, nameFromId, REGION_COLOR, REGION_ID, copyId, randomId, slugif
 import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta, SlotsFile } from "../shared/types.ts";
 import { categories, canAddCategory, initCategories, loadCategories, moveFolder, moveFolderTo, moveRegions, newCategory, pin as pinRegion, reorderPin, remove as removeCategory, rename as renameCategory, shift as shiftCategory } from "./categories.ts";
-import { $, SITE, folderIcon, h, inspBtn, inspHead, swatch } from "./dom.ts";
+import { $, SITE, copyText, folderIcon, h, inspBtn, inspHead, svg, swatch } from "./dom.ts";
 import { loadParsed, plural, pool, safeColor, stamp, type Parsed } from "./helpers.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { openEditor, type EditorOptions } from "./editor/editor.ts";
@@ -402,18 +402,7 @@ function pinnable(el: HTMLElement, e: RegionEntry, k: Category, ordered: readonl
   if (on) el.classList.add("pinned");
   el.classList.add("has-pin");
   // A pin icon in the card's top right corner (filled when pinned); a pinned card also has ↑ ↓ beside it.
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "18");
-  svg.setAttribute("height", "18");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M16 3l5 5-3 1-3.5 3.5.5 4.5-1.5 1.5L10 14l-6 6-1-1 6-6-4.5-4.5L6 7.5l4.5.5L14 4.5z");
-  path.setAttribute("fill", on ? "currentColor" : "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.6");
-  path.setAttribute("stroke-linejoin", "round");
-  svg.append(path);
+  const pinIcon = svg(["M16 3l5 5-3 1-3.5 3.5.5 4.5-1.5 1.5L10 14l-6 6-1-1 6-6-4.5-4.5L6 7.5l4.5.5L14 4.5z"], { width: "18", height: "18", "aria-hidden": "true" }, { fill: on ? "currentColor" : "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round" });
   const pinBtn = h("button", {
     type: "button",
     className: `ghost rpin-btn rpin-toggle${on ? " on" : ""}`,
@@ -424,7 +413,7 @@ function pinnable(el: HTMLElement, e: RegionEntry, k: Category, ordered: readonl
     onclick: () => void pinRegion(k, e.id, !on),
     dataset: { action: on ? "unpin" : "pin" },
   });
-  pinBtn.append(svg);
+  pinBtn.append(pinIcon);
   el.append(
     h(
       "div",
@@ -966,11 +955,7 @@ function changeId(e: RegionEntry): void {
     type: "button",
     className: "ghost",
     textContent: "Copy",
-    onclick: () =>
-      void navigator.clipboard.writeText(url.textContent ?? "").then(
-        () => (copied.textContent = "Copied"),
-        () => (copied.textContent = "Couldn't reach the clipboard: select the address and press Ctrl+C."),
-      ),
+    onclick: () => copyText(url.textContent ?? "", copied),
   });
   const pathEl = h("div", { className: "rename-path" }, h("span", { className: "muted small", textContent: "New embed address" }), url, h("span", { className: "rename-copy" }, copy, copied));
   const ack = h("input", { type: "checkbox", name: "understand", id: "rename-ack" });

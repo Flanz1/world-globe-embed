@@ -14,7 +14,7 @@ import type { MapMeta, SlotsFile } from "../shared/types.ts";
 import type { RegionFeature } from "../shared/region.ts";
 import { clamp } from "../shared/params.ts";
 import { round } from "../shared/geo.ts";
-import { $, SITE, folderIcon, h, inspBtn, inspHead, switchPopup, switchRow } from "./dom.ts";
+import { $, SITE, copyText, folderIcon, h, inspBtn, inspHead, svg, switchPopup, switchRow } from "./dom.ts";
 import type { GitHub } from "./github.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { loadMapImage } from "./images.ts";
@@ -782,16 +782,7 @@ function renderList(): void {
 }
 
 /** A pin map's icon in the list: a map pin. */
-function pinMapIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("class", "r-ficon");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0113 0C18.5 14.8 12 21 12 21zm0-8.7a2.5 2.5 0 100-5 2.5 2.5 0 000 5z");
-  svg.append(path);
-  return svg;
-}
+const pinMapIcon = (): SVGSVGElement => svg(["M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0113 0C18.5 14.8 12 21 12 21zm0-8.7a2.5 2.5 0 100-5 2.5 2.5 0 000 5z"], { "aria-hidden": "true", class: "r-ficon" });
 
 /** Phones and tablets: after picking a pin in the list, bring the map (centred on it) and the form under it into view. */
 function showPinOnPhone(): void {
@@ -861,14 +852,7 @@ function embedDialog(only?: string): void {
     h("button", {
       type: "button",
       textContent: "Copy embed code",
-      onclick: () =>
-        void navigator.clipboard.writeText(code.value).then(
-          () => (copied.textContent = "Copied"),
-          () => {
-            code.select();
-            copied.textContent = "Couldn't reach the clipboard; the code is selected, press Ctrl+C.";
-          },
-        ),
+      onclick: () => copyText(code.value, copied, code),
     }),
   );
   update();

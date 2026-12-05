@@ -11,7 +11,7 @@ import { GitHub, GitHubError, NotListed, type FileChange, type WorkflowRun } fro
 import { hasPendingSaves, initOptimistic, optimistic } from "./optimistic.ts";
 import { openPreview } from "./preview.ts";
 import { modal, nameDialog } from "./region-dialogs.ts";
-import { $, SITE, h } from "./dom.ts";
+import { $, SITE, h, svg } from "./dom.ts";
 import { initRegions, item, loadRegions, openRegionById, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
 import { moreMenu } from "./more-menu.ts";
 import { canWarp, openWarp } from "./warp.ts";
@@ -628,7 +628,7 @@ function showTab(name: Tab): void {
   if (name === "users") void loadUsers();
 }
 
-const tabFromHash = (): Tab => (location.hash === "#regions" ? "regions" : location.hash === "#pins" ? "pins" : location.hash === "#health" ? "health" : location.hash === "#users" ? "users" : "maps");
+const tabFromHash = (): Tab => TABS.find((t) => location.hash === `#${t}`) ?? "maps";
 
 function wireTabs(): void {
   for (const t of TABS)
@@ -663,18 +663,7 @@ const RAIL_ICONS: Record<Tab, string[]> = {
   users: ["M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z", "M2.5 20a6.5 6.5 0 0113 0", "M16 4.3a3.5 3.5 0 010 6.4", "M18 14.2a6.5 6.5 0 013.5 5.8"],
 };
 function railIcons(): void {
-  const NS = "http://www.w3.org/2000/svg";
-  for (const t of TABS) {
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    for (const d of RAIL_ICONS[t]) {
-      const p = document.createElementNS(NS, "path");
-      p.setAttribute("d", d);
-      svg.append(p);
-    }
-    $(`#tab-btn-${t}`).prepend(h("span", { className: "nav-pill" }, svg));
-  }
+  for (const t of TABS) $(`#tab-btn-${t}`).prepend(h("span", { className: "nav-pill" }, svg(RAIL_ICONS[t])));
 }
 
 /* ── Sign in ── */
