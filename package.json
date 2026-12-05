@@ -51,7 +51,6 @@
     "e2e:header": "tsx scripts/e2e/header.mjs",
     "e2e:snackbar": "tsx scripts/e2e/snackbar.mjs",
     "e2e:warp": "tsx scripts/e2e/warp.mjs",
-    "region-owners": "tsx scripts/region-owners.ts",
     "worker:validators": "tsx scripts/build-worker-validators.ts",
     "preflight": "tsx scripts/preflight.mjs",
     "e2e:roles": "tsx scripts/e2e/roles.mjs",
