@@ -14,5 +14,5 @@ Follow `.claude/agents/reviewer.md` (takes precedence on conflict):
 - Never spawn nested subagents unless explicitly instructed. Never create worktrees, switch branches, or push/PR.
 - Report exact file paths, line numbers, commit SHAs, and verbatim command outputs.
 
-## Worker / Coordinator Models via Antigravity (`gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-pro-orchestrator`, `claude-sonnet-5-5` `high`, `claude-opus-5-5` `medium`)
-- When dispatched via `antigravity` as a worker or coordinator, follow `AGENTS.md` and your assigned `.claude/agents/<role>.md` spec (ignore the read-only Gemini reviewer rules above).
+## Worker Models via Antigravity (`gemini-4-hydrogen`, `gemini-4-carbon`, `claude-sonnet-5-5`, `claude-opus-5-5`)
+- When working on implementation tasks via `antigravity`, follow `AGENTS.md` and the matching `.claude/agents/<role>.md` playbook (ignore the read-only Gemini reviewer rules above).
