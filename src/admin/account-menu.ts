@@ -3,24 +3,14 @@
  * person's initial, or a person icon before sign-in). Same popover pattern as the
  * colour menu: Escape or a click outside closes it, focus goes to the first item and back to the button.
  */
-import { h } from "./dom.ts";
-
-const SVG = "http://www.w3.org/2000/svg";
+import { h, svg } from "./dom.ts";
 
 export function initAccountMenu(signOut: () => void): { setWho: (text: string) => void; setLogin: (login: string) => void; show: (on: boolean) => void } {
   const btn = document.getElementById("account") as HTMLButtonElement;
   const menu = document.getElementById("account-menu") as HTMLElement;
   const who = document.getElementById("who") as HTMLElement;
   const out = document.getElementById("forget-menu") as HTMLButtonElement;
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  for (const d of ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]) {
-    const p = document.createElementNS(SVG, "path");
-    p.setAttribute("d", d);
-    svg.append(p);
-  }
-  btn.replaceChildren(svg);
+  btn.replaceChildren(svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]));
   menu.addEventListener("beforetoggle", (ev) => {
     if ((ev as ToggleEvent).newState !== "open") return;
     const r = btn.getBoundingClientRect();

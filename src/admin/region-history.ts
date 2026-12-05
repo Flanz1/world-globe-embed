@@ -7,11 +7,12 @@
 import { geometryBounds, polygonsOf, type RegionGeometry } from "../shared/geo.ts";
 import type { HistoryEntry } from "../shared/history.ts";
 import { paintSpec } from "../shared/raster.ts";
-import { REGION_COLOR, flatFit, migrateZoneColours, normalizePartLegend, type RegionFeature } from "../shared/region.ts";
+import { flatFit, migrateZoneColours, normalizePartLegend, type RegionFeature } from "../shared/region.ts";
 import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta } from "../shared/types.ts";
-import { stringifyCompact } from "../shared/json.ts";
+import { serialize } from "../shared/json.ts";
 import { h } from "./dom.ts";
+import { safeColor, stamp } from "./helpers.ts";
 import type { GitHub } from "./github.ts";
 import { loadMapImage } from "./images.ts";
 import { modal } from "./region-dialogs.ts";
@@ -31,9 +32,6 @@ export interface HistoryOptions {
 }
 
 const PAGE = 15;
-const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
-const serialize = (f: RegionFeature) => stringifyCompact(f) + "\n";
-const safeColor = (c: unknown) => (typeof c === "string" && REGION_COLOR.test(c) ? c : "#888888");
 const when = (s: string) => (s ? new Date(s).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 /** The first line of a commit message: that's the save's name. */
 const title = (m: string) => m.split("\n")[0];

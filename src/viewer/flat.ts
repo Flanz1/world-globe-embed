@@ -7,7 +7,7 @@
  * Region embeds start locked on the region; unlocked, drag pans and wheel/pinch zoom.
  */
 import { clamp, clampPadding } from "../shared/params.ts";
-import { geometryBounds, globeToImage, imageToGlobe, polygonsOf } from "../shared/geo.ts";
+import { geometryBounds, globeToImage, imageToGlobe, polygonsOf, wrapLonHalfOpen } from "../shared/geo.ts";
 import { FLAT_K_MAX, flatFit, flatMinK, regionLabelPoints, type FlatView, type LabelPoint, type RegionData } from "../shared/region.ts";
 import { paintLayerStack, type PaintLayer } from "../shared/raster.ts";
 import { hasContestedLayers, regionPaintLayers } from "../shared/region-paint.ts";
@@ -71,7 +71,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     view.k = clamp(view.k, flatMinK(aspect, w, h), FLAT_K_MAX);
     // Keep some of the map on screen vertically; horizontally it repeats forever.
     view.cy = clamp(view.cy, -90, 90);
-    if (view.cx > 540 || view.cx < -540) view.cx = ((((view.cx + 180) % 360) + 360) % 360) - 180;
+    if (view.cx > 540 || view.cx < -540) view.cx = wrapLonHalfOpen(view.cx);
   };
 
   /* ── Ruler: points live on the globe, so the padded, shifted map image maps onto them ── */

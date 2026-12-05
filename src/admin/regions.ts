@@ -4,41 +4,37 @@
  * action that writes is one commit.
  */
 import { groupPinMapIds, pinGroups } from "../shared/groups.ts";
-import { stringifyCompact } from "../shared/json.ts";
+import { serialize } from "../shared/json.ts";
 import { LINKED_MAX, baseKey, combineRegions, combinedName, regionBases, resolveLinked, type RegionBase } from "../shared/combine.ts";
 import { checkGeometry, geometryBounds, polygonsOf, vertexCount } from "../shared/geo.ts";
 import { paintSpec } from "../shared/raster.ts";
 import { NAME_MAX, nameFromId, REGION_COLOR, REGION_ID, copyId, randomId, slugify, uniqueId, flatFit, migrateZoneColours, normalizePartLegend, regionData, type RegionFeature } from "../shared/region.ts";
-import { childrenOf, moveTargets, pathName, pinFirst, placements, withDescendants, type Category } from "../shared/categories.ts";
 import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta, SlotsFile } from "../shared/types.ts";
 import { categories, canAddCategory, initCategories, loadCategories, moveFolder, moveFolderTo, moveRegions, newCategory, pin as pinRegion, reorderPin, remove as removeCategory, rename as renameCategory, shift as shiftCategory } from "./categories.ts";
-import { $, folderIcon, h } from "./dom.ts";
+import { $, SITE, copyText, folderIcon, h, inspBtn, inspHead, svg, swatch } from "./dom.ts";
+import { loadParsed, plural, pool, safeColor, stamp, type Parsed } from "./helpers.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { openEditor, type EditorOptions } from "./editor/editor.ts";
 import { joinNames } from "./editor/presence.ts";
 import { connectEditing } from "./editing.ts";
 import { MAX_LIVE } from "./editor/live.ts";
 import type { OverlayMeta } from "./editor/overlay-filter.ts";
-import type { Editing, FileCommit, GitHub } from "./github.ts";
+import type { Editing, FileChange, FileCommit, GitHub, SuggestionSummary } from "./github.ts";
 import { loadMapImage } from "./images.ts";
 import { compareBy, creatorChoices, creatorId, matchesQuery, type Filterable } from "./region-filter.ts";
 import { openHistory } from "./region-history.ts";
 import { openTrash, restoredFile } from "./trash.ts";
 import { showSnackbar } from "./snackbar.ts";
-import { Selection, blockedList, cardBox, groupBox, refreshBoxes, selectionBar } from "./bulk.ts";
-import { TRASH_DAYS } from "../shared/trash.ts";
+import { Selection, blockedList, bulkDeleteDialog, bulkMoveDialog, cardBox, entriesFor, groupBox, nameOf as nameOfMany, refreshBoxes, saveInBatches, screenOrder, selectionBar } from "./bulk.ts";
 import { alertBox, confirmBox, modal, nameDialog, openDelete, openEmbedDialog, openRegionPreview } from "./region-dialogs.ts";
 import { initComments, loadComments, onCommentsChange, openCountFor } from "./comments.ts";
 import { declineSuggestion, initSuggestions, loadSuggestions, markAccepted, pendingFor } from "./suggestions.ts";
-import type { SuggestionSummary } from "./github.ts";
 import { OWNER_ID, account, can, canDelete, canEdit, canTransfer, currentUser, ownerOf, refusal } from "./session.ts";
 import type { AccessFile, Account } from "../shared/access.ts";
 import { newIdProblem, renameInCategories, renameInRegion } from "../shared/rename.ts";
-import { CATEGORIES_PATH, regionsPerCommit, serializeCategories, type CategoriesFile } from "../shared/categories.ts";
-import { SITE } from "./dom.ts";
+import { CATEGORIES_PATH, childrenOf, moveTargets, pathName, pinFirst, placements, regionsPerCommit, serializeCategories, withDescendants, type Category, type CategoriesFile } from "../shared/categories.ts";
 import { moreMenu, type MoreItem } from "./more-menu.ts";
-import type { FileChange } from "./github.ts";
 
 export interface RegionEntry {
   id: string;
@@ -63,8 +59,8 @@ export interface RegionsDeps {
 }
 
 export const regionPath = (id: string) => `content/regions/${id}.json`;
-export const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
-export const serialize = (f: RegionFeature) => stringifyCompact(f) + "\n";
+/** Other screens (the editor, the warp tool) import these two from here. */
+export { stamp, serialize };
 
 let deps: RegionsDeps;
 let entries: RegionEntry[] = [];
@@ -73,20 +69,15 @@ let entries: RegionEntry[] = [];
 export const regionEntries = (): RegionEntry[] => entries;
 
 /** Parsed region files by blob SHA: a blob never changes, so a reload after a save only reads the file that changed. */
-const parsed = new Map<string, { feature: RegionFeature | null; problem?: string }>();
-const READ_PARALLEL = 8;
+const parsed = new Map<string, Parsed<RegionFeature>>();
 /** Regions with no `updated` stamp (saved before it existed) get their last commit looked up, up to this many per load. */
 const MAX_COMMIT_LOOKUPS = 24;
 
-/** Runs `work` on every item, at most `limit` at a time. */
-async function pool<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) await work(items[next++]);
-    }),
-  );
-}
+const parseRegion = (text: string): Parsed<RegionFeature> => {
+  const feature = JSON.parse(text) as RegionFeature;
+  if (feature?.type !== "Feature" || !feature.geometry || !feature.properties) throw new Error("not a region");
+  return { feature, problem: checkGeometry(feature.geometry)[0] };
+};
 
 export async function loadRegions(): Promise<void> {
   const gh = deps.gh();
@@ -94,34 +85,7 @@ export async function loadRegions(): Promise<void> {
   // Categories are optional: if the file can't be read, regions just show uncategorized. Read alongside the regions.
   const categoriesDone = loadCategories().catch(() => {});
   const files = (await gh.listTree("content/regions")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
-  const loaded: RegionEntry[] = [];
-  await pool(files, READ_PARALLEL, async (f) => {
-    const id = f.name.slice(0, -5);
-    let hit = parsed.get(f.sha);
-    if (!hit) {
-      try {
-        const text = await gh.readBlob(f.sha);
-        try {
-          const feature = JSON.parse(text) as RegionFeature;
-          if (feature?.type !== "Feature" || !feature.geometry || !feature.properties) throw new Error("not a region");
-          const errs = checkGeometry(feature.geometry);
-          hit = { feature, problem: errs.length ? errs[0] : undefined };
-        } catch {
-          hit = { feature: null, problem: "This file isn't a valid region (broken JSON or wrong shape)." };
-        }
-        parsed.set(f.sha, hit);
-      } catch (e) {
-        loaded.push({ id, path: f.path, sha: "", feature: null, problem: (e as Error).message });
-        return;
-      }
-    }
-    // A copy, so editing an entry in memory can never change what the cache holds for that blob.
-    loaded.push({ id, path: f.path, sha: f.sha, feature: hit.feature ? structuredClone(hit.feature) : null, problem: hit.problem });
-  });
-  // Forget files that are no longer current so the cache doesn't grow with every edit.
-  const current = new Set(files.map((f) => f.sha));
-  for (const k of parsed.keys()) if (!current.has(k)) parsed.delete(k);
-  loaded.sort((a, b) => a.id.localeCompare(b.id));
+  const loaded: RegionEntry[] = await loadParsed(gh, files, parsed, parseRegion, "This file isn't a valid region (broken JSON or wrong shape).");
   // Linked combined regions show their linked regions as they are now (the file holds a snapshot from its last save).
   const byId = new Map(loaded.map((e) => [e.id, e]));
   for (const e of loaded) {
@@ -171,8 +135,6 @@ function creatorName(e: RegionEntry): string {
   const me = currentUser();
   return me?.id === OWNER_ID ? me.login : "the owner";
 }
-
-const safeColor = (c: unknown) => (typeof c === "string" && REGION_COLOR.test(c) ? c : "#888888");
 
 /** Region outline over its slot's 1024 map, cropped to the region with a margin. */
 function thumbnail(f: RegionFeature, map: MapMeta | undefined): HTMLCanvasElement {
@@ -228,8 +190,6 @@ function card(e: RegionEntry): HTMLElement {
   const slot = slots[p.slot];
   const map = maps.find((m) => m.id === (slot?.map ?? p.map));
   const differs = !!slot && slot.map !== p.map;
-  const swatch = h("span", { className: "swatch", ariaHidden: "true" });
-  swatch.style.backgroundColor = safeColor(p.color);
   const btn = regionBtn;
   const linked = p.linked ?? null;
   const { noEdit, noDelete } = regionWhy(e, f);
@@ -240,7 +200,7 @@ function card(e: RegionEntry): HTMLElement {
     h(
       "div",
       { className: "rinfo" },
-      h("div", {}, swatch, h("strong", { className: "rname", textContent: regionTitle(e), title: e.id }), " ", h("span", { className: "badge rcreator", textContent: creatorName(e), title: "Created by" })),
+      h("div", {}, swatch(safeColor(p.color)), h("strong", { className: "rname", textContent: regionTitle(e), title: e.id }), " ", h("span", { className: "badge rcreator", textContent: creatorName(e), title: "Created by" })),
       linked
         ? h(
             "div",
@@ -360,15 +320,19 @@ let collapseOnFirstVisit = (() => {
   }
 })();
 
-function toggleFolder(id: string, el: HTMLElement): void {
-  const open = collapsed.has(id);
-  if (open) collapsed.delete(id);
-  else collapsed.add(id);
+function saveCollapsed(): void {
   try {
     localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
   } catch {
     /* remembering is a convenience */
   }
+}
+
+function toggleFolder(id: string, el: HTMLElement): void {
+  const open = collapsed.has(id);
+  if (open) collapsed.delete(id);
+  else collapsed.add(id);
+  saveCollapsed();
   setFolderOpen(el, open);
 }
 
@@ -438,18 +402,7 @@ function pinnable(el: HTMLElement, e: RegionEntry, k: Category, ordered: readonl
   if (on) el.classList.add("pinned");
   el.classList.add("has-pin");
   // A pin icon in the card's top right corner (filled when pinned); a pinned card also has ↑ ↓ beside it.
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "18");
-  svg.setAttribute("height", "18");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M16 3l5 5-3 1-3.5 3.5.5 4.5-1.5 1.5L10 14l-6 6-1-1 6-6-4.5-4.5L6 7.5l4.5.5L14 4.5z");
-  path.setAttribute("fill", on ? "currentColor" : "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.6");
-  path.setAttribute("stroke-linejoin", "round");
-  svg.append(path);
+  const pinIcon = svg(["M16 3l5 5-3 1-3.5 3.5.5 4.5-1.5 1.5L10 14l-6 6-1-1 6-6-4.5-4.5L6 7.5l4.5.5L14 4.5z"], { width: "18", height: "18", "aria-hidden": "true" }, { fill: on ? "currentColor" : "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round" });
   const pinBtn = h("button", {
     type: "button",
     className: `ghost rpin-btn rpin-toggle${on ? " on" : ""}`,
@@ -460,7 +413,7 @@ function pinnable(el: HTMLElement, e: RegionEntry, k: Category, ordered: readonl
     onclick: () => void pinRegion(k, e.id, !on),
     dataset: { action: on ? "unpin" : "pin" },
   });
-  pinBtn.append(svg);
+  pinBtn.append(pinIcon);
   el.append(
     h(
       "div",
@@ -518,11 +471,12 @@ const partsText = (e: RegionEntry): string => {
   return `${n} part${n === 1 ? "" : "s"}`;
 };
 
+/** A region's colour chip, or an invisible one when its file can't be read. */
+const swatchOf = (e: RegionEntry) => swatch(e.feature ? safeColor(e.feature.properties.color) : "transparent");
+
 /** One region in the list: swatch, name, parts. Picking it shows its card in the inspector; while selecting it ticks it. */
 function row(e: RegionEntry, k: Category | null): HTMLElement {
   const on = picked?.kind === "region" && picked.id === e.id;
-  const swatch = h("span", { className: "swatch", ariaHidden: "true" });
-  swatch.style.backgroundColor = e.feature ? safeColor(e.feature.properties.color) : "transparent";
   const pinnedHere = !!k?.pinned?.includes(e.id);
   const el = h(
     "div",
@@ -535,7 +489,7 @@ function row(e: RegionEntry, k: Category | null): HTMLElement {
     h(
       "button",
       { type: "button", className: "rrow-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: sel.on ? "Tick or untick this region" : "Show this region's details and actions" },
-      swatch,
+      swatchOf(e),
       h("span", { className: "rrow-name", textContent: regionTitle(e), title: regionTitle(e) === e.id ? "" : `${regionTitle(e)} (${e.id})` }),
       pinnedHere ? h("span", { className: "badge rrow-pin", title: "Pinned to the top of this folder", textContent: "pinned" }) : null,
       e.problem || !e.feature ? h("span", { className: "badge error", textContent: e.feature ? "invalid shape" : "can't be read" }) : null,
@@ -592,57 +546,41 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
   return el;
 }
 
-/** The inspector's top line: icon or swatch, the name as a heading, a count, and (on phones and tablets) Close. */
-function inspHead(lead: Element | null, title: string, count: string | null): HTMLElement {
-  return h(
-    "div",
-    { className: "r-insp-head" },
-    lead,
-    h("h3", { className: "r-insp-title", tabIndex: -1, textContent: title }),
-    count ? h("span", { className: "rcount", textContent: count }) : null,
-    h("button", { type: "button", className: "text r-insp-close", textContent: "Close", ariaLabel: "Close the details", onclick: () => pick(null) }),
-  );
-}
-
 /** A folder's actions and the regions directly in it. */
 function folderInspector(id: string): HTMLElement | null {
   const f = folderInfo.get(id);
   if (!f) return null;
   const { k, title, members, subs, total, pos } = f;
   const noEdit = k && !canAddCategory() ? "You don't have permission to change folders." : "";
-  const noOrder = can_reorder() ? "" : "You don't have permission to reorder folders.";
-  const act = (text: string, action: string, onclick: () => void, why = "", cls = "ghost") =>
-    h("button", { type: "button", className: cls, textContent: text, onclick, disabled: !!why, title: why, dataset: { action } });
+  const noOrder = canAddCategory() ? "" : "You don't have permission to reorder folders.";
   const path = k ? pathName(categories(), k.id) : title;
   const summary = `${path === title ? "" : `${path.replace(/ › [^›]*$/, "")} › ${title} · `}${total} region${total === 1 ? "" : "s"}${subs ? `, ${subs} subfolder${subs === 1 ? "" : "s"}` : k ? ", no subfolders" : ""}`;
   const rows = (k ? pinFirst(k, members) : members).map((e) => {
-    const sw = h("span", { className: "swatch", ariaHidden: "true" });
-    sw.style.backgroundColor = e.feature ? safeColor(e.feature.properties.color) : "transparent";
     const slot = e.feature ? deps.slots().slots[e.feature.properties.slot] : undefined;
     const map = e.feature ? deps.maps().find((m) => m.id === (slot?.map ?? e.feature!.properties.map)) : undefined;
     const why = e.feature ? regionWhy(e, e.feature) : null;
     return h(
       "div",
       { className: "r-mini", dataset: { mini: e.id } },
-      h("button", { type: "button", className: "r-mini-name", title: "Show this region's details", onclick: () => pick({ kind: "region", id: e.id }, true) }, sw, h("span", { textContent: regionTitle(e) })),
+      h("button", { type: "button", className: "r-mini-name", title: "Show this region's details", onclick: () => pick({ kind: "region", id: e.id }, true) }, swatchOf(e), h("span", { textContent: regionTitle(e) })),
       ...(e.feature && why ? [...editButtons(e, e.feature, why.noEdit, regionBtn), regionMore(e, e.feature, map, why.noEdit, why.noDelete)] : [h("span", { className: "badge error", textContent: "can't be read" })]),
     );
   });
   return h(
     "div",
     { className: "r-insp-body", dataset: { inspFolder: id } },
-    inspHead(folderIcon(), title, String(total)),
+    inspHead(folderIcon(), title, String(total), () => pick(null)),
     h("p", { className: "muted small r-insp-sub", textContent: summary }),
     k
       ? h(
           "div",
           { className: "r-insp-actions" },
-          act("+ Subfolder", "subfolder", () => newCategory(k.id), canAddCategory() ? "" : "You don't have permission to create folders.", "tonal"),
-          act("Rename", "rename", () => renameCategory(k), noEdit),
-          act("↑ Move up", "up", () => void shiftCategory(k, -1), pos.first ? "Already first" : noOrder),
-          act("↓ Move down", "down", () => void shiftCategory(k, 1), pos.last ? "Already last" : noOrder),
-          act("Move to…", "move", () => moveFolder(k), noEdit),
-          act("Delete", "delete", () => void removeCategory(k), noEdit, "ghost danger"),
+          inspBtn("+ Subfolder", "subfolder", () => newCategory(k.id), canAddCategory() ? "" : "You don't have permission to create folders.", "tonal"),
+          inspBtn("Rename", "rename", () => renameCategory(k), noEdit),
+          inspBtn("↑ Move up", "up", () => void shiftCategory(k, -1), pos.first ? "Already first" : noOrder),
+          inspBtn("↓ Move down", "down", () => void shiftCategory(k, 1), pos.last ? "Already last" : noOrder),
+          inspBtn("Move to…", "move", () => moveFolder(k), noEdit),
+          inspBtn("Delete", "delete", () => void removeCategory(k), noEdit, "ghost danger"),
         )
       : h("p", { className: "muted small", textContent: "Regions that aren't in a folder. Move them into one with a region's Folder menu, or by dragging." }),
     members.length ? h("h4", { className: "r-insp-h", textContent: k ? "Regions in this folder" : "Regions" }) : null,
@@ -673,9 +611,7 @@ function regionInspector(id: string): HTMLElement | null {
   }
   const acts = c.querySelector(":scope > .actions");
   if (acts) c.prepend(acts);
-  const sw = h("span", { className: "swatch", ariaHidden: "true" });
-  sw.style.backgroundColor = e.feature ? safeColor(e.feature.properties.color) : "transparent";
-  return h("div", { className: "r-insp-body", dataset: { inspRegion: id } }, inspHead(sw, regionTitle(e), null), h("p", { className: "muted small r-insp-sub", textContent: `Id: ${e.id} · ${k ? `${pathName(categories(), k.id)} · ` : ""}${partsText(e)}` }), c);
+  return h("div", { className: "r-insp-body", dataset: { inspRegion: id } }, inspHead(swatchOf(e), regionTitle(e), null, () => pick(null)), h("p", { className: "muted small r-insp-sub", textContent: `Id: ${e.id} · ${k ? `${pathName(categories(), k.id)} · ` : ""}${partsText(e)}` }), c);
 }
 
 function renderInspector(): void {
@@ -686,7 +622,6 @@ function renderInspector(): void {
   box.replaceChildren(body ?? h("p", { className: "muted r-insp-empty", textContent: entries.length ? "Pick a folder or region to see its actions." : "" }));
   box.classList.toggle("open", !!body);
 }
-const can_reorder = () => canAddCategory();
 
 const ui = {
   search: () => $<HTMLInputElement>("#r-search"),
@@ -742,6 +677,47 @@ export function watchEditing(on: boolean): void {
   editingLink ??= connectEditing(deps.gh(), () => [], gotEditing);
 }
 
+/** What a folder is made of when the tree is built (see folderNodes). */
+interface FolderNode {
+  id: string;
+  title: string;
+  /** Null for the "Uncategorized" pseudo-folder. */
+  k: Category | null;
+  members: RegionEntry[];
+  /** The folders inside it, built. */
+  kids: HTMLElement[];
+  /** Regions in it and in the folders inside it. */
+  total: number;
+  pos: { first: boolean; last: boolean };
+}
+
+/**
+ * `shown` sorted into the folder tree: folders in their saved order (each with the folders inside it), then whatever isn't in
+ * one (regions whose folder is gone count as uncategorized). `make` builds one folder. While filtering, folders with nothing to
+ * show stay out of the way.
+ */
+function folderNodes(shown: RegionEntry[], filtering: boolean, make: (n: FolderNode) => HTMLElement): HTMLElement[] {
+  const cats = categories();
+  const home = placements(cats);
+  const known = new Set(cats.categories.map((k) => k.id));
+  const tree = (parent: string | null): { el: HTMLElement; total: number }[] => {
+    const sibs = childrenOf(cats, parent);
+    return sibs
+      .map((k, i) => {
+        const members = shown.filter((e) => home.get(e.id) === k.id);
+        const kids = tree(k.id);
+        const total = members.length + kids.reduce((n, x) => n + x.total, 0);
+        return { k, i, members, kids, total };
+      })
+      .filter(({ total }) => !filtering || total)
+      .map(({ k, i, members, kids, total }) => ({ el: make({ id: k.id, title: k.name, k, members, kids: kids.map((x) => x.el), total, pos: { first: i === 0, last: i === sibs.length - 1 } }), total }));
+  };
+  const out = tree(null).map((x) => x.el);
+  const rest = shown.filter((e) => !known.has(home.get(e.id) ?? ""));
+  if (rest.length) out.push(make({ id: UNCATEGORIZED, title: "Uncategorized", k: null, members: rest, kids: [], total: rest.length, pos: { first: true, last: true } }));
+  return out;
+}
+
 export function renderRegions(): void {
   const slotSel = ui.slot();
   const newSel = $<HTMLSelectElement>("#r-new-slot");
@@ -778,11 +754,7 @@ export function renderRegions(): void {
     collapseOnFirstVisit = false;
     for (const k of cats) collapsed.add(k.id);
     collapsed.add(UNCATEGORIZED);
-    try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
-    } catch {
-      /* remembering is a convenience */
-    }
+    saveCollapsed();
   }
   $<HTMLButtonElement>("#r-new-category").hidden = !entries.length;
   $<HTMLButtonElement>("#r-combine").hidden = !entries.length;
@@ -793,27 +765,7 @@ export function renderRegions(): void {
   let out: HTMLElement[];
   if (entries.length && !shown.length) out = [h("p", { className: "muted", textContent: "No regions match." })];
   else if (!cats.length) out = shown.map((e) => row(e, null));
-  else {
-    // Folders in their saved order (each with the folders inside it), then whatever isn't in one. Regions whose folder is gone count as uncategorized.
-    const home = placements(categories());
-    const known = new Set(cats.map((k) => k.id));
-    const tree = (parent: string | null): { el: HTMLElement; total: number }[] => {
-      const sibs = childrenOf(categories(), parent);
-      return sibs
-        .map((k, i) => {
-          const members = shown.filter((e) => home.get(e.id) === k.id);
-          const kids = tree(k.id);
-          const total = members.length + kids.reduce((n, x) => n + x.total, 0);
-          return { k, i, members, kids, total };
-        })
-        // While searching or filtering, folders with nothing to show stay out of the way.
-        .filter(({ total }) => !filtering || total)
-        .map(({ k, i, members, kids, total }) => ({ el: folder(k.id, k.name, members, k, { first: i === 0, last: i === sibs.length - 1 }, filtering, kids.map((x) => x.el), total), total }));
-    };
-    out = tree(null).map((x) => x.el);
-    const rest = shown.filter((e) => !known.has(home.get(e.id) ?? ""));
-    if (rest.length) out.push(folder(UNCATEGORIZED, "Uncategorized", rest, null, { first: true, last: true }, filtering));
-  }
+  else out = folderNodes(shown, filtering, ({ id, title, k, members, kids, total, pos }) => folder(id, title, members, k, pos, filtering, kids, total));
   $("#r-tree").replaceChildren(...out);
   const nFolders = folderInfo.size - (folderInfo.has(UNCATEGORIZED) ? 1 : 0);
   $("#r-summary").textContent = !entries.length
@@ -846,11 +798,7 @@ function collapseAll(): void {
   }
   if (shut) collapsed.add(UNCATEGORIZED);
   else collapsed.delete(UNCATEGORIZED);
-  try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
-  } catch {
-    /* remembering is a convenience */
-  }
+  saveCollapsed();
   renderRegions();
 }
 
@@ -910,27 +858,26 @@ export function regionDisplayName(id: string): string | null {
 /** What a region is called in lists: its name as typed, else its id (an older region without a name looks as it always did). */
 const regionTitle = (e: RegionEntry): string => e.feature?.properties.name?.trim() || e.id;
 
+/** Opens the editor with what every way in passes: the services, the creator info of the other regions and the ids already in use (unless `takenIds` says otherwise). */
+function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbourMeta" | "takenIds" | "afterCommit"> & { takenIds?: Set<string> }): void {
+  openEditor({ gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), neighbourMeta: overlayMeta(), takenIds: new Set(entries.map((x) => x.id)), afterCommit: deps.afterCommit, ...o });
+}
+
 function edit(e: RegionEntry, comments = false): void {
   if (!e.feature || !canEdit(e.feature)) return;
   if (e.feature.properties.linked) return editLinked(e);
-  openEditor({ ...(comments ? { openComments: true } : {}), gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), feature: e.feature, sha: e.sha, isNew: false, neighbours: others(e), neighbourMeta: overlayMeta(), takenIds: new Set(entries.map((x) => x.id)), afterCommit: deps.afterCommit });
+  openIn({ ...(comments ? { openComments: true } : {}), feature: e.feature, sha: e.sha, isNew: false, neighbours: others(e) });
 }
 
 /** Someone who can't edit this region changes it in the editor and sends the result to the people who can. */
 function suggest(e: RegionEntry): void {
   if (!e.feature || !can("regions") || e.feature.properties.linked) return;
   const region = e.id;
-  openEditor({
-    gh: deps.gh(),
-    maps: deps.maps(),
-    slots: deps.slots(),
+  openIn({
     feature: e.feature,
     sha: e.sha,
     isNew: false,
     neighbours: others(e),
-    neighbourMeta: overlayMeta(),
-    takenIds: new Set(entries.map((x) => x.id)),
-    afterCommit: deps.afterCommit,
     suggest: {
       kind: "propose",
       send: async (feature, note) => {
@@ -955,17 +902,11 @@ async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
   delete rest.created;
   // Who created the region doesn't change by accepting a suggestion.
   const feature: RegionFeature = { ...full.feature, properties: { ...(rest as unknown as RegionFeature["properties"]), ...(cur.createdBy ? { createdBy: cur.createdBy } : {}), ...(cur.created ? { created: cur.created } : {}) } };
-  openEditor({
-    gh: deps.gh(),
-    maps: deps.maps(),
-    slots: deps.slots(),
+  openIn({
     feature,
     sha: e.sha,
     isNew: false,
     neighbours: others(e),
-    neighbourMeta: overlayMeta(),
-    takenIds: new Set(entries.map((x) => x.id)),
-    afterCommit: deps.afterCommit,
     suggest: {
       kind: "review",
       by: s.by.login,
@@ -981,7 +922,7 @@ async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
 
 export function newRegion(slot: string): void {
   if (!deps.slots().slots[slot] || !can("regions")) return;
-  openEditor({ gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), slot, sha: null, isNew: true, neighbours: others(), neighbourMeta: overlayMeta(), takenIds: new Set(entries.map((x) => x.id)), afterCommit: deps.afterCommit });
+  openIn({ slot, sha: null, isNew: true, neighbours: others() });
 }
 
 /* ── Change a region's id ── */
@@ -1014,11 +955,7 @@ function changeId(e: RegionEntry): void {
     type: "button",
     className: "ghost",
     textContent: "Copy",
-    onclick: () =>
-      void navigator.clipboard.writeText(url.textContent ?? "").then(
-        () => (copied.textContent = "Copied"),
-        () => (copied.textContent = "Couldn't reach the clipboard: select the address and press Ctrl+C."),
-      ),
+    onclick: () => copyText(url.textContent ?? "", copied),
   });
   const pathEl = h("div", { className: "rename-path" }, h("span", { className: "muted small", textContent: "New embed address" }), url, h("span", { className: "rename-copy" }, copy, copied));
   const ack = h("input", { type: "checkbox", name: "understand", id: "rename-ack" });
@@ -1041,18 +978,20 @@ function changeId(e: RegionEntry): void {
   const refsNote = refs.length
     ? h("p", { className: "muted small", dataset: { role: "rename-refs" } }, `${refs.length} other region${refs.length > 1 ? "s" : ""} refer${refs.length > 1 ? "" : "s"} to it and will be updated automatically: `, h("strong", { textContent: refs.map((x) => x.id).join(", ") }), ".")
     : null;
-  const stamped = (r: RegionFeature): RegionFeature => ({ ...r, properties: { ...r.properties, updatedBy: account(), updated: stamp() } });
-  /** What the id change would write, for the permission check and for the commit. */
-  const plan = (id: string): { path: string; before: string | null; after: string | null }[] => {
-    const mine = stamped({ ...f, id });
-    if (!mine.properties.createdBy && owner) mine.properties.createdBy = account();
-    const out: { path: string; before: string | null; after: string | null }[] = [{ path: regionPath(id), before: null, after: serialize(mine) }, { path: e.path, before: serialize(f), after: null }];
-    for (const x of refs) {
-      const r = renameInRegion(x.feature!, e.id, id);
-      if (r) out.push({ path: x.path, before: serialize(x.feature!), after: serialize(stamped(r)) });
+  /** The files the id change writes, given the region and the regions that refer to it as they are (before, null: a new file; after, null: deleted). */
+  const rewrite = (id: string, cur: RegionFeature, referring: { path: string; feature: RegionFeature }[]) => {
+    const out: { path: string; before: RegionFeature | null; after: RegionFeature | null }[] = [
+      { path: regionPath(id), before: null, after: stampedBy({ ...cur, id }, cur.properties, owner) },
+      { path: e.path, before: cur, after: null },
+    ];
+    for (const x of referring) {
+      const r = renameInRegion(x.feature, e.id, id);
+      if (r) out.push({ path: x.path, before: x.feature, after: stampedBy(r, r.properties, false) });
     }
     return out;
   };
+  /** What the id change would write, for the permission check. */
+  const plan = (id: string) => rewrite(id, f, refs.map((x) => ({ path: x.path, feature: x.feature! }))).map((d) => ({ path: d.path, before: d.before && serialize(d.before), after: d.after && serialize(d.after) }));
   const update = (): void => {
     const id = input.value.trim();
     let why = newIdProblem(id, e.id, taken, REGION_ID) ?? (tooMany || null);
@@ -1074,18 +1013,11 @@ function changeId(e: RegionEntry): void {
     m.close();
     const oldId = e.id;
     void deps.act(`Changing the id of ${oldId} to ${id}…`, async () => {
-      const stampNow = (r: RegionFeature) => stamped(r);
       const sha = await gh.commit(`Change region id ${oldId} to ${id}`, async () => {
         const cur = JSON.parse((await gh.readFile(e.path)).text) as RegionFeature;
-        const mine = stampNow({ ...cur, id });
-        if (!mine.properties.createdBy && owner) mine.properties.createdBy = account();
-        const out: FileChange[] = [{ path: regionPath(id), content: serialize(mine) }, { path: e.path, content: "", delete: true }];
-        for (const x of refs) {
-          const t = JSON.parse((await gh.readFile(x.path)).text) as RegionFeature;
-          const r = renameInRegion(t, oldId, id);
-          if (r) out.push({ path: x.path, content: serialize(stampNow(r)) });
-        }
-        return out;
+        const referring: { path: string; feature: RegionFeature }[] = [];
+        for (const x of refs) referring.push({ path: x.path, feature: JSON.parse((await gh.readFile(x.path)).text) as RegionFeature });
+        return rewrite(id, cur, referring).map((d): FileChange => (d.after ? { path: d.path, content: serialize(d.after) } : { path: d.path, content: "", delete: true }));
       });
       // The folder it sits in follows in a second save: the API only accepts a region in a folder once it exists.
       let last = sha;
@@ -1127,7 +1059,7 @@ function duplicate(e: RegionEntry): void {
   const id = copyId(e.id, taken);
   const name = e.feature.properties.name?.trim();
   const feature: RegionFeature = { ...e.feature, id, ...(name ? { properties: { ...e.feature.properties, name: `${name} (copy)`.slice(0, NAME_MAX) } } : {}) };
-  openEditor({ gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), feature, sha: null, isNew: true, neighbours: others(), neighbourMeta: overlayMeta(), takenIds: taken, afterCommit: deps.afterCommit });
+  openIn({ feature, sha: null, isNew: true, neighbours: others(), takenIds: taken });
 }
 
 /**
@@ -1173,8 +1105,6 @@ export function openCombine(): void {
 
   const row = (e: RegionEntry): HTMLElement => {
     const p = e.feature!.properties;
-    const sw = h("span", { className: "swatch", ariaHidden: "true" });
-    sw.style.backgroundColor = safeColor(p.color);
     const box = h("input", { type: "checkbox", value: e.id, checked: picked.includes(e) });
     box.addEventListener("change", () => {
       const i = picked.indexOf(e);
@@ -1182,7 +1112,7 @@ export function openCombine(): void {
       if (!box.checked && i >= 0) picked.splice(i, 1);
       update();
     });
-    return h("label", { className: "check" }, box, sw, h("span", { textContent: e.id }), h("span", { className: "muted small", textContent: ` slot ${p.slot} · map ${p.map}` }));
+    return h("label", { className: "check" }, box, swatch(safeColor(p.color)), h("span", { textContent: e.id }), h("span", { className: "muted small", textContent: ` slot ${p.slot} · map ${p.map}` }));
   };
 
   function renderList(): void {
@@ -1193,9 +1123,6 @@ export function openCombine(): void {
       .filter((e) => matchesQuery(q, filterable(e)))
       .sort((a, b) => compareBy(sortSel.value, filterable(a), filterable(b)));
     const filtering = !!(q || whoId != null);
-    const cats = categories();
-    const home = placements(cats);
-    const known = new Set(cats.categories.map((k) => k.id));
     const group = (id: string, title: string, members: HTMLElement[], kids: HTMLElement[], total: number): HTMLElement => {
       const d = h("details", { className: "combine-folder", dataset: { category: id } });
       d.open = filtering || !closed.has(id);
@@ -1207,24 +1134,10 @@ export function openCombine(): void {
       d.append(h("summary", {}, `${title} `, h("span", { className: "muted small", textContent: `(${total})` })), ...kids, ...members);
       return d;
     };
-    const tree = (parent: string | null): { el: HTMLElement; total: number }[] =>
-      childrenOf(cats, parent)
-        .map((k) => {
-          const mem = shown.filter((e) => home.get(e.id) === k.id);
-          const kids = tree(k.id);
-          const total = mem.length + kids.reduce((n, x) => n + x.total, 0);
-          return { k, mem, kids, total };
-        })
-        .filter(({ total }) => !filtering || total)
-        .map(({ k, mem, kids, total }) => ({ el: group(k.id, k.name, mem.map(row), kids.map((x) => x.el), total), total }));
     let out: HTMLElement[];
     if (!shown.length) out = [h("p", { className: "muted small", textContent: "No regions match." })];
-    else if (!cats.categories.length) out = shown.map(row);
-    else {
-      out = tree(null).map((x) => x.el);
-      const rest = shown.filter((e) => !known.has(home.get(e.id) ?? ""));
-      if (rest.length) out.push(group(UNCATEGORIZED, "Uncategorized", rest.map(row), [], rest.length));
-    }
+    else if (!categories().categories.length) out = shown.map(row);
+    else out = folderNodes(shown, filtering, ({ id, title, members, kids, total }) => group(id, title, members.map(row), kids, total));
     list.replaceChildren(...out);
   }
   qIn.addEventListener("input", renderList);
@@ -1297,7 +1210,7 @@ export function openCombine(): void {
       r.feature.properties.linked = picked.map((e) => e.id);
       return editTogether(picked, { id, sha: null, feature: r.feature });
     }
-    openEditor({ gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), feature: r.feature, sha: null, isNew: true, neighbours: others(), neighbourMeta: overlayMeta(), takenIds: taken, afterCommit: deps.afterCommit });
+    openIn({ feature: r.feature, sha: null, isNew: true, neighbours: others(), takenIds: taken });
   });
 
   together.addEventListener("click", () => {
@@ -1358,17 +1271,11 @@ export function editTogether(picked: readonly RegionEntry[], link?: NonNullable<
   const neighboursFor = (ids: Set<string>) =>
     entries.filter((x) => x.feature && !ids.has(x.id) && x.id !== link?.id && !x.feature.properties.linked?.some((l) => ids.has(l))).map((x) => x.feature!);
   const sources = picked.map((e) => ({ id: e.id, feature: e.feature!, sha: e.sha }));
-  openEditor({
-    gh: deps.gh(),
-    maps: deps.maps(),
-    slots: deps.slots(),
+  openIn({
     feature: sources[0].feature,
     sha: sources[0].sha,
     isNew: false,
     neighbours: neighboursFor(new Set(sources.map((x) => x.id))),
-    neighbourMeta: overlayMeta(),
-    takenIds: new Set(entries.map((x) => x.id)),
-    afterCommit: deps.afterCommit,
     live: { sources, pool, neighboursFor, ...(link ? { link } : {}) },
   });
 }
@@ -1433,7 +1340,7 @@ async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> {
         r.properties.createdBy = to;
         r.properties.updatedBy = account();
         r.properties.updated = stamp();
-        return [{ path: e.path, content: stringifyCompact(r) + "\n" }];
+        return [{ path: e.path, content: serialize(r) }];
       }),
     );
   });
@@ -1490,34 +1397,33 @@ const refreshSelection = (): void => {
   bar?.update();
 };
 /** The ids of the region cards on screen, top to bottom (for "select all shown" and shift+click ranges). */
-const domOrder = (): string[] => [...document.querySelectorAll<HTMLElement>("#r-tree .rrow[data-region]:not(.broken)")].map((c) => c.dataset.region ?? "");
-const byIds = (ids: string[]): RegionEntry[] => ids.map((id) => entries.find((x) => x.id === id)).filter((e): e is RegionEntry => !!e?.feature);
+const domOrder = screenOrder(() => document, "#r-tree .rrow[data-region]:not(.broken)", "region");
+const byIds = (ids: string[]): RegionEntry[] => entriesFor(ids, (id) => entries.find((x) => x.id === id));
 const perCommit = (): number => regionsPerCommit(!!currentUser()?.owner);
-const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
-const nameOf = (part: RegionEntry[]) => (part.length === 1 ? `region ${part[0].id}` : `${part.length} regions`);
+const nameOf = (part: RegionEntry[]) => nameOfMany(part, "region", (e) => e.id);
 
 function setSelecting(on: boolean): void {
-  sel.on = on;
-  if (!on) sel.clear();
+  sel.setMode(on);
   const b = $("#r-select");
   b.setAttribute("aria-pressed", String(on));
   renderRegions();
 }
 
 const hex6 = (c: string) => (/^#[0-9a-f]{3}$/i.test(c) ? `#${[...c.slice(1)].map((x) => x + x).join("")}` : c).toLowerCase();
-const withColour = (f: RegionFeature, color: string): RegionFeature => {
-  const properties = { ...f.properties, color, updatedBy: account(), updated: stamp() };
-  if (!properties.createdBy && currentUser()?.owner) properties.createdBy = account();
-  return { ...f, properties };
+/** `f` saved now by the person (updatedBy, updated). `fillCreator`: the repository owner saving a region from before owners existed becomes its creator. */
+const stampedBy = (f: RegionFeature, properties: RegionFeature["properties"], fillCreator: boolean): RegionFeature => {
+  const stamped = { ...properties, updatedBy: account(), updated: stamp() };
+  if (fillCreator && !stamped.createdBy) stamped.createdBy = account();
+  return { ...f, properties: stamped };
 };
+
+const withColour = (f: RegionFeature, color: string): RegionFeature => stampedBy(f, { ...f.properties, color }, !!currentUser()?.owner);
 
 /** The region with a new display name (or none): the id and everything else stay. The name goes first, as the editor writes it. */
 const withName = (f: RegionFeature, name: string): RegionFeature => {
   const rest = { ...f.properties };
   delete rest.name;
-  const properties = { ...(name ? { name } : {}), ...rest, updatedBy: account(), updated: stamp() } as RegionFeature["properties"];
-  if (!properties.createdBy && currentUser()?.owner) properties.createdBy = account();
-  return { ...f, properties };
+  return stampedBy(f, { ...(name ? { name } : {}), ...rest } as RegionFeature["properties"], !!currentUser()?.owner);
 };
 
 /** More… → Rename…: only the display name changes (one small save, no editor); the id and every embed link stay as they are. */
@@ -1561,17 +1467,8 @@ const bulkWhy = {
 };
 
 function bulkMove(ids: string[]): void {
-  const m = modal("Move to folder");
   const cats = categories().categories;
-  const select = h("select", { ariaLabel: "Folder", dataset: { field: "bulk-folder" } }, h("option", { value: "", textContent: "Uncategorized (no folder)" }), ...cats.map((k) => h("option", { value: k.id, textContent: pathName(categories(), k.id) })));
-  const go = h("button", { type: "button", textContent: `Move ${plural(ids.length, "region")}`, dataset: { action: "confirm-bulk-move" } });
-  go.addEventListener("click", () => {
-    m.close();
-    void moveRegions(ids, select.value || null);
-  });
-  m.body.append(h("p", { className: "muted small", textContent: `Puts ${plural(ids.length, "region")} in one folder${ids.length > 24 ? ` (several saves, ${24} at a time)` : ""}. The regions themselves don't change.` }), h("label", {}, "Folder ", select));
-  m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
-  select.focus();
+  bulkMoveDialog({ title: "Move to folder", ids, noun: "region", where: "folder", field: "bulk-folder", none: "Uncategorized (no folder)", options: cats.map((k) => [k.id, pathName(categories(), k.id)]), perSave: 24, run: (folder) => void moveRegions(ids, folder || null) });
 }
 
 function bulkColour(ids: string[]): void {
@@ -1588,88 +1485,21 @@ function bulkColour(ids: string[]): void {
   input.focus();
 }
 
-async function recolour(ids: string[], color: string): Promise<void> {
-  const all = byIds(ids);
-  for (let i = 0; i < all.length; i += perCommit()) {
-    const part = all.slice(i, i + perCommit());
-    const partIds = new Set(part.map((x) => x.id));
-    const message = `Change colour of ${nameOf(part)} to ${color}`;
-    await optimistic({
-      label: message,
-      check: () => {
-        for (const e of part) {
-          const why = refusal({ path: e.path, before: serialize(e.feature!), after: serialize(withColour(e.feature!, color)) });
-          if (why) return `Can't change the colour of ${e.id}: ${why}`;
-        }
-        return null;
-      },
-      apply: () => {
-        const before = entries;
-        entries = entries.map((e) => (partIds.has(e.id) && e.feature ? { ...e, feature: withColour(e.feature, color) } : e));
-        return before;
-      },
-      undo: (before) => void (entries = before),
-      render: renderRegions,
-      commit: () =>
-        deps.gh().commit(message, async () => {
-          const out: FileChange[] = [];
-          for (const e of part) out.push({ path: e.path, content: serialize(withColour(JSON.parse((await deps.gh().readFile(e.path)).text) as RegionFeature, color)) });
-          return out;
-        }),
-    });
-  }
-}
+const batches = {
+  entries: { get: () => entries, set: (next: RegionEntry[]) => void (entries = next) },
+  gh: () => deps.gh(),
+  render: renderRegions,
+};
+
+const recolour = (ids: string[], color: string): Promise<void> =>
+  saveInBatches<RegionFeature, RegionEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Change colour of ${nameOf(part)} to ${color}`, change: (f) => withColour(f, color), verb: "change the colour of" });
 
 function bulkDelete(ids: string[]): void {
-  const m = modal(`Delete ${plural(ids.length, "region")}`, "danger");
-  const shown = ids.slice(0, 10);
-  const go = h("button", { type: "button", className: "danger", textContent: `Delete ${plural(ids.length, "region")}`, dataset: { action: "confirm-bulk-delete" } });
-  go.addEventListener("click", () => {
-    m.close();
-    void removeMany(ids);
-  });
-  const cancel = h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close });
-  m.body.append(
-    h("p", {}, `This deletes ${plural(ids.length, "region")}${ids.length > perCommit() ? ` (in several saves, ${perCommit()} at a time)` : " in one save"}:`),
-    h("ul", { className: "bulk-list" }, ...shown.map((id) => h("li", {}, h("code", { textContent: id }))), ids.length > shown.length ? h("li", { className: "muted", textContent: `and ${ids.length - shown.length} more` }) : null),
-    h(
-      "div",
-      { className: "rename-note", role: "note" },
-      h("span", { className: "rename-note-icon", ariaHidden: "true", textContent: "⚠" }),
-      h("div", {}, h("strong", { textContent: "Embeds that show these regions will stop showing them." }), " They fall back to the plain globe with a small “Region not found” note."),
-    ),
-    h("p", { className: "muted small", textContent: `They stay in Recently deleted for ${TRASH_DAYS} days, where you can restore them.` }),
-  );
-  m.foot.append(cancel, go);
-  cancel.focus();
+  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: "They fall back to the plain globe with a small “Region not found” note.", run: removeMany });
 }
 
-async function removeMany(ids: string[]): Promise<void> {
-  const all = byIds(ids);
-  for (let i = 0; i < all.length; i += perCommit()) {
-    const part = all.slice(i, i + perCommit());
-    const partIds = new Set(part.map((x) => x.id));
-    const message = `Delete ${nameOf(part)}`;
-    await optimistic({
-      label: message,
-      check: () => {
-        for (const e of part) {
-          const why = refusal({ path: e.path, before: serialize(e.feature!), after: null });
-          if (why) return `Can't delete ${e.id}: ${why}`;
-        }
-        return null;
-      },
-      apply: () => {
-        const before = entries;
-        entries = entries.filter((x) => !partIds.has(x.id));
-        return before;
-      },
-      undo: (before) => void (entries = before),
-      render: renderRegions,
-      commit: () => deps.gh().commit(message, async () => part.map((e) => ({ path: e.path, content: "", delete: true }))),
-    });
-  }
-}
+const removeMany = (ids: string[]): Promise<void> =>
+  saveInBatches<RegionFeature, RegionEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Delete ${nameOf(part)}`, change: null, verb: "delete" });
 
 export function initRegions(d: RegionsDeps): void {
   deps = d;
