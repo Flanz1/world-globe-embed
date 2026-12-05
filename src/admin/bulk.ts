@@ -1,7 +1,8 @@
 /**
  * Selection mode for the admin lists (Regions and Pins): tick cards, then act on all of them from a bar
  * docked at the bottom of the screen. This file holds the selection state and the bar; what each action does
- * (and who may do it) is passed in by the tab.
+ * (and who may do it) is passed in by the tab. The move and delete dialogs and the batched optimistic saves the
+ * tabs' actions use are here too.
  */
 import { TRASH_DAYS } from "../shared/trash.ts";
 import { h } from "./dom.ts";
