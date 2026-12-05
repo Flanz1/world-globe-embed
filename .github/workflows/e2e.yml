@@ -84,10 +84,10 @@ jobs:
           SELECTED=no
           if [ "$CALLED" = true ]; then
             # From Deploy: the suites for what changed since the last deploy; no base = all suites.
-            if [ -n "$SINCE" ]; then SUITES=$(node scripts/e2e/select.mjs "$SINCE"); SELECTED=yes; else SUITES=""; fi
+            if [ -n "$SINCE" ]; then SUITES=$(node scripts/e2e/select.mjs "$SINCE" --explain); SELECTED=yes; else SUITES=""; fi
           elif [ "$EVENT" = pull_request ]; then
             git fetch -q --filter=blob:none origin "$BASE"
-            SUITES=$(node scripts/e2e/select.mjs "origin/$BASE"); SELECTED=yes
+            SUITES=$(node scripts/e2e/select.mjs "origin/$BASE" --explain); SELECTED=yes
           else
             SUITES="$INPUT"
           fi

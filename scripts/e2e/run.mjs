@@ -10,7 +10,7 @@
  * Output of each suite goes to .e2e/logs/<suite>.log; a failing suite's log tail is printed.
  * Exits non-zero if any suite fails.
  */
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, createWriteStream, lstatSync, readdirSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Slowest first, so the long ones start immediately and short ones fill the gaps.
-import { ALL, QUARANTINED, select } from "./select.mjs";
+import { ALL, QUARANTINED, changes, explain } from "./select.mjs";
 import { TEMPLATE_ENV, makeTemplate } from "./fixture.mjs";
 
 const args = process.argv.slice(2);
@@ -28,13 +28,15 @@ for (let i = 0; i < args.length; i++) {
   if (args[i] === "--jobs") jobs = Math.max(1, Number(args[++i]) || 1);
   else if (args[i] === "--changed") {
     const base = args[i + 1] && !args[i + 1].startsWith("--") ? args[++i] : "origin/main";
-    const files = execFileSync("git", ["diff", "--name-only", `${base}...HEAD`], { encoding: "utf8" }).split("\n").filter(Boolean);
-    const picked = select(files);
+    const { files, ctx } = changes(base, process.cwd());
+    const why = explain(files, ctx);
+    const picked = [...why.keys()];
     if (!picked.length) {
       console.log(`No e2e suites needed for the changes since ${base}.`);
       process.exit(0);
     }
-    console.log(`Suites for the changes since ${base}: ${picked.join(" ")}`);
+    console.log(`Suites for the changes since ${base}:`);
+    for (const [s, r] of why) console.log(`  ${s.padEnd(12)} ← ${r.join("; ")}`);
     names.push(...picked);
   } else names.push(args[i]);
 }
