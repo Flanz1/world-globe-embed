@@ -12,6 +12,7 @@ import {
   lonDelta,
   mapGeometry,
   pointInPolygon,
+  pointSegmentDistance,
   polygonsOf,
   sphericalArea,
   unwrapRing,
@@ -82,14 +83,7 @@ interface Seg {
 }
 
 /** Distance in degrees from p to the segment, with p's longitude moved to the segment's copy of the world. */
-function distToSeg(px: number, py: number, s: Seg): number {
-  const x = s.ax + lonDelta(s.ax, px);
-  const dx = s.bx - s.ax;
-  const dy = s.by - s.ay;
-  const len2 = dx * dx + dy * dy;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - s.ax) * dx + (py - s.ay) * dy) / len2));
-  return Math.hypot(x - (s.ax + t * dx), py - (s.ay + t * dy));
-}
+const distToSeg = (px: number, py: number, s: Seg): number => pointSegmentDistance(s.ax + lonDelta(s.ax, px), py, s.ax, s.ay, s.bx, s.by);
 
 /**
  * For every part of every region: the other regions of its group that it shares a border with. Returns, per
