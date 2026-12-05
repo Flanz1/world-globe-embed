@@ -120,8 +120,6 @@ input[type=file]::file-selector-button { font: inherit; font-weight: 500; min-he
 input[type=color] { min-height: 0; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; background: transparent; padding: 2px; }
 label { display: grid; gap: 4px; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
 form.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 8px; }
-#signin-form { display: flex; gap: 8px; flex-wrap: wrap; }
-#signin-form input { flex: 1 1 260px; }
 .slots { display: grid; gap: 10px; margin-bottom: 10px; }
 .slot { display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: center; background: var(--md-sys-color-surface-container-high); border-radius: 12px; padding: 10px; }
 .slot .actions { display: flex; gap: 8px; flex-wrap: nowrap; align-items: center; margin-top: 6px; min-width: 0; overflow-x: auto; }
@@ -258,17 +256,13 @@ button.rfolder-toggle.ghost { border-color: transparent; color: var(--md-sys-col
 .urow.new { border-color: var(--app-warn); }
 .urow[data-waiting] { grid-template-columns: minmax(150px, 1fr) 140px auto auto; }
 .uname { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
-.uperms { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; }
 .uaccess { min-width: 0; }
 .usummary { margin: 0; color: var(--md-sys-color-on-surface-variant); }
-.uperm-more { margin-top: 2px; }
-.uperm-more > summary { font-size: 13px; }
 #users-note:empty { display: none; }
 .users-bar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px -16px -16px; padding: 10px 16px; background: var(--md-sys-color-surface-container-high); border-top: 1px solid var(--md-sys-color-outline-variant); border-radius: 0 0 16px 16px; }
 .users-bar[hidden] { display: none; }
 .users-bar .warn { margin-right: auto; font-weight: 600; }
 body:has(#tab-users:not([hidden]) #users-bar:not([hidden])) .snackbar { bottom: 72px; }
-.uperms .check { display: inline-flex; flex-direction: row; gap: 5px; align-items: center; color: var(--md-sys-color-on-surface); }
 .badge.rcreator { font-weight: 500; }
 @media (max-width: 720px) { .urow, .urow[data-waiting] { grid-template-columns: 1fr; } }
 /* Phones: name and role on their own lines; the summary + Permissions… on the left and a compact Remove on the right of the same line. */
@@ -382,16 +376,10 @@ dialog.editor input:not([type=checkbox], [type=radio], [type=range], [type=color
 .ed-group-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ed-group-foot button:first-child { margin-right: auto; }
 .ed-group-on { margin: 0; }
-.ed-under { display: grid; gap: 8px; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; min-width: 0; }
-.ed-under > legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
-.ed-under-list { display: grid; gap: 6px; }
-.ed-under-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto auto auto; gap: 4px; align-items: center; }
 .ed-under-fill { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0; padding-top: 4px; min-width: 0; width: 100%; }
 .ed-under-fill > label { display: flex; align-items: center; gap: 8px; margin: 0; flex: 1; min-width: 0; }
 .ed-under-fill input[type="range"] { flex: 1; min-width: 0; }
 .ed-under-fill output { min-width: 3ch; text-align: right; }
-.ed-under-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ed-under-row .check { display: flex; align-items: center; gap: 4px; margin: 0; }
 .ed-fill { display: flex; align-items: center; gap: 8px; }
 /* Colour folders: one per colour, each holding its parts' rows. Shift/Ctrl+click picks rows, so no text selection there (inputs still select). */
 .ed-folders { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; user-select: none; -webkit-user-select: none; }
@@ -680,13 +668,10 @@ button.link { background: none; border: 0; border-radius: 4px; min-height: 0; pa
 .pn-listbar { display: flex; gap: 8px; overflow-x: auto; }
 .pn-listbar > * { flex: 0 0 auto; white-space: nowrap; }
 .pn-actions { display: flex; gap: 8px; flex: 0 0 auto; }
-.act-more { display: none; }
 @media (max-width: 600px) {
   .pn-tools { display: grid; grid-template-columns: minmax(0, 1fr); }
   .pn-actions { overflow-x: auto; padding-bottom: 4px; }
   .pn-actions > * { flex: 0 0 auto; white-space: nowrap; }
-  .act-extra { display: none; }
-  .act-more { display: inline-flex; }
 }
 .pn-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-areas: "pane side" "below side"; gap: 14px 16px; align-items: start; }
 .pn-body > .pn-pane { grid-area: pane; }
@@ -739,13 +724,6 @@ button.link { background: none; border: 0; border-radius: 4px; min-height: 0; pa
 .pinmap-head .actions > * { flex: 0 0 auto; white-space: nowrap; }
 .pinmap.loose { border-style: dashed; }
 .ed-pinmaps { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; padding: 6px 10px; margin: 0; display: grid; gap: 4px; }
-.ed-pinmaps-list { display: grid; gap: 2px; max-height: 260px; overflow: auto; }
-.ed-pinfolder { display: grid; gap: 2px; }
-.ed-pinfolder-toggle { display: flex; align-items: center; gap: 6px; border: 0; min-height: 28px; padding: 0 8px 0 4px; font-size: 13px; text-align: left; }
-button.ed-pinfolder-toggle.ghost { border-color: transparent; color: var(--md-sys-color-on-surface); }
-.ed-pinfolder.closed .rfolder-arrow { transform: rotate(-90deg); }
-.ed-pinfolder-body { display: grid; gap: 2px; margin-left: 14px; }
-.ed-pinfolder-body[hidden] { display: none; }
 
 /* Regions pinned to the top of a folder. */
 .rcard.drop { outline: 2px dashed var(--md-sys-color-primary); outline-offset: 2px; }
@@ -823,8 +801,6 @@ dialog.help-dlg { width: min(640px, calc(100vw - 32px)); }
 
 /* ── Bulk selection (Regions, Pins): checkboxes on cards and a bar docked at the bottom ── */
 .bulk-box { width: 20px; height: 20px; margin: 0; accent-color: var(--md-sys-color-primary); cursor: pointer; flex: 0 0 auto; }
-.rcard.selectable { position: relative; cursor: pointer; }
-.rcard.selectable button, .rcard.selectable select, .rcard.selectable a { cursor: pointer; }
 .rcard.selected { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: var(--md-sys-color-primary); }
 .rsel { position: absolute; top: 6px; left: 6px; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 88%, transparent); cursor: pointer; }
 .rfolder-head > .bulk-box { margin-right: 4px; }
@@ -858,21 +834,16 @@ body.bulk-on { padding-bottom: 96px; }
 @media (pointer: coarse) {
   .slot .actions button, .map button, .rcard .actions button, .rfolder-head .actions button, .pinmap-head .actions button,
   .urow button, .sug-row button, .pn-zoom button, dialog.editor button, button.tiny, .rcard .rpin-btn, .theme-seg button,
-  .ed-pinfolder-toggle, .ed-folder-head button { position: relative; }
+  .ed-folder-head button { position: relative; }
   .slot .actions button::after, .map button::after, .rcard .actions button::after, .rfolder-head .actions button::after,
   .pinmap-head .actions button::after, .urow button::after, .sug-row button::after, .pn-zoom button::after,
   dialog.editor button::after, button.tiny::after, .rcard .rpin-btn::after, .theme-seg button::after,
-  .ed-pinfolder-toggle::after, .ed-folder-head button::after {
+  .ed-folder-head button::after {
     content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }
   dialog.editor .pv-head .ed-hb { min-height: 40px; }
   dialog.editor .ed-hb::after { height: 44px; }
-}
-
-/* Touch: each permission checkbox row gets the 44 px minimum hit height. */
-@media (pointer: coarse) {
-  .uperms .check { min-height: 44px; }
 }
 
 /* ── Warp regions (Maps & slots → slot → More… → Warp regions…) ── */
@@ -1008,8 +979,6 @@ dialog.legend-dlg .dlg-foot .grow { flex: 1 1 auto; }
 @media (max-width: 560px) {
   dialog.legend-dlg { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0; }
 }
-.ed-pinrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ed-pinrow .lg-open { flex: 0 0 auto; background-color: transparent; border-color: transparent; color: var(--md-sys-color-primary); }
 dialog.legend-dlg::backdrop { background: rgba(0, 0, 0, .45); }
 
 /* ── Regions: list + inspector ── (folders and region rows on the left, the picked one's details and actions on the right;
