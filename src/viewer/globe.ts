@@ -25,6 +25,7 @@ import {
   LineBasicMaterial,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Material,
   Mesh,
   MeshBasicMaterial,
   MeshPhongMaterial,
@@ -160,6 +161,16 @@ export async function start(ctx: StartContext): Promise<void> {
   const pad = { north: 0, south: 0 };
   let band = { t0: 0, t1: Math.PI };
   const rows = (frac: number) => Math.max(2, Math.round(hSegs * frac));
+  /** Fills `group` with the pole caps above `t0` and below `t1` (polar angles) on a sphere of the given radius, replacing what it had. */
+  function setCaps(group: Group, radius: number, mat: Material, t0: number, t1: number, on: boolean): void {
+    for (const c of [...group.children] as Mesh[]) {
+      c.geometry.dispose();
+      group.remove(c);
+    }
+    if (!on) return;
+    if (t0 > 0) group.add(new Mesh(new SphereGeometry(radius, wSegs, rows(t0 / Math.PI), 0, Math.PI * 2, 0, t0), mat));
+    if (t1 < Math.PI) group.add(new Mesh(new SphereGeometry(radius, wSegs, rows(1 - t1 / Math.PI), 0, Math.PI * 2, t1, Math.PI - t1), mat));
+  }
   function buildBand(north: number, south: number): void {
     const { north: n, south: s } = clampPadding(north, south);
     pad.north = n;
@@ -172,16 +183,13 @@ export async function start(ctx: StartContext): Promise<void> {
     tiles?.relayout();
     geo.dispose();
     geo = next;
-    for (const c of [...caps.children] as Mesh[]) {
-      c.geometry.dispose();
-      caps.remove(c);
-    }
-    if (t0 > 0) caps.add(new Mesh(new SphereGeometry(1, wSegs, rows(t0 / Math.PI), 0, Math.PI * 2, 0, t0), poleMat));
-    if (t1 < Math.PI) caps.add(new Mesh(new SphereGeometry(1, wSegs, rows(1 - t1 / Math.PI), 0, Math.PI * 2, t1, Math.PI - t1), poleMat));
+    setCaps(caps, 1, poleMat, t0, t1, true);
     if (overlay) buildOverlayGeometry();
   }
 
   let shift = clamp(cfg.shift, -180, 180);
+  /** The map's padding and shift, for converting between the map image's frame and the globe's. */
+  const mapFrame = () => ({ north: pad.north, south: pad.south, shift });
   /** Tile levels above 8192, once the 8192 is on screen (created below). */
   let tiles: ReturnType<typeof createGlobeTiles> | null = null;
   const makeTexture = (d: Decoded) => {
@@ -229,16 +237,8 @@ export async function start(ctx: StartContext): Promise<void> {
     const { t0, t1 } = band;
     overlay.mesh.geometry.dispose();
     overlay.mesh.geometry = new SphereGeometry(OVERLAY_R, wSegs, rows((t1 - t0) / Math.PI), 0, Math.PI * 2, t0, t1 - t0);
-    for (const c of [...overlay.dimCaps.children] as Mesh[]) {
-      c.geometry.dispose();
-      overlay.dimCaps.remove(c);
-    }
-    if (dimOn()) {
-      if (t0 > 0) overlay.dimCaps.add(new Mesh(new SphereGeometry(OVERLAY_R, wSegs, rows(t0 / Math.PI), 0, Math.PI * 2, 0, t0), dimMat));
-      if (t1 < Math.PI)
-        overlay.dimCaps.add(new Mesh(new SphereGeometry(OVERLAY_R, wSegs, rows(1 - t1 / Math.PI), 0, Math.PI * 2, t1, Math.PI - t1), dimMat));
-      overlay.dimCaps.traverse((o) => (o.renderOrder = 1.5));
-    }
+    setCaps(overlay.dimCaps, OVERLAY_R, dimMat, t0, t1, dimOn());
+    if (dimOn()) overlay.dimCaps.traverse((o) => (o.renderOrder = 1.5));
   }
   /**
    * Texture width that matches the screen: 2π × the pixels per radian at the point under the camera,
@@ -457,18 +457,26 @@ export async function start(ctx: StartContext): Promise<void> {
   const keyBox = stage.querySelector(".rstack");
   if (keyBox) new ResizeObserver(() => invalidate()).observe(keyBox);
   const tmpV = new Vector3();
+  /**
+   * Projects a globe position (same lat/lon → xyz convention as buildGrid): leaves its CSS pixel position in `v` (x, y)
+   * and says whether it is on the camera's side of the horizon (cos θ > 1/d for a unit sphere, plus `margin`).
+   */
+  function screenOf(lon: number, lat: number, v: Vector3, margin: number): boolean {
+    const c = Math.cos(lat * DEG);
+    v.set(OVERLAY_R * c * Math.cos(lon * DEG), OVERLAY_R * Math.sin(lat * DEG), -OVERLAY_R * c * Math.sin(lon * DEG));
+    v.applyQuaternion(world.quaternion);
+    const facing = v.z / OVERLAY_R > 1 / view.distance + margin;
+    v.project(camera);
+    v.x = ((v.x + 1) / 2) * stage.clientWidth;
+    v.y = ((1 - v.y) / 2) * stage.clientHeight;
+    return facing;
+  }
   function placeLabel(): void {
     if (!labels) return;
     const toScreen = (at: Position): { x: number; y: number; facing: boolean } => {
-      const [lon, lat] = imageToGlobe(at, { north: pad.north, south: pad.south, shift });
-      // Same lat/lon → xyz convention as buildGrid.
-      const c = Math.cos(lat * DEG);
-      tmpV.set(OVERLAY_R * c * Math.cos(lon * DEG), OVERLAY_R * Math.sin(lat * DEG), -OVERLAY_R * c * Math.sin(lon * DEG));
-      tmpV.applyQuaternion(world.quaternion);
-      // Visible when it's on the camera's side of the horizon (cos θ > 1/d for a unit sphere).
-      const facing = tmpV.z / OVERLAY_R > 1 / view.distance + 0.04;
-      tmpV.project(camera);
-      return { x: ((tmpV.x + 1) / 2) * stage.clientWidth, y: ((1 - tmpV.y) / 2) * stage.clientHeight, facing };
+      const [lon, lat] = imageToGlobe(at, mapFrame());
+      const facing = screenOf(lon, lat, tmpV, 0.04);
+      return { x: tmpV.x, y: tmpV.y, facing };
     };
     labelAt.forEach((pt, i) => {
       const { x, y, facing } = toScreen(pt.at);
@@ -501,12 +509,8 @@ export async function start(ctx: StartContext): Promise<void> {
       return [Math.atan2(-rulerV.z, rulerV.x) / DEG, Math.asin(clamp(rulerV.y, -1, 1)) / DEG];
     },
     project([lon, lat]) {
-      const c = Math.cos(lat * DEG);
-      rulerV.set(OVERLAY_R * c * Math.cos(lon * DEG), OVERLAY_R * Math.sin(lat * DEG), -OVERLAY_R * c * Math.sin(lon * DEG));
-      rulerV.applyQuaternion(world.quaternion);
-      const ok = rulerV.z / OVERLAY_R > 1 / view.distance + 0.01;
-      rulerV.project(camera);
-      return { x: ((rulerV.x + 1) / 2) * stage.clientWidth, y: ((1 - rulerV.y) / 2) * stage.clientHeight, ok };
+      const ok = screenOf(lon, lat, rulerV, 0.01);
+      return { x: rulerV.x, y: rulerV.y, ok };
     },
   });
 
@@ -514,13 +518,13 @@ export async function start(ctx: StartContext): Promise<void> {
   const card =
     R && cfg.slug !== "preview"
       ? setupRegionCard(cfg, {
-      project: (p) => ruler.project(imageToGlobe(p, { north: pad.north, south: pad.south, shift })),
+      project: (p) => ruler.project(imageToGlobe(p, mapFrame())),
       canvas,
       stage,
       region: () => (reg ? visible.of(reg) : null),
       pick(x, y) {
         const g = ruler.pick(x, y);
-        return g && globeToImage(g, { north: pad.north, south: pad.south, shift });
+        return g && globeToImage(g, mapFrame());
       },
     })
       : null;
@@ -529,19 +533,15 @@ export async function start(ctx: StartContext): Promise<void> {
   let pinLayer: PinLayer | null = null;
   function placePins(): void {
     pinLayer?.place((at) => {
-      const [lon, lat] = imageToGlobe(at, { north: pad.north, south: pad.south, shift });
-      const c = Math.cos(lat * DEG);
-      tmpV.set(OVERLAY_R * c * Math.cos(lon * DEG), OVERLAY_R * Math.sin(lat * DEG), -OVERLAY_R * c * Math.sin(lon * DEG));
-      tmpV.applyQuaternion(world.quaternion);
-      const facing = tmpV.z / OVERLAY_R > 1 / view.distance + 0.04;
-      tmpV.project(camera);
-      return { x: ((tmpV.x + 1) / 2) * stage.clientWidth, y: ((1 - tmpV.y) / 2) * stage.clientHeight, visible: facing };
+      const [lon, lat] = imageToGlobe(at, mapFrame());
+      const visible = screenOf(lon, lat, tmpV, 0.04);
+      return { x: tmpV.x, y: tmpV.y, visible };
     });
   }
   /** A cluster of pins was clicked: turn to them and move closer (false when the view can't zoom in any further). */
   const zoomToPins = (pts: [number, number][]): boolean => {
     if (view.distance <= MIN_DISTANCE * 1.05) return false;
-    const gs = pts.map((at) => imageToGlobe(at, { north: pad.north, south: pad.south, shift }));
+    const gs = pts.map((at) => imageToGlobe(at, mapFrame()));
     // Mean of the pins' longitudes (taken round the first so a cluster over the date line stays together) and latitudes.
     const lon0 = gs[0][0];
     const lon = lon0 + gs.reduce((a, [l]) => a + ((((l - lon0 + 180) % 360) + 360) % 360) - 180, 0) / gs.length;
@@ -815,7 +815,7 @@ export async function start(ctx: StartContext): Promise<void> {
       if (!reg) return;
       const ownGeo = reg.members ? reg.members[reg.members.length - 1].geometry : reg.geometry;
       const part = focus >= 0 ? polygonsOf(ownGeo)[focus] : undefined;
-      const f = regionFit(part ? { type: "Polygon", coordinates: part } : reg.geometry, { north: pad.north, south: pad.south, shift });
+      const f = regionFit(part ? { type: "Polygon", coordinates: part } : reg.geometry, mapFrame());
       if (!R.explicit.lon) cfg.lon = f.lon;
       if (!R.explicit.lat) cfg.lat = f.lat;
       if (!R.explicit.zoom) cfg.zoom = f.zoom;
