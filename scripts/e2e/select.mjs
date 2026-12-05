@@ -7,12 +7,15 @@
  * entry files its page or process loads (see readSuites), and a changed file selects every suite whose
  * entries import it, directly or not. So a change to the Regions tab selects the suites that load
  * the whole admin page (regions, roles), not the editor suites that only open the editor.
- * Other files (CSS, build scripts, schema, the suites themselves) have the rules in RULES.
+ * Other files (CSS, build scripts, schema, the suites themselves) have the rules in RULES. Some rules look inside
+ * the change (a Context, see changes()): a dependency bump runs suites only when the build, the pages or the
+ * suites use that package (not lint/typecheck/unit-test tools), and a suite whose header only changed its
+ * `weight=` doesn't run. `--explain` says which changed file picked each suite.
  * Docs, tests/ and content/ select nothing, and `check` already typechecks, lints and builds everything.
  * The full suite runs nightly (e2e.yml), which covers what this leaves out.
  */
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,8 +91,13 @@ const RULES = [
   [/^scripts\/e2e\/run\.mjs$/, ["view", "ring-select"]], // a quick smoke of the runner
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
   [/^scripts\/e2e\/(fixture|ports|mock-github|admin-api|ci-timeouts|regions-ui)\.(mjs|d\.mts)$/, ALL],
-  [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m) => (ALL.includes(m[1]) ? [m[1]] : [])],
-  [/^(package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|eslint\.config\.js)$/, ALL],
+  // A suite's own file runs that suite, unless only the `weight=` in its header changed.
+  [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m, f, ctx) => (!ALL.includes(m[1]) || weightOnly(f, ctx) ? [] : [m[1]])],
+  // Lint config only affects `npm run lint` (in check).
+  [/^eslint\.config\.js$/, []],
+  // Dependencies: only changes to packages the build, the pages or the suites use (see dependencySuites).
+  [/^package(-lock)?\.json$/, (m, f, ctx) => dependencySuites(f, ctx)],
+  [/^(vite\.config\.ts|tsconfig\.json)$/, ALL],
   [/^src\/admin\/editor\/.*\.css$/, () => [...EDITOR_SUITES]],
   [/^(src\/admin\/.*\.css|admin\/.*)$/, ["regions", "roles"]],
   [/^src\/(viewer|shared)\/.*\.css$/, ["view", "regions"]],
@@ -143,19 +151,129 @@ function importGraph() {
   return graph;
 }
 
-export function select(files) {
-  const out = new Set();
+/**
+ * What a change can be compared with, for the rules that look inside files (dependencies, suite headers):
+ * before(file) / after(file) return the file's text at the merge base / at HEAD, or null (missing or unknown).
+ * Without it those rules assume the worst.
+ */
+/** @typedef {{ before?: (f: string) => string | null, after?: (f: string) => string | null }} Context */
+
+/** suite -> why it runs (the changed files and rules that picked it), in ALL's order. */
+export function explain(files, ctx = {}) {
+  const why = new Map();
+  const add = (suites, reason) => {
+    for (const s of suites) {
+      if (!why.has(s)) why.set(s, []);
+      if (!why.get(s).includes(reason)) why.get(s).push(reason);
+    }
+  };
   for (const f of files) {
     const rule = RULES.find(([re]) => re.test(f));
     if (rule) {
       const [re, suites] = rule;
-      for (const s of typeof suites === "function" ? suites(re.exec(f)) : suites) out.add(s);
+      const picked = typeof suites === "function" ? suites(re.exec(f), f, ctx) : suites;
+      const detail = Array.isArray(picked) ? "" : picked.why;
+      add(Array.isArray(picked) ? picked : picked.suites, detail ? `${f} (${detail})` : f);
     } else if (/\.(ts|js)$/.test(f)) {
       const g = importGraph();
-      for (const [suite, files] of Object.entries(g)) if (files.has(f)) out.add(suite);
+      add(Object.keys(g).filter((suite) => g[suite].has(f)), `${f} (imported by its page)`);
     }
   }
-  return ALL.filter((s) => out.has(s));
+  return new Map(ALL.filter((s) => why.has(s)).map((s) => [s, why.get(s)]));
+}
+
+export function select(files, ctx = {}) {
+  return [...explain(files, ctx).keys()];
+}
+
+/** True when the suite file's only change is the `weight=` in its header line. */
+function weightOnly(file, ctx) {
+  const a = ctx.before?.(file);
+  const b = ctx.after?.(file);
+  if (a == null || b == null) return false;
+  const norm = (t) => t.replace(/\r\n/g, "\n").replace(/^(\/\/ e2e-suite:.*?)\s*\bweight=\d+/, "$1");
+  return a !== b && norm(a) === norm(b);
+}
+
+/**
+ * Packages only `npm run check` uses (typecheck, lint, unit tests). Nothing the e2e suites build or run
+ * loads them, so a change that only touches these (and what only they depend on) needs no e2e.
+ * Playwright isn't in package.json: the workflow pins it (a change there runs the workflow smoke).
+ */
+const CHECK_ONLY = /^(typescript|eslint|@eslint\/.+|@eslint-community\/.+|typescript-eslint|@typescript-eslint\/.+|globals|vitest|@vitest\/.+|@types\/.+)$/;
+const DEP_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+
+/** The lockfile entries ("node_modules/…" paths) the e2e suites can load: every root dependency but CHECK_ONLY, and their dependencies. */
+export function runtimePackages(lock) {
+  const pkgs = lock.packages ?? {};
+  const root = pkgs[""] ?? {};
+  const resolve = (from, name) => {
+    // Node's lookup: from/node_modules/name, then each enclosing node_modules up to the top.
+    for (let dir = from; ; ) {
+      const p = `${dir ? `${dir}/` : ""}node_modules/${name}`;
+      if (p in pkgs) return p;
+      if (!dir) return null;
+      const i = dir.lastIndexOf("/node_modules/");
+      dir = i < 0 ? "" : dir.slice(0, i);
+    }
+  };
+  const seen = new Set();
+  const todo = DEP_FIELDS.flatMap((k) => Object.keys(root[k] ?? {})).filter((n) => !CHECK_ONLY.test(n)).map((n) => resolve("", n)).filter(Boolean);
+  while (todo.length) {
+    const p = todo.pop();
+    if (seen.has(p)) continue;
+    seen.add(p);
+    for (const k of DEP_FIELDS) for (const n of Object.keys(pkgs[p]?.[k] ?? {})) {
+      const q = resolve(p, n);
+      if (q && !seen.has(q)) todo.push(q);
+    }
+  }
+  return seen;
+}
+
+/** Suites for a package.json / package-lock.json change: none when it only touches CHECK_ONLY packages, else all. */
+function dependencySuites(file, ctx) {
+  const all = (why) => ({ suites: ALL, why });
+  let a, b;
+  try {
+    a = JSON.parse(ctx.before?.(file) ?? "null");
+    b = JSON.parse(ctx.after?.(file) ?? "null");
+  } catch {
+    return all("can't be compared");
+  }
+  if (!a || !b) return all("can't be compared");
+  if (file === "package.json") {
+    const rest = (j) => JSON.stringify({ ...j, ...Object.fromEntries(DEP_FIELDS.map((k) => [k, undefined])) });
+    if (rest(a) !== rest(b)) return all("scripts, overrides or settings changed");
+    const changed = DEP_FIELDS.flatMap((k) => [...new Set([...Object.keys(a[k] ?? {}), ...Object.keys(b[k] ?? {})])].filter((n) => a[k]?.[n] !== b[k]?.[n]));
+    const used = changed.filter((n) => !CHECK_ONLY.test(n));
+    return used.length ? all(`changes ${used.join(", ")}`) : { suites: [], why: "" };
+  }
+  const pa = a.packages ?? {};
+  const pb = b.packages ?? {};
+  const changed = [...new Set([...Object.keys(pa), ...Object.keys(pb)])].filter((k) => k !== "" && JSON.stringify(pa[k]) !== JSON.stringify(pb[k]));
+  const runtime = new Set([...runtimePackages(a), ...runtimePackages(b)]);
+  const used = changed.filter((k) => runtime.has(k));
+  const name = (k) => k.slice(k.lastIndexOf("node_modules/") + 13);
+  const version = (k) => `${pa[k]?.version ?? "none"} → ${pb[k]?.version ?? "none"}`;
+  if (!used.length) return { suites: [], why: "" };
+  const shown = used.slice(0, 5).map((k) => `${name(k)} ${version(k)}`).join(", ");
+  return all(`changes ${shown}${used.length > 5 ? ` and ${used.length - 5} more` : ""}`);
+}
+
+/** The files changed since base's merge base with HEAD, and a Context to look inside them. */
+export function changes(base, cwd = ROOT) {
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 << 20 });
+  const files = git("diff", "--name-only", `${base}...HEAD`).split("\n").filter(Boolean);
+  const mb = git("merge-base", base, "HEAD").trim();
+  const show = (rev) => (f) => {
+    try {
+      return git("show", `${rev}:${f}`);
+    } catch {
+      return null;
+    }
+  };
+  return { files, ctx: { before: show(mb), after: show("HEAD") } };
 }
 
 /**
@@ -180,8 +298,22 @@ export function shard(names, maxShards = 8, target = 20) {
   return groups.map((g) => g.names);
 }
 
+/** Markdown: which suites run and why (for the job summary). */
+export function explainMarkdown(files, why) {
+  if (!why.size) return `No e2e suites needed for the ${files.length} changed file(s).`;
+  return [`${why.size} of ${ALL.length} e2e suites, for ${files.length} changed file(s):`, "", "| Suite | Because of |", "|---|---|", ...[...why].map(([s, r]) => `| ${s} | ${r.slice(0, 3).map((x) => `\`${x}\``).join("<br>")}${r.length > 3 ? `<br>and ${r.length - 3} more` : ""} |`)].join("\n");
+}
+
+// node scripts/e2e/select.mjs [base] [--explain]: prints the suites; --explain also writes why to stderr
+// (and to the job summary on GitHub Actions).
 if (process.argv[1]?.endsWith("select.mjs")) {
-  const base = process.argv[2] ?? "origin/main";
-  const files = execFileSync("git", ["diff", "--name-only", `${base}...HEAD`], { encoding: "utf8" }).split("\n").filter(Boolean);
-  console.log(select(files).join(" "));
+  const args = process.argv.slice(2);
+  const base = args.find((a) => !a.startsWith("--")) ?? "origin/main";
+  const { files, ctx } = changes(base);
+  const why = explain(files, ctx);
+  if (args.includes("--explain")) {
+    for (const [s, r] of why) console.error(`${s.padEnd(12)} ← ${r.join("; ")}`);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### E2E suites\n\n${explainMarkdown(files, why)}\n`);
+  }
+  console.log([...why.keys()].join(" "));
 }
