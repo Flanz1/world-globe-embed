@@ -57,7 +57,8 @@ const ID = /^[a-z0-9][a-z0-9-]{0,63}~\d{1,15}$/;
 const REGION = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const enc = new TextEncoder();
 
-export class ProposalError extends Error {
+/** A refusal with an HTTP status, thrown by this module and comments.ts (handler.ts turns it into the response). */
+export class StoreError extends Error {
   constructor(
     public status: number,
     message: string,
@@ -77,10 +78,13 @@ export interface ProposalCtx {
   schemaProblem: (data: unknown) => string | null;
 }
 
-const store = (c: ProposalCtx): ProposalKV => {
-  if (!c.kv) throw new ProposalError(501, "Suggested changes aren't set up on this admin API (it has no key-value store).");
-  return c.kv;
-};
+/** The key-value store, or a 501 when the Worker has none (the message says which feature needs it). */
+export function storeOf<K>(kv: K | undefined, missing: string): K {
+  if (!kv) throw new StoreError(501, missing);
+  return kv;
+}
+
+const store = (c: ProposalCtx) => storeOf(c.kv, "Suggested changes aren't set up on this admin API (it has no key-value store).");
 
 /** Clips text by code points and JSON-serialized UTF-8 bytes so KV metadata always stays under 1,024 bytes. */
 function clipMeta(s: unknown, maxChars: number, maxJsonBytes: number): string {
@@ -97,6 +101,9 @@ function clipMeta(s: unknown, maxChars: number, maxJsonBytes: number): string {
 /** May this person decide proposals for a region created by `owner`? Same rule as editing the region. */
 export const mayReview = (a: Actor, owner: number) => a.owner || canEditRegion(a.permissions, a.id, owner);
 
+/** Whether a proposal or comment is visible to this person: their own, or on a region they may review. */
+export const seen = (a: Actor, s: { by: { id: number }; owner: number }) => s.by.id === a.id || mayReview(a, s.owner);
+
 const summaryOf = (p: Proposal): ProposalSummary => {
   const s: Partial<Proposal> = {
     ...p,
@@ -110,13 +117,13 @@ const summaryOf = (p: Proposal): ProposalSummary => {
 const keyOf = (id: string) => `p:${id}`;
 
 async function load(c: ProposalCtx, id: string): Promise<Proposal> {
-  if (!ID.test(id)) throw new ProposalError(400, "Bad suggestion id.");
+  if (!ID.test(id)) throw new StoreError(400, "Bad suggestion id.");
   const raw = await store(c).get(keyOf(id));
-  if (!raw) throw new ProposalError(404, "That suggestion is gone (it may have been withdrawn or expired).");
+  if (!raw) throw new StoreError(404, "That suggestion is gone (it may have been withdrawn or expired).");
   try {
     return JSON.parse(raw) as Proposal;
   } catch {
-    throw new ProposalError(500, "That suggestion is damaged.");
+    throw new StoreError(500, "That suggestion is damaged.");
   }
 }
 
@@ -125,14 +132,13 @@ async function save(c: ProposalCtx, p: Proposal): Promise<void> {
   await store(c).put(keyOf(p.id), JSON.stringify(p), { expirationTtl: (p.status === "pending" ? PENDING_DAYS : DECIDED_DAYS) * 86400, metadata: summary });
 }
 
-const seen = (c: ProposalCtx, s: ProposalSummary) => s.by.id === c.actor.id || mayReview(c.actor, s.owner);
 
 /** The proposals this person may see: their own (any status), and pending/decided ones for regions they may edit. */
 export async function listProposals(c: ProposalCtx): Promise<ProposalSummary[]> {
   const { keys } = await store(c).list({ prefix: "p:", limit: 1000 });
   return keys
     .map((k) => k.metadata as ProposalSummary | undefined)
-    .filter((s): s is ProposalSummary => !!s && typeof s.id === "string" && seen(c, s))
+    .filter((s): s is ProposalSummary => !!s && typeof s.id === "string" && seen(c.actor, s))
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
@@ -140,25 +146,25 @@ export async function getProposal(c: ProposalCtx, id: string): Promise<Proposal>
   const p = await load(c, id);
   const cur = p.by.id !== c.actor.id ? await c.region(p.region) : null;
   const owner = cur?.owner ?? p.owner;
-  if (!seen(c, { ...p, owner })) throw new ProposalError(403, "You can't see that suggestion.");
+  if (!seen(c.actor, { ...p, owner })) throw new StoreError(403, "You can't see that suggestion.");
   return { ...p, owner };
 }
 
 /** Sends (or replaces) the signed-in person's suggestion for a region. */
 export async function propose(c: ProposalCtx, body: { region?: unknown; feature?: unknown; note?: unknown }, rawLength: number): Promise<ProposalSummary> {
-  if (!c.actor.owner && !c.actor.permissions.has("regions")) throw new ProposalError(403, "You don't have permission to suggest changes (it needs \"Create regions\").");
-  if (typeof body.region !== "string" || !REGION.test(body.region)) throw new ProposalError(400, "Bad region id.");
-  if (rawLength > MAX_PROPOSAL_BYTES) throw new ProposalError(413, "That suggestion is too big.");
+  if (!c.actor.owner && !c.actor.permissions.has("regions")) throw new StoreError(403, "You don't have permission to suggest changes (it needs \"Create regions\").");
+  if (typeof body.region !== "string" || !REGION.test(body.region)) throw new StoreError(400, "Bad region id.");
+  if (rawLength > MAX_PROPOSAL_BYTES) throw new StoreError(413, "That suggestion is too big.");
   const f = body.feature as { id?: unknown } | null;
-  if (!f || typeof f !== "object" || f.id !== body.region) throw new ProposalError(422, `The suggested region must have the id "${body.region}".`);
+  if (!f || typeof f !== "object" || f.id !== body.region) throw new StoreError(422, `The suggested region must have the id "${body.region}".`);
   const bad = c.schemaProblem(f);
-  if (bad) throw new ProposalError(422, `The suggestion doesn't match the region schema: ${bad}`);
+  if (bad) throw new StoreError(422, `The suggestion doesn't match the region schema: ${bad}`);
   const cur = await c.region(body.region);
-  if (!cur) throw new ProposalError(404, `There's no region "${body.region}" to suggest changes to.`);
+  if (!cur) throw new StoreError(404, `There's no region "${body.region}" to suggest changes to.`);
   const id = `${body.region}~${c.actor.id}`;
   const { keys } = await store(c).list({ prefix: "p:", limit: 1000 });
   const mine = keys.map((k) => k.metadata as ProposalSummary | undefined).filter((s) => s && s.by?.id === c.actor.id && s.status === "pending" && s.id !== id);
-  if (mine.length >= MAX_PENDING_PER_PERSON) throw new ProposalError(429, `You already have ${MAX_PENDING_PER_PERSON} suggestions waiting. Withdraw one first.`);
+  if (mine.length >= MAX_PENDING_PER_PERSON) throw new StoreError(429, `You already have ${MAX_PENDING_PER_PERSON} suggestions waiting. Withdraw one first.`);
   const p: Proposal = {
     id,
     region: body.region,
@@ -182,9 +188,9 @@ export async function decide(c: ProposalCtx, id: string, status: "accepted" | "d
   // A region deleted since: whoever could see the suggestion may close it, as the stored owner.
   const owner = cur?.owner ?? p.owner;
   // Someone who can edit the region may propose too (to leave the final say to somebody else), but never decides their own.
-  if (p.by.id === c.actor.id) throw new ProposalError(403, "You can't accept or decline your own suggestion: someone else has to. (You can withdraw it.)");
-  if (!mayReview(c.actor, owner)) throw new ProposalError(403, `You can't decide suggestions for "${p.region}": someone else created it.`);
-  if (p.status !== "pending") throw new ProposalError(409, `That suggestion was already ${p.status}.`);
+  if (p.by.id === c.actor.id) throw new StoreError(403, "You can't accept or decline your own suggestion: someone else has to. (You can withdraw it.)");
+  if (!mayReview(c.actor, owner)) throw new StoreError(403, `You can't decide suggestions for "${p.region}": someone else created it.`);
+  if (p.status !== "pending") throw new StoreError(409, `That suggestion was already ${p.status}.`);
   const why = status === "declined" ? clipMeta(reason, REASON_MAX, REASON_MAX_JSON_BYTES) : "";
   const next: Proposal = { ...p, owner, status, decidedBy: c.actor.login, decidedAt: new Date().toISOString(), ...(why ? { reason: why } : {}) };
   await save(c, next);
@@ -197,6 +203,6 @@ export async function remove(c: ProposalCtx, id: string): Promise<void> {
   const p = await load(c, id);
   const cur = p.by.id !== c.actor.id && p.status !== "pending" ? await c.region(p.region) : null;
   const owner = cur?.owner ?? p.owner;
-  if (p.by.id !== c.actor.id && !(p.status !== "pending" && mayReview(c.actor, owner))) throw new ProposalError(403, "Only the person who sent a suggestion can withdraw it.");
+  if (p.by.id !== c.actor.id && !(p.status !== "pending" && mayReview(c.actor, owner))) throw new StoreError(403, "Only the person who sent a suggestion can withdraw it.");
   await store(c).delete(keyOf(id));
 }

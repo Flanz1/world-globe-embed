@@ -13,7 +13,7 @@
  * `handle` takes the upstream fetch as an argument so tests can point it at an in-memory GitHub.
  */
 import { diffCategories, MAX_MOVED_PER_COMMIT, regionsPerCommit, type CategoriesFile } from "../../src/shared/categories.ts";
-import { ACCESS_PATH, PERMISSIONS, checkChange, checkIdChange, pathKind, permissionsOf, regionOwner, type AccessFile, type Actor, type FileDiff, type Permission } from "../../src/shared/access.ts";
+import { ACCESS_PATH, PERMISSIONS, checkChange, checkIdChange, pathKind, permissionsOf, regionOwner, type AccessFile, type Actor, type FileDiff, type PathKind, type Permission } from "../../src/shared/access.ts";
 import { HISTORY_MAX_LIMIT, HISTORY_MAX_WITH_FILES, withPageTrailer, withoutPageTrailer, type HistoryEntry, type HistoryPage } from "../../src/shared/history.ts";
 import { appJwt, nonce, sign, verify } from "./crypto.ts";
 import { validateAccess, validateCategories, validateMap, validatePin, validatePinMaps, validatePrefs, validateRegion, validateSlots, type ValidateFn } from "./generated/validators.js";
@@ -172,6 +172,18 @@ async function readObject(r: Request): Promise<Record<string, unknown>> {
   } catch {
     return {};
   }
+}
+
+/**
+ * The request body as text, refused with 413 when it is over `max`: by its Content-Length header first, then by `measure`d size
+ * (callers differ: the suggestion limit counts UTF-8 bytes, the upload limit UTF-16 code units).
+ */
+async function readCapped(req: Request, max: number, tooBig: string, measure: (text: string) => number): Promise<{ text: string; size: number }> {
+  if (Number(req.headers.get("Content-Length") ?? NaN) > max) throw new HttpError(413, tooBig);
+  const text = await req.text();
+  const size = measure(text);
+  if (size > max) throw new HttpError(413, tooBig);
+  return { text, size };
 }
 
 function decodeParam(s: string): string {
@@ -503,9 +515,9 @@ async function editingLive(req: Request, env: Env, up: Upstream): Promise<Respon
   );
 }
 
-/** A region as it is on the branch now: its blob SHA and creator's id, or null when there is none. */
-async function regionInfo(env: Env, up: Upstream, id: string): Promise<{ sha: string; owner: number } | null> {
-  const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(branchOf(env))}`);
+/** A region as it is on the branch now (or at commit `ref`): its blob SHA and creator's id, or null when there is none. Regions saved before owners existed belong to the repository owner. */
+async function regionInfo(env: Env, up: Upstream, id: string, ref = branchOf(env)): Promise<{ sha: string; owner: number } | null> {
+  const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(ref)}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new HttpError(502, `Couldn't read the region ${id} (${r.status}).`);
   const f = await readJson<{ content?: string; encoding?: string; sha: string }>(r);
@@ -517,10 +529,15 @@ async function regionInfo(env: Env, up: Upstream, id: string): Promise<{ sha: st
   }
 }
 
+/** The refusals of proposals.ts and comments.ts become responses; anything else is unexpected and goes on up. */
+function storeFailed(e: unknown): never {
+  if (e instanceof proposals.StoreError) throw new HttpError(e.status, e.message);
+  throw e;
+}
+
 /* ── Suggested changes (worker/src/proposals.ts) ── */
 
-async function suggestions(req: Request, env: Env, up: Upstream, p: string): Promise<Response | null> {
-  if (p !== "/proposals" && !p.startsWith("/proposals/")) return null;
+async function suggestions(req: Request, env: Env, up: Upstream, p: string): Promise<Response> {
   const actor = await listedActor(req, env, up);
   const ctx: proposals.ProposalCtx = {
     kv: env.PROPOSALS ?? (env.WAITING as proposals.ProposalKV | undefined),
@@ -533,11 +550,7 @@ async function suggestions(req: Request, env: Env, up: Upstream, p: string): Pro
     let m: RegExpExecArray | null;
     if (req.method === "GET" && p === "/proposals") return json(200, await proposals.listProposals(ctx));
     if (req.method === "POST" && p === "/proposals") {
-      const len = Number(req.headers.get("Content-Length") ?? NaN);
-      if (len > proposals.MAX_PROPOSAL_BYTES) throw new HttpError(413, "That suggestion is too big.");
-      const raw = await req.text();
-      const bytes = new TextEncoder().encode(raw).length;
-      if (bytes > proposals.MAX_PROPOSAL_BYTES) throw new HttpError(413, "That suggestion is too big.");
+      const { text: raw, size: bytes } = await readCapped(req, proposals.MAX_PROPOSAL_BYTES, "That suggestion is too big.", (s) => new TextEncoder().encode(s).length);
       let parsed: unknown;
       try {
         parsed = JSON.parse(raw);
@@ -557,16 +570,14 @@ async function suggestions(req: Request, env: Env, up: Upstream, p: string): Pro
       return new Response(null, { status: 204 });
     }
   } catch (e) {
-    if (e instanceof proposals.ProposalError) throw new HttpError(e.status, e.message);
-    throw e;
+    return storeFailed(e);
   }
   throw new HttpError(404, "Not found.");
 }
 
 /* ── Reviewer comments (worker/src/comments.ts) ── */
 
-async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): Promise<Response | null> {
-  if (p !== "/comments" && !p.startsWith("/comments/")) return null;
+async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): Promise<Response> {
   const actor = await listedActor(req, env, up);
   const ctx: comments.CommentCtx = {
     kv: env.COMMENTS ?? env.PROPOSALS ?? (env.WAITING as comments.CommentKV | undefined),
@@ -586,8 +597,7 @@ async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): P
       return new Response(null, { status: 204 });
     }
   } catch (e) {
-    if (e instanceof comments.CommentError) throw new HttpError(e.status, e.message);
-    throw e;
+    return storeFailed(e);
   }
   throw new HttpError(404, "Not found.");
 }
@@ -665,16 +675,7 @@ async function regionOwners(env: Env, up: Upstream, ref: string, ids: string[]):
   await Promise.all(
     ids.map(async (id) => {
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) return void (out[id] = null);
-      const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(ref)}`);
-      if (r.status === 404) return void (out[id] = null);
-      if (!r.ok) throw new HttpError(502, `Couldn't read the region ${id} (${r.status}).`);
-      const f = await readJson<{ content?: string; encoding?: string; sha?: string }>(r);
-      const text = await contentsText(env, up, f);
-      try {
-        out[id] = regionOwner(JSON.parse(text) as { properties?: { createdBy?: { id: number; login: string } } }, ownerId(env));
-      } catch {
-        out[id] = ownerId(env);
-      }
+      out[id] = (await regionInfo(env, up, id, ref))?.owner ?? null;
     }),
   );
   return out;
@@ -703,6 +704,9 @@ async function checkMapsFile(env: Env, up: Upstream, path: string, blob: string,
   return null;
 }
 
+/** The files whose text the API reads and checks, with the schema each must match (any other kind: only whether it exists matters). */
+const SCHEMA_OF: Partial<Record<PathKind, ValidateFn>> = { region: validateRegion, pin: validatePin, access: validateAccess, categories: validateCategories, pinmaps: validatePinMaps };
+
 /** Checks a commit the admin page wants to put on the branch; returns the reasons it's refused (empty = fine). */
 export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentSha: string, commitSha: string): Promise<string[]> {
   const [parent, next] = await Promise.all([
@@ -711,10 +715,7 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
   ]);
   const changes = await diffTrees(env, up, parent.tree.sha, next.tree.sha);
   const problems: string[] = [];
-  const reads = changes.filter((c) => {
-    const k = pathKind(c.path);
-    return k === "region" || k === "pin" || k === "access" || k === "categories" || k === "pinmaps";
-  });
+  const reads = changes.filter((c) => SCHEMA_OF[pathKind(c.path)]);
   const maxReads = regionsPerCommit(actor.owner);
   if (reads.length > maxReads) return [`That commit changes ${reads.length} regions; the admin page saves at most ${maxReads} at a time.`];
   const idProblem = checkIdChange(changes.map((c) => ({ path: c.path, before: !!c.before, after: !!c.after })), actor);
@@ -729,8 +730,9 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
       continue;
     }
     const kind = pathKind(c.path);
+    const schema = SCHEMA_OF[kind];
     const d: FileDiff = { path: c.path, before: null, after: null };
-    if (kind === "region" || kind === "pin" || kind === "access" || kind === "categories" || kind === "pinmaps") {
+    if (schema) {
       // The owner may change any region, so what one was before doesn't matter: not reading it halves the subrequests of a big save.
       const skipBefore = actor.owner && (kind === "region" || kind === "pin") && c.after !== null;
       [d.before, d.after] = await Promise.all([c.before ? (skipBefore ? "{}" : blobText(env, up, c.before)) : null, c.after ? blobText(env, up, c.after) : null]);
@@ -756,7 +758,7 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
       const err = await checkMapsFile(env, up, c.path, c.after, commitSha);
       if (err) problems.push(err);
     }
-    if (d.after !== null && (kind === "region" || kind === "pin" || kind === "access" || kind === "categories" || kind === "pinmaps")) {
+    if (d.after !== null && schema) {
       let data: unknown;
       try {
         data = JSON.parse(d.after);
@@ -764,7 +766,7 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
         problems.push(`${c.path} isn't valid JSON.`);
         continue;
       }
-      const err = schemaError(kind === "region" ? validateRegion : kind === "pin" ? validatePin : kind === "access" ? validateAccess : kind === "pinmaps" ? validatePinMaps : validateCategories, data, c.path);
+      const err = schemaError(schema, data, c.path);
       if (err) problems.push(err);
     }
   }
@@ -811,10 +813,7 @@ async function proxy(req: Request, env: Env, up: Upstream, path: string, url: UR
   if (method === "POST" && ["/git/blobs", "/git/trees", "/git/commits"].includes(rest)) {
     if (!canWriteAnything(actor)) throw new HttpError(403, "You can look around, but you don't have permission to change anything.");
     if (rest === "/git/blobs") {
-      const len = Number(req.headers.get("Content-Length") ?? NaN);
-      if (len > MAX_BLOB_REQUEST) throw new HttpError(413, "That upload part is too big.");
-      const body = await req.text();
-      if (body.length > MAX_BLOB_REQUEST) throw new HttpError(413, "That upload part is too big.");
+      const { text: body } = await readCapped(req, MAX_BLOB_REQUEST, "That upload part is too big.", (s) => s.length);
       return pass(await gh(env, up, `${base}/git/blobs`, { method: "POST", body }));
     }
     const body = await readObject(req);
@@ -891,8 +890,8 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     if (req.method === "DELETE" && (m = /^\/waiting\/([^/]+)$/.exec(p))) return withCors(await dismissWaiting(req, env, up, decodeParam(m[1])));
     // Not wrapped in withCors: copying the response would lose its WebSocket.
     if (req.method === "GET" && p === "/editing/live") return await editingLive(req, env, up);
-    if (p === "/proposals" || p.startsWith("/proposals/")) return withCors((await suggestions(req, env, up, p))!);
-    if (p === "/comments" || p.startsWith("/comments/")) return withCors((await commentRoutes(req, env, up, p))!);
+    if (p === "/proposals" || p.startsWith("/proposals/")) return withCors(await suggestions(req, env, up, p));
+    if (p === "/comments" || p.startsWith("/comments/")) return withCors(await commentRoutes(req, env, up, p));
     if (p.startsWith("/gh/")) return withCors(await proxy(req, env, up, p.slice(3), url));
     if (p === "/") return new Response("World globe admin API. Sign in from the admin page.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     throw new HttpError(404, "Not found.");
