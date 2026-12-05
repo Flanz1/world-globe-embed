@@ -17,12 +17,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { joinParts } from "../lib/process.ts";
 import { contentPaths } from "../lib/paths.ts";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
@@ -38,7 +39,7 @@ function check(name, ok, detail = "") {
 
 const dir = mkdtempSync(path.join(tmpdir(), "wge-upload-"));
 copyRepo(dir);
-execFileSync("npm", ["run", "build"], { cwd: dir, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 
 let file = process.env.UPLOAD_FILE;

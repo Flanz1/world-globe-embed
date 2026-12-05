@@ -1,0 +1,133 @@
+/**
+ * The embed's own UI colours (corner buttons, legend, pin and region cards, ruler). Map, region and pin colours are
+ * data and never change with the theme.
+ *
+ * Every UI colour comes from four base tokens on <html>: --wge-bg (panel colour), --wge-on (text and icons),
+ * --wge-accent and --wge-on-accent. The rest (translucent panels, muted text, hover, lines) are mixed from them, so
+ * changing a base token restyles everything.
+ *
+ * Where the theme comes from, strongest first:
+ *   1. ?theme=dark|light pins the mode; ?accent=, ?panel=, ?text= pin those colours (hex, `#` written as %23).
+ *   2. A `{ type: "wge-theme", ... }` message from the page around the iframe (see docs/obsidian-theme.md), so the
+ *      embed matches the Obsidian theme exactly and follows it when the reader switches.
+ *   3. Otherwise the reader's light/dark setting (prefers-color-scheme).
+ *
+ * No DOM here: boot.ts applies what these functions return.
+ */
+
+export type EmbedTheme = "auto" | "dark" | "light";
+
+/** Base tokens a page or the URL may set. */
+export interface ThemeColours {
+  /** Panel colour (#rrggbb). */
+  panel?: string;
+  /** Text and icon colour. */
+  text?: string;
+  accent?: string;
+}
+
+/** "dark", "light" or "auto" ("page" and "system" are accepted for "auto"); undefined for anything else. */
+export function parseTheme(v: string | null | undefined): EmbedTheme | undefined {
+  const s = v?.trim().toLowerCase();
+  if (s === "dark" || s === "light") return s;
+  if (s === "auto" || s === "page" || s === "system") return "auto";
+  return undefined;
+}
+
+const byte = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
+
+/**
+ * A colour from a URL or a message as #rrggbb, or undefined. Accepts #rgb, #rrggbb (alpha is dropped) and the
+ * rgb()/rgba() strings getComputedStyle returns. Anything else (names, var(), url()) is rejected, so the value is
+ * always safe to put in a style.
+ */
+export function parseColour(v: unknown): string | undefined {
+  if (typeof v !== "string" || v.length > 64) return undefined;
+  const s = v.trim().toLowerCase();
+  const hex = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
+  if (hex) {
+    const h = hex[1];
+    return h.length <= 4 ? `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}` : `#${h.slice(0, 6)}`;
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/.exec(s);
+  if (rgb) return `#${byte(+rgb[1])}${byte(+rgb[2])}${byte(+rgb[3])}`;
+  return undefined;
+}
+
+/** Relative luminance (WCAG) of a #rrggbb colour. */
+export function luminance(hex: string): number {
+  const c = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+/** WCAG contrast ratio of two #rrggbb colours. */
+export const contrastRatio = (a: string, b: string): number => {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+};
+
+/** Near-black or white, whichever reads better on `bg`. */
+export const onColour = (bg: string): string => (contrastRatio(bg, "#1b1812") >= contrastRatio(bg, "#ffffff") ? "#1b1812" : "#ffffff");
+
+/** "dark" or "light": which a panel colour looks like. */
+export const modeOf = (panel: string): "dark" | "light" => (luminance(panel) > 0.18 ? "light" : "dark");
+
+/** Inline custom properties for the given colours (only the ones that are set). */
+export function themeVars(c: ThemeColours): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (c.panel) out["--wge-bg"] = c.panel;
+  if (c.text) out["--wge-on"] = c.text;
+  if (c.accent) {
+    out["--wge-accent"] = c.accent;
+    out["--wge-on-accent"] = onColour(c.accent);
+  }
+  return out;
+}
+
+/** Reads ?theme=, ?accent=, ?panel=, ?text=. */
+export function themeParams(search: string): { theme?: EmbedTheme; colours: ThemeColours } {
+  const q = new URLSearchParams(search);
+  const colours: ThemeColours = {};
+  for (const k of ["panel", "text", "accent"] as const) {
+    const v = parseColour(q.get(k));
+    if (v) colours[k] = v;
+  }
+  return { theme: parseTheme(q.get("theme")), colours };
+}
+
+/** A `wge-theme` message from the page around the embed, checked field by field (it comes from any origin). */
+export function parseThemeMessage(d: unknown): { theme?: "dark" | "light"; colours: ThemeColours } | null {
+  if (!d || typeof d !== "object" || (d as { type?: unknown }).type !== "wge-theme") return null;
+  const m = d as Record<string, unknown>;
+  const t = parseTheme(typeof m.theme === "string" ? m.theme : undefined);
+  const colours: ThemeColours = {};
+  for (const k of ["panel", "text", "accent"] as const) {
+    const v = parseColour(m[k]);
+    if (v) colours[k] = v;
+  }
+  return { ...(t === "dark" || t === "light" ? { theme: t } : {}), colours };
+}
+
+const DARK = "--wge-bg:#14120e;--wge-on:#f3ead8;--wge-accent:#c9a94e;--wge-on-accent:#1b1812";
+const LIGHT = "--wge-bg:#fcf9f3;--wge-on:#1f1b14;--wge-accent:#8a6a1f;--wge-on-accent:#ffffff";
+
+/**
+ * Base tokens for each mode and the colours mixed from them. html[data-wge-theme] is "dark", "light" or "auto";
+ * inline --wge-* properties on <html> (from the URL or the page) win over all of these.
+ */
+export const THEME_CSS =
+  `:root{${DARK};` +
+  "--wge-panel:color-mix(in srgb,var(--wge-bg) 80%,transparent);" +
+  "--wge-solid:color-mix(in srgb,var(--wge-bg) 92%,transparent);" +
+  "--wge-chip:color-mix(in srgb,var(--wge-bg) 66%,transparent);" +
+  "--wge-muted:color-mix(in srgb,var(--wge-on) 72%,var(--wge-bg));" +
+  "--wge-off:color-mix(in srgb,var(--wge-on) 50%,var(--wge-bg));" +
+  "--wge-hover:color-mix(in srgb,var(--wge-on) 12%,transparent);" +
+  "--wge-line:color-mix(in srgb,var(--wge-on) 18%,transparent);" +
+  "--wge-pressed:color-mix(in srgb,var(--wge-accent) 24%,transparent);" +
+  "--wge-blur:blur(6px)}" +
+  `:root[data-wge-theme=light]{${LIGHT}}` +
+  `@media (prefers-color-scheme:light){:root[data-wge-theme=auto]{${LIGHT}}}`;

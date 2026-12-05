@@ -60,7 +60,7 @@ ids.forEach((id, i) => {
     JSON.stringify({ $schema: "../../schema/region.schema.json", type: "Feature", id, properties: { slot: SLOT.slug, map: MAP.id, color: "#c0392b", fillOpacity: 0.3, label: true, partLabels: [`P ${i}`], created: "2026-11-12T12:00:00Z", createdBy: ME, updated: "2026-11-12T12:00:00Z", updatedBy: ME }, geometry: { type: "Polygon", coordinates: [box(w, s, w + 8, s + 10)] } }, null, 2) + "\n",
   );
 });
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };
 const DIST = path.join(dir, "dist");

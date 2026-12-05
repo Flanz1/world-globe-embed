@@ -50,7 +50,7 @@ const w = (f) => writeFileSync(path.join(dir, `content/regions/${f.id}.json`), J
 w(mk("country", [100, -56, 120, -36], { color: "#00e5ff" }));
 w(mk("faith", [90, -60, 112, -30], { color: "#ff9100" }));
 w(mk("culture", [108, -60, 130, -30], { color: "#d500f9" }));
-execFileSync("npm", ["run", "build"], { cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 console.log(`Fixture: ${dir}`);
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };
