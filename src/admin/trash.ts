@@ -4,10 +4,11 @@
  * save that puts the file back as it was before the delete, created by the same person as before. After
  * TRASH_DAYS days an item just drops off the list.
  */
-import { stringifyCompact } from "../shared/json.ts";
+import { serialize } from "../shared/json.ts";
 import { TRASH_DAYS, timeLeft, trashItems, trashSince, type TrashItem } from "../shared/trash.ts";
 import type { HistoryEntry } from "../shared/history.ts";
 import { h } from "./dom.ts";
+import { stamp } from "./helpers.ts";
 import type { GitHub } from "./github.ts";
 import { modal } from "./region-dialogs.ts";
 import { account, currentUser, refusal } from "./session.ts";
@@ -21,7 +22,6 @@ export interface TrashOptions {
 const PAGE = 20;
 /** At most this many pages of saves (the last few days are far fewer saves than this). */
 const MAX_PAGES = 15;
-const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const when = (s: string) => new Date(s).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 type Json = { properties?: Record<string, unknown> } & Record<string, unknown>;
@@ -39,7 +39,7 @@ export function restoredFile(text: string): string | null {
   if (!f.properties.createdBy && currentUser()?.owner) f.properties.createdBy = account();
   f.properties.updatedBy = account();
   f.properties.updated = stamp();
-  return stringifyCompact(f) + "\n";
+  return serialize(f);
 }
 
 async function loadEntries(gh: GitHub, since: string): Promise<HistoryEntry[]> {

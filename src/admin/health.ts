@@ -4,8 +4,8 @@
  * Groups with a problem come first and start open; groups with only notices start closed; checks that
  * found nothing are named in one closing line.
  */
-import { h } from "./dom.ts";
-import { $ } from "./dom.ts";
+import { $, h } from "./dom.ts";
+import { plural } from "./helpers.ts";
 import { HEALTH_CHECKS, checkHealth, groupIssues, type HealthIssue } from "../shared/health.ts";
 import { categories } from "./categories.ts";
 import { pinMaps } from "./pinmaps.ts";
@@ -24,8 +24,6 @@ export interface HealthDeps {
 let deps: HealthDeps;
 export const initHealth = (d: HealthDeps) => void (deps = d);
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** Draws the tab's list and the count on the tab button. `checked` shows "Checked just now" after a press of Check again. */
 export function renderHealth(checked = false): void {
   const panel = $("#tab-health");
@@ -40,10 +38,10 @@ export function renderHealth(checked = false): void {
   // The rail item keeps its icon and name; only the small count pill on its icon changes.
   btn.querySelector(".nav-badge")?.remove();
   if (issues.length) btn.append(h("span", { className: `nav-badge ${problems ? "error" : "warn"}`, textContent: String(issues.length), ariaHidden: "true" }));
-  const count = problems && notices ? `${plural(problems, "problem", "problems")}, ${plural(notices, "notice", "notices")}` : problems ? plural(problems, "problem", "problems") : plural(notices, "notice", "notices");
+  const count = problems && notices ? `${plural(problems, "problem")}, ${plural(notices, "notice")}` : problems ? plural(problems, "problem") : plural(notices, "notice");
   btn.setAttribute("aria-label", issues.length ? `Health, ${count}` : "Health");
 
-  const summary = !loaded ? "Loading…" : !issues.length ? "✓ All clear · nothing to fix" : [problems ? `✕ ${plural(problems, "problem", "problems")}` : "", notices ? `! ${plural(notices, "notice", "notices")}` : ""].filter(Boolean).join(" · ");
+  const summary = !loaded ? "Loading…" : !issues.length ? "✓ All clear · nothing to fix" : [problems ? `✕ ${plural(problems, "problem")}` : "", notices ? `! ${plural(notices, "notice")}` : ""].filter(Boolean).join(" · ");
 
   // Groups holding a problem first (open), then notice-only groups (closed).
   const groups = groupIssues(issues);
