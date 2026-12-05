@@ -40,7 +40,8 @@ const EDITOR_CUT = ["src/admin/regions.ts", "src/admin/session.ts", "src/admin/c
  *
  * roots: the entry files its page or process loads (GROUPS names or repo paths). A suite whose roots
  *        include EDITOR is an editor suite: the import graph is cut at EDITOR_CUT for it.
- * weight: optional rough runtime (higher = slower, default 1); the runner starts slow suites first.
+ * weight: optional rough runtime, about seconds/15 on a CI job (default 1); the runner starts slow suites first
+ *         and CI splits the jobs by it (shard). Refresh from the PASS lines of a full run when they drift.
  * cut:    optional comma-separated files to cut the import graph at (changes there don't select the
  *         suite), for suites that load a page but test only part of it. Editor suites default to EDITOR_CUT.
  *
