@@ -157,6 +157,28 @@ export function select(files) {
   return ALL.filter((s) => out.has(s));
 }
 
+/**
+ * Splits suites into at most maxShards groups of about equal runtime, for parallel CI jobs.
+ * A suite's cost is its weight plus SETUP (the fixture copy and build every suite does). Groups aim at
+ * `target` cost each, so a few small suites stay in one job instead of paying a job's start-up each.
+ * Longest-first into the cheapest group. Returns groups of names, each slowest first; [] for no suites.
+ */
+export const SETUP = 1;
+export function shard(names, maxShards = 8, target = 20) {
+  const weight = Object.fromEntries(EVERY.map((s) => [s.name, s.weight]));
+  const cost = (n) => (weight[n] ?? 1) + SETUP;
+  const sorted = [...names].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));
+  const total = sorted.reduce((t, n) => t + cost(n), 0);
+  const k = Math.max(0, Math.min(maxShards, sorted.length, Math.ceil(total / target)));
+  const groups = Array.from({ length: k }, () => ({ cost: 0, names: [] }));
+  for (const n of sorted) {
+    const g = groups.reduce((a, b) => (b.cost < a.cost ? b : a));
+    g.names.push(n);
+    g.cost += cost(n);
+  }
+  return groups.map((g) => g.names);
+}
+
 if (process.argv[1]?.endsWith("select.mjs")) {
   const base = process.argv[2] ?? "origin/main";
   const files = execFileSync("git", ["diff", "--name-only", `${base}...HEAD`], { encoding: "utf8" }).split("\n").filter(Boolean);

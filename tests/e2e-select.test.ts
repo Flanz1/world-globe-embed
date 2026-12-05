@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { select, ALL, GROUPS, QUARANTINED, readSuites } from "../scripts/e2e/select.mjs";
+import { select, shard, ALL, GROUPS, QUARANTINED, readSuites } from "../scripts/e2e/select.mjs";
 
 const E2E = path.resolve(import.meta.dirname, "../scripts/e2e");
 
@@ -73,5 +73,24 @@ describe("e2e suite registry (the header line of each scripts/e2e/<name>.mjs)", 
       expect(ALL).not.toContain(name);
       expect(select(["scripts/e2e/fixture.mjs"])).not.toContain(name);
     }
+  });
+});
+
+describe("e2e CI shards", () => {
+  it("puts every suite in exactly one job, at most maxShards jobs", () => {
+    const groups = shard(ALL, 6);
+    expect(groups.length).toBeGreaterThan(1);
+    expect(groups.length).toBeLessThanOrEqual(6);
+    expect(groups.flat().sort()).toEqual([...ALL].sort());
+  });
+  it("keeps a couple of small suites in one job", () => {
+    expect(shard(["header", "snackbar"])).toEqual([["header", "snackbar"]]);
+    expect(shard([])).toEqual([]);
+  });
+  it("balances jobs by weight", () => {
+    const w = Object.fromEntries(readSuites().map((s) => [s.name, s.weight + 1]));
+    const costs = shard(ALL, 6).map((g) => g.reduce((t, n) => t + w[n], 0));
+    const heaviest = Math.max(...Object.values(w));
+    expect(Math.max(...costs) - Math.min(...costs)).toBeLessThanOrEqual(heaviest);
   });
 });

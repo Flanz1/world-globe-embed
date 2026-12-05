@@ -5,7 +5,7 @@
  *
  *   node scripts/e2e/fixture.mjs   → prints the temp dir
  */
-import { cpSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -91,13 +91,39 @@ export function copyRepo(dir) {
   // public/ holds the real maps' tiles (tens of MB): link each map's folder instead of copying it.
   // The fixture's own map is written to a real public/maps/<id>/ beside the links.
   cpSync(path.join(ROOT, "public"), path.join(dir, "public"), { recursive: true, filter: (src) => !src.startsWith(path.join(ROOT, "public/maps/")) });
+  linkShared(dir);
+}
+
+/** Links the real maps' tile folders and node_modules into dir (skipping any that are already there). */
+function linkShared(dir) {
   mkdirSync(path.join(dir, "public/maps"), { recursive: true });
-  for (const m of readdirSync(path.join(ROOT, "public/maps"))) symlinkSync(path.join(ROOT, "public/maps", m), path.join(dir, "public/maps", m), "junction");
+  for (const m of readdirSync(path.join(ROOT, "public/maps"))) {
+    const to = path.join(dir, "public/maps", m);
+    if (!existsSync(to)) symlinkSync(path.join(ROOT, "public/maps", m), to, "junction");
+  }
   symlinkSync(path.join(ROOT, "node_modules"), path.join(dir, "node_modules"), "junction");
 }
 
-export async function makeFixture({ quiet = false } = {}) {
+/**
+ * Env var run.mjs sets to a ready-made fixture (built once per run with makeTemplate): makeFixture then copies it
+ * instead of rendering and processing the test map again in every suite. The links are re-made, not copied.
+ */
+export const TEMPLATE_ENV = "E2E_FIXTURE_TEMPLATE";
+
+export async function makeTemplate() {
+  const dir = await makeFixture({ quiet: true, template: false });
+  writeFileSync(path.join(dir, ".e2e-template"), "");
+  return dir;
+}
+
+export async function makeFixture({ quiet = false, template = true } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "wge-e2e-"));
+  const from = template ? process.env[TEMPLATE_ENV] : "";
+  if (from && existsSync(path.join(from, ".e2e-template"))) {
+    cpSync(from, dir, { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() && path.basename(src) !== ".e2e-template" });
+    linkShared(dir);
+    return dir;
+  }
   copyRepo(dir);
 
   await sharp(Buffer.from(mapSvg())).png().toFile(path.join(dir, "content/incoming", `${MAP.id}.png`));

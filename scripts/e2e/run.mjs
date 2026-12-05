@@ -11,7 +11,7 @@
  * Exits non-zero if any suite fails.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, createWriteStream, readFileSync } from "node:fs";
+import { mkdirSync, createWriteStream, lstatSync, readdirSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Slowest first, so the long ones start immediately and short ones fill the gaps.
 import { ALL, QUARANTINED, select } from "./select.mjs";
+import { TEMPLATE_ENV, makeTemplate } from "./fixture.mjs";
 
 const args = process.argv.slice(2);
 let jobs = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
@@ -54,6 +55,28 @@ const MAX_RETRIES = Number(process.env.E2E_MAX_RETRIES ?? 3);
 const LOGS = path.resolve(".e2e/logs");
 mkdirSync(LOGS, { recursive: true });
 const t00 = Date.now();
+
+// Every suite starts from the same fixture (test map rendered and processed, test regions written): make it once
+// and let each suite copy it (fixture.mjs, TEMPLATE_ENV) instead of re-running the map pipeline per suite.
+let template = "";
+if (suites.length > 1 && !process.env[TEMPLATE_ENV]) {
+  try {
+    template = await makeTemplate();
+    process.env[TEMPLATE_ENV] = template;
+    console.log(`Shared fixture ready in ${((Date.now() - t00) / 1000).toFixed(1)}s`);
+  } catch (e) {
+    console.log(`Shared fixture failed, each suite makes its own: ${e.message}`);
+  }
+}
+process.on("exit", () => {
+  // Unlink node_modules / map links first so removing the copy can never reach into the real folders.
+  if (!template) return;
+  try {
+    const links = [path.join(template, "node_modules"), ...readdirSync(path.join(template, "public/maps")).map((m) => path.join(template, "public/maps", m))];
+    for (const l of links) if (lstatSync(l).isSymbolicLink()) unlinkSync(l);
+    rmSync(template, { recursive: true, force: true });
+  } catch { /* temp dir: the OS cleans it up */ }
+});
 const results = [];
 
 function runSuite(name, index) {
