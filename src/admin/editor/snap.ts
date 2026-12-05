@@ -7,7 +7,7 @@
  * model.ts; a point is compared with the copy of a ring nearest to it, so snapping works across the
  * antimeridian and in every copy of the wrapped map.
  */
-import { douglasPeuckerIndices, simplifyRing, type Position } from "../../shared/geo.ts";
+import { douglasPeuckerIndices, posKey, simplifyRing, type Position } from "../../shared/geo.ts";
 import type { Parts, VRef } from "./model.ts";
 
 /** A ring that can be snapped to: one of the region's own rings, or a neighbouring region's. */
@@ -395,8 +395,7 @@ export function followBorders(
 
 /* ── Attached (glued) vertices: vertices of the region's own rings that sit on the same spot ── */
 
-/** A key for a position, the same in every copy of the map (longitude taken modulo 360). */
-export const posKey = ([x, y]: Position): string => `${Math.round((((x % 360) + 360) % 360) * 1e6) % 360000000}:${Math.round(y * 1e6)}`;
+export { posKey };
 
 /** Every vertex, grouped by position. */
 export function vertexIndex(parts: Parts): Map<string, VRef[]> {

@@ -44,7 +44,7 @@ import {
   type LegendEntry,
   type RegionFeature,
 } from "../../shared/region.ts";
-export { partAnchor } from "../../shared/geo.ts";
+export { partAnchor, pointSegmentDistance } from "../../shared/geo.ts";
 
 /** parts[p][0] is part p's outer ring, parts[p][1..] its holes. */
 export type Parts = Ring[][];
@@ -333,15 +333,6 @@ export function fullyChosenRings(parts: Parts, refs: readonly VRef[]): { p: numb
   const out: { p: number; r: number }[] = [];
   parts.forEach((rings, p) => rings.forEach((ring, r) => ring.length && count.get(`${p}:${r}`) === ring.length && out.push({ p, r })));
   return out;
-}
-
-/** Distance from point (px, py) to the segment (ax, ay)-(bx, by), in the units of the arguments. */
-export function pointSegmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len2 = dx * dx + dy * dy;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
 /**

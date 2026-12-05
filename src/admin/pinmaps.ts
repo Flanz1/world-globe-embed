@@ -5,7 +5,7 @@
  * who may create regions can organise them, and the admin API enforces the same (src/shared/access.ts). Every change
  * is one commit made on a fresh copy of the file, so two people saving at once don't overwrite each other.
  */
-import { CATEGORY_NAME_MAX, childrenOf, cleanName, moveTargets, pathName } from "../shared/categories.ts";
+import { CATEGORY_NAME_MAX, childrenOf, pathName } from "../shared/categories.ts";
 import {
   PINMAPS_PATH,
   PINMAP_NAME_MAX,
@@ -29,10 +29,11 @@ import {
 } from "../shared/pinmaps.ts";
 import type { Category } from "../shared/categories.ts";
 import { folderIcon, h } from "./dom.ts";
-import { GitHubError, type GitHub } from "./github.ts";
-import { hasPendingSaves, optimistic } from "./optimistic.ts";
+import { askFolderName, confirmDeleteFolder, moveFolderDialog, readFolderFile, saveFolderFile, type FolderFile } from "./folder-dialogs.ts";
+import type { GitHub } from "./github.ts";
+import { hasPendingSaves } from "./optimistic.ts";
 import { confirmBox, modal } from "./region-dialogs.ts";
-import { can, refusal } from "./session.ts";
+import { can } from "./session.ts";
 
 export interface PinMapsDeps {
   gh: () => GitHub;
@@ -47,72 +48,31 @@ export const pinMaps = (): PinMapsFile => current;
 export const initPinMaps = (d: PinMapsDeps) => void (deps = d);
 export const canOrganise = () => can("regions");
 
-async function read(gh: GitHub): Promise<PinMapsFile> {
-  try {
-    const f = JSON.parse(await gh.readText(PINMAPS_PATH)) as PinMapsFile;
-    return Array.isArray(f?.folders) && Array.isArray(f?.maps) ? f : emptyPinMaps();
-  } catch (e) {
-    if (e instanceof GitHubError && e.status !== 404) throw e;
-    return emptyPinMaps();
-  }
-}
+const file: FolderFile<PinMapsFile> = {
+  path: PINMAPS_PATH,
+  empty: emptyPinMaps,
+  valid: (f) => Array.isArray(f?.folders) && Array.isArray(f?.maps),
+  serialize: serializePinMaps,
+  get: () => current,
+  set: (f) => void (current = f),
+  gh: () => deps.gh(),
+  render: () => deps.render(),
+};
+
+const read = (gh: GitHub): Promise<PinMapsFile> => readFolderFile(file, gh);
 
 export async function loadPinMaps(): Promise<void> {
   const fresh = await read(deps.gh());
   if (!hasPendingSaves()) current = fresh;
 }
 
-/**
- * Applies the change on screen at once and commits it in the background (see optimistic.ts). The commit
- * edits a fresh copy of the file, so changes someone else made meanwhile are kept.
- */
-async function save(label: string, edit: (f: PinMapsFile) => PinMapsFile): Promise<void> {
-  let next = current;
-  await optimistic<PinMapsFile>({
-    label,
-    check: () => {
-      next = edit(current);
-      const why = refusal({ path: PINMAPS_PATH, before: serializePinMaps(current), after: serializePinMaps(next) });
-      return why && `Can't ${label[0].toLowerCase()}${label.slice(1)}: ${why}`;
-    },
-    apply: () => {
-      const before = current;
-      current = next;
-      return before;
-    },
-    undo: (before) => void (current = before),
-    render: deps.render,
-    commit: () => deps.gh().commit(label, async () => [{ path: PINMAPS_PATH, content: serializePinMaps(edit(await read(deps.gh()))) }]),
-  });
-}
+const save = (label: string, edit: (f: PinMapsFile) => PinMapsFile): Promise<void> => saveFolderFile(file, label, edit);
 
 /* ── Dialogs ── */
 
-function askName(title: string, ok: string, initial: string, max: number, problem: (name: string) => string | null, then: (name: string) => void): void {
-  const m = modal(title);
-  const input = h("input", { type: "text", value: initial, maxLength: max, autocomplete: "off", ariaLabel: "Name", dataset: { field: "pinmap-name" } });
-  const err = h("p", { className: "error small", ariaLive: "polite" });
-  const go = h("button", { type: "submit", textContent: ok, dataset: { action: "confirm-pinmap" } });
-  const form = h("form", { className: "dlg-body" }, h("label", {}, "Name ", input), err);
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const p = problem(input.value);
-    if (p) {
-      err.textContent = p;
-      return;
-    }
-    m.close();
-    then(cleanName(input.value));
-  });
-  m.body.append(form);
-  m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
-  go.addEventListener("click", (e) => {
-    e.preventDefault();
-    form.requestSubmit();
-  });
-  input.focus();
-  input.select();
-}
+const NAME_DIALOG = { aria: "Name", field: "pinmap-name", action: "confirm-pinmap" };
+const askName = (title: string, ok: string, initial: string, max: number, problem: (name: string) => string | null, then: (name: string) => void): void =>
+  askFolderName(NAME_DIALOG, title, ok, initial, max, problem, then);
 
 export function newFolder(parent: string | null = null): void {
   if (!canOrganise()) return;
@@ -127,39 +87,20 @@ export function renameFolder(k: Category): void {
 
 export function moveFolder(k: Category): void {
   if (!canOrganise()) return;
-  const m = modal(`Move folder "${k.name}"`);
-  const here = k.parent ?? "";
-  const sel = h(
-    "select",
-    { ariaLabel: "Move into", dataset: { field: "folder-parent" } },
-    h("option", { value: "", textContent: "Top level", selected: !here }),
-    ...moveTargets(treeOf(current), k.id).map((t) => h("option", { value: t.id, textContent: pathName(treeOf(current), t.id), selected: t.id === here })),
+  moveFolderDialog(
+    k,
+    treeOf(current),
+    k.parent ?? "",
+    (to) => folderNameProblem(current, k.name, k.id, to),
+    (to) => void save(`Move pin folder ${k.name} to ${to ? pathName(treeOf(current), to) : "the top level"}`, (f) => moveFolderEdit(f, k.id, to)),
   );
-  const err = h("p", { className: "error small", ariaLive: "polite" });
-  const go = h("button", { type: "button", textContent: "Move", dataset: { action: "confirm-move-folder" } });
-  go.addEventListener("click", () => {
-    const to = sel.value || null;
-    if ((to ?? "") === here) return m.close();
-    const clash = folderNameProblem(current, k.name, k.id, to);
-    if (clash) {
-      err.textContent = clash;
-      return;
-    }
-    m.close();
-    void save(`Move pin folder ${k.name} to ${to ? pathName(treeOf(current), to) : "the top level"}`, (f) => moveFolderEdit(f, k.id, to));
-  });
-  m.body.append(h("div", { className: "dlg-body" }, h("label", {}, "Move into ", sel), err));
-  m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
 }
 
 export async function removeFolder(k: Category): Promise<void> {
   if (!canOrganise()) return;
   const n = k.regions.length;
   const sub = childrenOf(treeOf(current), k.id).length;
-  const parts = [`"${k.name}" will be deleted.`];
-  if (n) parts.push(`Its ${n === 1 ? "pin map isn't" : `${n} pin maps aren't`} deleted: ${n === 1 ? "it goes" : "they go"} back to "Not in a folder".`);
-  if (sub) parts.push(`The ${sub === 1 ? "folder" : `${sub} folders`} inside ${sub === 1 ? "it moves" : "move"} up a level.`);
-  if (await confirmBox("Delete folder?", parts.join(" "), "Delete folder", "Cancel", true)) await save(`Delete pin folder ${k.name}`, (f) => removeFolderEdit(f, k.id));
+  if (await confirmDeleteFolder(k.name, n, sub, "pin map", '"Not in a folder"')) await save(`Delete pin folder ${k.name}`, (f) => removeFolderEdit(f, k.id));
 }
 
 export const shift = (k: Category, by: -1 | 1): Promise<void> => save(`Move pin folder ${k.name} ${by < 0 ? "up" : "down"}`, (f) => shiftFolder(f, k.id, by));

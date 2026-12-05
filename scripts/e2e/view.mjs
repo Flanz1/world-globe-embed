@@ -2,7 +2,7 @@
 /**
  * Browser checks for the slot's default view (globe or flat map), in headless Chromium.
  *
- *   npm run e2e:view
+ *   npm run e2e -- view
  *
  * 1. Embeds: a slot with view "flat" opens flat (no Three.js), ?view=globe overrides it, and the
  *    corner switch shows on plain slot embeds and swaps the view.
@@ -12,37 +12,23 @@
  *
  * Screenshots and report.json go to .e2e/view/. Exits non-zero if any check fails.
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture, SLOT } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 
 import { port } from "./ports.mjs";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/view");
 const BRANCH = "test/region-overlays";
 const SITE = `http://localhost:${port(4173)}`;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: the alignment slot defaults to the flat map ── */
 const dir = await makeFixture({ quiet: true });
@@ -54,17 +40,9 @@ execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const site = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const ready = (frame) => frame.waitForFunction(() => ["hires", "interactive", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: 30000 });
+const browser = await launchBrowser();
 const isFlat = (frame) => frame.evaluate(() => document.documentElement.classList.contains("flatview"));
 
 /* ═════════════ 1. Embeds ═════════════ */
@@ -175,7 +153,4 @@ await step(A, "default view in the preview", async () => {
 
 await browser.close();
 site.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed. Screenshots: ${OUT}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);

@@ -1,23 +1,19 @@
 // e2e-suite: roots=EDITOR weight=1
 /**
- * Panning the editor map (npm run e2e:pan): while the map is dragged the last frame is slid across the canvas;
+ * Panning the editor map (npm run e2e -- pan): while the map is dragged the last frame is slid across the canvas;
  * it must differ from the start, and once the pointer rests (and after release) the canvas must equal a fresh full repaint.
  */
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { SLOT, MAP, makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
 import { pickRegion } from "./regions-ui.mjs";
+import { editorCall, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
 const VERTS = 400;
 const BRANCH = "test/pan";
 
@@ -43,16 +39,9 @@ const RID = REAL ?? "perf-test";
 const GRAB = REAL ? JSON.parse(readFileSync(path.join(dir, `content/regions/${REAL}.json`), "utf8")).geometry.coordinates.flat(JSON.parse(readFileSync(path.join(dir, `content/regions/${REAL}.json`), "utf8")).geometry.type === "Polygon" ? 1 : 2)[0] : ring[0];
 if (!REAL) writeFileSync(path.join(dir, "content/regions/perf-test.json"), JSON.stringify(region));
 execFileSync(...(process.env.PROFILE ? ["sh", ["-c", "npx vite build --minify false && npx tsx scripts/generate-pages.ts"]] : ["npm", ["run", "build"]]), { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };
 const DIST = path.join(dir, "dist");
-const server = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const server = serveDir(DIST, port(4173));
+const browser = await launchBrowser();
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
@@ -69,12 +58,11 @@ await page.waitForSelector("dialog.editor[open]", { state: "attached", timeout: 
 await page.waitForFunction(() => !!document.querySelector("dialog.editor")?.wgeEditor, null, { timeout: 240000 });
 console.log(`editor ready after ${((Date.now() - tOpen) / 1000).toFixed(1)} s`);
 await page.waitForTimeout(2500);
-const call = (fn, ...args) => page.evaluate(([fn, args]) => document.querySelector("dialog.editor").wgeEditor[fn](...args), [fn, args]);
+const call = editorCall(page);
 
 if (process.env.NOPREVIEW) await page.evaluate(() => { const f = document.querySelector('dialog.editor iframe'); f.contentWindow.postMessage = () => {}; });
 
-let failed = 0;
-const check = (name, ok, d = "") => { console.log(`${ok ? "✓" : "✗"} ${name}${d ? ` (${d})` : ""}`); if (!ok) failed++; };
+const { check, finish } = recorder();
 const snap = () => page.evaluate(() => document.querySelector("dialog.editor canvas.ed-canvas").toDataURL());
 const raf2 = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 await call("setView", GRAB[0], GRAB[1], 6);
@@ -102,4 +90,4 @@ check("release leaves exactly a full repaint", after === (await snap()));
 check("the settle repaint (pointer resting) is already the final picture", after === settled);
 await browser.close();
 server.close();
-process.exit(failed ? 1 : 0);
+await finish();

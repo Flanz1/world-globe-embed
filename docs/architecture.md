@@ -45,7 +45,7 @@ A **slot** (`content/slots.json`) is an embeddable address (`/v/<slot>/`) bound 
 
 ## Region rendering
 
-A region is parts (polygons) with colours, layers and optional labels. `region-paint.ts` decides what to paint (a colour per part, overlaps, contested land); `raster.ts` paints it on a 2D canvas. The same painter makes the globe overlay texture, the flat embed, admin thumbnails and the editor, so all of them trace the same shape the same way. Overlaps, borders and layer order are covered by `clash.ts`, `borders.ts`, `layers.ts` and `combine.ts`.
+A region is parts (polygons) with colours, layers and optional labels. `region-paint.ts` decides what to paint (a colour per part, overlaps, contested land); `raster.ts` paints it on a 2D canvas. The same painter makes the globe overlay texture, the flat embed, admin thumbnails and the editor, so all of them trace the same shape the same way. Overlaps, borders and combined regions are covered by `clash.ts`, `borders.ts` and `combine.ts`.
 
 ## The editor
 

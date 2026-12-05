@@ -1,0 +1,143 @@
+/**
+ * What every browser suite (and hand-run tool) in this folder has in common: a static server for the built fixture,
+ * the headless Chromium launch, the check recorder with its report.json / summary / exit-code tail, and the page
+ * helpers that are the same in every suite. A helper is not a suite (no `// e2e-suite:` line); a change here
+ * selects every suite (select.mjs RULES).
+ *
+ *   const { results, check, step, finish } = recorder({ grouped: true });  // check(group, name, ok, detail); flat: check(name, ok, detail)
+ *   const site = serveDir(DIST, port(4173));
+ *   const browser = await launchBrowser();                                  // { gl: false }: no software-GL flags
+ *   …
+ *   await browser.close(); site.close();
+ *   await finish(OUT);                                                      // writes OUT/report.json, prints "N/N checks passed", exits
+ *
+ * What differs between suites stays in the suite and is a parameter here (the report's shape, the extra browser
+ * flags, a commit wait's timeout, which admin tab a page opens on).
+ */
+import { createServer } from "node:http";
+import { existsSync, statSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+// Loaded here (not by the suites) so that ci-timeouts.mjs, which run.mjs preloads, patches the same module.
+const { chromium } = require("playwright");
+
+/**
+ * Records checks and prints them. Grouped suites call check(group, name, ok, detail) and print `✓ [group] name`;
+ * flat ones check(name, ok, detail). step(group, name, fn) (grouped only) runs one block of checks and records a
+ * failed check if it throws. finish(out, report) writes `out/report.json` (the results, or `report` when a suite
+ * adds more to it; none without `out`), prints `N/N checks passed` and the failed ones, and exits 1 if any check failed.
+ */
+export function recorder({ grouped = false } = {}) {
+  const results = [];
+  const check = grouped
+    ? (group, name, ok, detail = "") => {
+        results.push({ group, name, ok: !!ok, detail: String(detail) });
+        console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
+      }
+    : (name, ok, detail = "") => {
+        results.push({ name, ok: !!ok, detail: String(detail) });
+        console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
+      };
+  async function step(group, name, fn) {
+    try {
+      await fn();
+    } catch (e) {
+      check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
+    }
+  }
+  async function finish(out, report = results) {
+    if (out) await writeFile(path.join(out, "report.json"), JSON.stringify(report, null, 2));
+    const failed = results.filter((r) => !r.ok);
+    const list = failed.map((f) => `  ${f.group ? `[${f.group}] ` : ""}${f.name} ${f.detail}`).join("\n");
+    console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${list}` : ""}`);
+    process.exit(failed.length ? 1 : 0);
+  }
+  return { results, check, step, finish };
+}
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };
+
+/** Serves the built site in `dist` (no caching) on localhost:port; close() it when done. */
+export function serveDir(dist, port) {
+  return createServer(async (req, res) => {
+    let p = path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
+    if (!p.startsWith(dist) || !existsSync(p)) return res.writeHead(404).end();
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
+    res.end(await readFile(p));
+  }).listen(port, "localhost");
+}
+
+/** Headless Chromium with software GL (the embeds need WebGL). `gl: false` for suites that only drive the admin page. */
+export function launchBrowser({ gl = true, args = [] } = {}) {
+  return chromium.launch(gl ? { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", ...args] } : undefined);
+}
+
+/** A closed box as a ring: west, south, east, north. */
+export const box = (w, s, e, n) => [[w, s], [e, s], [e, n], [w, n], [w, s]];
+
+/** Waits until the embed (a page or frame) has drawn: it sets data-state on <html>. */
+export const ready = (pageOrFrame) => pageOrFrame.waitForFunction(() => ["hires", "interactive", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: 30000 });
+
+/** Calls a method of the open region editor (dialog.editor's wgeEditor) in the page. */
+export const editorCall = (page) => (fn, ...args) => page.evaluate(([fn, args]) => document.querySelector("dialog.editor").wgeEditor[fn](...args), [fn, args]);
+
+/** The parsed JSON file `p` on the mock's `branch`, or null. */
+export const branchReader = (mock, branch) => (p) => (mock.read(branch, p) ? JSON.parse(mock.read(branch, p).toString()) : null);
+
+/** waitCommit(page, n): until the mock has more than n commits (at most `timeout` ms), then `settle` ms for the page to react. */
+export const commitWaiter = (mock, { timeout = 15000, settle = 400 } = {}) => async (page, n) => {
+  const t0 = Date.now();
+  while (mock.log.length <= n && Date.now() - t0 < timeout) await page.waitForTimeout(100);
+  await page.waitForTimeout(settle);
+};
+
+/**
+ * adminPage(as, options) opens the admin page on `site` signed in as `as`, with GitHub and the admin API mocked, and
+ * resolves to { ctx, page, errors } (errors: page errors and console errors, except failed resource loads) once
+ * `wait` is on the page. Options: viewport, colorScheme, storage (localStorage entries to preset), tab ("regions")
+ * and wait (a selector that shows the tab has loaded). The suite passes `useAdminApi` itself: importing admin-api.mjs
+ * sets VITE_ADMIN_API, which must happen before the suite builds its fixture, and suites without an admin page
+ * must not get it.
+ */
+export function adminPages({ browser, mock, site, branch, useAdminApi }) {
+  return async function adminPage(as, { viewport = { width: 1440, height: 900 }, colorScheme, storage, tab = "regions", wait = "#regions .rrow" } = {}) {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme });
+    if (storage) await ctx.addInitScript((s) => Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)), storage);
+    await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
+    await useAdminApi(ctx, mock, { branch, as });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
+    await page.goto(`${site}/admin/#${tab}`);
+    await page.waitForSelector(wait, { timeout: 15000 });
+    return { ctx, page, errors };
+  };
+}
+
+/**
+ * open(as, options) for suites that call the admin API through the Worker handler (not through the admin page's
+ * GitHub calls): a page with `useAdminApi` mounted on `adminUrl`, resolving to { ctx, page, api, errors }. Options:
+ * viewport, colorScheme, mock (instead of the default one). `csp` collects Content-Security-Policy violations in
+ * window.__csp.
+ */
+export function apiPages({ browser, mock, adminUrl, useAdminApi, csp = false }) {
+  return async function open(as, { viewport = { width: 1440, height: 900 }, colorScheme, mock: m = mock } = {}) {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme });
+    if (csp) {
+      await ctx.addInitScript(() => {
+        window.__csp = [];
+        document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+      });
+    }
+    const handle = await useAdminApi(ctx, m, { branch: "main", as, adminUrl });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    return { ctx, page, api: handle, errors };
+  };
+}

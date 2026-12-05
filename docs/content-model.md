@@ -22,7 +22,7 @@ Accounts store the permanent numeric GitHub **id** next to the login, because lo
 
 - **Where it lives:** `slot`, `map`. Coordinates are `[lon, lat]` in the map image's own frame, not adjusted for pole padding or `shift` (viewers apply those; `shared/geo.ts` has `imageToGlobe`).
 - **Look:** `color`, `colorLabel`, `fillOpacity`, `label`, `description`, `nationalBorders`, `provinceBorders`.
-- **Parts (arrays indexed like the polygons):** `partLabels`, `partLabelHidden`, `partLocked`, `partContested`, `partOccupied`, `partLegend`. Parts are layers: a later part covers an earlier one (`shared/layers.ts`); where parts of different colours overlap the land is contested (`shared/clash.ts`, `region-paint.ts`). Colour folders group parts by colour (`colorLabel`, `partLegend`, `legend`, `legendTitle`).
+- **Parts (arrays indexed like the polygons):** `partLabels`, `partLabelHidden`, `partLocked`, `partContested`, `partOccupied`, `partLegend`. Parts are layers: a later part covers an earlier one; where parts of different colours overlap the land is contested (`shared/clash.ts`, `region-paint.ts`). Colour folders group parts by colour (`colorLabel`, `partLegend`, `legend`, `legendTitle`).
 - **Combining:** `linked`, `linkedNames` for a combined region that follows other regions.
 - **Showing other things in the embed:** `under` (regions drawn under this one), `underClip`, `underTitle`, `ownToggle`, `layerLabel`, `pinMaps`.
 - **Stamps:** `created`, `createdBy`, `updated`, `updatedBy`. `createdBy` decides who may edit or delete it (`shared/access.ts`).

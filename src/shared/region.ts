@@ -23,7 +23,6 @@ export const REGION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const REGION_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 export const DEFAULT_FILL_OPACITY = 0.35;
 export const NAME_MAX = 80;
-export const DESCRIPTION_MAX = 500;
 /** Most legend entries per region, and the longest legend label. */
 export const LEGEND_MAX = 96;
 export const LEGEND_LABEL_MAX = 60;
@@ -72,7 +71,6 @@ export function underFill(v: unknown): number | undefined {
 
 /** Most regions one region can show under it. */
 export const UNDER_MAX = 8;
-export const UNDER_TITLE_MAX = 40;
 
 export interface RegionProperties {
   /**

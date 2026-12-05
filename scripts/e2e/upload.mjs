@@ -3,16 +3,14 @@
  * Browser check for big admin uploads, in headless Chromium against the in-memory GitHub API, which
  * (like GitHub) refuses blob uploads over ~40 MB.
  *
- *   npm run e2e:upload                                   synthetic 20000 px JPEG (~20 MB)
- *   env UPLOAD_FILE=path/to/map.jpg npm run e2e:upload   your own file
+ *   npm run e2e -- upload                                  synthetic 20000 px JPEG (~20 MB)
+ *   env UPLOAD_FILE=path/to/map.jpg npm run e2e -- upload   your own file
  *
  * Checks that a file wider than 16384 px goes up in 8 MB parts plus a manifest, in one commit, with a
  * progress bar that moves; that its metadata is stripped; and that process-maps' joinParts puts the
  * parts back together into exactly the bytes that were sent. Nothing touches GitHub.
  */
-import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -26,16 +24,12 @@ import { contentPaths } from "../lib/paths.ts";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
+import { launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
-const { chromium } = require("playwright");
 const SITE = `http://localhost:${port(4177)}`;
 
-const results = [];
-function check(name, ok, detail = "") {
-  results.push({ name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
-}
+const { check, finish } = recorder();
 
 const dir = mkdtempSync(path.join(tmpdir(), "wge-upload-"));
 copyRepo(dir);
@@ -56,17 +50,10 @@ if (!file) {
 const size = statSync(file).size;
 console.log(`Uploading ${path.basename(file)}, ${(size / 1048576).toFixed(1)} MB`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4177), "localhost");
+const site = serveDir(DIST, port(4177));
 
 const mock = new MockGitHub({ root: dir });
-const browser = await chromium.launch();
+const browser = await launchBrowser({ gl: false });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
 await useAdminApi(ctx, mock);
@@ -125,6 +112,4 @@ check("metadata stripped", meta.exif === undefined && !back.includes("secret-gps
 
 await browser.close();
 site.close();
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} passed.`);
-process.exit(failed.length ? 1 : 0);
+await finish();

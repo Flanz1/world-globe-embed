@@ -2,7 +2,7 @@
 /**
  * Browser checks for layered parts and colour folders, in headless Chromium.
  *
- *   npm run e2e:layers
+ *   npm run e2e -- layers
  *
  * 1. Builds the e2e fixture (scripts/e2e/fixture.mjs) plus a few overlapping regions, with the admin
  *    page pointed at the branch test/layers.
@@ -21,8 +21,8 @@
  * Screenshots and report.json go to .e2e/layers/. Exits non-zero if any check fails.
  */
 import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -36,8 +36,8 @@ import { flatFit } from "../../src/shared/region.ts";
 
 import { port } from "./ports.mjs";
 import { pickRegion, partAct, openFolderMore, openPartRow } from "./regions-ui.mjs";
+import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
 const sharp = require("sharp");
 
 const OUT = path.resolve(".e2e/layers");
@@ -49,21 +49,9 @@ await mkdir(OUT, { recursive: true });
 const ONLY = (process.env.E2E_ONLY ?? "").split(",").filter(Boolean);
 const want = (g) => !ONLY.length || ONLY.includes(g);
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Test regions ── */
-const box = (w, s, e, n) => [[w, s], [e, s], [e, n], [w, n], [w, s]];
 const feature = (id, geometry, props) => ({
   $schema: "../../schema/region.schema.json",
   type: "Feature",
@@ -143,16 +131,7 @@ if (want("identity")) {
   }
 }
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };
-const serve = (root, port) =>
-  createServer(async (req, res) => {
-    const DIST = path.join(root, "dist");
-    let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-    if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-    if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-    res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-    res.end(await readFile(p));
-  }).listen(port, "localhost");
+const serve = (root, port) => serveDir(path.join(root, "dist"), port);
 const servers = [serve(dir, port(4173))];
 if (mainDir) servers.push(serve(mainDir, port(4175)));
 // Host page on another origin; src is a full URL on one of the two sites.
@@ -164,9 +143,7 @@ const host = createServer((req, res) => {
 <iframe id="embed" src="${ok ? src.replace(/"/g, "") : ""}" width="800" height="480" style="border:0;display:block" allow="fullscreen" title="region"></iframe></body></html>`);
 }).listen(port(4181), "127.0.0.1");
 
-const browser = await chromium.launch({
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-features=IsolateOrigins,site-per-process"],
-});
+const browser = await launchBrowser({ args: ["--disable-features=IsolateOrigins,site-per-process"] });
 
 // The first embed load in a run is cold (tiles, shaders, software GL) and can take well over 30 s on a slow
 // runner; later loads are warm. A page that never gets there still fails, just after the longer wait.
@@ -785,7 +762,4 @@ if (want("editor")) {
 await browser.close();
 for (const s of servers) s.close();
 host.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${failed.map((f) => `  [${f.group}] ${f.name} ${f.detail}`).join("\n")}` : ""}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);

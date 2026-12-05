@@ -2,7 +2,7 @@
 /**
  * Browser checks for regions, in headless Chromium (system Playwright, like `npm run measure`).
  *
- *   npm run e2e:regions
+ *   npm run e2e -- regions
  *
  * 1. Builds a throwaway copy of the repo with test content (scripts/e2e/fixture.mjs), with the admin
  *    page pointed at the branch test/region-overlays.
@@ -15,8 +15,7 @@
  * Screenshots and report.json go to .e2e/regions/. Exits non-zero if any check fails.
  */
 import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, statSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -27,8 +26,8 @@ import { checkGeometry } from "../../src/shared/geo.ts";
 
 import { port } from "./ports.mjs";
 import { pickRegion, openFolderMore, partAct, openPartRow } from "./regions-ui.mjs";
+import { launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
 const sharp = require("sharp");
 
 const OUT = path.resolve(".e2e/regions");
@@ -40,18 +39,7 @@ await mkdir(OUT, { recursive: true });
 const ONLY = (process.env.E2E_ONLY ?? "").split(",").filter(Boolean);
 const want = (g) => !ONLY.length || ONLY.includes(g);
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { results, check, step, finish } = recorder({ grouped: true });
 
 /* ── Build the fixture ── */
 const dir = await makeFixture({ quiet: true });
@@ -64,14 +52,7 @@ if (process.env.E2E_PROFILE) {
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const site = serveDir(DIST, port(4173));
 // Host page on another origin, tall enough to scroll, with the embed in the middle (like an Obsidian note).
 const host = createServer((req, res) => {
   const src = new URL(req.url, "http://x").searchParams.get("src") ?? "";
@@ -82,9 +63,7 @@ const host = createServer((req, res) => {
 <div style="height:2400px"></div></body></html>`);
 }).listen(port(4180), "127.0.0.1");
 
-const browser = await chromium.launch({
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-features=IsolateOrigins,site-per-process"],
-});
+const browser = await launchBrowser({ args: ["--disable-features=IsolateOrigins,site-per-process"] });
 
 /* ═════════════ 1. Embeds ═════════════ */
 
@@ -926,11 +905,4 @@ if (want("alignment")) await step("alignment", "landmark on a padded, shifted gl
 await browser.close();
 site.close();
 host.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify({ fixture: dir, results }, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed. Screenshots and report.json in ${OUT}/`);
-if (failed.length) {
-  console.log("Failed:");
-  for (const f of failed) console.log(`  ✗ [${f.group}] ${f.name}: ${f.detail}`);
-  process.exit(1);
-}
+await finish(OUT, { fixture: dir, results });
