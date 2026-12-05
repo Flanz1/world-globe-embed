@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { select, shard, ALL, GROUPS, QUARANTINED, readSuites } from "../scripts/e2e/select.mjs";
+import { select, shard, explain, runtimePackages, ALL, GROUPS, QUARANTINED, readSuites } from "../scripts/e2e/select.mjs";
 
 const E2E = path.resolve(import.meta.dirname, "../scripts/e2e");
 
@@ -92,5 +92,53 @@ describe("e2e CI shards", () => {
     const costs = shard(ALL, 6).map((g) => g.reduce((t, n) => t + w[n], 0));
     const heaviest = Math.max(...Object.values(w));
     expect(Math.max(...costs) - Math.min(...costs)).toBeLessThanOrEqual(heaviest);
+  });
+});
+
+describe("e2e selection that looks inside the change", () => {
+  const ctx = (before: Record<string, string>, after: Record<string, string>) => ({ before: (f: string) => before[f] ?? null, after: (f: string) => after[f] ?? null });
+  const pkg = (dev: Record<string, string>, extra: object = {}) => JSON.stringify({ name: "x", scripts: { build: "vite build" }, dependencies: { three: "^1.0.0" }, devDependencies: dev, ...extra });
+  const lock = (pkgs: Record<string, object>) => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { three: "^1" }, devDependencies: { vite: "^1", eslint: "^1", vitest: "^1" } }, ...pkgs } });
+
+  it("a lint / unit-test tool bump runs no suites", () => {
+    const before = { "package.json": pkg({ vite: "^1.0.0", eslint: "^9.0.0" }), "package-lock.json": lock({ "node_modules/vite": { version: "1.0.0" }, "node_modules/eslint": { version: "9.0.0", dependencies: { "only-eslint": "^1" } }, "node_modules/only-eslint": { version: "1.0.0" } }) };
+    const after = { "package.json": pkg({ vite: "^1.0.0", eslint: "^9.1.0" }), "package-lock.json": lock({ "node_modules/vite": { version: "1.0.0" }, "node_modules/eslint": { version: "9.1.0", dependencies: { "only-eslint": "^1" } }, "node_modules/only-eslint": { version: "1.1.0" } }) };
+    expect(select(["package.json", "package-lock.json"], ctx(before, after))).toEqual([]);
+  });
+  it("a bump of something the build uses, even deep down, runs every suite and says why", () => {
+    const tree = (v: string) => lock({ "node_modules/vite": { version: "1.0.0", dependencies: { rolldown: "^1" } }, "node_modules/rolldown": { version: v }, "node_modules/eslint": { version: "9.0.0" } });
+    const why = explain(["package-lock.json"], ctx({ "package-lock.json": tree("1.0.0") }, { "package-lock.json": tree("1.0.1") }));
+    expect([...why.keys()]).toEqual(ALL);
+    expect(why.get(ALL[0])?.[0]).toContain("rolldown 1.0.0 → 1.0.1");
+  });
+  it("a package both a tool and the build use counts as used", () => {
+    const tree = (v: string) => lock({ "node_modules/vite": { version: "1", dependencies: { shared: "^1" } }, "node_modules/eslint": { version: "9", dependencies: { shared: "^1" } }, "node_modules/shared": { version: v } });
+    expect(select(["package-lock.json"], ctx({ "package-lock.json": tree("1.0.0") }, { "package-lock.json": tree("1.0.1") }))).toEqual(ALL);
+  });
+  it("nested copies resolve the way Node finds them", () => {
+    const l = JSON.parse(lock({ "node_modules/vite": { version: "1", dependencies: { a: "^2" } }, "node_modules/vite/node_modules/a": { version: "2" }, "node_modules/a": { version: "1" }, "node_modules/eslint": { version: "9", dependencies: { a: "^1" } } }));
+    const r = runtimePackages(l);
+    expect(r.has("node_modules/vite/node_modules/a")).toBe(true);
+    expect(r.has("node_modules/a")).toBe(false);
+  });
+  it("package.json scripts or overrides changing, or no way to compare, runs every suite", () => {
+    expect(select(["package.json"], ctx({ "package.json": pkg({}) }, { "package.json": pkg({}, { overrides: { x: "1" } }) }))).toEqual(ALL);
+    expect(select(["package.json"])).toEqual(ALL);
+    expect(select(["package-lock.json"], ctx({}, {}))).toEqual(ALL);
+  });
+  it("a suite whose header only changed its weight doesn't run; any other change does", () => {
+    const f = "scripts/e2e/view.mjs";
+    const body = "\nconsole.log(1);\n";
+    expect(select([f], ctx({ [f]: "// e2e-suite: roots=VIEWER weight=2" + body }, { [f]: "// e2e-suite: roots=VIEWER weight=3" + body }))).toEqual([]);
+    expect(select([f], ctx({ [f]: "// e2e-suite: roots=VIEWER weight=2" + body }, { [f]: "// e2e-suite: roots=VIEWER,ADMIN weight=3" + body }))).toEqual(["view"]);
+    expect(select([f], ctx({ [f]: "// e2e-suite: roots=VIEWER weight=2" + body }, { [f]: "// e2e-suite: roots=VIEWER weight=2\nconsole.log(2);\n" }))).toEqual(["view"]);
+    expect(select([f])).toEqual(["view"]);
+  });
+  it("lint config needs no e2e", () => {
+    expect(select(["eslint.config.js"])).toEqual([]);
+  });
+  it("explain names the file that picked each suite", () => {
+    const why = explain(["src/admin/editor/snap.ts"]);
+    expect(why.get("snap")).toEqual(["src/admin/editor/snap.ts (imported by its page)"]);
   });
 });
