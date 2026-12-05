@@ -3,7 +3,7 @@
  * which notes use a region, pin map or slot). Fetch-only and never fatal: if Obsidian Publish can't be read it logs a warning and
  * publishes the previous live usage.json instead (or none), and always exits 0.
  *
- *   npm run usage -- --out dist/usage.json --previous https://editor.garmeley.com/usage.json --max-age-hours 12
+ *   npx tsx scripts/embed-usage.ts --out dist/usage.json --previous https://editor.garmeley.com/usage.json --max-age-hours 12
  *
  *   --site <url>           the Publish site (default https://publish.obsidian.md/garmeley, or $EMBED_USAGE_SITE)
  *   --out <file>           where to write it (default dist/usage.json)

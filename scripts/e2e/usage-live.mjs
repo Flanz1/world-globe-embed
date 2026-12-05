@@ -99,7 +99,7 @@ const mockHandle = mock.handle.bind(mock);
 mock.handle = async (route) => {
   const u = new URL(route.request().url());
   const reply = (body) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
-  const commit = //git/commits/([0-9a-f]{40})$/.exec(u.pathname);
+  const commit = /\/git\/commits\/([0-9a-f]{40})$/.exec(u.pathname);
   if (commit && mock.commits.has(commit[1])) {
     const c = mock.commits.get(commit[1]);
     return reply({ sha: commit[1], tree: { sha: c.tree }, parents: c.parent ? [{ sha: c.parent }] : [], author: { name: c.author, date: c.date }, committer: { date: c.date }, message: c.message });
