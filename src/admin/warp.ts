@@ -11,6 +11,7 @@
  * The placed points are kept in this browser (localStorage) until applied.
  */
 import { h } from "./dom.ts";
+import { plural } from "./helpers.ts";
 import { modal } from "./region-dialogs.ts";
 import { loadMapImage } from "./images.ts";
 import { account, canEdit, currentUser } from "./session.ts";
@@ -743,7 +744,6 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   function counts(): { regions: number; pins: number } {
     return { regions: items.filter((i) => i.on && i.kind === "region").length, pins: items.filter((i) => i.on && i.kind === "pin").length };
   }
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const perSave = () => Math.max(1, regionsPerCommit(!!currentUser()?.owner) - 2);
 
   function renderFoot(): void {
