@@ -43,11 +43,12 @@ import { regionFit, regionLabelPoints, type LabelPoint, type RegionData } from "
 import { paintLayerStack, type PaintLayer } from "../shared/raster.ts";
 import { hasContestedLayers, regionPaintLayers } from "../shared/region-paint.ts";
 import { deviceLimit, deviceMemory, nextTier } from "../shared/tiers.ts";
+import { closeImage, decode, isMobileDevice, layerSwitches, setupFullscreen, type Decoded } from "./common.ts";
 import { createGlobeTiles } from "./globe-tiles.ts";
 import type { PreviewMessage, StartContext } from "./contract.ts";
 import { setupRegionCard } from "./region-card.ts";
 import { setupRuler } from "./ruler.ts";
-import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLayers, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
+import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
 import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
 
 const DEG = Math.PI / 180;
@@ -66,37 +67,9 @@ const OVERLAY_R = 1;
  * the iframe's width, so desktop embeds would be downgraded; viewport size is
  * handled separately below instead. */
 function detectDevice() {
-  const ua = navigator.userAgent;
-  const mobileUA = /Android|iPhone|iPad|iPod|webOS/i.test(ua);
-  const touchOnly = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
   const mem = deviceMemory();
   const lowMem = mem !== undefined && mem < 4; // see deviceLimit: many 8 GB laptops report 4
-  return { mobile: mobileUA || touchOnly || lowMem };
-}
-
-function canFlipBitmap(): boolean {
-  return typeof createImageBitmap === "function";
-}
-
-/** Decodes an image off the main thread where possible. */
-async function decode(blob: Blob): Promise<{ src: ImageBitmap | HTMLImageElement; preFlipped: boolean }> {
-  if (canFlipBitmap()) {
-    try {
-      const bmp = await createImageBitmap(blob, { imageOrientation: "flipY", premultiplyAlpha: "none" });
-      return { src: bmp, preFlipped: true };
-    } catch {
-      /* fall through to <img> */
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    return { src: img, preFlipped: false };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  return { mobile: isMobileDevice() || lowMem };
 }
 
 async function fetchBlob(url: string): Promise<Blob> {
@@ -211,7 +184,7 @@ export async function start(ctx: StartContext): Promise<void> {
   let shift = clamp(cfg.shift, -180, 180);
   /** Tile levels above 8192, once the 8192 is on screen (created below). */
   let tiles: ReturnType<typeof createGlobeTiles> | null = null;
-  const makeTexture = (d: { src: ImageBitmap | HTMLImageElement; preFlipped: boolean }) => {
+  const makeTexture = (d: Decoded) => {
     const t = new Texture(d.src);
     t.colorSpace = SRGBColorSpace;
     t.flipY = !d.preFlipped;
@@ -226,9 +199,9 @@ export async function start(ctx: StartContext): Promise<void> {
   };
   const releaseTexture = (t: Texture | null) => {
     if (!t) return;
-    const img = t.image as ImageBitmap | undefined;
+    const img = t.image;
     t.dispose();
-    if (img && typeof (img as ImageBitmap).close === "function") (img as ImageBitmap).close();
+    closeImage(img);
   };
 
   const globeMat = new MeshPhongMaterial({ specular: 0x333333, shininess: 15 });
@@ -357,7 +330,7 @@ export async function start(ctx: StartContext): Promise<void> {
         overlay.tex.premultiplyAlpha = false;
         uploadedW = width;
         uploadedH = height;
-        if (old && typeof (old as ImageBitmap).close === "function") (old as ImageBitmap).close();
+        closeImage(old);
         overlay.tex.needsUpdate = true;
         overlay.mesh.visible = true;
         uploadQueued = true;
@@ -370,7 +343,7 @@ export async function start(ctx: StartContext): Promise<void> {
         wk.terminate();
         overlay.worker = null;
         const old = overlay.tex.image;
-        if (old && typeof (old as ImageBitmap).close === "function") (old as ImageBitmap).close();
+        closeImage(old);
         overlay.tex.image = null;
         overlay.tex.dispose();
         uploadedW = uploadedH = 0;
@@ -797,13 +770,7 @@ export async function start(ctx: StartContext): Promise<void> {
     applyGrid();
     invalidate();
   });
-  if (btnFs) {
-    if (!document.fullscreenEnabled) btnFs.hidden = true;
-    btnFs.addEventListener("click", () => {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else void root.requestFullscreen().catch(() => {});
-    });
-  }
+  setupFullscreen(btnFs);
 
   // Live padding updates from the admin page's preview (same origin only, so an embedding site can't drive it).
   window.addEventListener("message", (e: MessageEvent<PreviewMessage>) => {
@@ -853,8 +820,7 @@ export async function start(ctx: StartContext): Promise<void> {
       if (!R.explicit.lat) cfg.lat = f.lat;
       if (!R.explicit.zoom) cfg.zoom = f.zoom;
     };
-    let layerKey = "";
-    let layerRev = -1;
+    const layerBar = layerSwitches(R, regionKey, visible, () => (drawRegion(), invalidate()));
     void R.data.then((r) => {
       if (!r) {
         regionNote("Region not found");
@@ -862,11 +828,7 @@ export async function start(ctx: StartContext): Promise<void> {
         return invalidate();
       }
       reg = r;
-      if (R.toggle && regionKey) {
-        layerKey = r.members?.map((m) => m.id).join(",") ?? "";
-        layerRev = R.layers?.rev ?? -1;
-        setupLayers(regionKey, r, visible, () => (drawRegion(), invalidate()), R.layers);
-      }
+      layerBar.init(r);
       drawRegion();
       // No inline index (the admin preview): frame it now, unless the reader already moved the view.
       if (!R.fitted) {
@@ -878,12 +840,7 @@ export async function start(ctx: StartContext): Promise<void> {
     R.subscribe?.((r, centre, focus) => {
       reg = r;
       // The preview's underlays changed: new toggles.
-      const k = r.members?.map((m) => m.id).join(",") ?? "";
-      if (R.toggle && regionKey && (k !== layerKey || (R.layers?.rev ?? -1) !== layerRev)) {
-        layerRev = R.layers?.rev ?? -1;
-        layerKey = k;
-        setupLayers(regionKey, r, visible, () => (drawRegion(), invalidate()), R.layers);
-      }
+      layerBar.update(r);
       repaintSoon();
       if (centre) {
         fit(focus);
@@ -895,7 +852,7 @@ export async function start(ctx: StartContext): Promise<void> {
   }
 
   /* ── Textures: 1024 first, then upgrade with a crossfade ── */
-  const first = makeTexture(await decode(await ctx.firstTexture));
+  const first = makeTexture(await decode(await ctx.firstTexture, true));
   globeMat.map = first;
   globeMat.needsUpdate = true;
   resize();
@@ -931,7 +888,7 @@ export async function start(ctx: StartContext): Promise<void> {
           band: () => band,
           shift: () => shift,
           anisotropy: Math.min(8, maxAniso),
-          load: async (url) => decode(await fetchBlob(url)),
+          load: async (url) => decode(await fetchBlob(url), true),
           invalidate,
           onShown: (w) => (root.dataset.tiles = String(w)),
         });
@@ -941,7 +898,7 @@ export async function start(ctx: StartContext): Promise<void> {
     }
     upgrading = true;
     try {
-      const next = makeTexture(await decode(await fetchBlob(pick.url)));
+      const next = makeTexture(await decode(await fetchBlob(pick.url), true));
       // Clear stale errors so the check below is about this upload.
       for (let i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i++) continue;
       renderer.initTexture(next);
