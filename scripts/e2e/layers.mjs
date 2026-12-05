@@ -2,7 +2,7 @@
 /**
  * Browser checks for layered parts and colour folders, in headless Chromium.
  *
- *   npm run e2e:layers
+ *   npm run e2e -- layers
  *
  * 1. Builds the e2e fixture (scripts/e2e/fixture.mjs) plus a few overlapping regions, with the admin
  *    page pointed at the branch test/layers.

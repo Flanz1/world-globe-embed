@@ -2,7 +2,7 @@
 /**
  * Browser checks for the editor's Combine and Extend tools, in headless Chromium.
  *
- *   npm run e2e:merge
+ *   npm run e2e -- merge
  *
  * Builds the e2e fixture (scripts/e2e/fixture.mjs) plus a region with parts that overlap, nearly touch
  * (a small gap), stand apart, and an old-style contested zone (now a plain part), then drives the editor

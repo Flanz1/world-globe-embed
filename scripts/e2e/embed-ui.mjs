@@ -1,6 +1,6 @@
 // e2e-suite: roots=VIEWER weight=2
 /**
- * Embed corner buttons and the touch hint (npm run e2e:embed-ui): fixed labels, tooltips (delayed on hover, instant
+ * Embed corner buttons and the touch hint (npm run e2e -- embed-ui): fixed labels, tooltips (delayed on hover, instant
  * on focus, Esc hides, never on touch), lock state mark, 44 px touch targets, and the one-time "drag to move" hint.
  * Screenshots and report.json go to .e2e/embed-ui/.
  */

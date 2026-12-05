@@ -2,7 +2,7 @@
 /**
  * Browser checks for the admin header on phones and desktop, in headless Chromium.
  *
- *   npm run e2e:header
+ *   npm run e2e -- header
  *
  * Phone (375 px): the header is one row of title + colour controls + an Account button, with the tabs under it; the
  * repository/user text and Sign out sit in the account menu (keyboard operable: Escape closes it and focus returns

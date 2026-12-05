@@ -2,7 +2,7 @@
 /**
  * Browser checks for locked parts in the region editor, in headless Chromium.
  *
- *   npm run e2e:locks
+ *   npm run e2e -- locks
  *
  * Builds the e2e fixture (scripts/e2e/fixture.mjs) plus a two-part region whose first part is saved
  * locked, opens it in the editor against the mocked GitHub API and checks that a locked part can't be

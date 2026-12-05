@@ -3,8 +3,8 @@
  * Browser check for big admin uploads, in headless Chromium against the in-memory GitHub API, which
  * (like GitHub) refuses blob uploads over ~40 MB.
  *
- *   npm run e2e:upload                                   synthetic 20000 px JPEG (~20 MB)
- *   env UPLOAD_FILE=path/to/map.jpg npm run e2e:upload   your own file
+ *   npm run e2e -- upload                                  synthetic 20000 px JPEG (~20 MB)
+ *   env UPLOAD_FILE=path/to/map.jpg npm run e2e -- upload   your own file
  *
  * Checks that a file wider than 16384 px goes up in 8 MB parts plus a manifest, in one commit, with a
  * progress bar that moves; that its metadata is stripped; and that process-maps' joinParts puts the

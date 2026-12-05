@@ -1,6 +1,6 @@
 // e2e-suite: roots=VIEWER,src/admin/preview.ts weight=4
 /**
- * The real-size ruler (npm run e2e:ruler):
+ * The real-size ruler (npm run e2e -- ruler):
  *  1. Embed: a slot with a world radius gets the ruler button; one without doesn't; controls=0 hides it.
  *  2. Flat map: two clicks give the great-circle distance for that radius (checked against an independent
  *     calculation), the area tool measures a triangle, km/mi switches, undo/clear work, drags don't add points.

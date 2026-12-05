@@ -4,7 +4,7 @@
  * the Users tab and its waiting list, region creators (filter, sort, and who saves what), and that the
  * admin API refuses what the page hides even when someone calls it directly.
  *
- *   npm run e2e:roles
+ *   npm run e2e -- roles
  *
  * Runs the real admin API (worker/) in this process in front of the in-memory GitHub. Exits non-zero
  * if any check fails; screenshots and report.json go to .e2e/roles/.

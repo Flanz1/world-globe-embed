@@ -2,7 +2,7 @@
 /**
  * Browser checks for stacked regions in the embed, in headless Chromium.
  *
- *   npm run e2e:stack
+ *   npm run e2e -- stack
  *
  * 1. A region with underlays (properties.under): they're drawn over it, each with a legend toggle named and
  *    started on/off as set, under the set heading; toggling one redraws; under=0 leaves them out.

@@ -2,7 +2,7 @@
 /**
  * Browser checks for the slot's default view (globe or flat map), in headless Chromium.
  *
- *   npm run e2e:view
+ *   npm run e2e -- view
  *
  * 1. Embeds: a slot with view "flat" opens flat (no Three.js), ?view=globe overrides it, and the
  *    corner switch shows on plain slot embeds and swaps the view.

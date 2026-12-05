@@ -2,7 +2,7 @@
 /**
  * Browser checks for regions, in headless Chromium (system Playwright, like `npm run measure`).
  *
- *   npm run e2e:regions
+ *   npm run e2e -- regions
  *
  * 1. Builds a throwaway copy of the repo with test content (scripts/e2e/fixture.mjs), with the admin
  *    page pointed at the branch test/region-overlays.

@@ -2,7 +2,7 @@
 /**
  * Browser checks for the trash of deleted regions ("Recently deleted…" on the Regions tab), in headless Chromium.
  *
- *   npm run e2e:trash
+ *   npm run e2e -- trash
  *
  * The owner deletes a region and finds it in the list; a contributor can see it but can't restore someone else's
  * region (nothing is saved); the owner restores it (one commit, back in the list of regions, created by the same

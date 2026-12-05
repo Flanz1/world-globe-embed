@@ -2,7 +2,7 @@
 /**
  * Browser checks for "Warp regions…" (Maps & slots → a slot's More… menu), in headless Chromium.
  *
- *   npm run e2e:warp
+ *   npm run e2e -- warp
  *
  * The slot "align" is switched to a redrawn copy of its map (landmarks-v2), so its regions show the usual
  * "drawn on a different map" badge and nothing opens by itself. The owner opens the tool from More…, places point
