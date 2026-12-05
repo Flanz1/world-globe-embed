@@ -13,40 +13,25 @@
  *
  * Screenshots and report.json go to .e2e/locks/. Exits non-zero if any check fails.
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { SLOT, MAP, makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 
 import { port } from "./ports.mjs";
 import { pickRegion, partAct } from "./regions-ui.mjs";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/locks");
 const BRANCH = "test/locks";
 const SITE = `http://localhost:${port(4173)}`;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { check, step, finish } = recorder({ grouped: true });
 
-const box = (w, s, e, n) => [[w, s], [e, s], [e, n], [w, n], [w, s]];
 /** A (big, locked) and B (small, unlocked). */
 const ED = { A: [100, -56, 115, -36], B: [121, -50, 127, -44] };
 const region = {
@@ -62,17 +47,10 @@ writeFileSync(path.join(dir, "content/regions/lock-test.json"), JSON.stringify(r
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 console.log(`Fixture: ${dir}`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };
 const DIST = path.join(dir, "dist");
-const server = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const server = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await launchBrowser();
 const A = "locks";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -227,7 +205,4 @@ check(A, "no errors or dialogs in the admin page", errors.length === 0 && dialog
 await ctx.close();
 await browser.close();
 server.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${failed.map((f) => `  [${f.group}] ${f.name} ${f.detail}`).join("\n")}` : ""}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);

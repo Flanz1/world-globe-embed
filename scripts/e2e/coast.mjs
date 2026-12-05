@@ -12,9 +12,8 @@
  *
  * Exits non-zero if any check fails. Screenshots go to .e2e/coast/.
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -24,8 +23,8 @@ import { useAdminApi } from "./admin-api.mjs";
 
 import { port } from "./ports.mjs";
 import { pickRegion } from "./regions-ui.mjs";
+import { box, editorCall, launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
 const sharp = require("sharp");
 
 const OUT = path.resolve(".e2e/coast");
@@ -33,18 +32,7 @@ const BRANCH = "test/coast";
 const SITE = `http://localhost:${port(4173)}`;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { check, step, finish } = recorder({ grouped: true });
 
 /* ── The test map: 3600 × 1800, 10 px per degree ── */
 const MAPW = 3600;
@@ -78,7 +66,6 @@ const slotsFile = path.join(dir, "content/slots.json");
 const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
 slots.slots.coastal = { map: "coastal", title: "Coast test" };
 writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-const box = (w, s, e, n) => [[w, s], [e, s], [e, n], [w, n], [w, s]];
 const region = {
   $schema: "../../schema/region.schema.json",
   type: "Feature",
@@ -103,17 +90,10 @@ console.log(`Fixture: ${dir}`);
 const P = "process";
 check(P, "processing the upload writes a coast file", !!meta.coast && existsSync(path.join(dir, "public", meta.coast)), meta.coast);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".bin": "application/octet-stream" };
 const DIST = path.join(dir, "dist");
-const server = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const server = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await launchBrowser();
 const A = "editor";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -126,7 +106,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
 
-const call = (fn, ...args) => page.evaluate(([fn, args]) => document.querySelector("dialog.editor").wgeEditor[fn](...args), [fn, args]);
+const call = editorCall(page);
 const xy = (lon, lat) =>
   page.evaluate(([lon, lat]) => {
     const d = document.querySelector("dialog.editor");
@@ -278,7 +258,4 @@ await step(A, "O turns coast snapping off", async () => {
 check(A, "no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 server.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${failed.map((f) => `  [${f.group}] ${f.name} ${f.detail}`).join("\n")}` : ""}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);
