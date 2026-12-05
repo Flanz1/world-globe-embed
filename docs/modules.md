@@ -41,7 +41,6 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/history.ts` | The save log: who changed what in content/, and when, as the admin API's GET /history serves it. |
 | `src/shared/json.ts` | Region files as text: pretty-printed JSON, except that a position stays on one line. |
 | `src/shared/label-place.ts` | Where and how a region label sits: visual centre of each part (with size and long-axis direction for narrow parts) in flat lon/lat, projected by both viewers. |
-| `src/shared/layers.ts` | Layer order for regions saved before parts were layers. |
 | `src/shared/measure.ts` | Real-size maths for the embed's ruler and the editor's area readout. |
 | `src/shared/page.ts` | Renders the static HTML for one slot (/v/<slug>/index.html). |
 | `src/shared/params.ts` | Reads and normalises the embed's query parameters (`grid`, `bg`, `zoom`, pole padding, …) and the slot defaults they override. |
