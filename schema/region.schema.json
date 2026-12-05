@@ -210,6 +210,23 @@
             "type": "boolean"
           }
         },
+        "from": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000,
+          "description": "The first year the region exists (inclusive; negative years are fine). Leave it out for always. Embeds of a slot with a timeline (or with ?year=) only show it from this year on. Must be before \"to\" (npm run validate checks)."
+        },
+        "to": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000,
+          "description": "The first year the region no longer exists (exclusive). Leave it out for never ending."
+        },
+        "eraOf": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "Only on a later era of a region: the id of the group's first region (on the same slot, itself without eraOf). An embed of any region of the group shows the era active at the chosen year. Made by the editor's New era from year…."
+        },
         "nationalBorders": {
           "type": "boolean",
           "description": "Draw national borders: where two parts of the region share a line exactly (drawn with snapping or tracing), the embed draws a thick dark line on a light casing between parts of different legend colours, and leaves the line off between parts of the same colour. Off unless true: parts that touch just touch. Leave it out for off."

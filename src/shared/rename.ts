@@ -6,14 +6,16 @@
 import type { CategoriesFile } from "./categories.ts";
 import type { RegionFeature } from "./region.ts";
 
-/** The region with `oldId` replaced by `newId` in its list of linked regions and in its underlays, or null when it refers to neither. */
+/** The region with `oldId` replaced by `newId` in its list of linked regions, its underlays and its era base (eraOf), or null when it refers to none. */
 export function renameInRegion(f: RegionFeature, oldId: string, newId: string): RegionFeature | null {
   const p = f.properties;
   const linked = p.linked?.includes(oldId);
   const under = p.under?.some((u) => u.id === oldId);
   const grouped = p.layerGroups?.some((g) => g.regions.some((e) => e.id === oldId));
-  if (!linked && !under && !grouped) return null;
+  const era = p.eraOf === oldId;
+  if (!linked && !under && !grouped && !era) return null;
   const out = structuredClone(f);
+  if (era) out.properties.eraOf = newId;
   if (linked) out.properties.linked = [...new Set(p.linked!.map((x) => (x === oldId ? newId : x)))];
   if (under) {
     const seen = new Set<string>();

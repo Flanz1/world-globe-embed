@@ -13,6 +13,7 @@ import {
 } from "../../src/shared/region.ts";
 import { flatUnder, groupPinMapIds, pinGroups, regionGroups } from "../../src/shared/groups.ts";
 import { cleanLegends, pinsJson, type PinFeature } from "../../src/shared/pins.ts";
+import { isYear } from "../../src/shared/timeline.ts";
 import type { Content } from "./content.ts";
 
 export interface GeneratedPage {
@@ -60,13 +61,25 @@ function underIndex(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | 
   };
 }
 
+/** A region's years and era group for the inline index (the boot script picks the era to load from them). */
+function datesIndex(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | undefined): Pick<RegionIndexEntry, "f" | "t" | "e"> {
+  const p = r.properties;
+  const base = p.eraOf ? all?.get(p.eraOf) : undefined;
+  return {
+    ...(isYear(p.from) ? { f: p.from } : {}),
+    ...(isYear(p.to) ? { t: p.to } : {}),
+    // Only a base that exists on the same slot (and isn't an era itself) makes a group.
+    ...(base && base.properties.slot === p.slot && !base.properties.eraOf ? { e: p.eraOf } : {}),
+  };
+}
+
 /** Each slot's regions as the inline index (where to face, how far to zoom, flat bounds). */
 export function regionIndex(content: Content, slug: string): Record<string, RegionIndexEntry> {
   const slot = content.slots.slots[slug];
   const out: Record<string, RegionIndexEntry> = {};
   if (!slot) return out;
   const frame = { north: slot.north ?? DEFAULT_VIEW.north, south: slot.south ?? DEFAULT_VIEW.south, shift: slot.shift ?? DEFAULT_VIEW.shift };
-  for (const [id, r] of content.regions ?? []) if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame), ...underIndex(r, content.regions, new Map((content.pinMaps?.maps ?? []).map((m) => [m.id, m]))) };
+  for (const [id, r] of content.regions ?? []) if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame), ...underIndex(r, content.regions, new Map((content.pinMaps?.maps ?? []).map((m) => [m.id, m]))), ...datesIndex(r, content.regions) };
   return out;
 }
 
