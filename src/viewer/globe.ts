@@ -54,8 +54,12 @@ const DEG = Math.PI / 180;
 /** Auto-spin speed in radians per second (about 2 minutes per turn, like the desktop app). */
 const SPIN_RAD_PER_S = 0.055;
 const FADE_MS = 450;
-/** Region overlay sphere: just above the globe, under the atmosphere (1.03) and grid (1.04). */
-const OVERLAY_R = 1.005;
+/**
+ * Region overlay sphere: on the globe's surface, not above it. Any height shows as parallax once zoomed in
+ * (at 1.005 the outline sat ~15 px off the map near the screen edges), so the overlay sits at radius 1 and
+ * skips the depth test instead; front-face culling still hides the far side of the (convex) sphere.
+ */
+const OVERLAY_R = 1;
 
 /* ── Device capability, adapted from IS_MOBILE in the visualizer ──
  * The original also treated innerWidth < 768 as mobile. Inside an iframe that is
@@ -245,7 +249,7 @@ export async function start(ctx: StartContext): Promise<void> {
   let reg: RegionData | null = null;
   let labelAt: LabelPoint[] = [];
   let overlay: { mesh: Mesh; canvas: HTMLCanvasElement | null; tex: Texture; mat: MeshPhongMaterial; dimCaps: Group; w: number; worker: Worker | null } | null = null;
-  const dimMat = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false });
+  const dimMat = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false });
   const dimOn = () => !!R?.dim;
   function buildOverlayGeometry(): void {
     if (!overlay) return;
@@ -294,7 +298,7 @@ export async function start(ctx: StartContext): Promise<void> {
     tex.offset.x = -shift / 360;
     tex.anisotropy = Math.min(8, maxAniso);
     tex.premultiplyAlpha = true;
-    const mat = new MeshPhongMaterial({ map: tex, transparent: true, depthWrite: false, premultipliedAlpha: true, specular: 0x333333, shininess: 15 });
+    const mat = new MeshPhongMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, premultipliedAlpha: true, specular: 0x333333, shininess: 15 });
     const mesh = new Mesh(new SphereGeometry(OVERLAY_R, 8, 4), mat);
     mesh.renderOrder = 1.5;
     mesh.visible = false;
