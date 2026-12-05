@@ -1,6 +1,8 @@
 name: E2E
 
 # Browser checks for the editor, admin and embed (scripts/e2e). Not a required check.
+# The picked suites are split into parallel jobs of about equal runtime (scripts/e2e/shards.mjs); the
+# "E2E" job at the end is the one result to look at.
 #  - Pull requests: only when code that can affect them changes (content/ and docs PRs skip it),
 #    and only the suites scripts/e2e/select.mjs picks for the changed files.
 #  - Nightly: the full suite on main.  By hand: all suites, or the ones you name.
@@ -49,21 +51,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  e2e:
+  pick:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.pick.outputs.run }}
+      matrix: ${{ steps.pick.outputs.matrix }}
     steps:
+      # Full history for the merge base select.mjs diffs against, but without file contents (the pack is ~0.5 GB).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
           fetch-depth: 0
+          filter: blob:none
       # select.mjs imports esbuild, so dependencies must be installed before it runs.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Pick suites
         id: pick
         env:
@@ -73,32 +80,80 @@ jobs:
           CALLED: ${{ inputs.ref && 'true' || 'false' }}
           SINCE: ${{ inputs.base }}
         run: |
-          git fetch -q origin main
+          git fetch -q --filter=blob:none origin main
           SELECTED=no
           if [ "$CALLED" = true ]; then
             # From Deploy: the suites for what changed since the last deploy; no base = all suites.
             if [ -n "$SINCE" ]; then SUITES=$(node scripts/e2e/select.mjs "$SINCE"); SELECTED=yes; else SUITES=""; fi
           elif [ "$EVENT" = pull_request ]; then
-            git fetch -q origin "$BASE"
+            git fetch -q --filter=blob:none origin "$BASE"
             SUITES=$(node scripts/e2e/select.mjs "origin/$BASE"); SELECTED=yes
           else
             SUITES="$INPUT"
           fi
-          echo "run=$([ "$SELECTED" = yes ] && [ -z "$SUITES" ] && echo no || echo yes)" >> "$GITHUB_OUTPUT"
-          echo "suites=$SUITES" >> "$GITHUB_OUTPUT"
+          RUN=$([ "$SELECTED" = yes ] && [ -z "$SUITES" ] && echo no || echo yes)
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Suites: ${SUITES:-all}"
-      - if: steps.pick.outputs.run == 'yes'
+          if [ "$RUN" = yes ]; then
+            MATRIX=$(node scripts/e2e/shards.mjs $SUITES)
+            echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+            echo "$MATRIX" | node -e 'for (const s of JSON.parse(require("fs").readFileSync(0))) console.log(`Job ${s.name}: ${s.suites}`)'
+          fi
+
+  shard:
+    needs: pick
+    if: needs.pick.outputs.run == 'yes'
+    name: e2e (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # Chromium and its system libraries come with the image, so no browser download or apt install per job.
+    # Keep the tag on the same version as the `npm install playwright@…` below.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.pick.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
         run: |
-          npm install --no-save playwright@1.63.0
-          npx playwright install --with-deps chromium
-      - if: steps.pick.outputs.run == 'yes'
+          # The workspace is mounted from the host; let git (layers suite: worktree of origin/main) use it.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git fetch -q --depth=1 origin main:refs/remotes/origin/main
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+      - name: Run ${{ matrix.suites }}
         env:
-          SUITES: ${{ steps.pick.outputs.suites }}
+          SUITES: ${{ matrix.suites }}
         run: npm run e2e -- --jobs 2 $SUITES
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && steps.pick.outputs.run == 'yes'
+        if: always()
         with:
-          name: e2e-logs
+          name: e2e-logs-${{ matrix.shard }}
           path: .e2e/
           # .e2e is a dot-folder; without this the action skips it and the logs/screenshots are lost.
           include-hidden-files: true
+
+  # One stable result for the whole run, however many jobs it was split into (skipped = nothing to test).
+  result:
+    name: E2E
+    needs: [pick, shard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          PICK: ${{ needs.pick.result }}
+          SHARDS: ${{ needs.shard.result }}
+        run: |
+          echo "pick: $PICK, suites: $SHARDS"
+          [ "$PICK" = success ] && { [ "$SHARDS" = success ] || [ "$SHARDS" = skipped ]; }
