@@ -21,6 +21,7 @@ import { setupRuler } from "./ruler.ts";
 import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
 import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
 import { setupInset, type Inset } from "./inset.ts";
+import { loadRoutes, type RouteLayer } from "./route-load.ts";
 
 type Img = ImageBitmap | HTMLImageElement;
 
@@ -97,6 +98,10 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       return { x, y: sy(lat, h), ok: true };
     },
   });
+
+  /** Routes (?routes=…): lines over the map, under the pins; loaded only when asked. */
+  let routeLayer: RouteLayer | null = null;
+  loadRoutes(cfg, { canvas, stage, project: ruler.project, span: () => 360 * view.k }, (l) => ((routeLayer = l), schedule()));
 
   // Region embeds: clicking a part opens a card with its facts (not in the admin preview, whose region isn't built yet).
   const card =
@@ -206,6 +211,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       labels?.place(i, x, y, x >= 0 && x <= w && y >= 0 && y <= h, fit);
     });
     ruler.redraw();
+    routeLayer?.redraw();
     card?.redraw();
     pinLayer?.place(([plon, plat]) => {
       const x = sx(plon + 360 * Math.round((view.cx - plon) / 360), w);
