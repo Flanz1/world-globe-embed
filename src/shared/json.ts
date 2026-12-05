@@ -9,3 +9,6 @@ const PAIR = new RegExp(String.raw`\[\s*(${NUMBER}),\s*(${NUMBER})\s*\]`, "g");
 export function stringifyCompact(value: unknown): string {
   return JSON.stringify(value, null, 2).replace(PAIR, "[$1, $2]");
 }
+
+/** A file's text as the admin page saves it: `stringifyCompact` plus a final newline. */
+export const serialize = (value: unknown): string => stringifyCompact(value) + "\n";

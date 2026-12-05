@@ -6,17 +6,19 @@
  * Embeds draw them with ?pins=1 (see viewer/pins.ts).
  */
 import { escapeHtml } from "../shared/page.ts";
-import { stringifyCompact } from "../shared/json.ts";
+import { serialize } from "../shared/json.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
 import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, PIN_ID, checkPin, isPinKind, kindInfo, pinColor, pinPath, safeLink, type PinFeature, type PinKind } from "../shared/pins.ts";
 import { traceGeometry } from "../shared/raster.ts";
 import type { MapMeta, SlotsFile } from "../shared/types.ts";
 import type { RegionFeature } from "../shared/region.ts";
 import { clamp } from "../shared/params.ts";
+import { round } from "../shared/geo.ts";
 import { $, SITE, folderIcon, h, switchPopup, switchRow } from "./dom.ts";
 import type { GitHub } from "./github.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { loadMapImage } from "./images.ts";
+import { loadParsed, plural, stamp, type Parsed } from "./helpers.ts";
 import { confirmBox, modal } from "./region-dialogs.ts";
 import { canOrganise, folderActions, folderInfo, initPinMaps, loadPinMaps, moveMapDialog, newFolder, newMap, pinMaps, removeMap, renameMap, renderTree } from "./pinmaps.ts";
 import { folderOf, mapById, mapsOfSlot, treeOf, type PinMap } from "../shared/pinmaps.ts";
@@ -47,10 +49,14 @@ let deps: PinsDeps;
 let entries: PinEntry[] = [];
 /** Pins with a save still being committed (id → count). */
 const inFlight = new Map<string, number>();
-const parsed = new Map<string, { feature: PinFeature | null; problem?: string }>();
+const parsed = new Map<string, Parsed<PinFeature>>();
 
-const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
-const serialize = (f: PinFeature) => stringifyCompact(f) + "\n";
+const parsePin = (text: string): Parsed<PinFeature> => {
+  const feature = JSON.parse(text) as PinFeature;
+  if (feature?.type !== "Feature" || feature.geometry?.type !== "Point" || !feature.properties || !isPinKind(feature.properties.kind)) throw new Error("not a pin");
+  return { feature, problem: checkPin(feature)[0] };
+};
+
 export const pinEntries = (): PinEntry[] => entries;
 
 /* ── Loading ── */
@@ -59,38 +65,7 @@ export async function loadPins(): Promise<void> {
   const gh = deps.gh();
   const pinMapsDone = loadPinMaps().catch(() => {});
   const files = (await gh.listTree("content/pins")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
-  const loaded: PinEntry[] = [];
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(8, files.length) }, async () => {
-      while (next < files.length) {
-        const f = files[next++];
-        const id = f.name.slice(0, -5);
-        let hit = parsed.get(f.sha);
-        if (!hit) {
-          try {
-            const text = await gh.readBlob(f.sha);
-            try {
-              const feature = JSON.parse(text) as PinFeature;
-              if (feature?.type !== "Feature" || feature.geometry?.type !== "Point" || !feature.properties || !isPinKind(feature.properties.kind)) throw new Error("not a pin");
-              const errs = checkPin(feature);
-              hit = { feature, problem: errs[0] };
-            } catch {
-              hit = { feature: null, problem: "This file isn't a valid pin (broken JSON or wrong shape)." };
-            }
-            parsed.set(f.sha, hit);
-          } catch (e) {
-            loaded.push({ id, path: f.path, sha: "", feature: null, problem: (e as Error).message });
-            continue;
-          }
-        }
-        loaded.push({ id, path: f.path, sha: f.sha, feature: hit.feature ? structuredClone(hit.feature) : null, problem: hit.problem });
-      }
-    }),
-  );
-  const current = new Set(files.map((f) => f.sha));
-  for (const k of parsed.keys()) if (!current.has(k)) parsed.delete(k);
-  loaded.sort((a, b) => a.id.localeCompare(b.id));
+  const loaded: PinEntry[] = await loadParsed(gh, files, parsed, parsePin, "This file isn't a valid pin (broken JSON or wrong shape).");
   await pinMapsDone;
   // A change is still being saved: this read may predate it. The save reloads when it's done.
   if (hasPendingSaves()) return;
@@ -288,7 +263,7 @@ function makeMarker(id: string): HTMLButtonElement {
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
       const [lon, lat] = draft.geometry.coordinates;
-      draft.geometry.coordinates = [Math.round(clamp(lon + (dx * step) / view.k, -180, 180) * 10000) / 10000, Math.round(clamp(lat - (dy * step) / (view.k * ky()), -90, 90) * 10000) / 10000];
+      draft.geometry.coordinates = [round(clamp(lon + (dx * step) / view.k, -180, 180)), round(clamp(lat - (dy * step) / (view.k * ky()), -90, 90))];
       renderForm(false);
       redraw();
     }
@@ -300,7 +275,7 @@ function toLonLat(x: number, y: number): [number, number] {
   const { w, h } = paneSize();
   const lon = clamp(view.cx + (x - w / 2) / view.k, -180, 180);
   const lat = clamp(view.cy - (y - h / 2) / (view.k * ky()), -90, 90);
-  return [Math.round(lon * 10000) / 10000, Math.round(lat * 10000) / 10000];
+  return [round(lon), round(lat)];
 }
 
 /* ── Selection and the form ── */
@@ -317,10 +292,7 @@ function select(id: string | null): void {
   const e = entryOf(id);
   draft = id === "new" ? draft : e?.feature ? structuredClone(e.feature) : null;
   if (id !== "new") adding = false;
-  renderForm(true);
-  renderList();
-  syncControls();
-  redraw();
+  renderAll();
 }
 
 function blankPin(at: [number, number]): PinFeature {
@@ -375,10 +347,7 @@ function pickGroup(next: typeof group): void {
       draft = null;
     }
     group = next;
-    renderForm(true);
-    renderList();
-    syncControls();
-    redraw();
+    renderAll();
     if (next && narrow()) el.form.querySelector<HTMLElement>(".r-insp-title")?.focus();
   });
 }
@@ -545,10 +514,7 @@ function renderForm(rebuild: boolean): void {
       if (!go) return;
       draft = null;
       selected = null;
-      renderForm(true);
-      renderList();
-      syncControls();
-      redraw();
+      renderAll();
     });
   });
   box.replaceChildren(form);
@@ -567,99 +533,40 @@ function updateButtons(): void {
 
 /* ── Saving ── */
 
-async function save_(err: HTMLElement): Promise<void> {
-  if (!draft) return;
-  const me = account();
-  const now = stamp();
-  const isNew = selected === "new";
-  const gh = deps.gh();
-  const f: PinFeature = structuredClone(draft);
-  f.properties.name = f.properties.name.trim();
-  if (!f.properties.name) return void (err.textContent = "Give the pin a name.");
-  if (f.properties.link && !safeLink(f.properties.link)) return void (err.textContent = "The link must be a full https:// address.");
-  if (f.properties.link) f.properties.link = safeLink(f.properties.link)!;
-  const before = isNew ? null : entryOf(selected)?.feature ?? null;
-  f.id = isNew ? freshId(f.properties.name) : selected!;
-  if (!PIN_ID.test(f.id)) return void (err.textContent = "Couldn't make an id from that name.");
-  f.properties.map = slotMap()?.id ?? f.properties.map;
-  f.properties.updatedBy = me;
-  f.properties.updated = now;
-  if (isNew) {
-    f.properties.createdBy = me;
-    f.properties.created = now;
-  }
-  const problems = checkPin(f);
-  if (problems.length) return void (err.textContent = problems[0].replace(/^pin "[^"]*": /, ""));
-  const path = pinPath(f.id);
-  const text = serialize(f);
-  const why = refusal({ path, before: before ? serialize(before) : null, after: text });
-  if (why) return void (err.textContent = why);
-  const label = isNew ? `Place pin "${f.properties.name}"` : `Update pin "${f.properties.name}"`;
-  const baseSha = entryOf(f.id)?.sha;
-  // A second save of the same pin while the first is still being committed would find the file changed (by us).
-  const followsOwnSave = (inFlight.get(f.id) ?? 0) > 0;
-  inFlight.set(f.id, (inFlight.get(f.id) ?? 0) + 1);
-  const wasSelected = selected;
-  const wasDraft = draft;
-  const wasAdding = adding;
-  err.textContent = "";
-  await optimistic<PinEntry[]>({
-    label,
-    apply: () => {
-      const before = entries;
-      const entry: PinEntry = { id: f.id, path, sha: baseSha ?? "", feature: f };
-      entries = isNew ? [...entries, entry].sort((a, b) => a.id.localeCompare(b.id)) : entries.map((x) => (x.id === f.id ? entry : x));
-      selected = f.id;
-      draft = structuredClone(f);
-      lastKind = f.properties.kind;
-      lastPinMap = f.properties.pinMap ?? "";
-      return before;
-    },
-    undo: (before) => {
-      entries = before;
-      // Put the form back as it was so the work isn't lost.
-      selected = isNew ? "new" : wasSelected;
-      draft = isNew ? wasDraft : structuredClone(f);
-      adding = wasAdding;
-    },
-    render: () => {
-      renderForm(true);
-      renderList();
-      syncControls();
-      redraw();
-    },
-    commit: async () => {
-      try {
-        if (!isNew && baseSha && !followsOwnSave) {
-          if ((await gh.fileSha(path)) !== baseSha) throw new Error(`"${f.properties.name}" was changed by someone else since you opened it. Close it and open it again.`);
-        }
-        if (isNew && (await gh.fileSha(path)) !== null) throw new Error(`A pin with the id "${f.id}" already exists. Try a different name.`);
-        return await gh.commit(`${label} on slot "${slot}"`, async () => [{ path, content: text }]);
-      } finally {
-        const n = (inFlight.get(f.id) ?? 1) - 1;
-        if (n > 0) inFlight.set(f.id, n);
-        else inFlight.delete(f.id);
-      }
-    },
-  });
+/** Redraws everything that shows the selected pin: the form, the list, the controls and the map. */
+function renderAll(): void {
+  renderForm(true);
+  renderList();
+  syncControls();
+  redraw();
+}
+
+interface PinSave {
+  f: PinFeature;
+  path: string;
+  text: string;
+  label: string;
 }
 
 /**
- * Saves a pin on behalf of another screen (the region editor's Pin tool): the same checks, the same one commit per
- * pin, and it shows at once. Returns why it can't be saved, or null when it is on its way.
+ * The checks every save of a pin makes, then the file to write: the pin trimmed, with a fresh id when it is new, stamped
+ * and checked against the save rules. `inForm`: the Pins tab's own form saves it (on the selected pin, on the slot's map);
+ * otherwise it is another screen (the region editor's Pin tool) and the pin's own id and map stand. Returns why it
+ * can't be saved instead when it can't.
  */
-export async function savePinFrom(draft: PinFeature, isNew: boolean): Promise<string | null> {
+function preparePin(source: PinFeature, isNew: boolean, inForm: boolean): PinSave | string {
   const me = account();
   const now = stamp();
-  const gh = deps.gh();
-  const f: PinFeature = structuredClone(draft);
+  const f: PinFeature = structuredClone(source);
   f.properties.name = f.properties.name.trim();
   if (!f.properties.name) return "Give the pin a name.";
   if (f.properties.link && !safeLink(f.properties.link)) return "The link must be a full https:// address.";
   if (f.properties.link) f.properties.link = safeLink(f.properties.link)!;
-  const before = isNew ? null : entryOf(f.id)?.feature ?? null;
+  const before = isNew ? null : entryOf(inForm ? selected : f.id)?.feature ?? null;
   if (isNew) f.id = freshId(f.properties.name);
+  else if (inForm) f.id = selected!;
   if (!PIN_ID.test(f.id)) return "Couldn't make an id from that name.";
+  if (inForm) f.properties.map = slotMap()?.id ?? f.properties.map;
   f.properties.updatedBy = me;
   f.properties.updated = now;
   if (isNew) {
@@ -672,20 +579,43 @@ export async function savePinFrom(draft: PinFeature, isNew: boolean): Promise<st
   const text = serialize(f);
   const why = refusal({ path, before: before ? serialize(before) : null, after: text });
   if (why) return why;
-  const label = isNew ? `Place pin "${f.properties.name}"` : `Update pin "${f.properties.name}"`;
+  return { f, path, text, label: isNew ? `Place pin "${f.properties.name}"` : `Update pin "${f.properties.name}"` };
+}
+
+/** Shows the pin at once and saves it as one commit (see `preparePin` for `inForm`: then the form follows the pin, and comes back as it was if the save fails). */
+async function commitPin({ f, path, text, label }: PinSave, isNew: boolean, inForm: boolean): Promise<void> {
+  const gh = deps.gh();
   const baseSha = entryOf(f.id)?.sha;
+  // A second save of the same pin while the first is still being committed would find the file changed (by us).
   const followsOwnSave = (inFlight.get(f.id) ?? 0) > 0;
   inFlight.set(f.id, (inFlight.get(f.id) ?? 0) + 1);
+  const wasSelected = selected;
+  const wasDraft = draft;
+  const wasAdding = adding;
   await optimistic<PinEntry[]>({
     label,
     apply: () => {
-      const was = entries;
+      const before = entries;
       const entry: PinEntry = { id: f.id, path, sha: baseSha ?? "", feature: f };
       entries = isNew ? [...entries, entry].sort((a, b) => a.id.localeCompare(b.id)) : entries.map((x) => (x.id === f.id ? entry : x));
-      return was;
+      if (inForm) {
+        selected = f.id;
+        draft = structuredClone(f);
+        lastKind = f.properties.kind;
+        lastPinMap = f.properties.pinMap ?? "";
+      }
+      return before;
     },
-    undo: (was) => void (entries = was),
+    undo: (before) => {
+      entries = before;
+      if (!inForm) return;
+      // Put the form back as it was so the work isn't lost.
+      selected = isNew ? "new" : wasSelected;
+      draft = isNew ? wasDraft : structuredClone(f);
+      adding = wasAdding;
+    },
     render: () => {
+      if (inForm) return renderAll();
       if (!built) return;
       renderList();
       redraw();
@@ -696,7 +626,7 @@ export async function savePinFrom(draft: PinFeature, isNew: boolean): Promise<st
           if ((await gh.fileSha(path)) !== baseSha) throw new Error(`"${f.properties.name}" was changed by someone else since you opened it. Close it and open it again.`);
         }
         if (isNew && (await gh.fileSha(path)) !== null) throw new Error(`A pin with the id "${f.id}" already exists. Try a different name.`);
-        return await gh.commit(`${label} on slot "${f.properties.slot}"`, async () => [{ path, content: text }]);
+        return await gh.commit(`${label} on slot "${inForm ? slot : f.properties.slot}"`, async () => [{ path, content: text }]);
       } finally {
         const n = (inFlight.get(f.id) ?? 1) - 1;
         if (n > 0) inFlight.set(f.id, n);
@@ -704,40 +634,33 @@ export async function savePinFrom(draft: PinFeature, isNew: boolean): Promise<st
       }
     },
   });
+}
+
+async function save_(err: HTMLElement): Promise<void> {
+  if (!draft) return;
+  const isNew = selected === "new";
+  const prepared = preparePin(draft, isNew, true);
+  if (typeof prepared === "string") return void (err.textContent = prepared);
+  err.textContent = "";
+  await commitPin(prepared, isNew, true);
+}
+
+/**
+ * Saves a pin on behalf of another screen (the region editor's Pin tool): the same checks, the same one commit per
+ * pin, and it shows at once. Returns why it can't be saved, or null when it is on its way.
+ */
+export async function savePinFrom(draft: PinFeature, isNew: boolean): Promise<string | null> {
+  const prepared = preparePin(draft, isNew, false);
+  if (typeof prepared === "string") return prepared;
+  await commitPin(prepared, isNew, false);
   return null;
 }
 
-/** Deletes a saved pin on behalf of another screen (the caller has already asked the person). Returns why not, or null. */
-export async function deletePinById(id: string): Promise<string | null> {
-  const e = entryOf(id);
-  if (!e?.feature) return "That pin is already gone.";
-  const why = refusal({ path: e.path, before: serialize(e.feature), after: null });
-  if (why) return why;
-  const name = e.feature.properties.name;
-  await optimistic<PinEntry[]>({
-    label: `Delete pin "${name}"`,
-    apply: () => {
-      const was = entries;
-      entries = entries.filter((x) => x.id !== e.id);
-      return was;
-    },
-    undo: (was) => void (entries = was),
-    render: () => {
-      if (!built) return;
-      renderList();
-      redraw();
-    },
-    commit: () => deps.gh().commit(`Delete pin "${name}"`, async () => [{ path: e.path, content: "", delete: true }]),
-  });
-  return null;
-}
+/** Why a saved pin can't be deleted, or null. */
+const deleteRefusal = (e: PinEntry & { feature: PinFeature }) => refusal({ path: e.path, before: serialize(e.feature), after: null });
 
-async function remove_(): Promise<void> {
-  const e = entryOf(selected);
-  if (!e?.feature) return;
-  const why = refusal({ path: e.path, before: serialize(e.feature), after: null });
-  if (why) return void ($(".pn-form .error").textContent = why);
-  if (!(await confirmBox("Delete pin", `Delete “${e.feature.properties.name}”? Embeds that show pins stop showing it once the site has rebuilt.`, "Delete pin", "Cancel", true))) return;
+/** Deletes a saved pin as one commit. `inForm`: the Pins tab's form deletes the selected pin (it closes, and comes back if the save fails). */
+async function deletePin(e: PinEntry & { feature: PinFeature }, inForm: boolean): Promise<void> {
   const name = e.feature.properties.name;
   const wasDraft = draft;
   await optimistic<PinEntry[]>({
@@ -745,24 +668,48 @@ async function remove_(): Promise<void> {
     apply: () => {
       const before = entries;
       entries = entries.filter((x) => x.id !== e.id);
-      selected = null;
-      draft = null;
-      adding = false;
+      if (inForm) {
+        selected = null;
+        draft = null;
+        adding = false;
+      }
       return before;
     },
     undo: (before) => {
       entries = before;
+      if (!inForm) return;
       selected = e.id;
       draft = wasDraft;
     },
     render: () => {
-      renderForm(true);
+      if (inForm) return renderAll();
+      if (!built) return;
       renderList();
-      syncControls();
       redraw();
     },
     commit: () => deps.gh().commit(`Delete pin "${name}"`, async () => [{ path: e.path, content: "", delete: true }]),
   });
+}
+
+/** Deletes a saved pin on behalf of another screen (the caller has already asked the person). Returns why not, or null. */
+export async function deletePinById(id: string): Promise<string | null> {
+  const e = entryOf(id);
+  if (!e?.feature) return "That pin is already gone.";
+  const found = e as PinEntry & { feature: PinFeature };
+  const why = deleteRefusal(found);
+  if (why) return why;
+  await deletePin(found, false);
+  return null;
+}
+
+async function remove_(): Promise<void> {
+  const e = entryOf(selected);
+  if (!e?.feature) return;
+  const found = e as PinEntry & { feature: PinFeature };
+  const why = deleteRefusal(found);
+  if (why) return void ($(".pn-form .error").textContent = why);
+  if (!(await confirmBox("Delete pin", `Delete “${found.feature.properties.name}”? Embeds that show pins stop showing it once the site has rebuilt.`, "Delete pin", "Cancel", true))) return;
+  await deletePin(found, true);
 }
 
 /* ── The list and the controls above it ── */
@@ -1245,7 +1192,6 @@ const refreshSelection = (): void => {
 const domOrder = (): string[] => [...el.list.querySelectorAll<HTMLElement>(".pn-item[data-pin]")].map((c) => c.dataset.pin ?? "");
 const byIds = (ids: string[]): PinEntry[] => ids.map((id) => entryOf(id)).filter((e): e is PinEntry => !!e?.feature);
 const perCommit = (): number => 16;
-const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const nameOf = (part: PinEntry[]) => (part.length === 1 ? `pin "${part[0].feature!.properties.name}"` : `${part.length} pins`);
 
 async function setSelecting(on: boolean): Promise<void> {

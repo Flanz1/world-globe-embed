@@ -4,7 +4,7 @@
  * action that writes is one commit.
  */
 import { groupPinMapIds, pinGroups } from "../shared/groups.ts";
-import { stringifyCompact } from "../shared/json.ts";
+import { serialize } from "../shared/json.ts";
 import { LINKED_MAX, baseKey, combineRegions, combinedName, regionBases, resolveLinked, type RegionBase } from "../shared/combine.ts";
 import { checkGeometry, geometryBounds, polygonsOf, vertexCount } from "../shared/geo.ts";
 import { paintSpec } from "../shared/raster.ts";
@@ -14,6 +14,7 @@ import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta, SlotsFile } from "../shared/types.ts";
 import { categories, canAddCategory, initCategories, loadCategories, moveFolder, moveFolderTo, moveRegions, newCategory, pin as pinRegion, reorderPin, remove as removeCategory, rename as renameCategory, shift as shiftCategory } from "./categories.ts";
 import { $, folderIcon, h } from "./dom.ts";
+import { loadParsed, plural, pool, safeColor, stamp, type Parsed } from "./helpers.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { openEditor, type EditorOptions } from "./editor/editor.ts";
 import { joinNames } from "./editor/presence.ts";
@@ -63,8 +64,8 @@ export interface RegionsDeps {
 }
 
 export const regionPath = (id: string) => `content/regions/${id}.json`;
-export const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
-export const serialize = (f: RegionFeature) => stringifyCompact(f) + "\n";
+/** Other screens (the editor, the warp tool) import these two from here. */
+export { stamp, serialize };
 
 let deps: RegionsDeps;
 let entries: RegionEntry[] = [];
@@ -73,20 +74,15 @@ let entries: RegionEntry[] = [];
 export const regionEntries = (): RegionEntry[] => entries;
 
 /** Parsed region files by blob SHA: a blob never changes, so a reload after a save only reads the file that changed. */
-const parsed = new Map<string, { feature: RegionFeature | null; problem?: string }>();
-const READ_PARALLEL = 8;
+const parsed = new Map<string, Parsed<RegionFeature>>();
 /** Regions with no `updated` stamp (saved before it existed) get their last commit looked up, up to this many per load. */
 const MAX_COMMIT_LOOKUPS = 24;
 
-/** Runs `work` on every item, at most `limit` at a time. */
-async function pool<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) await work(items[next++]);
-    }),
-  );
-}
+const parseRegion = (text: string): Parsed<RegionFeature> => {
+  const feature = JSON.parse(text) as RegionFeature;
+  if (feature?.type !== "Feature" || !feature.geometry || !feature.properties) throw new Error("not a region");
+  return { feature, problem: checkGeometry(feature.geometry)[0] };
+};
 
 export async function loadRegions(): Promise<void> {
   const gh = deps.gh();
@@ -94,34 +90,7 @@ export async function loadRegions(): Promise<void> {
   // Categories are optional: if the file can't be read, regions just show uncategorized. Read alongside the regions.
   const categoriesDone = loadCategories().catch(() => {});
   const files = (await gh.listTree("content/regions")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
-  const loaded: RegionEntry[] = [];
-  await pool(files, READ_PARALLEL, async (f) => {
-    const id = f.name.slice(0, -5);
-    let hit = parsed.get(f.sha);
-    if (!hit) {
-      try {
-        const text = await gh.readBlob(f.sha);
-        try {
-          const feature = JSON.parse(text) as RegionFeature;
-          if (feature?.type !== "Feature" || !feature.geometry || !feature.properties) throw new Error("not a region");
-          const errs = checkGeometry(feature.geometry);
-          hit = { feature, problem: errs.length ? errs[0] : undefined };
-        } catch {
-          hit = { feature: null, problem: "This file isn't a valid region (broken JSON or wrong shape)." };
-        }
-        parsed.set(f.sha, hit);
-      } catch (e) {
-        loaded.push({ id, path: f.path, sha: "", feature: null, problem: (e as Error).message });
-        return;
-      }
-    }
-    // A copy, so editing an entry in memory can never change what the cache holds for that blob.
-    loaded.push({ id, path: f.path, sha: f.sha, feature: hit.feature ? structuredClone(hit.feature) : null, problem: hit.problem });
-  });
-  // Forget files that are no longer current so the cache doesn't grow with every edit.
-  const current = new Set(files.map((f) => f.sha));
-  for (const k of parsed.keys()) if (!current.has(k)) parsed.delete(k);
-  loaded.sort((a, b) => a.id.localeCompare(b.id));
+  const loaded: RegionEntry[] = await loadParsed(gh, files, parsed, parseRegion, "This file isn't a valid region (broken JSON or wrong shape).");
   // Linked combined regions show their linked regions as they are now (the file holds a snapshot from its last save).
   const byId = new Map(loaded.map((e) => [e.id, e]));
   for (const e of loaded) {
@@ -171,8 +140,6 @@ function creatorName(e: RegionEntry): string {
   const me = currentUser();
   return me?.id === OWNER_ID ? me.login : "the owner";
 }
-
-const safeColor = (c: unknown) => (typeof c === "string" && REGION_COLOR.test(c) ? c : "#888888");
 
 /** Region outline over its slot's 1024 map, cropped to the region with a margin. */
 function thumbnail(f: RegionFeature, map: MapMeta | undefined): HTMLCanvasElement {
@@ -1433,7 +1400,7 @@ async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> {
         r.properties.createdBy = to;
         r.properties.updatedBy = account();
         r.properties.updated = stamp();
-        return [{ path: e.path, content: stringifyCompact(r) + "\n" }];
+        return [{ path: e.path, content: serialize(r) }];
       }),
     );
   });
@@ -1493,7 +1460,6 @@ const refreshSelection = (): void => {
 const domOrder = (): string[] => [...document.querySelectorAll<HTMLElement>("#r-tree .rrow[data-region]:not(.broken)")].map((c) => c.dataset.region ?? "");
 const byIds = (ids: string[]): RegionEntry[] => ids.map((id) => entries.find((x) => x.id === id)).filter((e): e is RegionEntry => !!e?.feature);
 const perCommit = (): number => regionsPerCommit(!!currentUser()?.owner);
-const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const nameOf = (part: RegionEntry[]) => (part.length === 1 ? `region ${part[0].id}` : `${part.length} regions`);
 
 function setSelecting(on: boolean): void {
