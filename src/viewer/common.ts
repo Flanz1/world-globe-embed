@@ -4,7 +4,8 @@
  */
 import type { RegionData } from "../shared/region.ts";
 import type { RegionContext } from "./contract.ts";
-import { setupLayers, type makeLegend, type makeVisibility } from "./region-ui.ts";
+import { aliveKey, setupLayers, type makeLegend, type makeVisibility } from "./region-ui.ts";
+import { currentYear, onYear, register } from "./timeline.ts";
 
 export type Decoded = { src: ImageBitmap | HTMLImageElement; preFlipped: boolean };
 
@@ -51,7 +52,8 @@ export function setupFullscreen(btn: HTMLButtonElement | null): void {
 
 /**
  * The legend's layer switches of a stacked region embed. `init` builds them for the first region, `update` for a
- * live one: only when the set of underlays (or the preview's underlay settings) changed.
+ * live one: only when the set of underlays (or the preview's underlay settings) changed. It also follows the embed's
+ * year (timeline.ts): when which regions exist changes, the switches are rebuilt and `redraw` repaints.
  */
 export function layerSwitches(
   R: RegionContext,
@@ -61,17 +63,33 @@ export function layerSwitches(
 ): { init(r: RegionData): void; update(r: RegionData): void } {
   let key = "";
   let rev = -1;
+  let rebuild: (() => void) | null = null;
+  let current: RegionData | null = null;
+  let alive = "";
   const idsOf = (r: RegionData) => r.members?.map((m) => m.id).join(",") ?? "";
   const build = (r: RegionData) => {
     rev = R.layers?.rev ?? -1;
     key = idsOf(r);
-    setupLayers(regionKey!, r, visible, redraw, R.layers);
+    rebuild = setupLayers(regionKey!, r, visible, redraw, R.layers);
   };
+  const seen = (r: RegionData) => {
+    current = r;
+    alive = aliveKey(r, currentYear());
+    register("regions", r.members ?? [r]);
+  };
+  onYear((y) => {
+    if (!current || aliveKey(current, y) === alive) return;
+    alive = aliveKey(current, y);
+    rebuild?.();
+    redraw();
+  });
   return {
     init(r) {
+      seen(r);
       if (R.toggle && regionKey) build(r);
     },
     update(r) {
+      seen(r);
       if (R.toggle && regionKey && (idsOf(r) !== key || (R.layers?.rev ?? -1) !== rev)) build(r);
     },
   };
