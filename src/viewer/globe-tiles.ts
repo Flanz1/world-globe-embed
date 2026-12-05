@@ -79,7 +79,7 @@ export function createGlobeTiles(o: GlobeTilesOptions) {
     const thetaStart = t0 + v0 * (t1 - t0);
     const thetaLength = (v1 - v0) * (t1 - t0);
     // Denser than the globe (128 segments round) so the patch never dips under it; a little above
-    // it too, finer levels higher, and well under the region overlay (1.005).
+    // it too, finer levels higher. The region overlay ignores depth, so it still draws over them.
     const segs = (len: number) => Math.max(4, Math.ceil((len / (2 * Math.PI)) * 512));
     return new SphereGeometry(1 + 0.0004 * (level + 1), segs(phiLength), segs(thetaLength), phiStart, phiLength, thetaStart, thetaLength);
   }
