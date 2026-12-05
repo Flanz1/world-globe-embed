@@ -16,7 +16,7 @@ const DEG = Math.PI / 180;
 export const INSET_MIN_W = 320;
 export const INSET_MIN_H = 240;
 /** Smallest disc (CSS px) worth drawing. */
-export const INSET_FLOOR = 56;
+export const INSET_FLOOR = 48;
 
 /**
  * Side of the inset's disc in CSS px: 96 in a roomy embed, 80 in a medium one, 64 in a narrow or short one, and 0 (none)

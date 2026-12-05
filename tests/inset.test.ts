@@ -56,7 +56,8 @@ describe("insetSize", () => {
   it("shrinks to the room above the corner buttons, and hides when there is too little", () => {
     expect(insetSize(900, 520, 70)).toBe(70);
     expect(insetSize(900, 520, 200)).toBe(96);
-    expect(insetSize(900, 520, 55)).toBe(0);
+    expect(insetSize(900, 520, 54)).toBe(54);
+    expect(insetSize(900, 520, 47)).toBe(0);
     expect(insetSize(900, 520, -10)).toBe(0);
   });
 });

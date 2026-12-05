@@ -345,7 +345,7 @@ export function setupInset(host: InsetHost): Inset | null {
 
   /* ── Pressable while the view is unlocked: re-lock it, which glides back to the region ── */
   const lockBtn = document.getElementById("btn-lock");
-  const label = () => (shape?.names ? `${shape.names} on the world` : "Locator map");
+  const label = () => (shape?.names ? `Locator map: ${shape.names} on the world` : "Locator map");
   function interactive(): void {
     const unlocked = !!R && canvas.dataset.locked === "false" && !!lockBtn && !lockBtn.hidden;
     el.classList.toggle("act", unlocked);
