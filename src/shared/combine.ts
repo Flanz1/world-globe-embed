@@ -61,7 +61,7 @@ export interface CombineResult {
   notes: string[];
 }
 
-const hex6 = (c: string) => (c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c).toLowerCase();
+export const hex6 = (c: string) => (c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c).toLowerCase();
 const safeColour = (c: unknown, fallback: string) => (typeof c === "string" && REGION_COLOR.test(c) ? hex6(c) : fallback);
 
 /** The label a source region's own colour gets in a combined legend (its colour label, else its name, else its id made readable). */

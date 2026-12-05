@@ -10,7 +10,7 @@
  * the map's pixels, so a gap reads the same across and up the map.
  */
 import * as clip from "polygon-clipping";
-import { checkGeometry, openRing, signedArea, toStoredGeometry, type Position, type Ring } from "../../shared/geo.ts";
+import { checkGeometry, openRing, pointSegmentDistance, signedArea, toStoredGeometry, type Position, type Ring } from "../../shared/geo.ts";
 import { OWN_COLOUR } from "../../shared/region.ts";
 import { cloneState, OCCUPIED, type EditorState, type Parts } from "./model.ts";
 
@@ -51,13 +51,7 @@ function segsOf(polys: clip.Polygon[]): Seg[] {
   return out;
 }
 
-function pointSeg(p: Position, a: Position, b: Position): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const len2 = dx * dx + dy * dy;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
-  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-}
+const pointSeg = (p: Position, a: Position, b: Position): number => pointSegmentDistance(p[0], p[1], a[0], a[1], b[0], b[1]);
 const cross = (o: Position, a: Position, b: Position) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 function segSeg(s: Seg, t: Seg): number {
   const d1 = cross(s[0], s[1], t[0]);

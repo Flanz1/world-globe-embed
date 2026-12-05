@@ -21,6 +21,7 @@ import {
   polygonsOf,
   round,
   wrapLon,
+  wrapLonHalfOpen,
   simplifyRing,
   unwrapRing,
   type Position,
@@ -70,7 +71,8 @@ import { regionsPerCommit } from "../../shared/categories.ts";
 import { loadMapImage } from "../images.ts";
 import { SITE } from "../dom.ts";
 import { createOverlayFilter, type OverlayCategory, type OverlayMeta } from "./overlay-filter.ts";
-import { TILE_BUDGET, TILE_LEVELS, TileCache, levelFor, tileRect, tilesAt, tileUrl, type TileLevel } from "../../shared/tiles.ts";
+import { flatTiles } from "../../shared/flat-tiles.ts";
+import { TILE_LEVELS, levelFor, type TileLevel } from "../../shared/tiles.ts";
 import type { RegionMessage } from "../../viewer/contract.ts";
 import { alertBox, askText, confirmBox, modal, openEmbedDialog, previewUrl, sendRegion } from "../region-dialogs.ts";
 import { regionPath, serialize, stamp } from "../regions.ts";
@@ -992,83 +994,25 @@ export function openEditor(o: EditorOptions): void {
         return l ? [{ ...l, url: new URL(l.url, SITE).href }] : [];
       })
     : [];
-  type EdTile = { img: HTMLImageElement; level: number; c: number; r: number };
-  const tileCache = new TileCache<EdTile>(TILE_BUDGET, () => {});
-  const tileKey = (l: number, c: number, r: number) => `${l}:${c}:${r}`;
-  const tileFlight = new Set<string>();
-  const TILE_PARALLEL = 4;
-  let tilesOff = false;
-  let tileTop = -1;
   let tileVersion = 0;
-  function drawTiles(offs: number[]): void {
-    if (tileTop < 0) return;
-    const { w, h: hh } = size();
-    const span = 360 * view.k;
-    const height = 180 * view.k * ky;
-    const top = sy(90);
-    const shown = [...tileCache.entries()].map(([, t]) => t).filter((t) => t.level <= tileTop).sort((a, b) => a.level - b.level);
-    for (const t of shown) {
-      const [u0, v0, u1, v1] = tileRect(tileLevels[t.level], t.c, t.r);
-      const y = top + v0 * height;
-      const th = (v1 - v0) * height;
-      if (y > hh || y + th < 0) continue;
-      for (const off of offs) {
-        const x = sx(-180 + off) + u0 * span;
-        const tw = (u1 - u0) * span;
-        if (x > w || x + tw < 0) continue;
-        g.drawImage(t.img, x, y, tw, th);
-      }
-    }
-  }
-  function maybeTiles(): void {
-    if (!dlg.isConnected) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const tiles = flatTiles<HTMLImageElement>({
+    levels: tileLevels,
+    // Not through images.ts's cache, which keeps everything: only TILE_BUDGET tiles stay in memory.
+    load: (url) => {
+      const im = new Image();
+      im.src = url;
+      return im.decode().then(() => im);
+    },
     // Once any tile level is wanted, go all the way to the finest one (16384 shows while 32768 loads),
     // whatever the screen: tracing borders wants the sharpest map, not the one that just fills the pixels.
-    const top = tileLevels.length && imgW >= 8192 && levelFor(tileLevels, 360 * view.k * dpr) ? tileLevels[tileLevels.length - 1] : undefined;
-    tileTop = top ? tileLevels.indexOf(top) : -1;
-    if (!top || tilesOff) return;
-    const { w, h: hh } = size();
-    const steps = [-0.15, 0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1, 1.15];
-    const pts: [number, number][] = [];
-    for (const [fx, fy] of [[0.5, 0.5], ...steps.flatMap((a) => steps.map((b) => [a, b]))]) {
-      const lat = wy(fy * hh);
-      if (lat > 90 || lat < -90) continue;
-      pts.push([(wx(fx * w) + 180) / 360, (90 - lat) / 180]);
-    }
-    // Lower levels first: the 16384 tiles show while the 32768 ones load.
-    const need: [number, number, number][] = [];
-    for (let li = 0; li <= tileTop; li++) for (const [c, r] of tilesAt(tileLevels[li], pts)) need.push([li, c, r]);
-    const missing = need.filter(([l, c, r]) => !tileCache.has(tileKey(l, c, r)));
-    if (!missing.length && !tileFlight.size) {
-      dlg.dataset.tiles = String(top.w);
-      return;
-    }
-    const keep = new Set(need.map(([l, c, r]) => tileKey(l, c, r)));
-    // Several tiles at once: the round trip, not the decode, is what makes a new area slow to appear.
-    for (const [l, c, r] of missing) {
-      if (tileFlight.size >= TILE_PARALLEL) break;
-      const key = tileKey(l, c, r);
-      if (tileFlight.has(key)) continue;
-      tileFlight.add(key);
-      // Not through images.ts's cache, which keeps everything: only TILE_BUDGET tiles stay in memory.
-      const im = new Image();
-      im.src = tileUrl(tileLevels[l], c, r);
-      void im.decode().then(
-        () => {
-          tileFlight.delete(key);
-          if (!dlg.isConnected) return;
-          tileCache.set(key, { img: im, level: l, c, r }, keep);
-          tileVersion++;
-          draw(); // the render calls maybeTiles again for the next ones
-        },
-        () => {
-          tileFlight.delete(key);
-          tilesOff = true; // a broken tile: keep what's there, load no more
-        },
-      );
-    }
-  }
+    want: () => (tileLevels.length && imgW >= 8192 && levelFor(tileLevels, 360 * view.k * Math.min(2, window.devicePixelRatio || 1)) ? tileLevels[tileLevels.length - 1] : undefined),
+    stateEl: dlg,
+    repaint: () => {
+      tileVersion++;
+      draw();
+    },
+    alive: () => dlg.isConnected,
+  });
 
   /* ── State ── */
   let tool: Tool = "select";
@@ -1404,7 +1348,7 @@ export function openEditor(o: EditorOptions): void {
     mainCtx.fillStyle = "#14120f";
     mainCtx.fillRect(0, 0, canvas.width, canvas.height);
     mainCtx.drawImage(panSnap, Math.round(dx), Math.round(dy));
-    maybeTiles(); // load what the drag is about to reveal while it is still moving
+    tiles.update(view, ky, size); // load what the drag is about to reveal while it is still moving
     pinTool.reposition();
     commentTool.reposition();
     updateStatus();
@@ -1449,8 +1393,8 @@ export function openEditor(o: EditorOptions): void {
         if (img) {
           g.imageSmoothingQuality = "high";
           for (const off of offs) g.drawImage(img, sx(-180 + off), sy(90), 360 * view.k, 180 * view.k * ky);
-          maybeTiles();
-          drawTiles(offs);
+          tiles.update(view, ky, size);
+          tiles.draw(g, sx, w, hh, offs, 360 * view.k, sy(90), 180 * view.k * ky);
         }
         if (gridOn) drawGrid(offs);
         if (coastActive()) drawCoast(offs);
@@ -1897,7 +1841,7 @@ export function openEditor(o: EditorOptions): void {
     if (snapHint && snapOn) line += ` · snaps to ${snapName(snapHint.snap, snapHint.rings)}`;
     if (tool === "polygon" && drawing && pendingTail()?.traced) line += ` · follows the border${traceFlip ? " the other way" : ""} (Tab: ${traceFlip ? "back" : "other way"})`;
     if (cursor) {
-      const lon = ((((cursor[0] + 180) % 360) + 360) % 360) - 180;
+      const lon = wrapLonHalfOpen(cursor[0]);
       line += ` · lon ${round(lon, 3)}, lat ${round(cursor[1], 3)}`;
     }
     if (commentTool.active()) line = `Comment · click the map to leave a comment, click a marker to read it${cursor ? line.slice(line.indexOf(" · lon ")) : ""}`;
