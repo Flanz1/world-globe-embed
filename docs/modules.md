@@ -41,7 +41,6 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/history.ts` | The save log: who changed what in content/, and when, as the admin API's GET /history serves it. |
 | `src/shared/json.ts` | Region files as text: pretty-printed JSON, except that a position stays on one line. |
 | `src/shared/label-place.ts` | Where and how a region label sits: visual centre of each part (with size and long-axis direction for narrow parts) in flat lon/lat, projected by both viewers. |
-| `src/shared/layers.ts` | Layer order for regions saved before parts were layers. |
 | `src/shared/measure.ts` | Real-size maths for the embed's ruler and the editor's area readout. |
 | `src/shared/page.ts` | Renders the static HTML for one slot (/v/<slug>/index.html). |
 | `src/shared/params.ts` | Reads and normalises the embed's query parameters (`grid`, `bg`, `zoom`, pole padding, …) and the slot defaults they override. |
@@ -154,11 +153,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/process.ts` | Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. |
 | `scripts/make-sample.ts` | Generates a procedural equirectangular test world (seamless, sampled on the sphere) and runs it through the same processing as uploads. |
 | `scripts/measure.mjs` | Cold-load measurement in a headless browser, with the embed in a cross-origin iframe. |
-| `scripts/migrate-groups.ts` | One-off: rewrites saved regions from the older flat `under` + `underTitle` and `pinMaps` into `layerGroups` and `pinGroups` (`src/shared/groups.ts`). |
-| `scripts/migrate-layers.ts` | One-off: puts the parts of saved regions into layer order (see src/shared/layers.ts), so regions drawn before parts were layers look as they did: where parts overlap, the smaller one stays on top. |
 | `scripts/preflight.mjs` | Pre-merge checks for a feature branch: run it before saying a PR is ready, and again after a rebase. |
 | `scripts/process-maps.ts` | CLI used by process-maps.yml: joins split uploads, validates every file in content/incoming/, removes any rejected upload (reporting why), and converts each valid image to WebP textures + metadata before deleting the original. |
-| `scripts/region-owners.ts` | One-off migration: gives every region without a creator (properties.createdBy) the GitHub account that first committed its file, read from the commit's GitHub noreply address (<id>+<login>@users.noreply.github.com). |
 | `scripts/validate-content.ts` | CLI: validate content/ and exit non-zero with readable errors. |
 
 ## Other

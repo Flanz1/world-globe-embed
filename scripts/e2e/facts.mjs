@@ -1,6 +1,6 @@
 // e2e-suite: roots=VIEWER weight=4
 /**
- * Region cards with computed facts (npm run e2e:facts), in headless Chromium:
+ * Region cards with computed facts (npm run e2e -- facts), in headless Chromium:
  *  1. The build writes facts/<region>.json (area share, bordering regions, pins inside); nothing is fetched
  *     before a click.
  *  2. Flat and globe region embeds: a click on a part opens a card with the area (checked against an independent
@@ -12,39 +12,24 @@
  *
  * Screenshots and report.json go to .e2e/facts/. Exits non-zero if any check fails.
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture, SLOT } from "./fixture.mjs";
 
 import { port } from "./ports.mjs";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { box, launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/facts");
 const SITE = `http://localhost:${port(4173)}`;
 const RADIUS = 6371;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: the hostile-named box (-60..-50 × 0..10) gets a neighbour and a pin; a two-part region with labels ── */
 const dir = await makeFixture({ quiet: true });
-const box = (w, s, e, n) => [[w, s], [e, s], [e, n], [w, n], [w, s]];
 const region = (id, name, rings, extra = {}) => ({
   $schema: "../../schema/region.schema.json",
   type: "Feature",
@@ -73,17 +58,9 @@ writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4173), "localhost");
+const site = serveDir(DIST, port(4173));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const ready = (page) => page.waitForFunction(() => ["hires", "interactive", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: 30000 });
+const browser = await launchBrowser();
 const HOSTILE = '"><script>alert(1)</script>';
 const card = (page) => page.locator(".wfact");
 const rows = (page) => page.evaluate(() => [...document.querySelectorAll(".wfact dl > *")].map((e) => e.textContent));
@@ -297,7 +274,4 @@ for (const [w, h] of [[375, 640], [768, 600], [1440, 800]]) {
 
 await browser.close();
 site.close();
-await writeFile(path.join(OUT, "report.json"), JSON.stringify(results, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} checks passed. Screenshots: ${OUT}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT);

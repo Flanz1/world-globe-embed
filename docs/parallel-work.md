@@ -31,8 +31,8 @@ Create `scripts/e2e/<name>.mjs` with this first line, and you're done:
   suite that loads a page but tests only part of it. See `pins.mjs`.
 
 There's no shared list to edit, so two branches that each add a suite don't conflict. Run a suite with
-`npm run e2e -- <name>`; a separate `e2e:<name>` script in package.json isn't needed. A browser check that
-is only run by hand starts with `// e2e-tool: <why>` instead.
+`npm run e2e -- <name>` (package.json has no per-suite `e2e:<name>` scripts). A browser check that
+is only run by hand starts with `// e2e-tool: <why>` instead, and says in its head comment how to run it.
 
 ## Hot files
 

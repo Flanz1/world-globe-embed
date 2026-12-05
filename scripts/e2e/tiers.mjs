@@ -2,7 +2,7 @@
 /**
  * Browser checks for the texture stages, in headless Chromium (system Playwright, like `npm run measure`).
  *
- *   npm run e2e:tiers
+ *   npm run e2e -- tiers
  *
  * Builds a throwaway copy of the repo with an 8192 × 4096 test map, a slot and a small region on it,
  * then checks which textures each embed loads, and in what order:
@@ -13,9 +13,8 @@
  *
  * Screenshots (the region at 4096 and at 8192) and report.json go to .e2e/tiers/. Exits non-zero if any check fails.
  */
-import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, mkdirSync } from "node:fs";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -25,19 +24,16 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
+import { launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
-const { chromium, devices } = require("playwright");
+const { devices } = require("playwright");
 
 const OUT = path.resolve(".e2e/tiers");
 const SITE = `http://localhost:${port(4174)}`;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(name, ok, detail = "") {
-  results.push({ name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
-}
+const { results, check, finish } = recorder();
 
 /* ── Fixture: a detailed 8192 map (fine lines and small text, so the stages differ visibly) ── */
 function mapSvg(W, H) {
@@ -88,16 +84,9 @@ run("npm", ["run", "build"]);
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(port(4174), "localhost");
+const site = serveDir(DIST, port(4174));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await launchBrowser();
 
 /** Opens an embed, waits until the texture upgrades stop, and returns the widths requested and shown in order. */
 async function open(query, { context = {}, maxTex, shots } = {}) {
@@ -187,7 +176,4 @@ site.close();
 
 const kb = (b) => `${Math.round(b / 1024)} KB`;
 console.log(`\nTexture sizes for the 8192 test map: ${Object.entries(sizes).map(([w, b]) => `${w}: ${kb(b)}`).join(" · ")}`);
-await writeFile(path.join(OUT, "report.json"), JSON.stringify({ results, sizes }, null, 2));
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} passed. Screenshots and report.json in ${OUT}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT, { results, sizes });

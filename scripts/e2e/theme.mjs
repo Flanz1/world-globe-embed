@@ -5,41 +5,26 @@
  * sign-in even with the browser's own storage cleared, that two accounts keep their own, that the page paints
  * in the cached colours before the API answers, and that the API refuses values that aren't a theme.
  *
- *   npm run e2e:theme
+ *   npm run e2e -- theme
  */
-import { createServer } from "node:http";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
 import { contrast, schemeFromSeed } from "../../src/shared/hct.ts";
 import { pickRegion } from "./regions-ui.mjs";
-
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { apiPages, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/theme");
 const PORT = port(4173);
 const ADMIN = `http://localhost:${PORT}/admin/`;
 await mkdir(OUT, { recursive: true });
 
-const results = [];
-function check(group, name, ok, detail = "") {
-  results.push({ group, name, ok: !!ok, detail: String(detail) });
-  console.log(`${ok ? "✓" : "✗"} [${group}] ${name}${detail ? ` (${detail})` : ""}`);
-}
-async function step(group, name, fn) {
-  try {
-    await fn();
-  } catch (e) {
-    check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-  }
-}
+const { results, check, step, finish } = recorder({ grouped: true });
 
 const dir = await makeFixture({ quiet: true });
 writeFileSync(
@@ -58,30 +43,13 @@ writeFileSync(
 );
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain", ".bin": "application/octet-stream" };
-const site = createServer(async (req, res) => {
-  let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
-}).listen(PORT, "localhost");
+const site = serveDir(DIST, PORT);
 
-const browser = await chromium.launch();
+const browser = await launchBrowser({ gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main"] });
 
-async function open(as, { colorScheme = "light" } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme });
-  await ctx.addInitScript(() => {
-    window.__csp = [];
-    document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
-  });
-  const api = await useAdminApi(ctx, mock, { branch: "main", as, adminUrl: ADMIN });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  return { ctx, page, api, errors };
-}
+const openApi = apiPages({ browser, mock, useAdminApi, adminUrl: ADMIN, csp: true });
+const open = (as, { colorScheme = "light" } = {}) => openApi(as, { colorScheme });
 const token = (page, name) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
 const waitFor = async (page, fn, ms = 10000) => {
   const t0 = Date.now();
@@ -242,8 +210,4 @@ await step(T, "the API refuses what isn't a theme", async () => {
 
 await browser.close();
 site.close();
-const failed = results.filter((r) => !r.ok);
-await writeFile(path.join(OUT, "report.json"), JSON.stringify({ results }, null, 2));
-console.log(`\n${results.length - failed.length}/${results.length} checks passed. Screenshots and report.json in ${OUT}`);
-for (const f of failed) console.log(`  ✗ [${f.group}] ${f.name}: ${f.detail}`);
-process.exit(failed.length ? 1 : 0);
+await finish(OUT, { results });
