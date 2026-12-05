@@ -13,6 +13,7 @@ import {
 } from "../../src/shared/region.ts";
 import { flatUnder, groupPinMapIds, pinGroups, regionGroups } from "../../src/shared/groups.ts";
 import { cleanLegends, pinsJson, type PinFeature } from "../../src/shared/pins.ts";
+import { routeSummary, routesJson, type RouteFeature } from "../../src/shared/routes.ts";
 import type { Content } from "./content.ts";
 
 export interface GeneratedPage {
@@ -86,6 +87,9 @@ export function generateSlotPages(
   return Object.entries(content.slots.slots).map(([slug, slot]) => {
     const map = content.maps.get(slot.map)!;
     const cfg = buildViewerConfig(slug, slot, map, toRoot);
+    // What routes the slot has (kinds and pin maps), so an embed only fetches routes/<slot>.json when ?routes= or ?pins= can show some.
+    const routes = routeSummary(slotRoutes(content, slug));
+    if (routes) cfg.routes = routes;
     return {
       path: `v/${slug}/index.html`,
       html: renderSlotPage({
@@ -145,6 +149,14 @@ export function generatePinFiles(content: Content): { path: string; json: string
   const bySlot = new Map<string, PinFeature[]>();
   for (const pin of content.pins?.values() ?? []) bySlot.set(pin.properties.slot, [...(bySlot.get(pin.properties.slot) ?? []), pin]);
   return [...bySlot].sort(([a], [b]) => a.localeCompare(b)).map(([slot, pins]) => ({ path: `pins/${slot}.json`, json: pinsJson(pins, (content.pinMaps?.maps ?? []).filter((m) => m.slot === slot)) }));
+}
+
+const slotRoutes = (content: Content, slot: string): RouteFeature[] => [...(content.routes?.values() ?? [])].filter((r) => r.properties.slot === slot);
+
+/** routes/<slot>.json for every slot that has routes: the lines an embed draws with ?routes=… (minified, without who drew them). */
+export function generateRouteFiles(content: Content): { path: string; json: string }[] {
+  const slots = [...new Set([...(content.routes?.values() ?? [])].map((r) => r.properties.slot))].sort();
+  return slots.map((slot) => ({ path: `routes/${slot}.json`, json: routesJson(slotRoutes(content, slot), (content.pinMaps?.maps ?? []).filter((m) => m.slot === slot)) }));
 }
 
 /**

@@ -113,6 +113,8 @@ export interface ViewerConfig extends ViewDefaults {
   pinLegends?: PinLegends;
   /** The region's pin groups (name + pin map ids): one switch each in the pin legend; `off` ones start hidden. */
   pinGroups?: { n: string; ids: string[]; off?: true }[];
+  /** The slot's routes in brief (kinds `k`, pin maps `m`), set by the page only when it has some: an embed fetches routes/<slot>.json only when its ?routes= / ?pins= match. */
+  routes?: { k: string[]; m: string[] };
   slug: string;
   title: string;
   /** Available textures, URLs relative to the slot page, smallest first. */
