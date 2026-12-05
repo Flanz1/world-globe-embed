@@ -10,7 +10,7 @@ import { serialize } from "../shared/json.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
 import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, PIN_ID, checkPin, isPinKind, kindInfo, pinColor, pinPath, safeLink, type PinFeature, type PinKind } from "../shared/pins.ts";
 import { traceGeometry } from "../shared/raster.ts";
-import type { MapMeta, SlotsFile } from "../shared/types.ts";
+import { DEFAULT_VIEW, type MapMeta, type SlotsFile } from "../shared/types.ts";
 import type { RegionFeature } from "../shared/region.ts";
 import { clamp } from "../shared/params.ts";
 import { round } from "../shared/geo.ts";
@@ -24,6 +24,7 @@ import { canOrganise, folderActions, folderInfo, initPinMaps, loadPinMaps, moveM
 import { folderOf, mapById, mapsOfSlot, treeOf, type PinMap } from "../shared/pinmaps.ts";
 import { pathName } from "../shared/categories.ts";
 import { account, can, canDelete, canEdit, refusal } from "./session.ts";
+import { dropRoute, drawRoutes, initRoutes, leaveRoute, loadRoutes, routeButton, routeCount, routeDirty, routeForm, routeMatch, routeProblems, routeRows, syncRouteButton } from "./routes.ts";
 import { Selection, blockedList, bulkDeleteDialog, bulkMoveDialog, cardBox, entriesFor, groupBox, nameOf as nameOfMany, refreshBoxes, saveInBatches, screenOrder, selectionBar } from "./bulk.ts";
 
 export interface PinsDeps {
@@ -64,8 +65,10 @@ export async function loadPins(): Promise<void> {
   const gh = deps.gh();
   const pinMapsDone = loadPinMaps().catch(() => {});
   const files = (await gh.listTree("content/pins")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
+  const routesDone = loadRoutes(gh).catch(() => {});
   const loaded: PinEntry[] = await loadParsed(gh, files, parsed, parsePin, "This file isn't a valid pin (broken JSON or wrong shape).");
   await pinMapsDone;
+  await routesDone;
   // A change is still being saved: this read may predate it. The save reloads when it's done.
   if (hasPendingSaves()) return;
   entries = loaded;
@@ -165,6 +168,7 @@ function draw(): void {
     g.stroke();
     g.restore();
   }
+  drawRoutes(g);
   (el.layer as HTMLElement).dataset.labels = String(showLabels);
   // Markers: the draft, or every saved pin of this slot.
   const items: { id: string; f: PinFeature }[] = slotPins().map((e) => ({ id: e.id, f: draft && selected === e.id ? draft : e.feature! }));
@@ -219,7 +223,7 @@ function makeMarker(id: string): HTMLButtonElement {
       refreshSelection();
       return;
     }
-    if (id !== selected && dirty()) {
+    if (id !== selected && (dirty() || routeDirty())) {
       void leave().then((ok) => ok && select(id));
       return;
     }
@@ -236,7 +240,7 @@ function makeMarker(id: string): HTMLButtonElement {
       return;
     }
     if (id === selected) return;
-    if (dirty()) {
+    if (dirty() || routeDirty()) {
       void leave().then((ok) => ok && select(id));
       return;
     }
@@ -286,6 +290,7 @@ function editable(): boolean {
 }
 
 function select(id: string | null): void {
+  if (id) dropRoute();
   selected = id;
   if (id) group = null;
   const e = entryOf(id);
@@ -331,6 +336,7 @@ const dirty = (): boolean => {
 
 /** Asks before an unsaved pin form is thrown away; true when it is fine to carry on. */
 async function leave(): Promise<boolean> {
+  if (!(await leaveRoute())) return false;
   if (!dirty()) return true;
   return confirmBox("Unsaved pin", "The pin you are editing has changes that aren't saved. Discard them?", "Discard pin", "Keep editing", true);
 }
@@ -394,6 +400,7 @@ function folderInspector(id: string): HTMLElement | null {
 function renderForm(rebuild: boolean): void {
   const box = el.form;
   const side = box.parentElement;
+  if (routeForm(box, rebuild)) return void side?.classList.remove("open");
   const groupBody = !draft && group ? (group.kind === "folder" ? folderInspector(group.id) : pinMapInspector(group.id)) : null;
   if (!draft && group && !groupBody) group = null;
   side?.classList.toggle("open", !!groupBody);
@@ -735,10 +742,11 @@ function renderList(): void {
     const all = pinsIn(m);
     const nameHit = !!m && !!q && m.name.toLowerCase().includes(q);
     const rows = all.filter((e) => nameHit || pinMatches(e, q));
+    const routes = routeRows(m ? m.id : null, nameHit ? "" : q);
     const key = m ? m.id : "";
     const open = !!q || !closedMaps.has(key);
     const on = !!m && group?.kind === "pinmap" && group.id === m.id;
-    const body = h("div", { className: "pinmap-body", hidden: !open }, ...rows.map((e) => pinRow(e)), rows.length ? null : h("p", { className: "muted small", textContent: m ? (all.length ? "No pin matches." : "No pins yet. Pick this pin map in a pin's form to put it here.") : "Every pin is in a pin map." }));
+    const body = h("div", { className: "pinmap-body", hidden: !open }, ...rows.map((e) => pinRow(e)), ...routes, rows.length || routes.length ? null : h("p", { className: "muted small", textContent: m ? (all.length ? "No pin matches." : "No pins yet. Pick this pin map in a pin's form to put it here.") : "Every pin is in a pin map." }));
     const section = h("section", { className: `pinmap${m ? "" : " loose"}${open ? "" : " closed"}`, dataset: m ? { pinmap: m.id } : { pinmap: "" } });
     const toggle = h("button", { type: "button", className: "rfolder-toggle", ariaExpanded: String(open), ariaLabel: `Open or close ${m ? m.name : "pins not in a pin map"}`, title: "Show or hide its pins" }, h("span", { className: "rfolder-arrow", ariaHidden: "true", textContent: "▾" }));
     toggle.addEventListener("click", () => {
@@ -764,19 +772,20 @@ function renderList(): void {
     );
     return section;
   };
-  const looseEmpty = !pinsIn(null).length;
+  const looseEmpty = !pinsIn(null).length && !routeCount(null);
   const tree = renderTree({
     slot,
     mapBody: (m) => (m === null && looseEmpty ? h("span") : mapBody(m)),
     filtering: !!q,
     picked: group?.kind === "folder" ? group.id : null,
     pick: (id) => pickGroup(group?.kind === "folder" && group.id === id ? null : { kind: "folder", id }),
-    hasMatch: (m) => !!q && (m ? m.name.toLowerCase().includes(q) || pinsIn(m).some((e) => pinMatches(e, q)) : pinsIn(null).some((e) => pinMatches(e, q))),
+    hasMatch: (m) => !!q && (m ? m.name.toLowerCase().includes(q) || pinsIn(m).some((e) => pinMatches(e, q)) || routeMatch(m.id, q) : pinsIn(null).some((e) => pinMatches(e, q)) || routeMatch(null, q)),
   });
   el.list.replaceChildren(
     ...tree,
     ...(!tree.some((n) => n.textContent) && !slotPins().length && !nMaps ? [h("p", { className: "muted small", textContent: "No pins or pin maps yet. Add a pin map, then place pins and choose it in their form." })] : []),
     ...bad.map((e) => h("p", { className: "error small", textContent: `${e.path}: ${e.problem ?? "can't be used"}` })),
+    ...routeProblems(),
   );
   bar?.update();
 }
@@ -809,6 +818,7 @@ function syncControls(): void {
   add.setAttribute("aria-pressed", String(adding));
   (el.placing as HTMLElement).hidden = !adding;
   (el.pane as HTMLElement).dataset.adding = String(adding);
+  syncRouteButton();
   // The empty form's hint changes with the mode (see renderForm).
   if (!draft) renderForm(false);
   // Size the pane to the map so it has no empty bands (see .pn-pane in admin.css).
@@ -1020,7 +1030,7 @@ function build(): void {
       { className: "card" },
       h("h2", { textContent: "Map pins" }),
       h("p", { className: "muted", textContent: "Mark cities, ruins, battle sites and other places on a slot's map. Group pins into pin maps (“Holy sites”, “Battles”) and sort those into folders, like regions. An embed shows one pin map (?pins=holy-sites), or every pin (?pins=1), and a region can include pin maps so their pins show on its embed. A pin can link to its note in the vault." }),
-      h("div", { className: "row pn-tools" }, h("label", {}, "Slot", slotSel), h("label", { className: "grow" }, "Search", searchBox), h("div", { className: "pn-actions" }, add, embed)),
+      h("div", { className: "row pn-tools" }, h("label", {}, "Slot", slotSel), h("label", { className: "grow" }, "Search", searchBox), h("div", { className: "pn-actions" }, add, routeButton(), embed)),
       placing,
       h("div", { className: "pn-body" }, pane, h("div", { className: "pn-side", id: "pn-inspector", role: "region", ariaLabel: "Details" }, form), h("div", { className: "pn-below" }, count, kindBar, kindNote, h("div", { className: "pn-listbar" }, addMap, addFolder, selectBtn), list)),
     ),
@@ -1028,6 +1038,7 @@ function build(): void {
   const switchSlot = (to: string): void => {
     slot = to;
     slotSel.value = to;
+    dropRoute();
     selected = null;
     draft = null;
     adding = false;
@@ -1039,7 +1050,7 @@ function build(): void {
   slotSel.addEventListener("change", () => {
     sel.clear();
     const to = slotSel.value;
-    if (to !== slot && dirty()) {
+    if (to !== slot && (dirty() || routeDirty())) {
       slotSel.value = slot;
       void leave().then((go) => {
         if (!go) return;
@@ -1108,6 +1119,42 @@ function build(): void {
   zoomOut.addEventListener("click", () => zoomAt(1 / 1.6, paneSize().w / 2, paneSize().h / 2));
   fitBtn.addEventListener("click", () => (fit(), redraw()));
   wirePane();
+  initRoutes({
+    gh: () => deps.gh(),
+    pane: () => el.pane,
+    slot: () => slot,
+    map: slotMap,
+    frame: () => {
+      const s = deps.slots().slots[slot];
+      return { north: s?.north ?? DEFAULT_VIEW.north, south: s?.south ?? DEFAULT_VIEW.south, shift: s?.shift ?? DEFAULT_VIEW.shift };
+    },
+    radius: () => deps.slots().slots[slot]?.radius ?? DEFAULT_VIEW.radius,
+    sx,
+    sy,
+    toLonLat,
+    zoom: () => view.k,
+    paneSize,
+    redraw,
+    renderAll,
+    leavePin: async () => !dirty() || confirmBox("Unsaved pin", "The pin you are editing has changes that aren't saved. Discard them?", "Discard pin", "Keep editing", true),
+    clearPin: () => {
+      selected = null;
+      draft = null;
+      adding = false;
+      group = null;
+    },
+    placing: () => adding,
+    selecting: () => sel.on,
+    pins: () => slotPins().map((e) => e.feature!),
+    pinMaps: () => mapsOfSlot(pinMaps(), slot),
+    centreAt: (lon, lat) => {
+      view.cx = lon;
+      view.cy = lat;
+      view.k = Math.max(view.k, kMin() * 2);
+      limit();
+      redraw();
+    },
+  });
   built = true;
 }
 

@@ -1,0 +1,12 @@
+/* Routes on the Pins tab (see routes.ts): drawing and editing lines on the pin map pane. */
+.pn-pane[data-routing="draw"]{cursor:crosshair}
+/* While drawing, clicks on pins add (snapped) points instead of opening the pin. */
+.pn-pane[data-routing="draw"] .pn-marker{pointer-events:none}
+.rt-kinds{display:flex;flex-wrap:wrap;gap:6px}
+.rt-kind{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:32px;padding:0 10px}
+.rt-kind[aria-checked="true"]{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);border-color:transparent}
+.rt-sw{display:inline-flex;align-items:center;flex:none}
+.rt-row .rt-sw{width:26px;justify-content:center}
+.rt-tools{align-items:center;gap:12px;flex-wrap:wrap}
+.rt-drawing p{margin:0 0 6px}
+.rt-status:not(:empty)::before{content:" · "}
