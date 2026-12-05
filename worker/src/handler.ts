@@ -529,6 +529,12 @@ async function regionInfo(env: Env, up: Upstream, id: string, ref = branchOf(env
   }
 }
 
+/** The refusals of proposals.ts and comments.ts become responses; anything else is unexpected and goes on up. */
+function storeFailed(e: unknown): never {
+  if (e instanceof proposals.StoreError) throw new HttpError(e.status, e.message);
+  throw e;
+}
+
 /* ── Suggested changes (worker/src/proposals.ts) ── */
 
 async function suggestions(req: Request, env: Env, up: Upstream, p: string): Promise<Response> {
@@ -564,8 +570,7 @@ async function suggestions(req: Request, env: Env, up: Upstream, p: string): Pro
       return new Response(null, { status: 204 });
     }
   } catch (e) {
-    if (e instanceof proposals.ProposalError) throw new HttpError(e.status, e.message);
-    throw e;
+    return storeFailed(e);
   }
   throw new HttpError(404, "Not found.");
 }
@@ -592,8 +597,7 @@ async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): P
       return new Response(null, { status: 204 });
     }
   } catch (e) {
-    if (e instanceof comments.CommentError) throw new HttpError(e.status, e.message);
-    throw e;
+    return storeFailed(e);
   }
   throw new HttpError(404, "Not found.");
 }
