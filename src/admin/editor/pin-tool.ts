@@ -5,6 +5,7 @@
  * Pins tab's save code; they are not part of the region's Save or its undo history.
  */
 import { h } from "../dom.ts";
+import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
 import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, isPinKind, kindInfo, type PinFeature, type PinKind } from "../../shared/pins.ts";
 import { mapsOfSlot } from "../../shared/pinmaps.ts";
@@ -52,8 +53,6 @@ export interface PinTool {
 /** The kind and pin map of the last pin, so placing several in a row doesn't mean choosing them each time. */
 let lastKind: PinKind = "city";
 let lastPinMap = "";
-
-const round = (n: number) => Math.round(n * 10000) / 10000;
 
 export function createPinTool(o: PinToolOptions): PinTool {
   let on = false;
@@ -338,7 +337,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
       if (gesture.kind === "pin") {
         if (!gesture.editable || !draft || draft.id !== gesture.id) return;
         let [lon, lat] = o.lonLat(x, y);
-        lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+        lon = wrapLonHalfOpen(lon);
         lat = Math.max(-90, Math.min(90, lat));
         draft.geometry.coordinates = [round(lon), round(lat)];
         o.pins.setDraft(draft);
@@ -367,7 +366,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     if (g?.kind === "pin" && g.moved && draft && draft.id === g.id) reposition();
     if (g?.kind === "map" && !g.moved && e.type === "pointerup" && can("regions")) {
       let [lon, lat] = o.lonLat(g.x, g.y);
-      lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+      lon = wrapLonHalfOpen(lon);
       lat = Math.max(-90, Math.min(90, lat));
       void open(null, [round(lon), round(lat)]);
     }

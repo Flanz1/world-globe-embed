@@ -10,7 +10,7 @@
  * region's legend.
  */
 import { LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, OWN_COLOUR, REGION_COLOR, type LinkedNames } from "../../shared/region.ts";
-import { ownLabel } from "../../shared/combine.ts";
+import { hex6, ownLabel } from "../../shared/combine.ts";
 import { MAX_MOVED_PER_COMMIT } from "../../shared/categories.ts";
 import { cloneState, OCCUPIED, type EditorLegendEntry, type EditorState } from "./model.ts";
 
@@ -88,8 +88,6 @@ export function removeLiveEntry(s: EditorState, k: number): EditorState {
   });
   return next;
 }
-
-const hex6 = (c: string) => (c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c).toLowerCase();
 
 /** The label a live legend entry has in an unrenamed live state (liveState). */
 function liveLabel(e: EditorLegendEntry, src: LiveSource): string | null {
