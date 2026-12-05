@@ -13,9 +13,8 @@
  *
  * Screenshots (the region at 4096 and at 8192) and report.json go to .e2e/tiers/. Exits non-zero if any check fails.
  */
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, statSync, mkdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -24,6 +23,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 import { port } from "./ports.mjs";
 import { copyRepo } from "./fixture.mjs";
+import { tempDir } from "./temp.mjs";
 import { launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
@@ -51,7 +51,7 @@ function mapSvg(W, H) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${parts.join("")}</svg>`;
 }
 
-const dir = mkdtempSync(path.join(tmpdir(), "wge-tiers-"));
+const dir = tempDir("wge-tiers-");
 copyRepo(dir);
 await sharp(Buffer.from(mapSvg(8192, 4096))).png().toFile(path.join(dir, "content/incoming/big-map.png"));
 await sharp(Buffer.from(mapSvg(6000, 3000))).png().toFile(path.join(dir, "content/incoming/mid-map.png"));
