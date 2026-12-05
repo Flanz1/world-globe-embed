@@ -1,14 +1,16 @@
-import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { checkAspect, inspect, joinParts, mapIdFromFilename, processImage, sniff } from "../scripts/lib/process.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
+import { tempDir } from "./temp.ts";
+
+// libvips keeps the files it has read open in its cache, and on Windows an open file can't be removed with its temp folder.
+sharp.cache(false);
 
 function tempProject() {
-  const root = mkdtempSync(path.join(tmpdir(), "wge-"));
-  const paths = contentPaths(root);
+  const paths = contentPaths(tempDir("wge-"));
   mkdirSync(paths.incomingDir, { recursive: true });
   mkdirSync(paths.mapsDir, { recursive: true });
   mkdirSync(paths.publicDir, { recursive: true });
