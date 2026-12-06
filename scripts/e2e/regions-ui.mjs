@@ -75,17 +75,26 @@ async function openPinFoldersAround(page, selector) {
   }, selector);
 }
 
-/** Opens part `row`'s second line (colour, region, actions) in the Parts list if it is closed. */
+/**
+ * Shows part `row`'s colour, region and actions: they are in the dock at the bottom of the Parts tab while the part is
+ * selected, so this selects it (a click on its row) unless the dock already shows it.
+ */
 export async function openPartRow(page, row) {
-  const r = page.locator(`dialog.editor .ed-part-row[data-row="${row}"]`);
-  if (await r.locator(".ed-part-more").isVisible()) return;
-  await r.locator('[data-act="part-more"]').click();
+  const dock = page.locator("dialog.editor .ed-dock");
+  if ((await dock.isVisible()) && (await dock.locator('select[name="part-colour"]').getAttribute("data-part")) === String(row)) return;
+  await selectPartRow(page, row);
+  await page.waitForSelector(`dialog.editor .ed-dock:not([hidden]) select[data-part="${row}"]`, { state: "attached", timeout: 5000 });
 }
 
-/** Clicks part `row`'s action button `act` (opens its second line first). */
+/** Selects part `row` the way a person does: a click on its row in the Parts list (on the number badge, not the label field). */
+export async function selectPartRow(page, row) {
+  await page.click(`dialog.editor .ed-part-row[data-row="${row}"] .ed-badge`);
+}
+
+/** Clicks part `row`'s action button `act` in the dock (selecting the part first). */
 export async function partAct(page, row, act) {
   await openPartRow(page, row);
-  await page.click(`dialog.editor .ed-part-row[data-row="${row}"] [data-act="${act}"]`);
+  await page.click(`dialog.editor .ed-dock [data-act="${act}"]`);
 }
 
 /** Opens colour folder `key`'s ⋯ line (labels, contested, order, remove) if it is closed. */
