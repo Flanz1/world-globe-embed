@@ -1,7 +1,7 @@
 name: Content health
 
-# Weekly content health check (scripts/content-health.ts): broken links between regions, pins, categories
-# and pin maps, and similar. The Markdown report goes to the job summary every run. Only when it finds a
+# Weekly content health check (scripts/content-health.ts): broken links between regions, categories and the
+# maps that pins and routes belong to, and similar. The Markdown report goes to the job summary every run. Only when it finds a
 # real problem does it open an issue (or update the open one); when everything is fine again it closes it.
 on:
   schedule:

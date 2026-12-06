@@ -33,6 +33,8 @@ Accounts store the permanent numeric GitHub **id** next to the login, because lo
 
 ## IDs
 
+**Files from before pin maps became maps** only come back through **Recently deleted** (`src/shared/trash.ts`): restoring a pin or route turns its old `pinMap` into `region` (when that map still exists), and restoring a region turns its old `pinGroups` and `pinMaps` into layer groups (each pin map becomes a group named after it, within the group limits) and drops `pinLegends`; the admin page says what was dropped before it saves.
+
 Slot, map, region, pin, route and category ids all match `^[a-z0-9][a-z0-9-]{0,63}$`. A map's file name must equal its `id`; the Worker rejects a mismatch.
 
 ## Routes
