@@ -46,6 +46,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   let labelAt: LabelPoint[] = [];
   /** Map pins (?pins=…). */
   let pinLayer: PinLayer | null = null;
+  /** Which stacked regions are shown; the pins of a region that is switched off hide with it. */
+  const visible = makeVisibility();
   let gridOn = cfg.grid;
   let lock: Lock | null = null;
   /** The reader moved the view this visit (so live updates and resizes don't yank it back). */
@@ -428,7 +430,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     schedule();
     return true;
   };
-  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups).then((l) => {
+  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups, (id) => visible.hidden.has(id)).then((l) => {
     if (!l) return;
     pinLayer = l;
     schedule();
@@ -449,7 +451,6 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       pointers.clear();
       goHome(true);
     });
-    const visible = makeVisibility();
     let full: RegionData | null = null;
     const setRegion = (whole: RegionData) => {
       full = whole;
