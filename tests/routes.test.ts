@@ -56,7 +56,8 @@ describe("route files: schema and checks", () => {
     expect(validateRoute(route("a", { link: "http://example.org" }))).toBe(false);
     expect(validateRoute(route("a", { description: "x".repeat(301) }))).toBe(false);
     expect(validateRoute(route("a", { region: "Bad Id" }))).toBe(false);
-    const { region: _gone, ...noMap } = route("a").properties;
+    const noMap: Record<string, unknown> = { ...route("a").properties };
+    delete noMap.region;
     expect(validateRoute({ ...route("a"), properties: noMap })).toBe(false);
     expect(checkRoute({ ...route("a"), properties: noMap as RouteFeature["properties"] })).not.toEqual([]);
     // The old pin map field is gone from the schema.

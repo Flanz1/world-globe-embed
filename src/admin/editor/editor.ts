@@ -330,7 +330,6 @@ export const SHORTCUT_NOTES: [string, string][] = [
   ["Layers", "Where parts overlap, the part drawn last (the higher number) is on top. The Layer order bar at the map's top left, or ] and [, moves the selected part past the next part it overlaps."],
   ["Contested areas", "Where parts of different colours overlap, the overlap is contested: equal stripes of every colour, with the borders through it dashed in each. A contested area (a colour's + Contested, or a part's Contested button) is an occupied area: striped and dash-bordered the same way, but the borders of the parts under it stay solid, as they were. The Parts tab's footer counts the overlaps; click the count to list them."],
   ["Region groups", "In the Legend tab: other regions of this slot drawn under this one. Each group is one section of the embed's legend with one switch, its colours merged; its switch says whether it is shown when the embed opens. Clip groups to this region shows only what lies inside this region's outline."],
-  ["Pin map groups", "In the Legend tab: each group is one switch in the embed's pin legend. Pin maps are made in the Pins tab. A ?pins= in the embed code overrides the groups."],
   ["Locking", "A locked part can't be moved; its vertices and midpoints can still be edited."],
   ["Deleting", "Deleting a part always asks first."],
 ];
@@ -604,7 +603,7 @@ export function openEditor(o: EditorOptions): void {
   const opacityOut = h("output", {});
   const labelIn = h("input", { type: "checkbox", checked: hist.state.props.label, name: "label" });
   const borderIn = h("input", { type: "checkbox", checked: hist.state.props.nationalBorders === true, name: "national-borders" });
-  /* Layer groups: hand-picked sets of other regions of the slot drawn below this one, each one legend section with one switch; pin map groups likewise for the pin legend. */
+  /* Layer groups: hand-picked sets of other regions of the slot drawn below this one, each one legend section with one switch. */
   const lgList = h("div", { className: "ed-groups-list", dataset: { groups: "region" } });
   /** A "+ Group" button in a Legend section's header: opens the section and adds a group. */
   const groupNewBtn = (what: string, title: string, act: string, add: () => void, sec: () => LegendSection) => {
@@ -2564,7 +2563,7 @@ export function openEditor(o: EditorOptions): void {
     const m = moreMenu(`More for ${label}`, [
       { text: "Move up", action: `${act}-up`, onclick: () => move(-1), hint: hints[0], why: gi <= 0 ? "Already the first group" : "" },
       { text: "Move down", action: `${act}-down`, onclick: () => move(1), hint: hints[1], why: gi >= len - 1 ? "Already the last group" : "" },
-      { text: "Delete group", action: `${act}-delete`, onclick: del, hint: `Delete this group (its ${act === "group" ? "regions" : "pin maps"} are not deleted)`, danger: true },
+      { text: "Delete group", action: `${act}-delete`, onclick: del, hint: "Delete this group (its regions are not deleted)", danger: true },
     ], { wrap: "rmore ed-group-menu" });
     const b = m.querySelector<HTMLButtonElement>("button[data-action=more]")!;
     b.textContent = "⋯";

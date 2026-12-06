@@ -10,7 +10,6 @@ on:
       - "worker/**"
       - "src/shared/access.ts"
       - "src/shared/categories.ts"
-      - "src/shared/pinmaps.ts"
       - "src/shared/routes.ts"
       - "src/shared/timeline.ts"
       - "src/shared/history.ts"

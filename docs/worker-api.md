@@ -41,7 +41,7 @@ Writes (need at least one change permission): `POST git/blobs` (size capped), `P
 
 - who may change it (`src/shared/access.ts`: creators edit their own regions; `editOthers`, `deleteOthers`, `renameIds`, `maps`, `users` for the rest);
 - that it matches its JSON schema (regions, pins, routes, access, categories, slots, maps), and for routes the limits the schema can't count (2,000 points across all sections, no leg spanning half the world: `routeShapeProblem` in `src/shared/routes.ts`);
-- cross-file rules: category and pin-map folder moves, id changes, per-commit limits (`src/shared/categories.ts`).
+- cross-file rules: category folder moves, id changes, per-commit limits (`src/shared/categories.ts`).
 
 Problems come back as `403` with `errors: [...]`; a clean commit moves the branch and clears the permissions cache.
 

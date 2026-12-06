@@ -96,7 +96,7 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   - One header row: the tabs (icon and name) share it with Embed code and Fold. No visible "Inspector" title; the
     panel keeps it as its accessible name. The sheet shows the same row without Fold. Editing regions together there is
     no Embed code button at all.
-  - With four tabs (the Pins tab shows when the map has pins) only the open tab shows its name; the others are
+  - With five tabs (the Pins and Routes tabs show when the map has pins or routes) only the open tab shows its name; the others are
     icon-only, keeping the name as hidden text and tooltip.
   - Tabs: **Region** (a plain form: Name, Id as one quiet line, Description, Dates and eras, then *Appearance* as one grouped block of
     rows: Fill, Part labels, National borders, label left and control right, at most one short help line; the
@@ -115,8 +115,8 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   - **Pins** (between Parts and Legend): the map's own pins (icon, name, kind) with a search field and a Select mode
     (bulk Move / Delete); the tab hides itself when the map has no pins. Other pins of the slot draw dimmed (45%) under
     the *Show other pins* switch.
-  - Legend: Legend title, then foldable sections with a count and their own *+ Group* button (Region groups, Pin map
-    groups, This region's own switch). A group card's header holds its name, count, a *Shown when the embed opens*
+  - Legend: Legend title, then foldable sections with a count and their own *+ Group* button (Region groups, This
+    region's own switch). A group card's header holds its name, count, a *Shown when the embed opens*
     switch (named, with the full wording as its tooltip) and a ⋯ menu (Move up, Move down, Delete group).
   - Help text: one short hint or a *?* button; the detail lives in Help → How it works.
 - The minimap (bottom left of the map): the globe preview with *Centre on region* and *Bigger globe* buttons.
