@@ -621,7 +621,7 @@ const O = "owner";
 await step(O, "owner sees everything; a removed person is locked out", async () => {
   const { ctx, page } = await open("Flanz1");
   await page.goto(ADMIN);
-  await page.waitForSelector("#tab-maps", { state: "visible", timeout: 15000 });
+  await page.waitForSelector("#tab-regions", { state: "visible", timeout: 15000 });
   check(O, "owner gets all three tabs", (await visible(page, "#tab-btn-maps")) && (await visible(page, "#tab-btn-regions")) && (await visible(page, "#tab-btn-users")));
   // Remove drafter-bo; their open session can't save any more.
   const bo = await open("drafter-bo");

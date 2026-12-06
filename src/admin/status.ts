@@ -1,7 +1,9 @@
 /**
- * The strip under the header: one line that always says whether changes are saved and live (saved, saving, deploying,
- * failed), with the branch as a tag when the page writes to a test branch. The whole strip opens a popup with three
- * panes: Activity (recent saves), Deploys (latest workflow runs) and Checks (will a commit save and deploy cleanly?).
+ * The save chip in the header (#strip, the id it had as a strip under the header): it always says whether changes are
+ * saved and live (saved, saving, deploying, failed), with the branch as a tag when the page writes to a test branch.
+ * It shows a few words (only its icon on phones); the full sentence is its tooltip and what screen readers hear. The
+ * chip opens a popup with three panes: Activity (recent saves), Deploys (latest workflow runs) and Checks (will a
+ * commit save and deploy cleanly?).
  */
 import { $, h } from "./dom.ts";
 
@@ -37,9 +39,9 @@ const PANES: Pane[] = ["activity", "deploys", "checks"];
 
 export interface StripView {
   state: StripState;
-  /** The full sentence (desktop and tablet). */
+  /** The full sentence: the chip's tooltip and its text for screen readers. */
   long: string;
-  /** A few words for phones. */
+  /** The few words the chip shows. */
   short: string;
   /** The pane the popup opens on: a failed deploy opens Deploys, a failed save Checks. */
   pane?: Pane;
@@ -52,6 +54,7 @@ export function setStrip(v: StripView): void {
   strip.dataset.state = v.state;
   $("#strip-long").textContent = v.long;
   $("#strip-short").textContent = v.short;
+  strip.title = v.long;
   openOn = v.pane ?? "activity";
 }
 
@@ -84,6 +87,7 @@ export function openStripPop(pane?: Pane): void {
   if (!pop.matches(":popover-open")) pop.showPopover();
 }
 
+/** Wires the chip and its popup. */
 export function initStrip(repo: string): void {
   const strip = $<HTMLButtonElement>("#strip");
   const pop = $("#strip-pop");
@@ -101,10 +105,11 @@ export function initStrip(repo: string): void {
     const opening = (ev as ToggleEvent).newState === "open";
     strip.setAttribute("aria-expanded", String(opening));
     if (!opening) return void (closedAt = performance.now());
-    // Desktop: under the strip, at its right end. Phones: CSS makes it a bottom sheet.
+    // Desktop: under the header, its right edge under the chip's (CSS keeps it on screen). Phones: CSS makes it a bottom sheet.
     const r = strip.getBoundingClientRect();
-    pop.style.top = `${Math.round(r.bottom + 4)}px`;
-    pop.style.right = "8px";
+    const header = strip.closest("header")?.getBoundingClientRect();
+    pop.style.top = `${Math.round((header?.bottom ?? r.bottom) + 4)}px`;
+    pop.style.right = `${Math.max(8, Math.round(document.documentElement.clientWidth - r.right))}px`;
   });
   pop.addEventListener("toggle", (ev) => {
     const open = (ev as ToggleEvent).newState === "open";

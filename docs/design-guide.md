@@ -6,14 +6,15 @@ the design review checks plans and PRs against them.
 ## Principles
 - **Calm and familiar.** One look across tabs: the same feature has the same name, control and place everywhere.
 - **The embed stays simple.** No settings in `/v/<slot>/`; only the small corner buttons (lock, ruler, view, grid,
-  fullscreen) and the legend. Slot settings live in the admin preview dialog, saved with *Save to slot*. The embed's
-  UI colours come from the URL (`theme`, `accent`, `panel`, `text`) or the page around it, never from a control.
+  fullscreen) and the legend. Slot settings live on the slot settings page (`#maps/slot/<slug>`), saved with
+  *Save to slot*; *Preview* is only for base maps. The embed's UI colours come from the URL (`theme`, `accent`,
+  `panel`, `text`) or the page around it, never from a control.
 - **Always live.** No static image exports of maps: an embed must keep following the map.
 - **Works at 375 px.** Nothing on the admin page scrolls sideways at phone width.
 
 ## Colours and type
 - Material You (M3) colour roles, built in our own CSS (never @material/web). Every UI colour uses a role token from
-  `src/admin/admin.css` `:root`: `--md-sys-color-primary`, `on-primary`, `primary-container`, `on-primary-container`,
+  `src/admin/css/tokens.css` `:root`: `--md-sys-color-primary`, `on-primary`, `primary-container`, `on-primary-container`,
   `secondary(-container)`, `on-secondary(-container)`, `surface`, `surface-container-lowest|low|(none)|high|highest`,
   `on-surface`, `on-surface-variant`, `outline`, `outline-variant`, `error(-container)`, `on-error(-container)`, plus
   project roles `--app-warn(-container)`, `--app-on-warn(-container)`, `--app-ok`. Values come from `schemeFromSeed()`
@@ -35,7 +36,7 @@ the design review checks plans and PRs against them.
 ## Spacing and shape
 - Gaps: 4 px inside a control group, 6–8 px between buttons, 10–12 px between rows, 16 px between cards.
 - Radius: 16 px cards, 12 px nested boxes (map cards, folders, panels), 8 px text fields, thumbnails and menus,
-  28 px dialogs (16 px for the full-screen editor), buttons are pills.
+  28 px dialogs, buttons are pills; the editor page has no radius.
 
 ## Buttons
 - **Filled** (plain `<button>`, primary): one per view, the main action (Save, Upload, New map, Place a pin).
@@ -67,11 +68,16 @@ Map, base map, part, colour folder, pin, route, folder / subfolder, slot, embed 
   `map` field, the `#maps` hash). Only what a person reads changes.
 
 ## Folder trees
-Collapsible folders with an arrow and a count, *Collapse all* above the tree (#121, #123, #124). Maps: a list +
-inspector. Rows are compact (swatch, name, badges, part count); picking a folder or a map shows its actions (and the
-map card) in the inspector beside the list, a bottom sheet at 860 px and below (Close and Esc close it). Folder
-actions sit in the inspector as a two-column grid, Delete last. Pins have no tree of their own: they belong to a map
-and are listed in the map editor's Pins section.
+The Maps tab is a list (List or Grid view) beside a detail pane, using the full width. Collapsible folders with an
+arrow and a count, *Collapse all* above the tree (#121, #123, #124). Sort by Name is the default.
+- Rows are compact: an outline thumbnail of the map in its own colour (dots for a map of pins only), the name, badges
+  and the part count. A checkbox shows on hover, keyboard focus or long-press; ticking one opens the selection bar
+  (Move to…, Recolour, Combine…, Edit together, Delete, Done). There are no *Select maps* or *Combine maps…* buttons.
+- *Recently deleted…* lives in the Maps ⋮ menu.
+- The detail pane has three states: nothing picked (an overview of the slot: counts, what needs a look, the latest
+  saves), a map (its thumbnail, *Edit map* first, its facts) or a folder (its actions as a two-column grid, Delete
+  last, and its maps). At 860 px and below it is a bottom sheet (Close and Esc close it).
+- Pins have no tree of their own: they belong to a map and are listed in the map editor's Pins tab.
 
 ## Touch
 On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed). The editor toolbar uses 40 px.
@@ -85,8 +91,9 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   look; light is its counterpart. `?theme=auto` (default) follows `prefers-color-scheme` until the page sends a
   `wge-theme` message ([obsidian-theme.md](obsidian-theme.md)). Things drawn on the map (pins, ruler line, highlight)
   keep their own colours.
-- Placement: left edge, vertically centred at ≥768 px; top-left on phones; folds to a *Legend* button when the
-  embed is under 300 px tall.
+- Placement: left edge, vertically centred at ≥768 px; top-left on phones. When the embed is under 480 px wide or
+  360 px tall the legend starts folded to a chip (its title and row count, 44 px touch size); a tap opens it as a
+  panel that scrolls inside itself, and a tap outside closes it.
 - Bottom-right is for the reader corner buttons only, with the hint above the buttons.
 - Top-right is the locator inset (a 48–96 px globe on a `--wge-panel` card, the corner buttons' radius), informative and
   `pointer-events:none` while the view is locked; the ruler panel sits below it, and the legend column and map labels
@@ -96,21 +103,29 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   inside the visible disc.
 
 ## Editor
-- The drawing tools form one segmented button, followed by the [Pin][Comments] place-mode group. Pin and Comments use
-  a shared popover at 768/1440 px and a bottom sheet at 375 px.
-- Inspector (`sheet.ts`): a card floating over the map's right side on wide screens (folds to an icon strip: one
-  button per tab, Embed code, Open), a bottom sheet (peek / half / full) at 860 px and below.
-  - One header row: the tabs (icon and name) share it with Embed code and Fold. No visible "Inspector" title; the
-    panel keeps it as its accessible name. The sheet shows the same row without Fold. Editing maps together there is
-    no Embed code button at all.
-  - With five tabs (the Pins and Routes tabs show when the map has pins or routes) only the open tab shows its name; the others are
-    icon-only, keeping the name as hidden text and tooltip.
-  - Tabs: **Map** (a plain form: Name, Id as one quiet line, Description, Dates and eras, then *Appearance* as one grouped block of
-    rows: Fill, Part labels, National borders, label left and control right, at most one short help line; the
-    *Slot · base map* line only at 1100 px and below, where the title bar's subtitle hides), **Parts**, **Pins** and
-    **Legend** (everything that changes the embed's legend). "Layers" means only the stacking order of parts.
-  - Parts: a toolbar that doesn't scroll (counts, Collapse all, + Colour, ?), then the colour folders. A part row is
-    always one line: number badge, label field, small state icons (locked, label hidden, contested) with text
+- A routed page (`#regions/<id>/edit`) that fills the window: no dialog frame and no 16 px full-screen radius. Back
+  (the button or the browser's) returns to the Maps list with the map picked.
+- Top bar: Back, the map's name, a *Saved* / *Unsaved changes* chip, who else has it open, Undo, Redo, Preview, Save
+  and ⋮ (Embed code…, History, Help, Discard changes). No light/dark button in the editor: that is an account
+  setting in the admin header.
+- Tools in four named groups, two columns, with Select first: **Draw** (Polygon, Freehand, Fill, Part),
+  **Reshape** (Cut, Split, Combine, Extend, Border), **Tidy** (Simplify, Smooth), **Place** (Pin, Route, Comment).
+  Tools have icon and name. A tool that needs a selected part is dimmed and its tooltip says why. Pressed = tonal
+  fill and bold name, never colour alone.
+- On the map: Snap, Coast, Grid and Other maps at the top right; mode chips (e.g. Freehand *Open line*, #175), the
+  *Layer order* bar and the Simplify / Combine panels at the top left; a hint bar at the bottom centre naming the tool
+  and the next step; zoom controls bottom right; the globe minimap bottom left (*Centre on map*, *Bigger globe*).
+- Forward/Back for parts live only on the map's *Layer order* bar (top left while a part is selected) and `]` / `[`;
+  the bar stays while *Other maps* is open, and that panel opens below it.
+- Pin, Route and Comment use a shared popover at 768/1440 px and a bottom sheet at 375 px.
+- Inspector (`sheet.ts`): docked beside the map (it can be narrowed or folded to an icon strip), a bottom sheet
+  (peek / half / full) at 860 px and below.
+  - Every tab shows its icon and name: **Map**, **Parts**, **Pins**, **Routes**, **Legend**. Pins and Routes are
+    always there; empty, they say how to add the first one. "Layers" means only the stacking order of parts.
+  - **Map**: a plain form: Name, Id as one quiet line, Description, Dates and eras, then *Appearance* as one grouped
+    block of rows: Fill, Part labels, National borders, label left and control right, at most one short help line.
+  - **Parts**: a toolbar that doesn't scroll (counts, Collapse all, + Colour, ?), then the colour folders. A part row
+    is always one line: number badge, label field, small state icons (locked, label hidden, contested) with text
     alternatives; selecting a part never changes the list's height. A click on the row selects (Shift/Ctrl picks
     several); moving the keyboard into a row's label field selects that part too.
   - The dock, at the bottom of the Parts tab while a part is selected: its badge and name, colour menu (and Map menu
@@ -119,38 +134,43 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
     icon-only and share a line with the switch; at peek the dock and the toolbar are hidden.
   - Footer line under the dock: short statistics (full sentence as the tooltip) and an overlaps chip ("2 overlaps")
     that only appears when there are overlaps and opens the list above it.
-  - **Pins** (between Parts and Legend): the map's own pins (icon, name, kind) with a search field and a Select mode
-    (bulk Move / Delete); the tab hides itself when the map has no pins. Other pins of the slot draw dimmed (45%) under
-    the *Show other pins* switch.
-  - Legend: Legend title, then foldable sections with a count and their own *+ Group* button (Map groups, This
+  - **Pins** and **Routes**: the map's own pins or routes (icon, name, kind) with a search field and a Select mode
+    (bulk Move / Delete). Other pins of the slot draw dimmed (45%) under the *Show other pins* switch.
+  - **Legend**: Legend title, then foldable sections with a count and their own *+ Group* button (Map groups, This
     map's own switch). A group card's header holds its name, count, a *Shown when the embed opens*
     switch (named, with the full wording as its tooltip) and a ⋯ menu (Move up, Move down, Delete group).
-  - Help text: one short hint or a *?* button; the detail lives in Help → How it works.
-- The minimap (bottom left of the map): the globe preview with *Centre on map* and *Bigger globe* buttons.
-- Forward/Back for parts live only on the map's *Layer order* bar (top left while a part is selected) and `]` / `[`;
-  the bar stays while *Other maps* is open, and that panel opens below it.
-- Toolbar labels (#163): drawing tools have labels; secondary tools are icon-only (title, `aria-label` and visually
-  hidden text). Under 1600 px Undo/Redo/Snap go icon-only; under 1400 px Pin/Comments too. *Other maps* stays
-  visible without scrolling at ≥1280 px. Counts on icon buttons are a small pill at the top right.
-- Mode-specific options (e.g. Freehand *Open line*, #175) are chips at the map's top-left, not toolbar buttons.
+  - Help text: one short hint or a *?* button; the detail lives in ⋮ → Help.
+- Counts on icon buttons are a small pill at the top right.
 - Opened from the Health tab on a gap or sliver, the editor is centred on it with a dashed marker and a bar at the map's top-left (what it is, *Snap to neighbour*, *Hide marker*); the other maps involved are shown as outlines.
 
 ## Admin
-- Shell: a navigation rail on the left (Base maps, Maps, Health, Users; icon in a pill over a short name, the
-  selected one filled and bold), a 4-item bottom bar at 720 px and below, hidden while the bulk selection bar is up.
-  Header: logo and title (title visually hidden under 600 px), sun/moon, accent swatch, Account avatar menu (repo/user
-  and Sign out) at every width.
-- The strip under the header always shows the save state: saved (tick), saving / deploying (spinner, wording differs),
-  failed ("!", says what failed). The branch is an outlined tag when it isn't the default branch. The whole strip
-  opens the Activity · Deploys · Checks popup (a bottom sheet on phones); a failed deploy opens it on Deploys.
+- Shell: one top bar, then a navigation rail on the left (Maps, Base maps, Health, Users, in that order; icon in a
+  pill over a short name, the selected one filled and bold) and a 4-item bottom bar in the same order at 720 px and
+  below, hidden while the selection bar is up. Maps opens first, for everyone.
+- Top bar: logo and title (title visually hidden under 600 px), the save chip, sun/moon, accent swatch and the Account
+  avatar menu (repo/user and Sign out), all at every width.
+- The save chip always shows the save state: saved (tick), saving / deploying (spinner, wording differs), failed
+  ("!" on the error container, says what failed); never colour alone. The branch is an outlined tag beside its words
+  when it isn't the default branch. The chip opens the Activity · Deploys · Checks popup (a bottom sheet on phones); a
+  failed deploy opens it on Deploys. Under 600 px the chip shows only its icon; its words stay for screen readers and
+  as its tooltip.
+- Width: list screens (Maps) use the full width beside the rail; form screens (Base maps, Health, Users, slot
+  settings) keep a readable centred column of about 960 px.
+- Addresses (the URL hash; tabs keep the old code names): `#regions` the Maps list, `#regions/<id>` a map picked,
+  `#regions/<id>/edit` that map in the editor, `#maps` slots and base maps, `#maps/slot/<slug>` a slot's settings,
+  `#health`, `#users`. Every place can be reloaded, bookmarked and reached with Back; an old `#pins` opens Maps.
+  `src/admin/router.ts` parses them; a screen follows its part with `onRoute`.
 - Card heads: title (with a count pill where it lists things) on the left, the card's main button on the right: Slots
-  "+ Slot…", Base maps "+ Upload base map…", Health "Check again". Adding a slot and uploading a base map are dialogs, not inline forms.
+  "+ Slot…", Base maps "+ Upload base map…", Health "Check again", People "+ Add person…". Adding a slot, uploading a
+  base map and adding a person are dialogs, not inline forms.
+- Users: *Asked for access* sits above People when someone is waiting.
+- Sign-in and Waiting for access: one centred card, 440 px at most.
 - Top error banner (`role="alert"`, dismissible) only for errors with no inline home; field errors sit next to the
   field.
 - Under 600 px, rows use the shared **More…** menu (`src/admin/more-menu.ts`); don't copy it.
 - Reversible draft edits (e.g. removing a user before Save) need no confirm; the sticky Save/Undo bar shows only
   while there are unsaved changes.
-- Bulk selection bar: count and Done on the first row, actions scroll below it; the page gets bottom padding so
+- Selection bar: count and Done on the first row, actions scroll below it; the page gets bottom padding so
   nothing hides behind the bar.
 
 ## Forms and dialogs
