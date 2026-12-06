@@ -5,7 +5,11 @@
 import { h } from "../dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
-export type SheetSection = { id: string; title: string; icon: IconName; children: (Node | null | false)[] };
+/**
+ * One tab. `head` and `foot` (optional) stay put above and below the scrolling body while the tab is open: a toolbar,
+ * a docked bar. The tab hides itself when nothing in `children` is shown.
+ */
+export type SheetSection = { id: string; title: string; icon: IconName; children: (Node | null | false)[]; head?: HTMLElement; foot?: HTMLElement };
 import { SNAPS, nearestSnap, snapHeights, startTab, type SnapName } from "./sheet-math.ts";
 const SHEET_KEY = "wge-ed-sheet";
 const TAB_KEY = "wge-ed-tab";
@@ -74,7 +78,9 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     pick.dataset.sec = s.id;
     tabs.append(tab);
     strip.append(pick);
-    return { s, tab, sec, body, badge, pick };
+    const head = s.head ? h("div", { className: "ed-sec-head", dataset: { sec: s.id } }, s.head) : null;
+    const foot = s.foot ? h("div", { className: "ed-sec-foot", dataset: { sec: s.id } }, s.foot) : null;
+    return { s, tab, sec, body, badge, pick, head, foot };
   });
 
   // Wide screens: the inspector floats over the map and folds to the icon strip.
@@ -111,7 +117,9 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   for (const t of ["pointerdown", "mousedown", "wheel"] as const) minimap.addEventListener(t, (e) => e.stopPropagation());
 
   const scroll = h("div", { className: "ed-side-body" }, ...opts.banners, ...secs.map((x) => x.sec));
-  el.append(h("div", { className: "ed-sheet-head" }, handle, inspHead), scroll, strip);
+  const heads = h("div", { className: "ed-sec-heads" }, ...secs.map((x) => x.head));
+  const foots = h("div", { className: "ed-sec-foots" }, ...secs.map((x) => x.foot));
+  el.append(h("div", { className: "ed-sheet-head" }, handle, inspHead), heads, scroll, foots, strip);
   setFolded(folded, false);
 
   const bodyEl = (): HTMLElement | null => el.parentElement;
@@ -147,6 +155,8 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
       x.tab.tabIndex = on ? 0 : -1;
       x.sec.classList.toggle("active", on);
       x.pick.setAttribute("aria-pressed", String(on));
+      if (x.head) x.head.hidden = !on;
+      if (x.foot) x.foot.hidden = !on;
     }
   };
   const refresh = (): void => {
@@ -155,6 +165,8 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
       x.tab.hidden = !v;
       x.pick.hidden = !v;
       x.sec.hidden = !v;
+      if (!v && x.head) x.head.hidden = true;
+      if (!v && x.foot) x.foot.hidden = true;
     }
     const first = secs.find(visible);
     if (first && !secs.some((x) => x.s.id === active && visible(x))) show(first.s.id);

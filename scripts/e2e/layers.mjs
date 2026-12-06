@@ -416,10 +416,11 @@ async function mdrag(x, y, dx, dy, mods = []) {
   for (const m of mods) await page.keyboard.up(m);
   await page.waitForTimeout(100);
 }
-/** Parts open locked (and new ones start locked): unlock every part that is, through the Parts list. */
+/** Parts open locked (and new ones start locked): unlock every part that is, through the dock (then select nothing again). */
 async function unlockAll() {
-  const locked = page.locator('dialog.editor [data-act="part-lock"][aria-pressed="true"]');
-  while (await locked.count()) await locked.first().evaluate((b) => b.click());
+  const s = await ed.state();
+  for (let p = 0; p < s.parts.length; p++) if (s.locked[p] !== false) await partAct(page, p, "part-lock");
+  await unselect();
 }
 const K = 20; // px per degree of longitude in the editor checks
 const KY = K * (2 / (MAP.w / MAP.h)); // px per degree of latitude (the map isn't 2:1)
@@ -471,7 +472,7 @@ if (want("editor")) {
     check(A, "opens with two parts", start.parts.length === 2 && JSON.stringify(start.contested) === "[-1,-1]", JSON.stringify(start.contested));
     const list = await page.evaluate(() => [...document.querySelectorAll("dialog.editor .ed-clashes li")].map((li) => li.textContent));
     const imgs = await page.evaluate(() => document.querySelectorAll("dialog.editor img").length);
-    check(A, "another region overlapping a part isn't listed as an overlap", list.length === 1 && list[0] === "No overlaps." && imgs === 0 && dialogs.length === 0, JSON.stringify(list));
+    check(A, "another region overlapping a part isn't listed as an overlap (no overlaps: no chip)", list.length === 0 && (await page.locator('dialog.editor [data-act="clash-open"]').isHidden()) && imgs === 0 && dialogs.length === 0, JSON.stringify(list));
     check(A, "no 'Contested of' or 'Add contested zone' left", (await page.locator('dialog.editor [data-contested-of], dialog.editor [data-act="add-contested"], dialog.editor input[name="zones-follow"]').count()) === 0);
     // "Other regions" sits in the title bar's view group, between Grid and Help; the tools are on a rail left of the map.
     const pos = await page.evaluate(() => {
@@ -489,6 +490,24 @@ if (want("editor")) {
     check(A, "it opens its panel over the top right of the map", panel.open && panel.inMap, JSON.stringify(panel));
     await page.screenshot({ path: path.join(OUT, "editor-other-regions.png") });
     await page.keyboard.press("Escape");
+  });
+
+  await step(A, "the dock", async () => {
+    await unselect();
+    const dock = page.locator("dialog.editor .ed-dock");
+    check(A, "nothing selected: no dock", await dock.isHidden());
+    const listH = () => page.evaluate(() => document.querySelector("dialog.editor .ed-folders").getBoundingClientRect().height);
+    const h0 = await listH();
+    await selectPartRow(page, 1);
+    await dock.waitFor({ state: "visible", timeout: 5000 });
+    const acts = await dock.locator("[data-act]").evaluateAll((es) => es.map((e) => e.dataset.act));
+    const title = await dock.locator(".ed-dock-title").textContent();
+    check(A, "selecting a part (its row) shows that part's actions in the dock", /^Part 2/.test(title ?? "") && ["part-centre", "part-occupied", "part-lock", "part-delete", "part-label"].every((x) => acts.includes(x)) && (await dock.locator('select[name="part-colour"][data-part="1"]').count()) === 1, JSON.stringify([title, acts]));
+    check(A, "…and the Parts list keeps its height (rows stay one line)", (await listH()) === h0, `${h0} → ${await listH()}`);
+    check(A, "part rows have no ⋯ or action buttons of their own", (await page.locator('dialog.editor .ed-part-row button').count()) === 0);
+    await page.focus('dialog.editor input[data-part-label="0"]');
+    check(A, "moving into a part's label field selects that part (keyboard)", (await ed.sel()) === 0 && /^Part 1/.test((await dock.locator(".ed-dock-title").textContent()) ?? ""));
+    await unselect();
   });
 
   await step(A, "colour folders", async () => {
@@ -548,6 +567,13 @@ if (want("editor")) {
     check(A, "the overlap is detected live", cl.internal.some(([i, j]) => i === 0 && j === 1), JSON.stringify(cl));
     const listed = await page.evaluate(() => [...document.querySelectorAll("dialog.editor .ed-clashes li")].map((li) => li.textContent));
     check(A, "Overlaps says the two parts are contested", listed.length === 1 && /^Part 1 .* and part 2: contested, striped in both colours$/.test(listed[0]), JSON.stringify(listed));
+    // The overlaps chip in the Parts footer: shown with the count, it opens the list (each item keeps data-clash).
+    const chip = page.locator('dialog.editor [data-act="clash-open"]');
+    await chip.waitFor({ state: "visible", timeout: 5000 });
+    check(A, "the footer's overlaps chip shows the count", (await chip.textContent()) === "1 overlap" && (await chip.getAttribute("aria-expanded")) === "false" && (await page.locator("dialog.editor .ed-overlaps").isHidden()));
+    await chip.click();
+    check(A, "…and opens the overlaps list", (await chip.getAttribute("aria-expanded")) === "true" && (await page.locator('dialog.editor .ed-overlaps li[data-clash="0:1"]').isVisible()));
+    await chip.click();
     await unselect();
     let img = await canvasImg();
     const [bw] = partBox(s, 1);
@@ -618,7 +644,7 @@ if (want("editor")) {
     // Part 2 (B) becomes an occupied area: A's own border shows, solid, under it; B's outline is dashed.
     await partAct(page, 1, "part-occupied");
     const s = await ed.state();
-    check(A, "a part's Contested button makes it an occupied area", JSON.stringify(s.contested) === "[-1,-2]" && (await page.getAttribute('dialog.editor .ed-part-row[data-row="1"] [data-act="part-occupied"]', "aria-pressed")) === "true", JSON.stringify(s.contested));
+    check(A, "a part's Contested button makes it an occupied area", JSON.stringify(s.contested) === "[-1,-2]" && (await page.getAttribute('dialog.editor .ed-dock [data-act="part-occupied"]', "aria-pressed")) === "true" && (await page.locator('dialog.editor .ed-part-row[data-row="1"] .ed-st[data-state="contested"]').isVisible()), JSON.stringify(s.contested));
     // The Overlaps list is rebuilt on a later frame than the state change: wait for it rather than read it at once.
     await page
       .waitForFunction(() => /occupies/.test(document.querySelector("dialog.editor .ed-clashes li")?.textContent ?? ""), null, { timeout: 5000 })
@@ -719,7 +745,7 @@ if (want("editor")) {
 
   await step(A, "labels switch off per part and per colour folder", async () => {
     await openPartRow(page, 0);
-    const row0 = 'dialog.editor .ed-part-row[data-row="0"] input[data-act="part-label"]';
+    const row0 = 'dialog.editor .ed-dock input[data-act="part-label"]';
     const on = (sel) => page.isChecked(sel);
     check(A, "a part's label starts on", await on(row0));
     await page.click(row0);
