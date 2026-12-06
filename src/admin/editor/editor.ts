@@ -65,7 +65,7 @@ import { deviceLimit, nextTier } from "../../shared/tiers.ts";
 import { h, switchCtl, switchRow } from "../dom.ts";
 import { moreMenu } from "../more-menu.ts";
 import { plural } from "../helpers.ts";
-import { iconify, withIcon, type IconName } from "./icons.ts";
+import { icon, iconify, withIcon, type IconName } from "./icons.ts";
 import { SHEET_QUERY, sidePanel } from "./sheet.ts";
 import { mapLimit, type GitHub } from "../github.ts";
 import { regionsPerCommit } from "../../shared/categories.ts";
@@ -652,8 +652,87 @@ export function openEditor(o: EditorOptions): void {
     title: "Fold every colour's parts away",
     dataset: { act: "fold-all" },
   });
-  const addKeyBtn = btn("Add colour", "Add a colour (a new folder) for parts", () => addLegendEntry(), "key-add");
+  const addKeyBtn = btn("+ Colour", "Add a colour (a new folder) for parts", () => addLegendEntry(), "key-add");
+  addKeyBtn.classList.add("tiny");
+  /** A "?" button that shows or hides a short explanation (the panel `box`) in place. */
+  const helpBtn = (label: string, box: HTMLElement): HTMLButtonElement => {
+    const b = h("button", { type: "button", className: "ghost tiny ed-help-btn", textContent: "?", title: label, ariaLabel: label, ariaExpanded: "false", dataset: { act: "help-toggle" } });
+    b.setAttribute("aria-controls", box.id);
+    b.addEventListener("click", () => {
+      box.hidden = !box.hidden;
+      b.setAttribute("aria-expanded", String(!box.hidden));
+    });
+    return b;
+  };
+  /* The Parts tab: a toolbar that stays at the top (counts, Collapse all, + Colour, ?), the colour folders, and docked
+     at the bottom the selected part's actions and a footer line (statistics, the overlaps chip). */
+  const partsSum = h("span", { className: "ed-parts-sum" });
+  const partsHelp = h("p", {
+    className: "muted small ed-help-pop",
+    id: "ed-parts-help",
+    hidden: true,
+    textContent:
+      "Each colour is a folder of parts. Give a colour a label and the embed lists it in the legend. Move a part to another colour with its colour menu. Where parts overlap, the higher-numbered part is drawn on top: change that with Forward and Back on the map's Layer order bar, or ] and [.",
+  });
+  const partsHead = h(
+    "div",
+    { className: "ed-parts-head" },
+    h("div", { className: "ed-parts-bar", role: "group", ariaLabel: "Colours and parts" }, partsSum, foldAllBtn, addKeyBtn, helpBtn("How colours and parts work", partsHelp)),
+    partsHelp,
+  );
   const clashList = h("ul", { className: "ed-clashes small", ariaLive: "polite" });
+  const overlapsBox = h(
+    "div",
+    { className: "ed-overlaps", id: "ed-overlaps", hidden: true, role: "region", ariaLabel: "Overlaps" },
+    h("p", {
+      className: "muted small",
+      textContent:
+        "Where parts of different colours overlap, the overlap is contested: equal stripes of every colour, with the borders through it dashed in each. A contested area (a colour's + Contested, or a part's Contested button) is an occupied area: striped and dash-bordered the same way, but the borders of the parts under it stay solid, as they were.",
+    }),
+    clashList,
+  );
+  /** The overlaps chip: only while there are overlaps; it opens the list above it. */
+  const clashChip = h("button", { type: "button", className: "ghost tiny ed-clash-chip", hidden: true, ariaExpanded: "false", dataset: { act: "clash-open" } });
+  clashChip.setAttribute("aria-controls", overlapsBox.id);
+  clashChip.addEventListener("click", () => {
+    overlapsBox.hidden = !overlapsBox.hidden;
+    clashChip.setAttribute("aria-expanded", String(!overlapsBox.hidden));
+  });
+  /* The dock: the selected part's colour (and region), Centre, Contested, Lock, Delete and its label switch, always in one place. */
+  const dockPart = (): number => (selPart >= 0 && selPart < parts().length ? selPart : -1);
+  const onDock = (fn: (p: number) => void) => () => {
+    const p = dockPart();
+    if (p >= 0) fn(p);
+  };
+  const dockBtn = (text: string, ic: IconName, act: string, fn: (p: number) => void, extra = ""): HTMLButtonElement => {
+    const b = h("button", { type: "button", className: `ghost tiny ed-dock-btn${extra}`, dataset: { act }, onclick: onDock(fn) });
+    b.append(icon(ic), h("span", { className: "ed-lbl", textContent: text }));
+    return b;
+  };
+  const dockBadge = h("i", { className: "ed-swatch ed-badge", ariaHidden: "true" });
+  const dockTitle = h("span", { className: "ed-dock-title", id: "ed-dock-title" });
+  /** Says which part the dock now acts on, once per change of part (not on every keystroke in its label). */
+  const dockLive = h("span", { className: "visually-hidden", ariaLive: "polite" });
+  const dockColour = h("select", { name: "part-colour", title: "Move this part to another colour", dataset: { part: "" } });
+  dockColour.addEventListener("change", onDock((p) => setPartStyle(p, Number(dockColour.value))));
+  // Editing together: which region the part belongs to (and is saved to). Changing it moves the part.
+  const dockOwner = live ? h("select", { name: "part-owner", title: "The region this part belongs to; pick another to move the part there", dataset: { partOwner: "" } }, ...live.map((x) => h("option", { value: x.id, textContent: x.id }))) : null;
+  dockOwner?.addEventListener("change", onDock((p) => setPartOwner(p, dockOwner.value)));
+  const dockCentre = dockBtn("Centre", "centre", "part-centre", (p) => centrePart(p));
+  const dockOcc = dockBtn("Contested", "contested", "part-occupied", (p) => togglePartOccupied(p));
+  const dockLock = dockBtn("Lock", "lock", "part-lock", (p) => togglePartLock(p), " ed-lock");
+  const dockDel = dockBtn("Delete", "trash", "part-delete", (p) => void askDeletePart(p), " danger");
+  const dockLabelIn = h("input", { type: "checkbox", dataset: { act: "part-label" }, onchange: onDock((p) => togglePartLabel(p)) });
+  const dock = h(
+    "div",
+    { className: "ed-dock", hidden: true, role: "group" },
+    h("div", { className: "ed-dock-line" }, dockBadge, dockTitle, dockColour, dockOwner),
+    h("div", { className: "ed-dock-acts" }, dockCentre, dockOcc, dockLock, dockDel),
+    switchRow("Label shown in embed", dockLabelIn, { className: "ed-switch-line" }),
+    dockLive,
+  );
+  dock.setAttribute("aria-labelledby", dockTitle.id);
+  const partsFoot = h("div", { className: "ed-parts-foot" }, dock, overlapsBox, h("div", { className: "ed-foot-line" }, stats, clashChip));
   const saveBtn = h("button", { type: "button", textContent: review ? "Accept suggestion" : propose ? "Send suggestion" : "Save", className: "ed-save" });
   const dropDraftAndClose = (): void => {
     draftHold = true;
@@ -711,33 +790,9 @@ export function openEditor(o: EditorOptions): void {
         id: "parts",
         title: "Parts",
         icon: "parts",
-        children: [
-        h(
-          "fieldset",
-          { className: "ed-colours" },
-          h("legend", { textContent: "Colours and parts" }),
-          h("p", {
-            className: "muted small",
-            textContent:
-              "Each colour is a folder of parts. Give a colour a label and the embed lists it in the legend. Move a part to another colour with its colour menu. Where parts overlap, the higher-numbered part is drawn on top: change that with Forward and Back on the map's Layer order bar, or ] and [.",
-          }),
-          foldAllBtn,
-          folders,
-          addKeyBtn,
-        ),
-        h(
-          "fieldset",
-          { className: "ed-overlaps", hidden: true },
-          h("legend", { textContent: "Overlaps" }),
-          h("p", {
-            className: "muted small",
-            textContent:
-              "Where parts of different colours overlap, the overlap is contested: equal stripes of every colour, with the borders through it dashed in each. A contested area (a colour's + Contested, or a part's Contested button) is an occupied area: striped and dash-bordered the same way, but the borders of the parts under it stay solid, as they were.",
-          }),
-          clashList,
-        ),
-          stats,
-        ],
+        head: partsHead,
+        foot: partsFoot,
+        children: [h("fieldset", { className: "ed-colours" }, h("legend", { textContent: "Colours and parts" }), folders)],
       },
       // Everything that changes the embed's legend. ("Layers" keeps one meaning in the editor: the stacking order of parts.)
       { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, pinMapBox, ownBox] },
@@ -1203,6 +1258,7 @@ export function openEditor(o: EditorOptions): void {
       row.classList.toggle("sel", on);
       row.classList.toggle("pick", picked.includes(Number(row.dataset.row)));
     });
+    syncDock();
     draw();
   }
   /** Shift+click: adds part p to the picked parts, or takes it out. The selected part counts as picked from the first Shift+click. */
@@ -1331,10 +1387,15 @@ export function openEditor(o: EditorOptions): void {
         ),
       );
     }
-    // The Overlaps section only shows when there is something in it.
-    (clashList.closest(".ed-overlaps") as HTMLElement).hidden = !rows.length;
-    if (!rows.length) rows.push(h("li", { className: "muted", textContent: "No overlaps." }));
+    // No overlaps: no chip and no list (nothing is shown).
     clashList.replaceChildren(...rows);
+    clashChip.textContent = plural(rows.length, "overlap");
+    clashChip.title = rows.length ? `Where parts overlap: ${plural(rows.length, "overlap")}` : "";
+    clashChip.hidden = !rows.length;
+    if (!rows.length) {
+      overlapsBox.hidden = true;
+      clashChip.setAttribute("aria-expanded", "false");
+    }
   }
 
   /* ── Underlays: the regions shown under this one, cut to its outline, painted under it (its own offscreen layer, repainted only when the view or the underlays change) ── */
@@ -1917,7 +1978,10 @@ export function openEditor(o: EditorOptions): void {
     if (!hist.dragging || lastArea < 0) lastArea = parts_ ? areaPercent(mapGeometry(toGeometry(parts()), (p) => imageToGlobe(p, frame))) : 0;
     const area = lastArea;
     const real = validRadius(slot.radius) ? ` (about ${formatArea((area / 100) * sphereAreaKm2(slot.radius), "km")} · ${formatArea((area / 100) * sphereAreaKm2(slot.radius), "mi")})` : "";
-    stats.textContent = `${n.toLocaleString()} vertices in ${parts_} part${parts_ === 1 ? "" : "s"} · about ${area < 0.01 ? area.toFixed(4) : area.toFixed(2)}% of the globe's surface${real}`;
+    // One short line in the Parts footer; the full sentence (with the real area) is its tooltip.
+    const pct = area < 0.01 ? area.toFixed(4) : area.toFixed(2);
+    stats.textContent = `${n.toLocaleString()} vertices · ${pct}% of the globe`;
+    stats.title = `${n.toLocaleString()} vertices in ${parts_} part${parts_ === 1 ? "" : "s"} · about ${pct}% of the globe's surface${real}`;
     stats.classList.toggle("error", !live && n >= WARN_VERTICES);
     side.badge("parts", parts_ > 1 ? String(parts_) : "");
     if (!live && n >= WARN_VERTICES) stats.textContent += ` · close to the ${MAX_VERTICES.toLocaleString()}-vertex limit`;
@@ -2511,13 +2575,13 @@ export function openEditor(o: EditorOptions): void {
       selectPart(p);
     }
   }
-  /** One part's row: badge, label, colour (folder), then its actions. */
+  /**
+   * One part's row, always one line: number badge, label field, and small state icons (locked, label hidden,
+   * contested), each with a text alternative. Its colour, region and actions are in the dock while it is selected.
+   */
   function partRow(p: number): HTMLElement {
     const s = hist.state;
     const rings = s.parts[p];
-    const sel = h("select", { ariaLabel: `Colour of part ${p + 1}`, title: "Move this part to another colour", dataset: { part: String(p) } });
-    for (const k of [OWN_COLOUR, ...s.props.legend.map((_, i) => i)]) sel.append(h("option", { value: String(k), textContent: entryName(k) }));
-    sel.addEventListener("change", () => setPartStyle(p, Number(sel.value)));
     const sw = h("i", { className: "ed-swatch ed-badge", textContent: String(p + 1), ariaHidden: "true" });
     const lbl = h("input", {
       type: "text",
@@ -2534,45 +2598,17 @@ export function openEditor(o: EditorOptions): void {
       hist.apply("Part label", { ...hist.state, labels }, `part-label:${p}`);
       typed();
     });
-    const tiny = (text: string, title: string, act: string, onclick: (ev: MouseEvent) => void, extra = "") =>
-      h("button", { type: "button", className: `ghost tiny${extra}`, textContent: text, title, dataset: { act }, onclick: (ev: MouseEvent) => (ev.stopPropagation(), onclick(ev)) });
-    const partLabelRow = switchRow("Show this part's label", h("input", { type: "checkbox", dataset: { act: "part-label" }, onchange: () => togglePartLabel(p) }), { className: "ed-switch-line" });
-    // No Select (a click on the row selects; Shift or Ctrl+click picks several) and no Forward/Back (the map's Layer order bar, ] and [).
-    const acts = h(
-      "span",
-      { className: "ed-part-acts" },
-      tiny("Centre", `Show part ${p + 1} on the map and the globe`, "part-centre", () => centrePart(p)),
-      tiny("Contested", "", "part-occupied", () => togglePartOccupied(p)),
-      tiny("Lock", "", "part-lock", () => togglePartLock(p), " ed-lock"),
-      tiny("Delete", `Delete part ${p + 1} (asks first)`, "part-delete", () => void askDeletePart(p), " danger"),
-    );
-    // Editing together: which region the part belongs to (and is saved to). Changing it moves the part.
-    const ownerSel = live
-      ? h(
-          "select",
-          { ariaLabel: `Region of part ${p + 1}`, title: "The region this part belongs to; pick another to move the part there", dataset: { partOwner: String(p) } },
-          ...live.map((x) => h("option", { value: x.id, textContent: x.id, selected: s.owners?.[p] === x.id })),
-        )
-      : null;
-    ownerSel?.addEventListener("change", () => setPartOwner(p, ownerSel.value));
-    const more = h("button", {
-      type: "button",
-      className: "ghost tiny ed-more",
-      textContent: "⋯",
-      title: `Colour, region and actions of part ${p + 1}`,
-      ariaLabel: `More for part ${p + 1}`,
-      ariaExpanded: "false",
-      dataset: { act: "part-more" },
-      onclick: (ev: MouseEvent) => {
-        ev.stopPropagation();
-        const on = !row.classList.contains("open");
-        for (const o of folders.querySelectorAll(".ed-part-row.open")) o.classList.remove("open");
-        row.classList.toggle("open", on);
-        syncColours();
-      },
+    // Keyboard: moving into a part's label field selects that part, so the dock (and the map) follow the focus.
+    lbl.addEventListener("focus", () => {
+      if (selPart !== p) selectPart(p);
     });
-    // Line 1 stays one short line; the colour, region and actions sit in a second line shown for the selected or opened part only.
-    const row: HTMLElement = h("div", { className: "ed-part-row", dataset: { row: String(p) } }, sw, lbl, more, h("div", { className: "ed-part-more" }, sel, ownerSel, partLabelRow, acts));
+    const st = (ic: IconName, kind: string, text: string): HTMLElement => {
+      const e = h("span", { className: "ed-st", role: "img", ariaLabel: text, title: text, hidden: true, dataset: { state: kind } });
+      e.append(icon(ic));
+      return e;
+    };
+    const state = h("span", { className: "ed-part-state" }, st("lock", "locked", "Locked"), st("label-off", "label-off", "Label hidden in the embed"), st("contested", "contested", "Contested area"));
+    const row: HTMLElement = h("div", { className: "ed-part-row", dataset: { row: String(p) } }, sw, lbl, state);
     // Shift/Ctrl+click picks parts: don't let the browser start a text selection across the rows.
     row.addEventListener("mousedown", (ev) => {
       if ((ev.shiftKey || ev.ctrlKey || ev.metaKey) && !(ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement)) ev.preventDefault();
@@ -2585,7 +2621,7 @@ export function openEditor(o: EditorOptions): void {
     row.addEventListener("pointerleave", () => setHoverPart(-1));
     return row;
   }
-  /** One colour folder: a header (fold, colour, label, part count, + Add part, ⋯ menu), its ⋯ line (labels, + Contested, and for added colours ↑ ↓ ×), and its parts. */
+  /** One colour folder: a header (fold, colour, label, part count, + Add part, ⋯ menu), its ⋯ line (labels, + Contested, and for added colours Move up, Move down, Remove colour), and its parts. */
   const moreOpen = new Set<number>(); // folders whose ⋯ line (labels, contested, order, remove) is open
   function folder(k: number, members: number[]): HTMLElement {
     const s = hist.state;
@@ -2685,9 +2721,9 @@ export function openEditor(o: EditorOptions): void {
     }
     if (!own)
       menu.append(
-        Object.assign(btn("↑", "Move this colour up", () => moveFolder(k, -1), "key-up"), { disabled: k === 0 }),
-        Object.assign(btn("↓", "Move this colour down", () => moveFolder(k, 1), "key-down"), { disabled: k === s.props.legend.length - 1 }),
-        btn("×", `Remove this colour (its parts go to ${entryName(OWN_COLOUR)})`, () => removeFolder(k), "key-remove"),
+        Object.assign(btn("Move up", "Move this colour up", () => moveFolder(k, -1), "key-up"), { disabled: k === 0 }),
+        Object.assign(btn("Move down", "Move this colour down", () => moveFolder(k, 1), "key-down"), { disabled: k === s.props.legend.length - 1 }),
+        Object.assign(btn("Remove colour", `Remove this colour (its parts go to ${entryName(OWN_COLOUR)})`, () => removeFolder(k), "key-remove"), { className: "ghost danger" }),
       );
     body.append(...members.map((p) => partRow(p)));
     if (!members.length) body.append(h("p", { className: "muted small ed-empty", textContent: "No parts yet · + to draw one" }));
@@ -2735,55 +2771,85 @@ export function openEditor(o: EditorOptions): void {
     const picks = pickedNow();
     folders.querySelectorAll<HTMLDivElement>(".ed-part-row").forEach((row) => {
       const p = Number(row.dataset.row);
-      const k = s.styles[p] ?? OWN_COLOUR;
-      const sel = row.querySelector<HTMLSelectElement>("select[data-part]")!;
       const lbl = row.querySelector<HTMLInputElement>("input[type=text]")!;
       if (document.activeElement !== lbl) lbl.value = s.labels[p] ?? "";
-      // Option texts follow the colour labels as they're typed (rebuilding the rows would lose focus).
-      for (const opt of sel.options) {
-        const t = entryName(Number(opt.value));
-        if (opt.textContent !== t) opt.textContent = t;
-      }
-      if (document.activeElement !== sel) sel.value = String(k);
       const badge = row.querySelector(".ed-swatch") as HTMLElement;
       badge.style.borderColor = partColour(p);
       row.classList.toggle("hot", p === hoverPart);
       row.classList.toggle("sel", p === selPart);
-      if (p === selPart && !row.classList.contains("sel-seen")) {
-        // Selecting a part (on the map or here) opens its row alone and brings it into view in the inspector.
-        for (const o of folders.querySelectorAll(".ed-part-row.open")) o.classList.remove("open");
-        row.scrollIntoView?.({ block: "nearest" });
-      }
+      // Selecting a part (on the map or here) brings its row into view; the row itself never grows.
+      if (p === selPart && !row.classList.contains("sel-seen")) row.scrollIntoView?.({ block: "nearest" });
       row.classList.toggle("sel-seen", p === selPart);
-      row.querySelector("button[data-act=part-more]")?.setAttribute("aria-expanded", String(p === selPart || row.classList.contains("open")));
       row.classList.toggle("pick", picks.includes(p));
       const lblOff = s.labelHidden[p] === true;
-      row.classList.toggle("label-off", lblOff);
-      const lblBox = row.querySelector<HTMLInputElement>("input[data-act=part-label]");
-      if (lblBox) {
-        lblBox.checked = !lblOff;
-        lblBox.title = lblOff ? `Show part ${p + 1}'s label in the embed again` : `Hide part ${p + 1}'s label in the embed (the text is kept)`;
-      }
       const locked = s.locked[p] !== false;
-      row.classList.toggle("locked", locked);
       const occ = isOccupied(s, p);
+      row.classList.toggle("label-off", lblOff);
+      row.classList.toggle("locked", locked);
       row.classList.toggle("occupied", occ);
-      const occBtn = row.querySelector<HTMLButtonElement>("button[data-act=part-occupied]");
-      if (occBtn) {
-        occBtn.textContent = occ ? "✓ Contested" : "Contested";
-        occBtn.title = occ
-          ? `Part ${p + 1} is a contested (occupied) area: the borders of the parts under it stay as they were. Click to make it a normal part.`
-          : `Make part ${p + 1} a contested (occupied) area: striped and dash-bordered where it lies over other colours, while the borders of the parts under it stay as they were.`;
-        occBtn.setAttribute("aria-pressed", String(occ));
-      }
-      const lock = row.querySelector<HTMLButtonElement>("button[data-act=part-lock]");
-      if (lock) {
-        lock.textContent = locked ? "🔒 Locked" : "Lock";
-        lock.title = locked ? `Unlock part ${p + 1} so it can be moved again (L)` : `Lock part ${p + 1}: it can't be moved, but its vertices and midpoints still edit (L)`;
-        lock.setAttribute("aria-pressed", String(locked));
+      for (const [kind, on] of [["locked", locked], ["label-off", lblOff], ["contested", occ]] as const) {
+        const e = row.querySelector<HTMLElement>(`.ed-st[data-state="${kind}"]`);
+        if (e) e.hidden = !on;
       }
     });
+    partsSum.textContent = `${plural(s.props.legend.length + 1, "colour")} · ${plural(s.parts.length, "part")}`;
+    syncDock();
     addKeyBtn.disabled = s.props.legend.length >= legendCap;
+  }
+
+  /** The dock follows the selected part: its name, colour (and region), the state of Contested, Lock and its label. */
+  let dockShown = -1;
+  function syncDock(): void {
+    const s = hist.state;
+    const p = dockPart();
+    // Colour menu: the region's own colour, then the legend's (texts follow the labels as they're typed).
+    const keys = [OWN_COLOUR, ...s.props.legend.map((_, i) => i)];
+    if (dockColour.options.length !== keys.length) dockColour.replaceChildren(...keys.map((k) => h("option", { value: String(k) })));
+    keys.forEach((k, i) => {
+      const o = dockColour.options[i];
+      o.value = String(k);
+      const t = entryName(k);
+      if (o.textContent !== t) o.textContent = t;
+    });
+    dock.hidden = p < 0;
+    if (p < 0) {
+      dockShown = -1;
+      return;
+    }
+    const picks = pickedNow();
+    const many = picks.length > 1 && picks.includes(p);
+    const label = s.labels[p]?.trim() ?? "";
+    dockTitle.textContent = `Part ${p + 1}${label ? ` · ${label}` : ""}`;
+    dockTitle.title = many ? `${picks.length} parts picked: the colour${dockOwner ? " and region" : ""} menu changes all of them; the buttons act on part ${p + 1}` : "";
+    if (many) dockTitle.textContent += ` (+${picks.length - 1} picked)`;
+    if (p !== dockShown) {
+      dockShown = p;
+      dockLive.textContent = `Part ${p + 1}${label ? `, ${label}` : ""}: its actions are at the bottom of the panel.`;
+    }
+    dockBadge.textContent = String(p + 1);
+    dockBadge.style.borderColor = partColour(p);
+    dockColour.dataset.part = String(p);
+    dockColour.setAttribute("aria-label", many ? `Colour of the ${picks.length} picked parts` : `Colour of part ${p + 1}`);
+    if (document.activeElement !== dockColour) dockColour.value = String(s.styles[p] ?? OWN_COLOUR);
+    if (dockOwner) {
+      dockOwner.dataset.partOwner = String(p);
+      dockOwner.setAttribute("aria-label", many ? `Region of the ${picks.length} picked parts` : `Region of part ${p + 1}`);
+      if (document.activeElement !== dockOwner) dockOwner.value = s.owners?.[p] ?? "";
+    }
+    dockCentre.title = `Show part ${p + 1} on the map and the globe`;
+    const occ = isOccupied(s, p);
+    dockOcc.setAttribute("aria-pressed", String(occ));
+    dockOcc.title = occ
+      ? `Part ${p + 1} is a contested (occupied) area: the borders of the parts under it stay as they were. Click to make it a normal part.`
+      : `Make part ${p + 1} a contested (occupied) area: striped and dash-bordered where it lies over other colours, while the borders of the parts under it stay as they were.`;
+    const locked = s.locked[p] !== false;
+    dockLock.setAttribute("aria-pressed", String(locked));
+    (dockLock.querySelector(".ed-lbl") as HTMLElement).textContent = locked ? "Locked" : "Lock";
+    dockLock.title = locked ? `Unlock part ${p + 1} so it can be moved again (L)` : `Lock part ${p + 1}: it can't be moved, but its vertices and midpoints still edit (L)`;
+    dockDel.title = `Delete part ${p + 1} (asks first)`;
+    const lblOff = s.labelHidden[p] === true;
+    dockLabelIn.checked = !lblOff;
+    dockLabelIn.title = lblOff ? `Show part ${p + 1}'s label in the embed again` : `Hide part ${p + 1}'s label in the embed (the text is kept)`;
   }
 
   /**
