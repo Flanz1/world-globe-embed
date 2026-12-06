@@ -742,6 +742,54 @@ describe("generated validators", () => {
   });
 });
 
+describe("admin API routes", () => {
+  const route = (id: string, by: { id: number; login: string }, updatedBy = by, extra: Record<string, unknown> = {}, coordinates: unknown = [[0, 0], [10, 5], [20, 0]]) =>
+    JSON.stringify({
+      $schema: "../../schema/route.schema.json",
+      type: "Feature",
+      id,
+      properties: { slot: "aerthos", map: "globe-map", name: "Kings road", kind: "road", createdBy: by, created: "2026-12-01T10:00:00Z", updatedBy, updated: "2026-12-01T10:00:00Z", ...extra },
+      geometry: { type: Array.isArray((coordinates as unknown[][])[0]?.[0]) ? "MultiLineString" : "LineString", coordinates },
+    }) + "\n";
+  const file = (id: string) => `content/routes/${id}.json`;
+
+  it("contributors draw routes as themselves, in one commit that changes only the route's file", async () => {
+    const gh = await client(ANN);
+    expect(await tryCommit(gh, [put(file("kings-road"), route("kings-road", ANN))])).toBeNull();
+    expect(mock.read("main", file("kings-road"))).toBe(route("kings-road", ANN));
+    expect(await tryCommit(gh, [put(file("kings-road"), route("kings-road", ANN, ANN, { kind: "march", description: "North." }))])).toBeNull();
+    expect(await tryCommit(gh, [del(file("kings-road"))])).toBeNull();
+    expect(mock.read("main", file("kings-road"))).toBeNull();
+    // Not as someone else.
+    expect(await tryCommit(gh, [put(file("bo-road"), route("bo-road", BO, ANN))])).toMatch(/createdBy/);
+  });
+
+  it("only the drawer (or editors) change a route; only the drawer (or deleters) delete it", async () => {
+    const bo = await client(BO);
+    expect(await tryCommit(bo, [put(file("bo-road"), route("bo-road", BO))])).toBeNull();
+    const ann = await client(ANN);
+    expect(await tryCommit(ann, [put(file("bo-road"), route("bo-road", BO, ANN, { name: "Mine now" }))])).toMatch(/someone else/);
+    expect(await tryCommit(ann, [del(file("bo-road"))])).toMatch(/someone else/);
+    expect(await tryCommit(ann, [put(file("ann-road"), route("ann-road", ANN))])).toBeNull();
+    expect(await tryCommit(bo, [put(file("ann-road"), route("ann-road", ANN, BO, { name: "Edited" }))])).toBeNull();
+    expect(await tryCommit(bo, [del(file("ann-road"))])).toMatch(/someone else/);
+    expect(await tryCommit(await client(CURATOR), [del(file("ann-road"))])).toBeNull();
+  });
+
+  it("refuses routes the schema or the shape rules don't allow", async () => {
+    const gh = await client(ANN);
+    expect(await tryCommit(gh, [put(file("a"), route("a", ANN, ANN, { kind: "canal" }))])).not.toBeNull();
+    expect(await tryCommit(gh, [put(file("a"), route("a", ANN, ANN, { link: "http://x.org" }))])).not.toBeNull();
+    expect(await tryCommit(gh, [put(file("a"), route("a", ANN, ANN, {}, [[0, 0]]))])).not.toBeNull();
+    expect(await tryCommit(gh, [put(file("a"), route("a", ANN, ANN, {}, [[-90, 0], [90, 0]]))])).toMatch(/half the world/);
+    // 3000 points over two sections: each fits the schema, together they are too many.
+    const sec = (y: number) => Array.from({ length: 1500 }, (_, i) => [i / 10, y]);
+    expect(await tryCommit(gh, [put(file("a"), route("a", ANN, ANN, {}, [sec(0), sec(1)]))])).toMatch(/at most 2000/);
+    expect(await tryCommit(gh, [put(file("a"), route("b", ANN))])).toMatch(/must have the id/);
+    expect(mock.read("main", file("a"))).toBeNull();
+  });
+});
+
 describe("admin API big saves", () => {
   /** Upstream (GitHub) calls the Worker made for its busiest request: a Worker gets about 50 per request. */
   function countSubrequests() {

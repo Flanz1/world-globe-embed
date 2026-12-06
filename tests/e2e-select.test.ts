@@ -5,7 +5,9 @@ import { select, shard, explain, runtimePackages, ALL, GROUPS, QUARANTINED, read
 
 const E2E = path.resolve(import.meta.dirname, "../scripts/e2e");
 
-describe("e2e suite selection", () => {
+// The first select() builds the import graph of every entry (an esbuild metafile), which takes several seconds on a
+// busy machine or CI runner (it shares the runner with the image-processing tests): allow it time.
+describe("e2e suite selection", { timeout: 60_000 }, () => {
   it("runs nothing for docs, tests and content", () => {
     expect(select(["README.md", "docs/x.md", "tests/a.test.ts", "content/regions/a.json"])).toEqual([]);
   });
