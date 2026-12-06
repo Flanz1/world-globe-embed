@@ -62,6 +62,21 @@ const parsePin = (text: string): Parsed<PinFeature> => {
 
 export const pinEntries = (): PinEntry[] => entries;
 
+/** The saved pins that belong to the map (region) `regionId`: its own pins. */
+export const ownPins = (regionId: string): (PinEntry & { feature: PinFeature })[] =>
+  entries.filter((e): e is PinEntry & { feature: PinFeature } => !!e.feature && e.feature.properties.region === regionId);
+
+/** Other screens (the region editor) that show pins and want to know when the list changed. */
+const listeners = new Set<() => void>();
+/** Calls `fn` whenever the pins in memory change (loaded, saved, deleted or put back). Returns a function to stop. */
+export function onPinsChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+const notify = (): void => {
+  for (const fn of [...listeners]) fn();
+};
+
 /* ── Loading ── */
 
 export async function loadPins(): Promise<void> {
@@ -76,6 +91,7 @@ export async function loadPins(): Promise<void> {
   if (hasPendingSaves()) return;
   entries = loaded;
   refresh();
+  notify();
 }
 
 /* ── State ── */
@@ -460,7 +476,15 @@ function renderForm(rebuild: boolean): void {
     }),
   );
   const maps = mapsOfSlot(pinMaps(), slot);
-  const pinMap = h("select", { disabled: !ok, ariaLabel: "Pin map" }, h("option", { value: "", textContent: "None" }), ...maps.map((m) => h("option", { value: m.id, textContent: m.name, selected: m.id === p.pinMap })));
+  // A pin that belongs to a map (a region) keeps it until a pin map is chosen instead (a pin is never in both).
+  const ownMap = p.region ? REGION_OPT + p.region : "";
+  const pinMap = h(
+    "select",
+    { disabled: !ok, ariaLabel: "Pin map" },
+    h("option", { value: "", textContent: "None" }),
+    p.region ? h("option", { value: ownMap, textContent: `Map: ${regionTitleOf(p.region)}`, selected: true }) : null,
+    ...maps.map((m) => h("option", { value: m.id, textContent: m.name, selected: m.id === p.pinMap })),
+  );
   const useColor = h("input", { type: "checkbox", checked: !!p.color, disabled: !ok, ariaLabel: "Use a custom colour" });
   const color = h("input", { type: "color", value: p.color && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : kindInfo(p.kind).color, disabled: !ok || !p.color, ariaLabel: "Colour" });
   const desc = h("textarea", { rows: 3, maxLength: PIN_DESCRIPTION_MAX, value: p.description ?? "", disabled: !ok, ariaLabel: "Description" });
@@ -473,8 +497,13 @@ function renderForm(rebuild: boolean): void {
   const cancel = h("button", { type: "button", className: "ghost", textContent: selected === "new" ? "Cancel" : "Close" });
   const sync = () => {
     p.name = name.value;
-    if (pinMap.value) p.pinMap = pinMap.value;
-    else delete p.pinMap;
+    if (pinMap.value === ownMap && ownMap) delete p.pinMap;
+    else {
+      // A pin map (or None) replaces the map the pin belonged to.
+      delete p.region;
+      if (pinMap.value) p.pinMap = pinMap.value;
+      else delete p.pinMap;
+    }
     color.disabled = !ok || !useColor.checked;
     if (useColor.checked) p.color = color.value;
     else delete p.color;
@@ -497,7 +526,7 @@ function renderForm(rebuild: boolean): void {
     h("div", { className: "row pn-form-actions" }, ok ? save : null, selected !== "new" && canDelete(entryOf(selected)?.feature) ? del : null, cancel),
     h("label", {}, "Name", name),
     h("div", { className: "pn-field" }, kindLabel, kind),
-    h("label", {}, "Pin map (optional: an embed can show one pin map)", pinMap),
+    h("label", {}, p.region ? "Belongs to (a map, or a pin map an embed can show)" : "Pin map (optional: an embed can show one pin map)", pinMap),
     h("div", { className: "pn-color" }, switchRow("Custom colour", useColor, { className: "pn-usecolor" }), color),
     h("label", {}, `Description (optional, up to ${PIN_DESCRIPTION_MAX} characters)`, desc),
     h("label", {}, "Link to the note (optional)", link),
@@ -619,6 +648,7 @@ async function commitPin({ f, path, text, label }: PinSave, isNew: boolean, inFo
       adding = wasAdding;
     },
     render: () => {
+      notify();
       if (inForm) return renderAll();
       if (!built) return;
       renderList();
@@ -686,6 +716,7 @@ async function deletePin(e: PinEntry & { feature: PinFeature }, inForm: boolean)
       draft = wasDraft;
     },
     render: () => {
+      notify();
       if (inForm) return renderAll();
       if (!built) return;
       renderList();
@@ -740,8 +771,15 @@ function pinRow(e: PinEntry, inInspector = false): HTMLElement {
 }
 
 const pinMatches = (e: PinEntry, q: string): boolean => (!kindFilter.size || kindFilter.has(e.feature!.properties.kind)) && (!q || e.feature!.properties.name.toLowerCase().includes(q) || e.id.includes(q) || e.feature!.properties.kind.includes(q));
-/** The pins of this slot that are in pin map `m` (null: in none, or in one that no longer exists). */
-const pinsIn = (m: PinMap | null): PinEntry[] => slotPins().filter((e) => (m ? e.feature!.properties.pinMap === m.id : !e.feature!.properties.pinMap || !mapById(pinMaps(), e.feature!.properties.pinMap)));
+/** The pins of this slot that are in pin map `m` (null: in none, or in one that no longer exists, and in no map either). */
+const pinsIn = (m: PinMap | null): PinEntry[] =>
+  slotPins().filter((e) => (m ? e.feature!.properties.pinMap === m.id : !e.feature!.properties.region && (!e.feature!.properties.pinMap || !mapById(pinMaps(), e.feature!.properties.pinMap))));
+/** The pins of this slot that belong to the map (region) `id`. */
+const pinsOfRegion = (id: string): PinEntry[] => slotPins().filter((e) => e.feature!.properties.region === id);
+/** A select option's value for "the map (region) this pin belongs to". */
+const REGION_OPT = "region:";
+/** A region's name as the lists show it (its id when it has none or isn't loaded). */
+const regionTitleOf = (id: string): string => deps.regions?.().find((r) => r.id === id)?.properties.name?.trim() || id;
 
 function renderList(): void {
   if (!built) return;
@@ -784,6 +822,46 @@ function renderList(): void {
     );
     return section;
   };
+  /** The pins that belong to a map (region), one section per map under its name (maps hold pins; they aren't pin maps). */
+  const regionBody = (rid: string): HTMLElement | null => {
+    const all = pinsOfRegion(rid);
+    const title = regionTitleOf(rid);
+    const nameHit = !!q && title.toLowerCase().includes(q);
+    const rows = all.filter((e) => nameHit || pinMatches(e, q));
+    if (q && !rows.length) return null;
+    const key = REGION_OPT + rid;
+    const open = !!q || !closedMaps.has(key);
+    const body = h("div", { className: "pinmap-body", hidden: !open }, ...rows.map((e) => pinRow(e)), rows.length ? null : h("p", { className: "muted small", textContent: "No pin matches." }));
+    const section = h("section", { className: `pinmap pinmap-region${open ? "" : " closed"}`, dataset: { pinRegion: rid } });
+    const toggle = h("button", { type: "button", className: "rfolder-toggle", ariaExpanded: String(open), ariaLabel: `Open or close the pins of ${title}`, title: "Show or hide its pins" }, h("span", { className: "rfolder-arrow", ariaHidden: "true", textContent: "▾" }));
+    toggle.addEventListener("click", () => {
+      const now = body.hidden;
+      body.hidden = !now;
+      section.classList.toggle("closed", !now);
+      toggle.setAttribute("aria-expanded", String(now));
+      if (now) closedMaps.delete(key);
+      else closedMaps.add(key);
+    });
+    section.append(
+      h(
+        "div",
+        { className: "pinmap-head" },
+        sel.on && rows.length ? groupBox(sel, rows.map((e) => e.id), `Select all shown pins of ${title}`, refreshSelection) : null,
+        toggle,
+        h(
+          "span",
+          { className: "rfolder-pick pinmap-loose", title: `Pins that belong to the map ${title} (${rid}): its embed shows them. Edit them in that map's editor or here.` },
+          mapIcon(),
+          h("span", { className: "rfolder-name", textContent: title }),
+          h("span", { className: "rcount", textContent: String(all.length), title: `${all.length} pin${all.length === 1 ? "" : "s"}` }),
+        ),
+      ),
+      body,
+    );
+    return section;
+  };
+  const regionIds = [...new Set(slotPins().flatMap((e) => (e.feature!.properties.region ? [e.feature!.properties.region] : [])))].sort((a, b) => regionTitleOf(a).localeCompare(regionTitleOf(b)) || a.localeCompare(b));
+  const regionSections = regionIds.map(regionBody).filter((x): x is HTMLElement => !!x);
   const looseEmpty = !pinsIn(null).length && !routeCount(null);
   const tree = renderTree({
     slot,
@@ -793,6 +871,9 @@ function renderList(): void {
     pick: (id) => pickGroup(group?.kind === "folder" && group.id === id ? null : { kind: "folder", id }),
     hasMatch: (m) => !!q && (m ? m.name.toLowerCase().includes(q) || pinsIn(m).some((e) => pinMatches(e, q)) || routeMatch(m.id, q) : pinsIn(null).some((e) => pinMatches(e, q)) || routeMatch(null, q)),
   });
+  // The maps' pins go just before "Not in a pin map" (the tree's last entry).
+  const last = tree.length && (tree[tree.length - 1].dataset.pinmap === "" || !tree[tree.length - 1].textContent) ? tree.length - 1 : tree.length;
+  tree.splice(last, 0, ...regionSections);
   el.list.replaceChildren(
     ...tree,
     ...(!tree.some((n) => n.textContent) && !slotPins().length && !nMaps ? [h("p", { className: "muted small", textContent: "No pins or pin maps yet. Add a pin map, then place pins and choose it in their form." })] : []),
@@ -801,6 +882,9 @@ function renderList(): void {
   );
   bar?.update();
 }
+
+/** A map's (region's) icon in the list: a folded paper map. */
+const mapIcon = (): SVGSVGElement => svg(["M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5 9 4.5zM9 4.5v13M15 6.5v13"], { "aria-hidden": "true", class: "r-ficon" });
 
 /** A pin map's icon in the list: a map pin. */
 const pinMapIcon = (): SVGSVGElement => svg(["M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0113 0C18.5 14.8 12 21 12 21zm0-8.7a2.5 2.5 0 100-5 2.5 2.5 0 000 5z"], { "aria-hidden": "true", class: "r-ficon" });
@@ -867,7 +951,7 @@ function embedDialog(only?: string): void {
   m.body.append(
     h("fieldset", { className: "pn-cats" }, h("legend", { textContent: "Show" }), h("label", { className: "check" }, all, "All pins"), ...maps.map((x, i) => h("label", { className: "check" }, boxes[i].box, x.name)), maps.length ? null : h("p", { className: "muted small", textContent: "Add a pin map and put pins in it to build embeds that show only some of them." })),
     code,
-    h("p", { className: "muted small", textContent: "The slot with its pins. To show pin maps on a region, include them in that region (Show pin maps, in the editor) or tick “Show map pins” in its embed code. New and changed pins show up in embeds after the next deploy." }),
+    h("p", { className: "muted small", textContent: "The slot with its pins. To show pin maps on a region, include them in that region (Show pin maps, in the editor) or tick “Show all of the slot’s pins” in its embed code. New and changed pins show up in embeds after the next deploy." }),
   );
   m.foot.append(
     copied,
@@ -1249,8 +1333,18 @@ const bulkWhy = {
 
 const withPinMap = (f: PinFeature, pinMap: string): PinFeature => {
   const properties = { ...f.properties, updatedBy: account(), updated: stamp() };
-  if (pinMap) properties.pinMap = pinMap;
-  else delete properties.pinMap;
+  if (pinMap) {
+    properties.pinMap = pinMap;
+    // A pin is in a pin map or belongs to a map, never both.
+    delete properties.region;
+  } else delete properties.pinMap;
+  return { ...f, properties };
+};
+
+/** The pin moved to the map (region) `region`: out of any pin map. */
+const withRegion = (f: PinFeature, region: string): PinFeature => {
+  const properties = { ...f.properties, region, updatedBy: account(), updated: stamp() };
+  delete properties.pinMap;
   return { ...f, properties };
 };
 
@@ -1263,6 +1357,8 @@ const batches = {
   entries: { get: () => entries, set: (next: PinEntry[]) => void (entries = next) },
   gh: () => deps.gh(),
   render: () => {
+    notify();
+    if (!built) return;
     renderList();
     redraw();
   },
@@ -1284,6 +1380,25 @@ function bulkDelete(ids: string[]): void {
 
 const removeMany = (ids: string[]): Promise<void> =>
   saveInBatches<PinFeature, PinEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Delete ${nameOf(part)}`, change: null, verb: "delete" });
+
+/* ── The same bulk actions for other screens (the region editor's Pins list) ── */
+
+/** Why these pins can't be moved to another map, or deleted ("" when they can). */
+export const pinsWhy = { move: (ids: string[]): string => bulkWhy.move(ids), delete: (ids: string[]): string => bulkWhy.delete(ids) };
+
+/** Moves pins to the map (region) `region`, out of any pin map: batched saves, shown at once. */
+export const movePinsToRegion = (ids: string[], region: string): Promise<void> =>
+  saveInBatches<PinFeature, PinEntry>({
+    ...batches,
+    all: byIds(ids),
+    size: perCommit(),
+    label: (part) => `Move ${nameOf(part)} to the map ${regionTitleOf(region)}`,
+    change: (f) => withRegion(f, region),
+    verb: "move",
+  });
+
+/** Deletes pins (the caller has asked first): batched saves, shown at once. */
+export const deletePins = (ids: string[]): Promise<void> => removeMany(ids);
 
 export function initPins(d: PinsDeps): void {
   deps = d;

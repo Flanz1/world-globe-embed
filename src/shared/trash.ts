@@ -2,7 +2,8 @@
  * The trash for deleted regions, map pins and routes. Nothing extra is stored: a delete is a commit that removes the
  * file, so the repository's save log already knows what was deleted, when and by whom, and the file as it was
  * is in the commit before. A deleted item stays in the "Recently deleted" list for TRASH_DAYS days and can be
- * restored (a normal save that puts the file back); after that it just drops off the list.
+ * restored (a normal save that puts the file back); after that it just drops off the list. A region deleted together
+ * with its own pins (one save) is one item: its `pins` come back with it.
  */
 import type { HistoryEntry } from "./history.ts";
 
@@ -20,6 +21,11 @@ export interface TrashItem {
   deletedAt: string;
   /** ISO time after which it leaves the list. */
   expires: string;
+  /**
+   * A region only: the pins deleted in the same save, which come back with it. When that save deleted several regions,
+   * each region lists all of those pins, and a restore puts back only the ones whose `region` is this region.
+   */
+  pins?: TrashItem[];
 }
 
 /** The oldest delete that is still in the trash at `now`, as an ISO time for the save log's `since`. */
@@ -47,7 +53,15 @@ export function trashItems(entries: readonly HistoryEntry[], now: number, exists
       out.push({ kind: m[1] === "pins" ? "pin" : m[1] === "routes" ? "route" : "region", id: m[2], path: f.path, sha: e.sha, parent: e.parent, deletedBy: e.author.login, deletedAt: e.date, expires: new Date(at + TRASH_DAYS * DAY).toISOString() });
     }
   }
-  return out;
+  // Pins deleted in the same save as a region went with it (a region's delete takes its own pins): they are listed under it.
+  const regionSaves = new Set(out.filter((i) => i.kind === "region").map((i) => i.sha));
+  const along = out.filter((i) => i.kind === "pin" && regionSaves.has(i.sha));
+  return out
+    .filter((i) => !along.includes(i))
+    .map((i) => {
+      const pins = i.kind === "region" ? along.filter((p) => p.sha === i.sha) : [];
+      return pins.length ? { ...i, pins } : i;
+    });
 }
 
 /** "2 days 4 hours", "5 hours" or "under an hour": how long until `expires`. */

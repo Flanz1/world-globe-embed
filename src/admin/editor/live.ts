@@ -223,7 +223,8 @@ export function splitLive(s: EditorState, sources: readonly LiveSource[]): LiveS
       lines: (orig.lines ?? []).map((l) => l.map(([x, y]) => [x, y] as [number, number])),
       props: { ...props, legend },
     };
-    const problem = !ps.length
+    // A region that had parts shouldn't lose them all by accident; one that never had any (it holds pins) may stay empty.
+    const problem = !ps.length && orig.parts.length
       ? `${src.id} would have no parts left. Move a part back to it, or delete the region from the Regions tab instead.`
       : legend.length > LEGEND_MAX
         ? `${src.id} would use ${legend.length} legend colours; a region can have at most ${LEGEND_MAX}. Give some of its parts colours it already has.`
