@@ -176,14 +176,16 @@ export function openEmbedDialog(t: EmbedTarget): void {
 
 /* ── Delete ── */
 
-/** `pins`: how many pins belong to the region; they are deleted with it, in the same commit. */
-export function openDelete(id: string, onDelete: () => void, extra?: Node | null, pins = 0): void {
+/** `pins`, `routes`: how many pins and routes belong to the region; they are deleted with it, in the same commit. */
+export function openDelete(id: string, onDelete: () => void, extra?: Node | null, pins = 0, routes = 0): void {
+  const held = [pins ? (pins === 1 ? "pin" : `${pins} pins`) : "", routes ? (routes === 1 ? "route" : `${routes} routes`) : ""].filter(Boolean).join(" and ");
+  const one = pins + routes === 1;
   const m = modal("Delete region", "danger");
   const input = h("input", { type: "text", autocomplete: "off", spellcheck: false, ariaLabel: "Type the region id to confirm" });
   const btn = h("button", { type: "button", className: "danger", textContent: "Delete region", disabled: true });
   m.body.append(
-    pins
-      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${pins === 1 ? "pin" : `${pins} pins`} on it in one commit. Restoring the region from Recently deleted brings ${pins === 1 ? "the pin" : "them"} back too.`)
+    held
+      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${held} on it in one commit. Restoring the region from Recently deleted brings ${one ? `the ${held}` : "them"} back too.`)
       : h("p", {}, "This deletes ", h("code", { textContent: id }), " in one commit."),
     h("p", { className: "error", textContent: "Embeds that show this region will stop showing it: they fall back to the plain globe with a small “Region not found” note." }),
     ...(extra ? [extra] : []),

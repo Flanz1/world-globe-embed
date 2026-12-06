@@ -1,5 +1,5 @@
 /**
- * "Warp regions…": moves every region and pin of a slot from the map they were drawn on onto a redrawn map.
+ * "Warp regions…": moves every region, pin and route of a slot from the map they were drawn on onto a redrawn map.
  *
  * Opt-in: only opened from the slot card's More… menu (maps + edit-others permission). Nothing opens it or
  * suggests it when a map changes, and the Regions tab's "drawn on a different map" badge is left alone.
@@ -17,6 +17,8 @@ import { loadMapImage } from "./images.ts";
 import { account, canEdit, currentUser } from "./session.ts";
 import { regionEntries, serialize, stamp } from "./regions.ts";
 import { pinEntries } from "./pins.ts";
+import { routeEntries } from "./routes.ts";
+import { linesOf, routeColor, routeGeometry, routePath, routeShapeProblem, type RouteFeature } from "../shared/routes.ts";
 import { GitHubError, type GitHub, type FileChange } from "./github.ts";
 import type { MapMeta, Slot } from "../shared/types.ts";
 import type { RegionFeature } from "../shared/region.ts";
@@ -41,7 +43,7 @@ interface Spot {
 }
 
 interface Item {
-  kind: "region" | "pin";
+  kind: "region" | "pin" | "route";
   id: string;
   path: string;
   name: string;
@@ -51,8 +53,17 @@ interface Item {
   geometry?: RegionGeometry;
   provinceBorders?: Position[][];
   at?: Position;
+  /** A route's sections. */
+  lines?: Position[][];
   color: string;
 }
+
+/** "2 pins and a route": the pins and routes among `items` ("0 pins" when none). */
+const heldText = (items: Item[]): string => {
+  const p = items.filter((i) => i.kind === "pin").length;
+  const r = items.filter((i) => i.kind === "route").length;
+  return r ? `${plural(p, "pin")} and ${plural(r, "route")}` : plural(p, "pin");
+};
 
 const PAIR_COLOURS = ["#e8b04a", "#5ec8e0", "#e07a9a", "#8fd07a", "#b49af0", "#f08a5d", "#6fd6b8", "#d6d06f"];
 /** Sets style properties through the CSSOM (the admin page's CSP refuses inline style attributes). */
@@ -319,7 +330,14 @@ function itemsOf(slug: string, fromMap: string): Item[] {
     const why = canEdit(f) ? "" : "You can't edit this pin (someone else placed it).";
     out.push({ kind: "pin", id: e.id, path: pinPath(e.id), name: f.properties.name || e.id, why, on: !why, at: f.geometry.coordinates, color: f.properties.color || "#fff" });
   }
-  out.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "region" ? -1 : 1));
+  for (const e of routeEntries()) {
+    const f = e.feature;
+    if (!f || f.properties.slot !== slug || f.properties.map !== fromMap) continue;
+    const why = canEdit(f) ? "" : "You can't edit this route (someone else drew it).";
+    out.push({ kind: "route", id: e.id, path: routePath(e.id), name: f.properties.name || e.id, why, on: !why, lines: linesOf(f.geometry), color: routeColor(f.properties) });
+  }
+  const order = { region: 0, pin: 1, route: 2 };
+  out.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : order[a.kind] - order[b.kind]));
   return out;
 }
 
@@ -328,6 +346,7 @@ function fromMaps(slug: string, slotMap: string): { id: string; n: number }[] {
   const count = new Map<string, number>();
   for (const e of regionEntries()) if (e.feature?.properties.slot === slug) count.set(e.feature.properties.map, (count.get(e.feature.properties.map) ?? 0) + 1);
   for (const e of pinEntries()) if (e.feature?.properties.slot === slug) count.set(e.feature.properties.map, (count.get(e.feature.properties.map) ?? 0) + 1);
+  for (const e of routeEntries()) if (e.feature?.properties.slot === slug) count.set(e.feature.properties.map, (count.get(e.feature.properties.map) ?? 0) + 1);
   if (!count.has(slotMap)) count.set(slotMap, 0);
   return [...count].map(([id, n]) => ({ id, n })).sort((a, b) => (a.id === slotMap ? 1 : b.id === slotMap ? -1 : b.n - a.n));
 }
@@ -391,7 +410,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   let items = itemsOf(slug, fromMap);
   let fit: WarpFit | null = null;
   let fitWhy = "";
-  let warped = new Map<string, { geometry?: RegionGeometry; at?: Position }>();
+  let warped = new Map<string, { geometry?: RegionGeometry; at?: Position; lines?: Position[][] }>();
   let overlay = 0.5;
   let busy = false;
   if (draft) {
@@ -409,6 +428,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       const w = which === "new" ? warped.get(it.path) : undefined;
       const geom = which === "new" ? w?.geometry : it.geometry;
       const at = which === "new" ? w?.at : it.at;
+      const lines = which === "new" ? w?.lines : it.lines;
       if (it.kind === "region" && geom) {
         ctx.beginPath();
         traceGeometry(ctx, geom, x, y, offsets);
@@ -423,6 +443,19 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
         ctx.strokeStyle = which === "overlay" ? "#fff" : it.color;
         ctx.globalAlpha = which === "old" ? (it.on ? 0.9 : 0.35) : 1;
         ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      } else if (it.kind === "route" && lines) {
+        ctx.lineWidth = which === "overlay" ? 1 : 2;
+        ctx.setLineDash(which === "overlay" ? [4, 3] : []);
+        ctx.strokeStyle = which === "overlay" ? "#fff" : it.color;
+        ctx.globalAlpha = which === "old" ? (it.on ? 0.9 : 0.35) : 1;
+        for (const off of offsets)
+          for (const l of lines) {
+            ctx.beginPath();
+            l.forEach(([lon, lat], i) => (i ? ctx.lineTo(x(lon + off), y(lat)) : ctx.moveTo(x(lon + off), y(lat))));
+            ctx.stroke();
+          }
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
       } else if (it.kind === "pin" && at) {
@@ -552,7 +585,13 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       // Warp the preview shapes (vertices only, no extra points: that's done on Apply).
       refitTimer = window.setTimeout(() => {
         warped = new Map();
-        if (fit) for (const it of items) if (it.on) warped.set(it.path, it.kind === "region" ? { geometry: mapGeometry(it.geometry!, (q) => warpPoint(fit!, q)) } : { at: warpPoint(fit!, it.at!) });
+        if (fit)
+          for (const it of items)
+            if (it.on)
+              warped.set(
+                it.path,
+                it.kind === "region" ? { geometry: mapGeometry(it.geometry!, (q) => warpPoint(fit!, q)) } : it.kind === "route" ? { lines: it.lines!.map((l) => l.map((q) => warpPoint(fit!, q))) } : { at: warpPoint(fit!, it.at!) },
+              );
         newPane.draw();
       }, 0);
     }
@@ -729,7 +768,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
                 box,
                 styled(h("span", { className: "wp-swatch", ariaHidden: "true" }), { background: it.color }),
                 ` ${it.name} `,
-                h("span", { className: "small muted", textContent: it.kind === "pin" ? "pin" : it.id }),
+                h("span", { className: "small muted", textContent: it.kind === "region" ? it.id : it.kind }),
                 it.why ? h("span", { className: "small muted", textContent: ` · ${it.why}` }) : null,
               ),
             );
@@ -738,11 +777,13 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     );
     const r = items.filter((i) => i.kind === "region");
     const p = items.filter((i) => i.kind === "pin");
-    (what.firstElementChild as HTMLElement).textContent = `What moves (${r.filter((i) => i.on).length} of ${r.length} regions, ${p.filter((i) => i.on).length} of ${p.length} pins)`;
+    const rt = items.filter((i) => i.kind === "route");
+    (what.firstElementChild as HTMLElement).textContent = `What moves (${r.filter((i) => i.on).length} of ${r.length} regions, ${p.filter((i) => i.on).length} of ${p.length} pins${rt.length ? `, ${rt.filter((i) => i.on).length} of ${rt.length} routes` : ""})`;
   }
 
-  function counts(): { regions: number; pins: number } {
-    return { regions: items.filter((i) => i.on && i.kind === "region").length, pins: items.filter((i) => i.on && i.kind === "pin").length };
+  function counts(): { regions: number; pins: number; held: string } {
+    const on = items.filter((i) => i.on);
+    return { regions: on.filter((i) => i.kind === "region").length, pins: on.filter((i) => i.kind !== "region").length, held: heldText(on) };
   }
   const perSave = () => Math.max(1, regionsPerCommit(!!currentUser()?.owner) - 2);
 
@@ -750,10 +791,10 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     renderItems();
     const c = counts();
     const n = c.regions + c.pins;
-    const why = busy ? "Saving…" : !fit ? fitWhy || `Add at least ${MIN_PAIRS} point pairs.` : !n ? "Tick at least one region or pin under What moves." : "";
+    const why = busy ? "Saving…" : !fit ? fitWhy || `Add at least ${MIN_PAIRS} point pairs.` : !n ? "Tick at least one region, pin or route under What moves." : "";
     apply.disabled = !!why;
-    apply.title = why || "Move the ticked regions and pins onto the new map";
-    if (!busy) status.textContent = fit ? `${plural(c.regions, "region")} and ${plural(c.pins, "pin")} will move onto ${toMap}.` : why;
+    apply.title = why || "Move the ticked regions, pins and routes onto the new map";
+    if (!busy) status.textContent = fit ? `${plural(c.regions, "region")} and ${c.held} will move onto ${toMap}.` : why;
   }
 
   fromSel.addEventListener("change", () => {
@@ -824,6 +865,16 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
 
   /** Rewrites one region or pin file for the new map, from its current text. null = nothing to do (moved already, or gone). */
   function rewrite(it: Item, text: string, f: WarpFit): { content: string } | { problem: string } | null {
+    if (it.kind === "route") {
+      const r = JSON.parse(text) as RouteFeature;
+      if (r.properties.map !== fromMap) return null;
+      const lines = linesOf(r.geometry).map((l) => l.map((q) => warpPoint(f, q)).map(([lon, lat]) => [round(wrapLonHalfOpen(lon)), round(Math.max(-90, Math.min(90, lat)))] as Position));
+      const geometry = routeGeometry(lines);
+      const bad = routeShapeProblem(geometry);
+      if (bad) return { problem: bad };
+      const next: RouteFeature = { ...r, properties: { ...r.properties, map: toMap, updatedBy: account(), updated: stamp() }, geometry };
+      return { content: serialize(next) };
+    }
     if (it.kind === "pin") {
       const p = JSON.parse(text) as PinFeature;
       if (p.properties.map !== fromMap) return null;
@@ -864,10 +915,10 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     const per = perSave();
     const saves = Math.ceil(go.length / per);
     const nr = go.filter((i) => i.kind === "region").length;
-    const np = go.length - nr;
+    const held = heldText(go);
     const ok = await confirmWarp(
       go.length
-        ? `Moves ${plural(nr, "region")} and ${plural(np, "pin")} from ${fromMap} onto ${toMap}, in ${plural(saves, "save")}. You can bring back any region's old outline from its History.`
+        ? `Moves ${plural(nr, "region")} and ${held} from ${fromMap} onto ${toMap}, in ${plural(saves, "save")}. You can bring back any region's old outline from its History.`
         : "Nothing can move with these points.",
       bad.map((b) => `${b.item.name}: ${b.problem}`),
       go.length > 0,
@@ -892,7 +943,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       let batchSkipped: string[] = [];
       try {
         let wrote: Item[] = [];
-        const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "region")} and ${plural(batch.filter((i) => i.kind === "pin").length, "pin")} from map "${fromMap}" onto "${toMap}" (${pairs().length} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
+        const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "region")} and ${heldText(batch)} from map "${fromMap}" onto "${toMap}" (${pairs().length} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
           wrote = [];
           batchSkipped = [];
           const changes: FileChange[] = [];
@@ -951,12 +1002,12 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       alert.hidden = false;
       alert.replaceChildren(h("p", { className: "small", textContent: `Not moved: ${[...bad.map((b) => `${b.item.name}: ${b.problem}`), ...skipped].join("; ")}.` }));
     }
-    status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "region")} and ${plural(moved.filter((i) => i.kind === "pin").length, "pin")} onto ${toMap}.` : failed ? "" : "Nothing needed moving.";
+    status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "region")} and ${heldText(moved)} onto ${toMap}.` : failed ? "" : "Nothing needed moving.";
     const cleared = moved.length > 0 && !failed && go.every((i) => movedSet.has(i.path));
     if (cleared) saveDraft(key, null);
     warped = new Map();
     changed(true, !cleared);
-    status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "region")} and ${plural(moved.filter((i) => i.kind === "pin").length, "pin")} onto ${toMap}.` : status.textContent;
+    status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "region")} and ${heldText(moved)} onto ${toMap}.` : status.textContent;
     if (last) await deps.afterCommit(last);
   }
 }

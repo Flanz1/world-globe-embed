@@ -1,11 +1,12 @@
 /**
  * The region editor's Pin tool: a toggle in the toolbar. While it is on, click the map to drop a pin, click a pin to
  * edit it, drag a pin to move it, drag empty map to pan. A small popover (a bottom sheet on phones) holds the pin's
- * form: name, kind, colour, description and link. A pin always belongs to the open map (moving one to another map is
+ * form: name, kind, colour, description, link and the years it exists (From / Until, for a slot with a timeline). A pin always belongs to the open map (moving one to another map is
  * the Pins list's "Move to another map…"). Pins save on their own, one commit each (../pins.ts); they are not part of
  * the region's Save or its undo history. A map that has never been saved has no id yet, so pins can't be placed on it.
  */
 import { h, switchRow } from "../dom.ts";
+import { applyDates, datesFields } from "../dates.ts";
 import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
 import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, isPinKind, kindInfo, type PinFeature, type PinKind } from "../../shared/pins.ts";
@@ -175,6 +176,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
     const desc = h("textarea", { rows: 2, maxLength: PIN_DESCRIPTION_MAX, value: p.description ?? "", disabled: !ok, ariaLabel: "Description", name: "pin-description" });
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the place's note)", autocomplete: "off", ariaLabel: "Link", name: "pin-link" });
     const err = h("p", { className: "error small", role: "alert" });
+    // The years the pin exists (src/admin/dates.ts); only applied while they make sense.
+    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the place" });
     const save = h("button", { type: "submit", textContent: "Save pin", dataset: { act: "pin-save" } });
     const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete pin", dataset: { act: "pin-delete" } });
     const sync = () => {
@@ -188,8 +191,9 @@ export function createPinTool(o: PinToolOptions): PinTool {
       const l = link.value.trim();
       if (l) p.link = l;
       else delete p.link;
+      if (!dates.problem()) applyDates(p, dates.read());
       err.textContent = "";
-      save.disabled = !dirty();
+      save.disabled = !dirty() || !!dates.problem();
       o.pins.setDraft(f);
     };
     for (const c of [name, desc, link, useColor, color]) c.addEventListener("input", sync);
@@ -209,6 +213,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
         h("div", { className: "ed-pin-color" }, switchRow("Custom colour", useColor), color),
         h("label", {}, `Description (optional)`, desc),
         h("label", {}, "Link to the note (optional)", link),
+        dates.el,
         coords,
         err,
         ok ? null : h("p", { className: "muted small", textContent: "You can look at this pin, but only the person who placed it (or someone allowed to edit others' regions) can change it." }),
@@ -218,6 +223,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     save.disabled = !dirty();
     form.addEventListener("submit", (e) => {
       e.preventDefault();
+      if (dates.problem()) return void (err.textContent = dates.problem());
       void commit(err);
     });
     cancel.addEventListener("click", () => void okToLeave().then((go) => go && closePopover()));

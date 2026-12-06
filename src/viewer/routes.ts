@@ -112,6 +112,17 @@ export async function setupRoutes(cfg: ViewerConfig, host: RouteHost, sel: Route
   return buildRoutes(cfg, host, routes, new Map((file?.regions ?? []).map((m) => [m.id, m.name])));
 }
 
+/**
+ * Admin preview only: builds the layer from a routes file the admin page sent (with the pins, { type: "wge-pins", routes,
+ * show }), validated like a fetched one. Null when none of them is shown.
+ */
+export function previewRoutes(cfg: ViewerConfig, host: RouteHost, sel: RouteSelection, data: unknown): RouteLayer | null {
+  const file = parseRoutesFile(data);
+  const routes = (file?.routes ?? []).filter((r) => routeShown(sel, r));
+  if (!routes.length) return null;
+  return buildRoutes(cfg, host, routes, new Map((file?.regions ?? []).map((m) => [m.id, m.name])));
+}
+
 function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], mapNames: Map<string, string>): RouteLayer {
   const { stage, canvas } = host;
   const frame = { north: cfg.north, south: cfg.south, shift: cfg.shift };

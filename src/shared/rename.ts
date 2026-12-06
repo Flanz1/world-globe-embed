@@ -6,14 +6,17 @@
 import type { CategoriesFile } from "./categories.ts";
 import type { PinFeature } from "./pins.ts";
 import type { RegionFeature } from "./region.ts";
+import type { RouteFeature } from "./routes.ts";
 
-/** The pin with its map (`region`) changed from `oldId` to `newId`, or null when it belongs to another map (or none). */
-export function renameInPin(f: PinFeature, oldId: string, newId: string): PinFeature | null {
+/** The pin (or route) with its map (`region`) changed from `oldId` to `newId`, or null when it belongs to another map (or none). */
+export function renameInPin<F extends PinFeature | RouteFeature>(f: F, oldId: string, newId: string): F | null {
   if (f.properties.region !== oldId) return null;
   const out = structuredClone(f);
   out.properties.region = newId;
   return out;
 }
+/** The route with its map changed from `oldId` to `newId`, or null when it belongs to another map. */
+export const renameInRoute = (f: RouteFeature, oldId: string, newId: string): RouteFeature | null => renameInPin(f, oldId, newId);
 
 /** The region with `oldId` replaced by `newId` in its list of linked regions, its underlays and its era base (eraOf), or null when it refers to none. */
 export function renameInRegion(f: RegionFeature, oldId: string, newId: string): RegionFeature | null {

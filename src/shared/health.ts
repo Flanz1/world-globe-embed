@@ -8,6 +8,7 @@ import { placements, type CategoriesFile } from "./categories.ts";
 import type { Spot } from "./gaps.ts";
 import { spotIssues } from "./health-gaps.ts";
 import type { PinFeature } from "./pins.ts";
+import type { RouteFeature } from "./routes.ts";
 import { OWN_COLOUR, type RegionFeature } from "./region.ts";
 import type { SlotsFile } from "./types.ts";
 
@@ -28,7 +29,7 @@ export interface HealthIssue {
   code: HealthCode;
   severity: HealthSeverity;
   /** What it is about; the admin page links region subjects to the region. */
-  subject: { kind: "region" | "pin"; id: string };
+  subject: { kind: "region" | "pin" | "route"; id: string };
   /** One plain sentence. */
   message: string;
   /** Gaps and slivers: the place on the map. */
@@ -38,16 +39,18 @@ export interface HealthIssue {
 export interface HealthInput {
   regions: { id: string; feature: RegionFeature | null; problem?: string }[];
   pins: { id: string; feature: PinFeature | null; problem?: string }[];
+  /** The routes (optional: none when left out). */
+  routes?: { id: string; feature: RouteFeature | null; problem?: string }[];
   categories: CategoriesFile | null;
   slots: SlotsFile;
 }
 
 /** The checks, in the order the Health tab lists them. */
 export const HEALTH_CHECKS: { code: HealthCode; title: string; help: string }[] = [
-  { code: "unreadable", title: "Files that can't be read", help: "A region or pin file that is broken or has the wrong shape." },
+  { code: "unreadable", title: "Files that can't be read", help: "A region, pin or route file that is broken or has the wrong shape." },
   { code: "older-map", title: "Drawn on a different map", help: "Drawn or placed on another map than the one its slot shows now, so it may sit in the wrong place." },
-  { code: "no-region", title: "Pins in no map", help: "A pin that doesn't name the map (region) it belongs to, so no map's embed shows it. It can't be saved like this; open its file and set its region." },
-  { code: "missing-region", title: "Map doesn't exist", help: "A pin names a map (region) as the one it belongs to, but that map isn't on the pin's slot." },
+  { code: "no-region", title: "Pins and routes in no map", help: "A pin or route that doesn't name the map (region) it belongs to, so no map's embed shows it. It can't be saved like this; open its file and set its region." },
+  { code: "missing-region", title: "Map doesn't exist", help: "A pin or route names a map (region) as the one it belongs to, but that map isn't on its slot." },
   { code: "no-category", title: "Regions in no folder", help: "Regions that aren't in any folder of the Regions tab." },
   { code: "empty-colour", title: "Empty colour folders", help: "A colour (legend entry) that no part of the region is drawn in." },
   { code: "near-cap", title: "Close to the vertex limit", help: `Regions with ${WARN_VERTICES.toLocaleString("en")} or more of the ${MAX_VERTICES.toLocaleString("en")} vertices a region may have.` },
@@ -67,9 +70,11 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
   const slotMap = (slug: string) => input.slots.slots[slug]?.map;
   const regions = input.regions.filter((r) => r.feature);
   const pins = input.pins.filter((p) => p.feature);
+  const routes = (input.routes ?? []).filter((p) => p.feature);
 
   for (const r of input.regions) if (!r.feature) add("unreadable", "problem", "region", r.id, r.problem ?? "This region file can't be read.");
   for (const p of input.pins) if (!p.feature) add("unreadable", "problem", "pin", p.id, p.problem ?? "This pin file can't be read.");
+  for (const p of input.routes ?? []) if (!p.feature) add("unreadable", "problem", "route", p.id, p.problem ?? "This route file can't be read.");
 
   for (const { id, feature: f } of regions) {
     const p = f!.properties;
@@ -83,21 +88,28 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
     if (now === undefined) add("older-map", "problem", "pin", id, `The slot "${p.slot}" it belongs to doesn't exist.`);
     else if (now !== p.map) add("older-map", "problem", "pin", id, `Placed on map "${p.map}", but slot "${p.slot}" now shows "${now}".`);
   }
-
-  // Every pin belongs to a map; one without (a hand edit, or a file from before pin maps became maps) shows nowhere by default.
-  for (const { id, feature: f } of pins) {
-    if (f!.properties.region) continue;
-    const old = (f!.properties as { pinMap?: unknown }).pinMap;
-    add("no-region", "problem", "pin", id, typeof old === "string" ? `Belongs to no map: it still names "${old}", from before pin maps became maps.` : "Belongs to no map.");
+  for (const { id, feature: f } of routes) {
+    const p = f!.properties;
+    const now = slotMap(p.slot);
+    if (now === undefined) add("older-map", "problem", "route", id, `The slot "${p.slot}" it belongs to doesn't exist.`);
+    else if (now !== p.map) add("older-map", "problem", "route", id, `Drawn on map "${p.map}", but slot "${p.slot}" now shows "${now}".`);
   }
 
-  // A pin that belongs to a map (region): that map must exist, on the pin's own slot.
+  // Every pin and route belongs to a map; one without (a hand edit, or a file from before pin maps became maps) shows nowhere by default.
+  const held = [...pins.map((x) => ({ kind: "pin" as const, id: x.id, f: x.feature! })), ...routes.map((x) => ({ kind: "route" as const, id: x.id, f: x.feature! }))];
+  for (const { kind, id, f } of held) {
+    if (f.properties.region) continue;
+    const old = (f.properties as { pinMap?: unknown }).pinMap;
+    add("no-region", "problem", kind, id, typeof old === "string" ? `Belongs to no map: it still names "${old}", from before pin maps became maps.` : "Belongs to no map.");
+  }
+
+  // A pin or route that belongs to a map (region): that map must exist, on its own slot.
   const regionSlot = new Map(input.regions.map((r) => [r.id, r.feature?.properties.slot]));
-  for (const { id, feature: f } of pins) {
-    const rid = f!.properties.region;
+  for (const { kind, id, f } of held) {
+    const rid = f.properties.region;
     if (!rid) continue;
-    if (!regionSlot.has(rid)) add("missing-region", "problem", "pin", id, `Belongs to the map "${rid}", which doesn't exist.`);
-    else if (regionSlot.get(rid) !== undefined && regionSlot.get(rid) !== f!.properties.slot) add("missing-region", "problem", "pin", id, `Belongs to the map "${rid}", which is on another slot ("${regionSlot.get(rid)}", not "${f!.properties.slot}").`);
+    if (!regionSlot.has(rid)) add("missing-region", "problem", kind, id, `Belongs to the map "${rid}", which doesn't exist.`);
+    else if (regionSlot.get(rid) !== undefined && regionSlot.get(rid) !== f.properties.slot) add("missing-region", "problem", kind, id, `Belongs to the map "${rid}", which is on another slot ("${regionSlot.get(rid)}", not "${f.properties.slot}").`);
   }
 
   const placed = placements(input.categories);

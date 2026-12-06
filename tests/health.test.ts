@@ -3,6 +3,7 @@ import { MAX_VERTICES } from "../src/shared/geo.ts";
 import { checkHealth, groupIssues, healthMarkdown, type HealthInput } from "../src/shared/health.ts";
 import type { PinFeature } from "../src/shared/pins.ts";
 import type { RegionFeature } from "../src/shared/region.ts";
+import type { RouteFeature } from "../src/shared/routes.ts";
 
 const square = (x: number, y: number, s = 10) => [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]];
 const region = (id: string, extra: Partial<RegionFeature["properties"]> = {}, x = 0): { id: string; feature: RegionFeature } => ({
@@ -54,7 +55,29 @@ describe("content health", () => {
     const found = checkHealth(i);
     expect(found.map((x) => `${x.code}:${x.subject.id}:${x.severity}`)).toEqual(["no-region:none:problem", "no-region:old:problem"]);
     expect(found[1].message).toContain('"holy-sites"');
-    expect(healthMarkdown(found)).toContain("Pins in no map");
+    expect(healthMarkdown(found)).toContain("Pins and routes in no map");
+  });
+  it("checks routes like pins: no map, a map that's gone or on another slot, a slot that shows another map", () => {
+    const i = base();
+    i.regions.push({ ...region("far", { slot: "other" }, 40) });
+    i.categories.categories[0].regions.push("far");
+    i.slots.slots.other = { map: "m2" };
+    const route = (id: string, over: Record<string, unknown>) => ({
+      id,
+      feature: {
+        type: "Feature" as const,
+        id,
+        properties: { slot: "inara", map: "m2", name: id, kind: "road" as const, region: "a", ...over },
+        geometry: { type: "LineString" as const, coordinates: [[0, 0], [5, 5]] as [number, number][] },
+      } as RouteFeature,
+    });
+    const old = route("old", {});
+    delete (old.feature.properties as { region?: string }).region;
+    (old.feature.properties as Record<string, unknown>).pinMap = "trade";
+    i.routes = [route("fine", {}), old, route("gone", { region: "nope" }), route("elsewhere", { region: "far" }), route("moved", { map: "m-old" }), { id: "broken", feature: null, problem: "bad JSON" }];
+    const found = checkHealth(i).filter((x) => x.subject.kind === "route");
+    expect(found.map((x) => `${x.code}:${x.subject.id}`).sort()).toEqual(["missing-region:elsewhere", "missing-region:gone", "no-region:old", "older-map:moved", "unreadable:broken"]);
+    expect(found.find((x) => x.subject.id === "old")!.message).toContain('"trade"');
   });
   it("flags a pin whose map is gone or on another slot", () => {
     const i = base();

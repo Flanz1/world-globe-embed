@@ -11,6 +11,7 @@ import { finish, spotJobs, type SpotJob } from "../shared/health-gaps.ts";
 import { vertexCount } from "../shared/geo.ts";
 import { categories } from "./categories.ts";
 import { pinEntries } from "./pins.ts";
+import { routeEntries } from "./routes.ts";
 import { openRegionById, regionEntries } from "./regions.ts";
 import { canEdit } from "./session.ts";
 import { brokenEmbedsSection } from "./usage-health.ts";
@@ -76,7 +77,7 @@ export function renderHealth(checked = false): void {
   const regions = regionEntries();
   const pins = pinEntries();
   const loaded = deps.loaded();
-  const input: HealthInput = { regions, pins, categories: categories(), slots: deps.slots() };
+  const input: HealthInput = { regions, pins, routes: routeEntries(), categories: categories(), slots: deps.slots() };
   const key = loaded ? spotKey(input, regions) : "";
   if (loaded && spots?.key !== key) {
     spots = null;
@@ -169,14 +170,14 @@ function spotRow(i: HealthIssue): HTMLElement {
 function row(i: HealthIssue): HTMLElement {
   if (i.spot) return spotRow(i);
   const { kind, id } = i.subject;
-  // A pin opens in the editor of the map it belongs to (when that map is there).
-  const map = kind === "pin" ? pinEntries().find((e) => e.id === id)?.feature?.properties.region : undefined;
+  // A pin or route opens in the editor of the map it belongs to (when that map is there).
+  const map = kind === "pin" ? pinEntries().find((e) => e.id === id)?.feature?.properties.region : kind === "route" ? routeEntries().find((e) => e.id === id)?.feature?.properties.region : undefined;
   const target = kind === "region" ? id : map;
   const open = h("button", {
     type: "button",
     className: "link",
     textContent: id,
-    title: target ? (kind === "pin" ? `Open the map ${target}, which holds this pin` : `Open ${id}`) : `content/pins/${id}.json`,
+    title: target ? (kind === "region" ? `Open ${id}` : `Open the map ${target}, which holds this ${kind}`) : `content/${kind}s/${id}.json`,
     onclick: () => {
       if (target && deps.openRegion(target)) return;
       location.hash = "#regions";
