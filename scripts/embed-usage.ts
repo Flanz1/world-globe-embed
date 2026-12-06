@@ -1,6 +1,6 @@
 /**
  * CLI: finds every embed of this site in the published Obsidian notes and writes usage.json (the admin page reads it to show
- * which notes use a region, pin map or slot). Fetch-only and never fatal: if Obsidian Publish can't be read it logs a warning and
+ * which notes use a region or slot). Fetch-only and never fatal: if Obsidian Publish can't be read it logs a warning and
  * publishes the previous live usage.json instead (or none), and always exits 0.
  *
  *   npx tsx scripts/embed-usage.ts --out dist/usage.json --previous https://editor.garmeley.com/usage.json --max-age-hours 12

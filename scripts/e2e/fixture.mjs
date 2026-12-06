@@ -140,7 +140,12 @@ export async function makeFixture({ quiet = false, template = true, keep = false
   slots.slots[SLOT.slug] = { map: MAP.id, title: "Alignment test", north: SLOT.north, south: SLOT.south, shift: SLOT.shift, pole: "#334455" };
   writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
 
-  // Only the test regions: real ones saved to content/regions would change the counts the checks expect.
+  // Only the test regions: real ones saved to content/regions would change the counts the checks expect. The real
+  // pins and routes go too: they belong to real maps, which aren't here (Health would list them as on a missing map).
+  for (const sub of ["pins", "routes"]) {
+    rmSync(path.join(dir, "content", sub), { recursive: true, force: true });
+    mkdirSync(path.join(dir, "content", sub), { recursive: true });
+  }
   const regionsDir = path.join(dir, "content/regions");
   rmSync(regionsDir, { recursive: true, force: true });
   mkdirSync(regionsDir, { recursive: true });

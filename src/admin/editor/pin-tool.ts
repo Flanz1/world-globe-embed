@@ -1,19 +1,18 @@
 /**
  * The region editor's Pin tool: a toggle in the toolbar. While it is on, click the map to drop a pin, click a pin to
  * edit it, drag a pin to move it, drag empty map to pan. A small popover (a bottom sheet on phones) holds the pin's
- * form: name, kind, what it belongs to (this map by default, else a pin map, a new pin map or just the slot), colour,
- * description and link. Pins save on their own, one commit each, through the Pins tab's save code; they are not part of
+ * form: name, kind, colour, description, link and the years it exists (From / Until, for a slot with a timeline). A pin always belongs to the open map (moving one to another map is
+ * the Pins list's "Move to another map…"). Pins save on their own, one commit each (../pins.ts); they are not part of
  * the region's Save or its undo history. A map that has never been saved has no id yet, so pins can't be placed on it.
  */
 import { h, switchRow } from "../dom.ts";
+import { applyDates, datesFields } from "../dates.ts";
 import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
 import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, isPinKind, kindInfo, type PinFeature, type PinKind } from "../../shared/pins.ts";
-import { mapsOfSlot } from "../../shared/pinmaps.ts";
 import { confirmBox } from "../region-dialogs.ts";
 import { canDelete, canEdit, can } from "../session.ts";
 import { deletePinById, savePinFrom } from "../pins.ts";
-import { newMap, pinMaps } from "../pinmaps.ts";
 import type { PinsLayer } from "./pins-layer.ts";
 
 export interface PinToolOptions {
@@ -35,7 +34,8 @@ export interface PinToolOptions {
   /** Canvas CSS pixels of a longitude and latitude. */
   toScreen: (lon: number, lat: number) => [number, number];
   /** The canvas's CSS size. */
-  size: () => { w: number; h: number };
+  /** vw: the width left visible beside the floating inspector; popovers keep inside it when they fit. */
+  size: () => { w: number; h: number; vw?: number };
   offsets: () => number[];
   view: { get: () => { cx: number; cy: number; k: number }; pan: (dxPx: number, dyPx: number) => void; zoom: (factor: number, x: number, y: number) => void };
   /** Optional async gate before turning the pin tool on (e.g. closing an active comment draft). */
@@ -59,14 +59,8 @@ export interface PinTool {
   edit: (f: PinFeature) => Promise<void>;
 }
 
-/** "Belongs to" values that aren't a pin map's id: this map, another map (`region:<id>`), a new pin map; "" is the slot only. */
-const THIS = "__this";
-const OTHER = "region:";
-const NEW = "__new";
-
-/** The kind and "Belongs to" of the last pin, so placing several in a row doesn't mean choosing them each time. */
+/** The kind of the last pin, so placing several in a row doesn't mean choosing it each time. */
 let lastKind: PinKind = "city";
-let lastBelongs = THIS;
 
 export function createPinTool(o: PinToolOptions): PinTool {
   let on = false;
@@ -109,14 +103,12 @@ export function createPinTool(o: PinToolOptions): PinTool {
   async function open(f: PinFeature | null, at?: [number, number]): Promise<void> {
     if (draft && draft.id === f?.id && !isNew && f) return;
     if (!(await okToLeave())) return;
-    isNew = !f;
     const home = o.home();
-    const belongs = lastBelongs === THIS
-      ? "id" in home ? { region: home.id } : {}
-      : lastBelongs && mapsOfSlot(pinMaps(), o.slot).some((m) => m.id === lastBelongs) ? { pinMap: lastBelongs } : {};
+    if (!f && "why" in home) return o.refuse(home.why);
+    isNew = !f;
     draft = f
       ? structuredClone(f)
-      : { $schema: "../../schema/pin.schema.json", type: "Feature", id: "", properties: { slot: o.slot, map: o.mapId, name: "", kind: lastKind, ...belongs }, geometry: { type: "Point", coordinates: at! } };
+      : { $schema: "../../schema/pin.schema.json", type: "Feature", id: "", properties: { slot: o.slot, map: o.mapId, name: "", kind: lastKind, region: "id" in home ? home.id : "" }, geometry: { type: "Point", coordinates: at! } };
     snapshot = state(draft);
     o.pins.setDraft(draft);
     render();
@@ -132,11 +124,12 @@ export function createPinTool(o: PinToolOptions): PinTool {
       popover.style.left = popover.style.top = "";
       return;
     }
-    const { w, h: hh } = o.size();
+    const { h: hh } = o.size();
     const [lon, lat] = draft.geometry.coordinates;
     const [px, py] = o.toScreen(lon, lat);
     const pw = popover.offsetWidth;
     const ph = popover.offsetHeight;
+    const w = popoverWidth(o.size(), pw);
     const gap = 22;
     let x = px + gap;
     if (x + pw > w - 8) x = px - gap - pw;
@@ -180,26 +173,13 @@ export function createPinTool(o: PinToolOptions): PinTool {
         return b;
       }),
     );
-    const maps = mapsOfSlot(pinMaps(), o.slot);
-    const home = o.home();
-    const homeId = "id" in home ? home.id : null;
-    /** What the select shows for the pin as it is now. */
-    const current = (): string => (p.region ? (p.region === homeId ? THIS : OTHER + p.region) : p.pinMap ?? "");
-    const pinMap = h(
-      "select",
-      { disabled: !ok, ariaLabel: "Belongs to", name: "pin-map" },
-      h("option", { value: THIS, textContent: "This map", disabled: !homeId, title: homeId ? `${("name" in home && home.name) || homeId}: its embed shows this pin` : "Save the map first" }),
-      p.region && p.region !== homeId ? h("option", { value: OTHER + p.region, textContent: `Another map: ${p.region}` }) : null,
-      ...maps.map((m) => h("option", { value: m.id, textContent: `Pin map: ${m.name}` })),
-      h("option", { value: "", textContent: "None (slot only)" }),
-      ...(ok && can("regions") ? [h("option", { value: NEW, textContent: "New pin map…" })] : []),
-    );
-    pinMap.value = current();
     const useColor = h("input", { type: "checkbox", checked: !!p.color, disabled: !ok, name: "pin-use-color", ariaLabel: "Use a custom colour" });
     const color = h("input", { type: "color", value: p.color && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : kindInfo(p.kind).color, disabled: !ok || !p.color, name: "pin-color", ariaLabel: "Colour" });
     const desc = h("textarea", { rows: 2, maxLength: PIN_DESCRIPTION_MAX, value: p.description ?? "", disabled: !ok, ariaLabel: "Description", name: "pin-description" });
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the place's note)", autocomplete: "off", ariaLabel: "Link", name: "pin-link" });
     const err = h("p", { className: "error small", role: "alert" });
+    // The years the pin exists (src/admin/dates.ts); only applied while they make sense.
+    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the place" });
     const save = h("button", { type: "submit", textContent: "Save pin", dataset: { act: "pin-save" } });
     const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete pin", dataset: { act: "pin-delete" } });
     const sync = () => {
@@ -213,32 +193,12 @@ export function createPinTool(o: PinToolOptions): PinTool {
       const l = link.value.trim();
       if (l) p.link = l;
       else delete p.link;
+      if (!dates.problem()) applyDates(p, dates.read());
       err.textContent = "";
-      save.disabled = !dirty();
+      save.disabled = !dirty() || !!dates.problem();
       o.pins.setDraft(f);
     };
     for (const c of [name, desc, link, useColor, color]) c.addEventListener("input", sync);
-    pinMap.addEventListener("change", () => {
-      const v = pinMap.value;
-      if (v === NEW) {
-        pinMap.value = current();
-        newMap(o.slot, null, (id) => {
-          if (draft !== f) return;
-          delete p.region;
-          p.pinMap = id;
-          render();
-          sync();
-        });
-        return;
-      }
-      // A pin belongs to a map or is in a pin map, never both.
-      delete p.region;
-      delete p.pinMap;
-      if (v === THIS && homeId) p.region = homeId;
-      else if (v.startsWith(OTHER)) p.region = v.slice(OTHER.length);
-      else if (v) p.pinMap = v;
-      sync();
-    });
     const cancel = h("button", { type: "button", className: "ghost", textContent: "Cancel", dataset: { act: "pin-close" } });
     const coords = h("p", { className: "muted small", textContent: coordText(f, ok) });
     coordEl = coords;
@@ -252,10 +212,10 @@ export function createPinTool(o: PinToolOptions): PinTool {
         { className: "ed-pin-body" },
         h("label", {}, "Name", name),
         h("div", { className: "ed-pin-kindfield" }, kindLabel, kinds),
-        h("label", {}, "Belongs to", pinMap),
         h("div", { className: "ed-pin-color" }, switchRow("Custom colour", useColor), color),
         h("label", {}, `Description (optional)`, desc),
         h("label", {}, "Link to the note (optional)", link),
+        dates.el,
         coords,
         err,
         ok ? null : h("p", { className: "muted small", textContent: "You can look at this pin, but only the person who placed it (or someone allowed to edit others' regions) can change it." }),
@@ -265,6 +225,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     save.disabled = !dirty();
     form.addEventListener("submit", (e) => {
       e.preventDefault();
+      if (dates.problem()) return void (err.textContent = dates.problem());
       void commit(err);
     });
     cancel.addEventListener("click", () => void okToLeave().then((go) => go && closePopover()));
@@ -288,10 +249,6 @@ export function createPinTool(o: PinToolOptions): PinTool {
     busy = false;
     if (why) return void (err.textContent = why);
     lastKind = isPinKind(f.properties.kind) ? f.properties.kind : lastKind;
-    const home = o.home();
-    if (f.properties.pinMap) lastBelongs = f.properties.pinMap;
-    else if (!f.properties.region) lastBelongs = "";
-    else if ("id" in home && f.properties.region === home.id) lastBelongs = THIS;
     closePopover();
     o.pins.refresh();
     o.onSaved?.();
@@ -451,4 +408,9 @@ export function createPinTool(o: PinToolOptions): PinTool {
       return true;
     },
   };
+}
+
+/** The width a popover keeps inside: beside the floating inspector when it fits there, else the whole canvas. */
+function popoverWidth(s: { w: number; vw?: number }, pw: number): number {
+  return s.vw && s.vw >= pw + 16 ? s.vw : s.w;
 }

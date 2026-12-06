@@ -3,14 +3,16 @@
  * duplicate, delete, preview, copy embed code), and combining several regions into a new one. Each
  * action that writes is one commit.
  */
-import { groupPinMapIds, groupRegionIds, pinGroups, regionGroups } from "../shared/groups.ts";
+import { flatUnder, regionGroups } from "../shared/groups.ts";
 import { serialize } from "../shared/json.ts";
 import { LINKED_MAX, baseKey, combineRegions, combinedName, regionBases, resolveLinked, type RegionBase } from "../shared/combine.ts";
 import { checkGeometry, geometryBounds, polygonsOf, vertexCount } from "../shared/geo.ts";
 import { paintSpec } from "../shared/raster.ts";
 import { NAME_MAX, nameFromId, REGION_COLOR, REGION_ID, copyId, randomId, slugify, uniqueId, flatFit, migrateZoneColours, normalizePartLegend, pinsBounds, regionData, type RegionFeature } from "../shared/region.ts";
-import { pinColor, type PinFeature } from "../shared/pins.ts";
+import { pinColor, type PinFeature, type LegendsByMap } from "../shared/pins.ts";
 import { onPinsChange, ownPins } from "./pins.ts";
+import { onRoutesChange, ownRoutes } from "./routes.ts";
+import { linesOf, lineStyle, routeColor, type RouteFeature } from "../shared/routes.ts";
 import { regionPinShow } from "./preview-pins.ts";
 import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta, SlotsFile } from "../shared/types.ts";
@@ -143,8 +145,8 @@ function creatorName(e: RegionEntry): string {
   return me?.id === OWNER_ID ? me.login : "the owner";
 }
 
-/** Region outline and its own pins over its slot's 1024 map, cropped to the region (a map with no parts: to its pins) with a margin. */
-function thumbnail(f: RegionFeature, map: MapMeta | undefined, pins: PinFeature[] = []): HTMLCanvasElement {
+/** Region outline and its own pins and routes over its slot's 1024 map, cropped to the region (a map with no parts: to its pins and routes) with a margin. */
+function thumbnail(f: RegionFeature, map: MapMeta | undefined, pins: PinFeature[] = [], routes: RouteFeature[] = []): HTMLCanvasElement {
   const W = 168;
   const H = 96;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -156,7 +158,7 @@ function thumbnail(f: RegionFeature, map: MapMeta | undefined, pins: PinFeature[
     g.clearRect(0, 0, W, H);
     const aspect = map?.aspect ?? 2;
     const ky = 2 / aspect;
-    const at = pins.map((p) => p.geometry.coordinates);
+    const at = [...pins.map((p) => p.geometry.coordinates), ...routes.flatMap((r) => linesOf(r.geometry).flat())];
     const v = flatFit(polygonsOf(f.geometry).length ? geometryBounds(f.geometry) : at.length ? pinsBounds(at) : [-180, -90, 180, 90], aspect, W, H);
     const x = (lon: number) => (lon - v.cx) * v.k + W / 2;
     const y = (lat: number) => (v.cy - lat) * v.k * ky + H / 2;
@@ -175,7 +177,28 @@ function thumbnail(f: RegionFeature, map: MapMeta | undefined, pins: PinFeature[
       regionClashes(polygonsOf(f.geometry)),
     );
     paintSpec(g, spec, x, y, offs, { fillOpacity: 0.3, lineWidth: 1.5 }, { w: W, h: H });
-    // The map's own pins on top: a small dot each, in the pin's colour.
+    // The map's own routes (a thin line each, in the route's colour), then its pins on top: a small dot each, in the pin's colour.
+    for (const r of routes) {
+      g.save();
+      g.strokeStyle = routeColor(r.properties);
+      g.lineWidth = Math.max(1, lineStyle(r.properties.kind, 1.5).width * 0.8);
+      g.lineJoin = "round";
+      g.lineCap = "round";
+      for (const o of offs)
+        for (const l of linesOf(r.geometry)) {
+          g.beginPath();
+          let prev: number | null = null;
+          l.forEach(([lon, lat], i) => {
+            // Continuous across ±180, the short way.
+            const ln: number = prev === null ? lon : lon + 360 * Math.round((prev - lon) / 360);
+            prev = ln;
+            if (i) g.lineTo(x(ln + o), y(lat));
+            else g.moveTo(x(ln + o), y(lat));
+          });
+          g.stroke();
+        }
+      g.restore();
+    }
     for (const pin of pins)
       for (const o of offs) {
         const [lon, lat] = pin.geometry.coordinates;
@@ -218,7 +241,7 @@ function card(e: RegionEntry): HTMLElement {
   return h(
     "div",
     { className: "rcard", dataset: { region: e.id }, title: "" },
-    thumbnail(f, map, pinsOf(e.id)),
+    thumbnail(f, map, pinsOf(e.id), routesOf(e.id)),
     h(
       "div",
       { className: "rinfo" },
@@ -259,7 +282,7 @@ function card(e: RegionEntry): HTMLElement {
       ...editButtons(e, f, noEdit, btn),
       !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small", textContent: `${openCountFor(e.id)} comment${openCountFor(e.id) > 1 ? "s" : ""}`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
       !canEdit(f) || !pendingFor(e.id) ? null : h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}`, title: "Waiting in the list above the regions" }),
-      btn("Preview", () => slot && openRegionPreview(regionData(f), slot, slot.title ?? map?.name ?? p.slot, regionPinShow(p.slot, [e.id], groupRegionIds(regionGroups(p)), groupPinMapIds(pinGroups(p))), { ...p.pinLegends, ...(p.pinLegend ? { [e.id]: p.pinLegend } : {}) }, pinGroups(p).map((g) => ({ n: g.name, ids: g.pinMaps, ...(g.on === false ? { off: true as const } : {}) })))),
+      btn("Preview", () => slot && openRegionPreview(regionData(f), slot, slot.title ?? map?.name ?? p.slot, ...previewPins(e.id, p))),
       h("button", { type: "button", className: "ghost", textContent: "Embed code…", title: "Choose what to show and copy the embed code", dataset: { action: "embed" }, onclick: () => openEmbedDialog({ region: { id: e.id, name: regionTitle(e), label: p.label, hasLegend: !!p.legend?.length, hasParts: polygonsOf(f.geometry).length > 0 }, slot: p.slot, slotTitle: slot?.title ?? map?.name ?? p.slot }) }),
       regionMore(e, f, map, noEdit, noDelete),
     ),
@@ -493,12 +516,21 @@ export function pick(next: typeof picked, focus = false): void {
 /** The pins that belong to the region (its own pins), on its slot. */
 const pinsOf = (id: string): PinFeature[] => ownPins(id).map((x) => x.feature);
 
-/** "3 parts · 5 pins": what the region holds, leaving out a count of none ("no parts or pins" when it holds neither). */
+/** A pin or route: what a map holds besides its parts, and what goes with it when it is renamed, deleted or restored. */
+type Held = PinFeature | RouteFeature;
+/** The region's own pins and routes, as files. */
+const heldOf = (id: string): { path: string; feature: Held }[] => [...ownPins(id), ...ownRoutes(id)].map((x) => ({ path: x.path, feature: x.feature }));
+
+/** The routes that belong to the region (its own routes). */
+const routesOf = (id: string): RouteFeature[] => ownRoutes(id).map((x) => x.feature);
+
+/** "3 parts · 5 pins · 2 routes": what the region holds, leaving out a count of none ("no parts or pins" when it holds nothing). */
 const countsText = (e: RegionEntry): string => {
   if (!e.feature) return "can't be read";
   const n = polygonsOf(e.feature.geometry).length;
   const k = pinsOf(e.id).length;
-  return [n ? plural(n, "part") : "", k ? plural(k, "pin") : ""].filter(Boolean).join(" · ") || "no parts or pins";
+  const r = routesOf(e.id).length;
+  return [n ? plural(n, "part") : "", k ? plural(k, "pin") : "", r ? plural(r, "route") : ""].filter(Boolean).join(" · ") || "no parts or pins";
 };
 
 /** A region's colour chip, or an invisible one when its file can't be read. */
@@ -651,7 +683,9 @@ function renderInspector(): void {
   const box = $("#r-inspector");
   const body = !picked ? null : picked.kind === "folder" ? folderInspector(picked.id) : regionInspector(picked.id);
   // The picked thing is gone (deleted, or filtered out of the list): nothing to show.
-  if (picked && !body) picked = null;
+  // A region whose id just changed stays picked until the reload brings it under its new id (the pins or routes may load
+  // first and redraw before the regions do).
+  if (picked && !body && !(picked.kind === "region" && renamedNotes.has(picked.id))) picked = null;
   box.replaceChildren(body ?? h("p", { className: "muted r-insp-empty", textContent: entries.length ? "Pick a folder or region to see its actions." : "" }));
   box.classList.toggle("open", !!body);
 }
@@ -891,6 +925,20 @@ export function regionDisplayName(id: string): string | null {
   return e ? regionTitle(e) : null;
 }
 
+/**
+ * The pins a region's preview shows, as its embed does at first: its own and those of its layers that start shown (the
+ * preview draws no layers, so there are no switches to turn the others on), with their maps' legend words.
+ */
+function previewPins(id: string, p: RegionFeature["properties"]): [show: string, legends: LegendsByMap | undefined] {
+  const layers = flatUnder(regionGroups(p)).filter((u) => u.on && u.id !== id).map((u) => u.id);
+  const legends: LegendsByMap = {};
+  for (const r of [id, ...layers]) {
+    const l = r === id ? p.pinLegend : entries.find((x) => x.id === r)?.feature?.properties.pinLegend;
+    if (l) legends[r] = l;
+  }
+  return [regionPinShow(p.slot, [id], layers), Object.keys(legends).length ? legends : undefined];
+}
+
 /** What a region is called in lists: its name as typed, else its id (an older region without a name looks as it always did). */
 const regionTitle = (e: RegionEntry): string => e.feature?.properties.name?.trim() || e.id;
 
@@ -981,8 +1029,11 @@ function changeId(e: RegionEntry): void {
   const owner = !!currentUser()?.owner;
   const taken = new Set(entries.map((x) => x.id));
   const refs = entries.filter((x) => x !== e && x.feature && renameInRegion(x.feature, e.id, e.id));
-  // The pins on it belong to it by id: they move to the new id in the same save.
-  const pinRefs = ownPins(e.id);
+  // The pins and routes on it belong to it by id: they move to the new id in the same save.
+  const pinRefs: { path: string; feature: Held }[] = heldOf(e.id);
+  const nPins = ownPins(e.id).length;
+  const nRoutes = pinRefs.length - nPins;
+  const heldText = [nPins ? plural(nPins, "pin") : "", nRoutes ? plural(nRoutes, "route") : ""].filter(Boolean).join(" and ");
   const m = modal(`Change id of "${e.id}"`, "rename-dlg");
   const input = h("input", { type: "text", maxLength: 64, autocomplete: "off", spellcheck: false, value: e.id, ariaLabel: "New id", id: "rename-id", dataset: { role: "new-id" } });
   const err = h("p", { className: "error small", id: "rename-err", role: "status", dataset: { role: "rename-error" } });
@@ -1015,15 +1066,15 @@ function changeId(e: RegionEntry): void {
   const limit = regionsPerCommit(owner) - 2;
   const tooMany =
     refs.length + pinRefs.length > limit
-      ? `${[refs.length ? plural(refs.length, "other region") : "", pinRefs.length ? plural(pinRefs.length, "pin") : ""].filter(Boolean).join(" and ")} refer to it; one save can change at most ${limit}.${pinRefs.length ? " Move some of its pins to another map first." : ""}`
+      ? `${[refs.length ? plural(refs.length, "other region") : "", heldText].filter(Boolean).join(" and ")} refer to it; one save can change at most ${limit}.${pinRefs.length ? " Move some of its pins or routes to another map first." : ""}`
       : "";
   const refsNote = refs.length
     ? h("p", { className: "muted small", dataset: { role: "rename-refs" } }, `${refs.length} other region${refs.length > 1 ? "s" : ""} refer${refs.length > 1 ? "" : "s"} to it and will be updated automatically: `, h("strong", { textContent: refs.map((x) => x.id).join(", ") }), ".")
     : null;
-  const pinsNote = pinRefs.length ? h("p", { className: "muted small", dataset: { role: "rename-pins" }, textContent: `The ${pinRefs.length === 1 ? "pin" : `${pinRefs.length} pins`} on it ${pinRefs.length === 1 ? "moves" : "move"} to the new id in the same save.` }) : null;
-  type Doc = RegionFeature | PinFeature;
+  const pinsNote = pinRefs.length ? h("p", { className: "muted small", dataset: { role: "rename-pins" }, textContent: `The ${heldText} on it ${pinRefs.length === 1 ? "moves" : "move"} to the new id in the same save.` }) : null;
+  type Doc = RegionFeature | Held;
   /** The files the id change writes, given the region, the regions that refer to it and its pins as they are (before, null: a new file; after, null: deleted). */
-  const rewrite = (id: string, cur: RegionFeature, referring: { path: string; feature: RegionFeature }[], pins: { path: string; feature: PinFeature }[]) => {
+  const rewrite = (id: string, cur: RegionFeature, referring: { path: string; feature: RegionFeature }[], pins: { path: string; feature: Held }[]) => {
     const out: { path: string; before: Doc | null; after: Doc | null }[] = [
       { path: regionPath(id), before: null, after: stampedBy({ ...cur, id }, cur.properties, owner) },
       { path: e.path, before: cur, after: null },
@@ -1034,7 +1085,7 @@ function changeId(e: RegionEntry): void {
     }
     for (const x of pins) {
       const r = renameInPin(x.feature, e.id, id);
-      if (r) out.push({ path: x.path, before: x.feature, after: { ...r, properties: { ...r.properties, updatedBy: account(), updated: stamp() } } });
+      if (r) out.push({ path: x.path, before: x.feature, after: { ...r, properties: { ...r.properties, updatedBy: account(), updated: stamp() } } as Held });
     }
     return out;
   };
@@ -1048,7 +1099,11 @@ function changeId(e: RegionEntry): void {
       for (const d of plan(id)) {
         const r = refusal(d);
         if (r) {
-          why = d.path.startsWith("content/pins/") ? `${r} The pins on this region move with its id, so you can't change it: move that pin to another map first, or ask whoever placed it.` : r;
+          why = d.path.startsWith("content/pins/")
+            ? `${r} The pins on this region move with its id, so you can't change it: move that pin to another map first, or ask whoever placed it.`
+            : d.path.startsWith("content/routes/")
+              ? `${r} The routes on this region move with its id, so you can't change it: move that route to another map first, or ask whoever drew it.`
+              : r;
           break;
         }
       }
@@ -1073,8 +1128,8 @@ function changeId(e: RegionEntry): void {
         const cur = JSON.parse((await gh.readFile(e.path)).text) as RegionFeature;
         const referring: { path: string; feature: RegionFeature }[] = [];
         for (const x of refs) referring.push({ path: x.path, feature: JSON.parse((await gh.readFile(x.path)).text) as RegionFeature });
-        const pins: { path: string; feature: PinFeature }[] = [];
-        for (const x of pinRefs) pins.push({ path: x.path, feature: JSON.parse((await gh.readFile(x.path)).text) as PinFeature });
+        const pins: { path: string; feature: Held }[] = [];
+        for (const x of pinRefs) pins.push({ path: x.path, feature: JSON.parse((await gh.readFile(x.path)).text) as Held });
         return rewrite(id, cur, referring, pins).map((d): FileChange => (d.after ? { path: d.path, content: serialize(d.after) } : { path: d.path, content: "", delete: true }));
       });
       // The folder it sits in follows in a second save: the API only accepts a region in a folder once it exists.
@@ -1408,8 +1463,15 @@ async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> {
   m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
 }
 
-/** Puts a region deleted a moment ago back, exactly as it was, with the pins deleted along with it (the snackbar's Undo). */
-function undoDelete(e: RegionEntry, pins: { path: string; feature: PinFeature }[] = []): void {
+/** "2 pins and a route" style counts of what a map holds ("" for nothing). */
+const heldCount = (held: { path: string }[]): string => {
+  const p = held.filter((x) => x.path.startsWith("content/pins/")).length;
+  const r = held.length - p;
+  return [p ? plural(p, "pin") : "", r ? plural(r, "route") : ""].filter(Boolean).join(" and ");
+};
+
+/** Puts a region deleted a moment ago back, exactly as it was, with the pins and routes deleted along with it (the snackbar's Undo). */
+function undoDelete(e: RegionEntry, pins: { path: string; feature: Held }[] = []): void {
   const feature = e.feature;
   if (!feature || entries.some((x) => x.id === e.id)) return;
   const text = restoredFile(serialize(feature));
@@ -1428,26 +1490,27 @@ function undoDelete(e: RegionEntry, pins: { path: string; feature: PinFeature }[
     },
     undo: (before) => void (entries = before),
     render: renderRegions,
-    commit: () => deps.gh().commit(`Restore region ${e.id}${pinFiles.length ? ` and ${plural(pinFiles.length, "pin")}` : ""}`, async () => [{ path: e.path, content: text }, ...pinFiles]),
+    commit: () => deps.gh().commit(`Restore region ${e.id}${pinFiles.length ? ` and ${heldCount(pinFiles)}` : ""}`, async () => [{ path: e.path, content: text }, ...pinFiles]),
   });
 }
 
 /**
- * Why the region can't be deleted together with its own pins ("" when it can): a pin someone else placed that this
- * person may not delete, or more files than one save may change.
+ * Why the region can't be deleted together with its own pins and routes ("" when it can): a pin or route someone else
+ * made that this person may not delete, or more files than one save may change.
  */
-function pinsDeleteProblem(id: string, pins: { path: string; feature: PinFeature }[], room: number): string {
-  if (pins.length > room) return `"${id}" holds ${plural(pins.length, "pin")}, and they are deleted with it in one save, which can change at most ${room + 1} files. Move some of its pins to another map first.`;
+function pinsDeleteProblem(id: string, pins: { path: string; feature: Held }[], room: number): string {
+  if (pins.length > room) return `"${id}" holds ${heldCount(pins)}, and they are deleted with it in one save, which can change at most ${room + 1} files. Move some of its pins or routes to another map first.`;
   for (const x of pins) {
     const why = refusal({ path: x.path, before: serialize(x.feature), after: null });
-    if (why) return `"${id}" can't be deleted: its pins go with it, and ${why.replace(/^You /, "you ")} Move that pin to another map first, or ask whoever placed it to delete it.`;
+    const route = x.path.startsWith("content/routes/");
+    if (why) return `"${id}" can't be deleted: its ${route ? "routes" : "pins"} go with it, and ${why.replace(/^You /, "you ")} Move that ${route ? "route" : "pin"} to another map first, or ask whoever ${route ? "drew" : "placed"} it to delete it.`;
   }
   return "";
 }
 
 function del(e: RegionEntry): void {
-  // The region's own pins go with it, in the same save (Restore puts them back together).
-  const pins = ownPins(e.id).map((x) => ({ path: x.path, feature: x.feature }));
+  // The region's own pins and routes go with it, in the same save (Restore puts them back together).
+  const pins = heldOf(e.id);
   const blocked = pinsDeleteProblem(e.id, pins, perCommit() - 1);
   if (blocked) return alertBox("Can't delete region", blocked);
   openDelete(
@@ -1459,20 +1522,21 @@ function del(e: RegionEntry): void {
         apply: () => {
           const before = entries;
           entries = entries.filter((x) => x.id !== e.id);
-          if (e.feature) showSnackbar(`Deleted region ${e.id}${pins.length ? ` and ${plural(pins.length, "pin")}` : ""}`, { label: "Undo", run: () => undoDelete(e, pins) });
+          if (e.feature) showSnackbar(`Deleted region ${e.id}${pins.length ? ` and ${heldCount(pins)}` : ""}`, { label: "Undo", run: () => undoDelete(e, pins) });
           return before;
         },
         undo: (before) => void (entries = before),
         render: renderRegions,
         commit: () =>
-          deps.gh().commit(`Delete region ${e.id}${pins.length ? ` and its ${plural(pins.length, "pin")}` : ""}`, async () => [
+          deps.gh().commit(`Delete region ${e.id}${pins.length ? ` and its ${heldCount(pins)}` : ""}`, async () => [
             { path: e.path, content: "", delete: true },
             ...pins.map((x) => ({ path: x.path, content: "", delete: true })),
           ]),
       });
     },
     usageWarning("region", [e.id], "Their embeds fall back to the plain globe. You can still go ahead."),
-    pins.length,
+    ownPins(e.id).length,
+    ownRoutes(e.id).length,
   );
 }
 
@@ -1557,8 +1621,8 @@ const bulkWhy = {
   delete: (ids: string[]) => {
     const no = blockedList("region", "delete", ids.filter((id) => { const f = byIds([id])[0]?.feature; return !f || !canDelete(f); }));
     if (no) return no;
-    // Their own pins go with them: one that this person may not delete blocks its region.
-    const held = ids.map((id) => pinsDeleteProblem(id, ownPins(id).map((x) => ({ path: x.path, feature: x.feature })), perCommit() - 1)).find(Boolean);
+    // Their own pins and routes go with them: one that this person may not delete blocks its region.
+    const held = ids.map((id) => pinsDeleteProblem(id, heldOf(id), perCommit() - 1)).find(Boolean);
     return held ?? "";
   },
 };
@@ -1592,20 +1656,20 @@ const recolour = (ids: string[], color: string): Promise<void> =>
   saveInBatches<RegionFeature, RegionEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Change colour of ${nameOf(part)} to ${color}`, change: (f) => withColour(f, color), verb: "change the colour of" });
 
 function bulkDelete(ids: string[]): void {
-  const pins = ids.reduce((n, id) => n + ownPins(id).length, 0);
-  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: `They fall back to the plain globe with a small “Region not found” note.${pins ? ` The ${plural(pins, "pin")} on them ${pins === 1 ? "is" : "are"} deleted with them.` : ""}`, run: removeMany, extra: usageWarning("region", ids, "Their embeds fall back to the plain globe. You can still go ahead.") });
+  const held = ids.flatMap((id) => heldOf(id));
+  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: `They fall back to the plain globe with a small “Region not found” note.${held.length ? ` The ${heldCount(held)} on them ${held.length === 1 ? "is" : "are"} deleted with them.` : ""}`, run: removeMany, extra: usageWarning("region", ids, "Their embeds fall back to the plain globe. You can still go ahead.") });
 }
 
-/** Deleting regions takes their own pins along, in the same save. */
+/** Deleting regions takes their own pins and routes along, in the same save. */
 const removeMany = (ids: string[]): Promise<void> =>
   saveInBatches<RegionFeature, RegionEntry>({
     ...batches,
     all: byIds(ids),
     size: perCommit(),
-    label: (part) => `Delete ${nameOf(part)}${part.some((e) => ownPins(e.id).length) ? " and their pins" : ""}`,
+    label: (part) => `Delete ${nameOf(part)}${part.some((e) => ownPins(e.id).length) ? (part.some((e) => ownRoutes(e.id).length) ? " and their pins and routes" : " and their pins") : part.some((e) => ownRoutes(e.id).length) ? " and their routes" : ""}`,
     change: null,
     verb: "delete",
-    along: (e) => ownPins(e.id).map((x) => ({ path: x.path, text: serialize(x.feature) })),
+    along: (e) => heldOf(e.id).map((x) => ({ path: x.path, text: serialize(x.feature) })),
   });
 
 export function initRegions(d: RegionsDeps): void {
@@ -1615,6 +1679,13 @@ export function initRegions(d: RegionsDeps): void {
   // The rows and cards count each region's own pins, and its thumbnail draws them: redraw (once a frame) when pins change.
   let pinsRaf = 0;
   onPinsChange(() => {
+    if (!pinsRaf && entries.length)
+      pinsRaf = requestAnimationFrame(() => {
+        pinsRaf = 0;
+        renderRegions();
+      });
+  });
+  onRoutesChange(() => {
     if (!pinsRaf && entries.length)
       pinsRaf = requestAnimationFrame(() => {
         pinsRaf = 0;

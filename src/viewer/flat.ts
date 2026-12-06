@@ -105,7 +105,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
 
   /** Routes (?routes=…): lines over the map, under the pins; loaded only when asked. */
   let routeLayer: RouteLayer | null = null;
-  loadRoutes(cfg, { canvas, stage, project: ruler.project, span: () => 360 * view.k }, (l) => ((routeLayer = l), schedule()));
+  loadRoutes(cfg, { canvas, stage, project: ruler.project, span: () => 360 * view.k, regionOff: (id) => visible.hidden.has(id) }, (l) => ((routeLayer = l), schedule()));
 
   // Region embeds: clicking a part opens a card with its facts (not in the admin preview, whose region isn't built yet).
   const card =
@@ -442,7 +442,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     schedule();
     return true;
   };
-  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups, (id) => visible.hidden.has(id)).then((l) => {
+  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, (id) => visible.hidden.has(id)).then((l) => {
     if (!l) return;
     pinLayer = l;
     schedule();
@@ -451,7 +451,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   watchPreviewPins(stage, canvas, (l) => {
     pinLayer = l;
     schedule();
-  }, zoomToPins);
+  }, zoomToPins, (id) => visible.hidden.has(id));
   const labels = R ? makeLabels(stage) : null;
   const regionKey = R ? makeLegend(stage) : null;
   // The legend opening, collapsing or resizing changes what labels must stay clear of: lay them out again.

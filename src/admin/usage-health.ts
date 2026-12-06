@@ -1,11 +1,10 @@
 /**
- * Health tab, "Broken embeds": embeds in published Obsidian notes (from usage.json) that point at a slot, region or pin map that no
+ * Health tab, "Broken embeds": embeds in published Obsidian notes (from usage.json) that point at a slot or region that no
  * longer exists. It reads what the page has already loaded, so it costs no requests. Kept apart from health.ts, which only
  * calls `brokenEmbedsSection` once.
  */
 import { h } from "./dom.ts";
 import { plural } from "./helpers.ts";
-import { pinMaps } from "./pinmaps.ts";
 import { regionEntries } from "./regions.ts";
 import { usageAge, usageFile } from "./usage.ts";
 import { PIN_KINDS } from "../shared/pins.ts";
@@ -19,12 +18,11 @@ export function currentBrokenEmbeds(slots: SlotsFile): BrokenEmbed[] {
   return brokenEmbeds(usageFile(), {
     slots: new Set(Object.keys(slots.slots)),
     regions: new Set(regionEntries().map((e) => e.id)),
-    pinMaps: new Set(pinMaps().maps.map((m) => m.id)),
     pinKinds: KINDS,
   });
 }
 
-const GONE: Record<BrokenEmbed["kind"], string> = { slot: "slot", region: "region", "pin map": "pin map" };
+const GONE: Record<BrokenEmbed["kind"], string> = { slot: "slot", region: "region" };
 
 function row(b: BrokenEmbed): HTMLElement {
   const href = /^https:\/\//i.test(b.note.url) ? b.note.url : null;

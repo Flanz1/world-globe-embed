@@ -5,14 +5,14 @@
  *   npm run e2e -- maps-editor
  *
  * 1. A new map can't take pins before it is saved ("save the map first"), and saves with a name and no parts.
- * 2. The Pin tool puts a pin on the open map: "Belongs to" starts on This map, lists the slot's pin maps, None and
- *    New pin map…; a pin map replaces the map and is remembered for the next pin; the custom colour is saved. The pin
- *    shows in the side panel's Pins list, on the card's count and in the editor's globe preview.
+ * 2. The Pin tool puts a pin on the open map (there is nothing to choose: a pin belongs to the map it is placed on);
+ *    the custom colour is saved and the next pin starts with the last kind. The pin shows in the side panel's Pins
+ *    list, on the card's count and in the editor's globe preview.
  * 3. A pins-only map opens framed on its pins; its Pins list opens a pin, moves ticked pins to another map and deletes
  *    ticked pins. Its card says "2 pins", its Preview shows them, its Embed code has no outline options.
  * 4. Changing a map's id rewrites its pins in the same save; deleting it takes its pins (the confirmation counts them)
  *    and Recently deleted brings them back together; someone who can't delete a pin on their map can't delete the map.
- * 5. Health: a pin whose map doesn't exist links to the pin. The Pins tab lists a map's pins under the map's name.
+ * 5. Health: a pin whose map doesn't exist is listed. An old #pins link opens the Regions tab.
  *
  * Runs against the mock GitHub and admin API. Screenshots and report.json go to .e2e/maps-editor/.
  */
@@ -62,14 +62,12 @@ const put = (rel, data) => {
 put("content/regions/atlas-map.json", region("atlas-map", "Atlas", { type: "Polygon", coordinates: [box(-20, -10, 20, 20)] }));
 put("content/regions/empty-map.json", region("empty-map", "Pins Only", EMPTY));
 put("content/regions/ann-map.json", region("ann-map", "Ann's map", { type: "Polygon", coordinates: [box(100, -50, 120, -30)] }, ANN));
-put("content/pinmaps.json", { $schema: "../schema/pinmaps.schema.json", folders: [], maps: [{ id: "battles", name: "Battles", slot: SLOT.slug }] });
 const SEED = [
   pin("atlas-a", "Atlas Alpha", "city", [0, 0], { region: "atlas-map" }),
   pin("atlas-b", "Atlas Beta", "ruin", [10, 10], { region: "atlas-map" }),
   pin("po-one", "Pins One", "city", [-70, 30], { region: "empty-map" }),
   pin("po-two", "Pins Two", "temple", [-60, 20], { region: "empty-map" }),
   pin("on-ann", "Owner's pin on Ann's map", "landmark", [110, -40], { region: "ann-map" }),
-  pin("loose", "Loose battle", "battle", [60, -20], { pinMap: "battles" }),
 ];
 for (const p of SEED) put(`content/pins/${p.id}.json`, p);
 const accessFile = path.join(dir, "content/access.json");
@@ -135,11 +133,7 @@ await step(A, "a new map: save first, then pins go on it", async () => {
   await page.click('dialog.editor [data-act="pin-tool"]');
   await page.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2);
   await pop(page).waitFor({ state: "visible", timeout: 5000 });
-  const sel = pop(page).locator('select[name="pin-map"]');
-  const opts = await sel.locator("option").allTextContents();
-  check(A, "Belongs to lists This map first, then the slot's pin maps, None and New pin map…", JSON.stringify(opts) === JSON.stringify(["This map", "Pin map: Battles", "None (slot only)", "New pin map…"]), JSON.stringify(opts));
-  check(A, "…with This map chosen", (await sel.inputValue()) === "__this");
-  check(A, "the label says Belongs to", /Belongs to/.test(await pop(page).textContent()));
+  check(A, "there is no Belongs to choice: the pin goes on the open map", (await pop(page).locator("select").count()) === 0 && !/Belongs to/.test(await pop(page).textContent()), await pop(page).textContent());
   check(A, "a custom colour field is there, off at first", (await pop(page).locator('input[name="pin-use-color"]').count()) === 1 && (await pop(page).locator('input[name="pin-color"]').isDisabled()));
   await pop(page).locator('input[name="pin-name"]').fill("Atlas Port");
   await pop(page).locator('input[name="pin-use-color"]').check();
@@ -149,7 +143,7 @@ await step(A, "a new map: save first, then pins go on it", async () => {
   await pop(page).locator('[data-act="pin-save"]').click();
   await waitCommit(page, n1);
   const p = onBranch("content/pins/atlas-port.json")?.properties;
-  check(A, "the pin belongs to the open map and keeps its colour (one commit, the map isn't saved)", p?.region === "pin-atlas" && !p.pinMap && p.color === "#ff8800" && mock.log.length === n1 + 1 && mock.log.at(-1).changes.length === 1, JSON.stringify(p));
+  check(A, "the pin belongs to the open map and keeps its colour (one commit, the map isn't saved)", p?.region === "pin-atlas" && p.color === "#ff8800" && mock.log.length === n1 + 1 && mock.log.at(-1).changes.length === 1, JSON.stringify(p));
   await edTab(page, "pins");
   await page.waitForSelector('dialog.editor [data-own-pin="atlas-port"]', { timeout: 5000 });
   check(A, "the pin is in the side panel's Pins list", (await page.locator("dialog.editor [data-own-pin]").count()) === 1);
@@ -157,27 +151,26 @@ await step(A, "a new map: save first, then pins go on it", async () => {
   await frame.locator('.wpin[data-name="Atlas Port"]').waitFor({ state: "attached", timeout: 20000 });
   check(A, "the editor's globe preview shows the map's own pin", (await frame.locator('.wpin[data-name="Atlas Port"]').count()) === 1);
 
-  // A pin map instead: the map is cleared, and the choice is remembered.
+  // The next pin starts with the last kind.
   await page.mouse.click(cv.x + cv.width / 2 + 80, cv.y + cv.height / 2 + 40);
   await pop(page).waitFor({ state: "visible", timeout: 5000 });
+  await pop(page).locator('[data-kind="battle"]').click();
   await pop(page).locator('input[name="pin-name"]').fill("Atlas Battle");
-  await sel.selectOption("battles");
   const n2 = mock.log.length;
   await pop(page).locator('[data-act="pin-save"]').click();
   await waitCommit(page, n2);
   const q = onBranch("content/pins/atlas-battle.json")?.properties;
-  check(A, "choosing a pin map saves the pin in it, not on the map", q?.pinMap === "battles" && !q.region, JSON.stringify(q));
+  check(A, "a second pin goes on the same map", q?.region === "pin-atlas" && q.kind === "battle", JSON.stringify(q));
   await page.mouse.click(cv.x + cv.width / 2 - 80, cv.y + cv.height / 2 + 40);
   await pop(page).waitFor({ state: "visible", timeout: 5000 });
-  check(A, "the next pin starts with the last choice", (await sel.inputValue()) === "battles");
-  await sel.selectOption("__this");
-  check(A, "This map can be picked again", (await sel.inputValue()) === "__this");
+  check(A, "the next pin starts with the last kind", (await pop(page).locator('[data-kind="battle"]').getAttribute("aria-checked")) === "true");
+  await pop(page).locator('input[name="pin-name"]').fill("Not kept");
   await pop(page).locator('[data-act="pin-close"]').click();
   await page.click("dialog.small-dlg.danger[open] button:has-text('Discard pin')");
   await page.waitForSelector("dialog.small-dlg.danger[open]", { state: "detached", timeout: 5000 }).catch(() => {});
   await closeEditor(page);
   await pickRegion(page, "pin-atlas");
-  check(A, "the card counts the map's pins and no parts", /· 1 pin(?!s)/.test(await page.textContent('#r-inspector .rcard[data-region="pin-atlas"]')) && !/\bpart/.test(await page.textContent('#r-tree .rrow[data-region="pin-atlas"] .rrow-meta')), await page.textContent('#r-tree .rrow[data-region="pin-atlas"] .rrow-meta'));
+  check(A, "the card counts the map's pins and no parts", /· 2 pins/.test(await page.textContent('#r-inspector .rcard[data-region="pin-atlas"]')) && !/\bpart/.test(await page.textContent('#r-tree .rrow[data-region="pin-atlas"] .rrow-meta')), await page.textContent('#r-tree .rrow[data-region="pin-atlas"] .rrow-meta'));
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
@@ -321,22 +314,15 @@ await step(A, "someone who can't delete a pin on their map can't delete the map"
   await ctx.close();
 });
 
-await step(A, "Health links a pin of a missing map; the Pins tab groups pins under their map", async () => {
+await step(A, "Health lists a pin of a missing map; #pins opens Regions", async () => {
   const { ctx, page, errors } = await openAdmin("Flanz1");
   await page.goto(`${SITE}/admin/#health`);
   await page.waitForSelector('details[data-check="missing-region"]', { timeout: 20000 });
   const g = page.locator('details[data-check="missing-region"]');
   check(A, "the missing map is listed as a problem", /orphan/.test(await g.textContent()) && /gone-map/.test(await g.textContent()));
-  await g.locator("button.link", { hasText: "orphan" }).click();
-  await page.waitForSelector('#tab-pins .pn-form input[aria-label="Name"]', { timeout: 10000 });
-  check(A, "its link opens the pin in the Pins tab", (await page.inputValue('#tab-pins .pn-form input[aria-label="Name"]')) === "Orphan");
-  const sect = page.locator('#tab-pins section[data-pin-region="ann-map"]');
-  check(A, "pins that belong to a map sit under the map's name", (await sect.count()) === 1 && /Ann's map/.test(await sect.locator(".rfolder-name").textContent()) && (await sect.locator('[data-pin-row="on-ann"]').count()) === 1);
-  const loose = page.locator('#tab-pins section[data-pinmap=""]');
-  check(A, "…not under Not in a pin map", (await loose.locator('[data-pin-row="on-ann"]').count()) === 0);
-  await page.click('#tab-pins [data-pin-row="on-ann"]');
-  check(A, "a map's pin opens with its map in the Pins tab's form", /Map: Ann's map/.test(await page.locator('#tab-pins .pn-form select[aria-label="Pin map"] option:checked').textContent()));
-  await page.screenshot({ path: path.join(OUT, "pins-tab-maps.png") });
+  await page.goto(`${SITE}/admin/#pins`);
+  await page.waitForSelector("#tab-regions:not([hidden])", { timeout: 15000 });
+  check(A, "#pins (an old link to the Pins tab) opens the Regions tab", (await page.locator("#tab-pins").count()) === 0 && (await page.locator('[role=tab][aria-controls="tab-pins"]').count()) === 0);
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });

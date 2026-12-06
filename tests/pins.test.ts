@@ -14,7 +14,7 @@ const OTHER = { id: 5003, login: "bo" };
 const pin = (id = "port-a", over: Partial<PinFeature["properties"]> = {}, at: [number, number] = [10, 20]): PinFeature => ({
   type: "Feature",
   id,
-  properties: { slot: "inara", map: "terra", name: "Port A", kind: "port", createdBy: ME, updatedBy: ME, ...over },
+  properties: { slot: "inara", map: "terra", name: "Port A", kind: "port", region: "harbours", createdBy: ME, updatedBy: ME, ...over },
   geometry: { type: "Point", coordinates: at },
 });
 
@@ -35,26 +35,33 @@ describe("pin links and params", () => {
     expect(pinShown(kinds!, { kind: "city" })).toBe(true);
     expect(pinShown(kinds!, { kind: "ruin" })).toBe(false);
   });
-  it("?pins= also picks pin maps by their id", () => {
-    const sel = parsePinsParam("holy-sites,cities")!;
-    expect(pinShown(sel, { kind: "temple", pinMap: "holy-sites" })).toBe(true);
-    expect(pinShown(sel, { kind: "city", pinMap: "cities" })).toBe(true);
-    expect(pinShown(sel, { kind: "temple", pinMap: "battles" })).toBe(false);
+  it("?pins= also picks maps by their id", () => {
+    const sel = parsePinsParam("holy-sites,region:cities")!;
+    expect(pinShown(sel, { kind: "temple", region: "holy-sites" })).toBe(true);
+    expect(pinShown(sel, { kind: "city", region: "cities" })).toBe(true);
+    expect(pinShown(sel, { kind: "temple", region: "battles" })).toBe(false);
     expect(pinShown(sel, { kind: "temple" })).toBe(false);
     expect(pinShown("all", { kind: "temple" })).toBe(true);
   });
-  it("a pin's pin map is checked, schema-valid and reaches the embed file with the pin map's name", () => {
-    expect(checkPin(pin("a", { pinMap: "holy-sites" }))).toEqual([]);
-    expect(checkPin(pin("a", { pinMap: "Holy Sites" })).length).toBe(1);
-    expect(validatePin(pin("a", { pinMap: "holy-sites" }))).toBe(true);
-    expect(validatePin(pin("a", { pinMap: "" }))).toBe(false);
-    const d = JSON.parse(pinsJson([pin("a", { pinMap: "holy-sites" })], [{ id: "holy-sites", name: "Holy sites" }, { id: "unused", name: "Unused" }])) as { pins: { pinMap?: string }[]; maps: { id: string }[] };
-    expect(d.pins[0].pinMap).toBe("holy-sites");
-    expect(d.maps).toEqual([{ id: "holy-sites", name: "Holy sites" }]);
+  it("every pin belongs to a map: checked, schema-valid, and the embed file names the maps its pins are on", () => {
+    expect(checkPin(pin("a", { region: "holy-sites" }))).toEqual([]);
+    expect(checkPin(pin("a", { region: "Holy Sites" })).length).toBe(1);
+    const none = pin("a");
+    delete (none.properties as { region?: string }).region;
+    expect(checkPin(none)[0]).toMatch(/must belong to a map/);
+    expect(validatePin(none)).toBe(false);
+    expect(validatePin(pin("a", { region: "holy-sites" }))).toBe(true);
+    expect(validatePin(pin("a", { region: "" }))).toBe(false);
+    const names: Record<string, string> = { "holy-sites": "Holy sites", unused: "Unused" };
+    const d = JSON.parse(pinsJson([pin("a", { region: "holy-sites" }), pin("b", { region: "nameless" })], (id) => names[id])) as { pins: { region?: string }[]; regions: { id: string }[] };
+    expect(d.pins[0].region).toBe("holy-sites");
+    // Only the maps the pins are on, and only those with a name.
+    expect(d.regions).toEqual([{ id: "holy-sites", name: "Holy sites" }]);
     const f = parsePinsFile(d)!;
-    expect(f.pins[0].pinMap).toBe("holy-sites");
-    expect(f.maps[0].name).toBe("Holy sites");
-    expect(parsePinsFile({ pins: [{ ...d.pins[0], pinMap: "Bad Id" }] })!.pins[0].pinMap).toBeUndefined();
+    expect(f.pins[0].region).toBe("holy-sites");
+    expect(f.regions[0].name).toBe("Holy sites");
+    expect(parsePinsFile({ pins: [d.pins[0]], regions: [{ id: "Bad Id", name: "x" }, { id: "ok", name: "" }] })!.regions).toEqual([]);
+    expect(parsePinsFile({ pins: [{ ...d.pins[0], region: "Bad Id" }] })!.pins[0].region).toBeUndefined();
   });
 });
 
@@ -79,7 +86,7 @@ describe("pin files", () => {
         "nope",
       ],
     });
-    expect(parsed).toEqual({ pins: [{ id: "ok", name: "Fine", kind: "city", at: [1, 2] }], maps: [] });
+    expect(parsed).toEqual({ pins: [{ id: "ok", name: "Fine", kind: "city", at: [1, 2] }], regions: [] });
     expect(parsePinsFile({})).toBeNull();
     expect(parsePinsFile(null)).toBeNull();
   });

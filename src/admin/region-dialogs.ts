@@ -9,7 +9,7 @@ import { polygonsOf } from "../shared/geo.ts";
 import { DEFAULT_VIEW, type Slot } from "../shared/types.ts";
 import type { RegionMessage } from "../viewer/contract.ts";
 import { SITE, copyText, h, switchRow } from "./dom.ts";
-import type { PinLegends } from "../shared/pins.ts";
+import type { LegendsByMap } from "../shared/pins.ts";
 import { keepPinsSent } from "./preview-pins.ts";
 
 /** A modal <dialog> that removes itself when closed. */
@@ -176,14 +176,16 @@ export function openEmbedDialog(t: EmbedTarget): void {
 
 /* ── Delete ── */
 
-/** `pins`: how many pins belong to the region; they are deleted with it, in the same commit. */
-export function openDelete(id: string, onDelete: () => void, extra?: Node | null, pins = 0): void {
+/** `pins`, `routes`: how many pins and routes belong to the region; they are deleted with it, in the same commit. */
+export function openDelete(id: string, onDelete: () => void, extra?: Node | null, pins = 0, routes = 0): void {
+  const held = [pins ? (pins === 1 ? "pin" : `${pins} pins`) : "", routes ? (routes === 1 ? "route" : `${routes} routes`) : ""].filter(Boolean).join(" and ");
+  const one = pins + routes === 1;
   const m = modal("Delete region", "danger");
   const input = h("input", { type: "text", autocomplete: "off", spellcheck: false, ariaLabel: "Type the region id to confirm" });
   const btn = h("button", { type: "button", className: "danger", textContent: "Delete region", disabled: true });
   m.body.append(
-    pins
-      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${pins === 1 ? "pin" : `${pins} pins`} on it in one commit. Restoring the region from Recently deleted brings ${pins === 1 ? "the pin" : "them"} back too.`)
+    held
+      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${held} on it in one commit. Restoring the region from Recently deleted brings ${one ? `the ${held}` : "them"} back too.`)
       : h("p", {}, "This deletes ", h("code", { textContent: id }), " in one commit."),
     h("p", { className: "error", textContent: "Embeds that show this region will stop showing it: they fall back to the plain globe with a small “Region not found” note." }),
     ...(extra ? [extra] : []),
@@ -221,8 +223,8 @@ export function sendRegion(frame: HTMLIFrameElement, region: RegionData, centre 
   frame.contentWindow?.postMessage(msg, SITE.origin);
 }
 
-/** `pinShow` is what the embed shows by default (?pins=, see preview-pins.ts regionPinShow): the region's own pins, its layers' and its pin maps. */
-export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: string, pinShow = "", pinLegends?: PinLegends, pinGroups?: { n: string; ids: string[]; off?: true }[]): void {
+/** `pinShow` is what the embed shows by default (?pins=, see preview-pins.ts regionPinShow): the region's own pins and those of its layers that start shown. */
+export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: string, pinShow = "", legends?: LegendsByMap): void {
   const m = modal(`Preview: ${region.id}`, "rpreview");
   const frame = h("iframe", { title: "Region embed preview", className: "rp-frame" });
   const hasParts = polygonsOf(region.geometry).length > 0;
@@ -239,8 +241,8 @@ export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: str
   frame.addEventListener("load", () => {
     sendRegion(frame, region);
   });
-  // The pins the region's embed shows: its own, its layers' and its pin maps'.
-  const stopPins = pinShow ? keepPinsSent(frame, region.slot, () => pinShow, () => pinLegends, () => pinGroups ?? []) : null;
+  // The pins the region's embed shows: its own and its layers'.
+  const stopPins = pinShow ? keepPinsSent(frame, region.slot, () => pinShow, () => legends) : null;
   if (stopPins) m.dlg.addEventListener("close", stopPins, { once: true });
   const seg = (v: "globe" | "flat", text: string) =>
     h("button", {

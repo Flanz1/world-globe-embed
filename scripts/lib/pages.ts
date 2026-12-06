@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { buildViewerConfig, previewMaps, renderSlotPage } from "../../src/shared/page.ts";
 import { DEFAULT_VIEW } from "../../src/shared/types.ts";
-import { checkGeometry, mapGeometry, polygonsOf, round, vertexCount } from "../../src/shared/geo.ts";
+import { checkGeometry, mapGeometry, polygonsOf, round, vertexCount, type Position } from "../../src/shared/geo.ts";
 import {
   checkParts,
   parseRegionData,
@@ -11,9 +11,9 @@ import {
   type RegionFeature,
   type RegionIndexEntry,
 } from "../../src/shared/region.ts";
-import { flatUnder, groupPinMapIds, groupRegionIds, pinGroups, regionGroups } from "../../src/shared/groups.ts";
+import { flatUnder, groupRegionIds, regionGroups } from "../../src/shared/groups.ts";
 import { cleanLegends, pinsJson, type PinFeature } from "../../src/shared/pins.ts";
-import { routeSummary, routesJson, type RouteFeature } from "../../src/shared/routes.ts";
+import { linesOf, routeSummary, routesJson, type RouteFeature } from "../../src/shared/routes.ts";
 import { isYear } from "../../src/shared/timeline.ts";
 import type { Content } from "./content.ts";
 
@@ -33,32 +33,22 @@ export interface ViewerModules {
 const modules = (m: string | ViewerModules, preloads: string[] = []): ViewerModules =>
   typeof m === "string" ? { globe: m, globePreloads: preloads } : m;
 
-/** The layer and pin groups of a region for the inline index: only regions and pin maps that exist on its slot (and aren't itself). */
+/** The layer groups of a region for the inline index: only regions that exist on its slot (and aren't itself), and the maps whose pins show with it. */
 function underIndex(
   r: RegionFeature,
   all: ReadonlyMap<string, RegionFeature> | undefined,
-  pinMaps?: ReadonlyMap<string, { slot: string; name?: string }>,
-  /** Region id → how many own pins it has (on this slot). */
+  /** Region id → how many own pins and routes it has (on this slot). */
   ownPins: ReadonlyMap<string, number> = new Map(),
-): Pick<RegionIndexEntry, "u" | "uc" | "ut" | "ul" | "pm" | "pl" | "pg" | "rp" | "lg" | "ot"> {
+): Pick<RegionIndexEntry, "u" | "uc" | "ut" | "ul" | "pl" | "rp" | "lg" | "ot"> {
   const p = r.properties;
   const regionName = (id: string) => all?.get(id)?.properties.name?.trim() || id;
-  const groups = regionGroups(p, regionName)
-    .map((g) => ({ ...g, regions: g.regions.filter((e) => e.id !== r.id && all?.get(e.id)?.properties.slot === p.slot) }))
-    .filter((g) => g.regions.length);
-  const pg = pinGroups(p, (id) => pinMaps?.get(id)?.name || id)
-    .map((g) => ({ ...g, pinMaps: g.pinMaps.filter((id) => pinMaps?.get(id)?.slot === p.slot) }))
-    .filter((g) => g.pinMaps.length);
-  const pm = groupPinMapIds(pg);
-  const hasOwn = (ownPins.get(r.id) ?? 0) > 0;
-  // The pins that show with this region: its own, then those of the regions in its layer groups.
-  const rp = [...(hasOwn ? [r.id] : []), ...groupRegionIds(groups).filter((id) => (ownPins.get(id) ?? 0) > 0)];
-  const pl = cleanLegends({ ...Object.fromEntries(Object.entries(p.pinLegends ?? {}).filter(([id]) => pm.includes(id))), ...(hasOwn && p.pinLegend ? { [r.id]: p.pinLegend } : {}) });
+  const groups = layerGroupsOf(r, all, regionName);
+  // The maps whose pins and routes show with this region: itself, then the regions in its layer groups (those that have any).
+  const rp = [...((ownPins.get(r.id) ?? 0) > 0 ? [r.id] : []), ...groupRegionIds(groups).filter((id) => (ownPins.get(id) ?? 0) > 0)];
+  const pl = cleanLegends(Object.fromEntries(rp.flatMap((id) => (id === r.id ? p.pinLegend : all?.get(id)?.properties.pinLegend) ? [[id, id === r.id ? p.pinLegend : all!.get(id)!.properties.pinLegend]] : [])));
   const pins = {
-    ...(pm.length ? { pm } : {}),
     ...(rp.length ? { rp } : {}),
     ...(pl ? { pl } : {}),
-    ...(pg.length ? { pg: pg.map((g) => ({ n: g.name, ids: g.pinMaps, ...(g.on === false ? { off: true as const } : {}) })) } : {}),
   };
   const u = flatUnder(groups);
   if (!u.length) return pins;
@@ -71,6 +61,28 @@ function underIndex(
     ...(p.ownToggle === true ? { ot: true as const } : {}),
     ...(p.layerLabel?.trim() ? { ul: p.layerLabel.trim() } : {}),
   };
+}
+
+/** A region's layer groups with only the members that exist on its slot (and aren't itself). */
+function layerGroupsOf(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | undefined, regionName: (id: string) => string) {
+  return regionGroups(r.properties, regionName)
+    .map((g) => ({ ...g, regions: g.regions.filter((e) => e.id !== r.id && all?.get(e.id)?.properties.slot === r.properties.slot) }))
+    .filter((g) => g.regions.length);
+}
+
+/**
+ * What a region without parts is framed on: its own pins, and when it has layer groups their outlines (every vertex)
+ * and their pins too, so a map that only gathers other maps opens on them rather than on the whole slot.
+ */
+function framePoints(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | undefined, own: ReadonlyMap<string, Position[]>): Position[] {
+  const pts: Position[] = [...(own.get(r.id) ?? [])];
+  if (polygonsOf(r.geometry).length) return pts;
+  for (const id of groupRegionIds(layerGroupsOf(r, all, (x) => x))) {
+    const layer = all?.get(id);
+    if (layer) for (const poly of polygonsOf(layer.geometry)) for (const ring of poly) pts.push(...ring);
+    pts.push(...(own.get(id) ?? []));
+  }
+  return pts;
 }
 
 /** A region's years and era group for the inline index (the boot script picks the era to load from them). */
@@ -91,16 +103,19 @@ export function regionIndex(content: Content, slug: string): Record<string, Regi
   const out: Record<string, RegionIndexEntry> = {};
   if (!slot) return out;
   const frame = { north: slot.north ?? DEFAULT_VIEW.north, south: slot.south ?? DEFAULT_VIEW.south, shift: slot.shift ?? DEFAULT_VIEW.shift };
-  const pinMaps = new Map((content.pinMaps?.maps ?? []).map((m) => [m.id, m]));
-  // Own pins: the pins of this slot that belong to a region (map), by region.
-  const own = new Map<string, [number, number][]>();
-  for (const pin of content.pins?.values() ?? []) {
-    const rid = pin.properties.region;
-    if (rid && pin.properties.slot === slug) own.set(rid, [...(own.get(rid) ?? []), pin.geometry.coordinates]);
-  }
-  const counts = new Map([...own].map(([id, pts]) => [id, pts.length]));
+  // Own pins and routes: the pins and routes of this slot that belong to a region (map), by region; a map with no parts
+  // is framed on these points (each pin, every point of each route).
+  const own = new Map<string, Position[]>();
+  const counts = new Map<string, number>();
+  const add = (rid: string, pts: Position[]) => {
+    own.set(rid, [...(own.get(rid) ?? []), ...pts]);
+    counts.set(rid, (counts.get(rid) ?? 0) + 1);
+  };
+  for (const pin of content.pins?.values() ?? []) if (pin.properties.region && pin.properties.slot === slug) add(pin.properties.region, [pin.geometry.coordinates]);
+  for (const route of slotRoutes(content, slug)) if (route.properties.region) add(route.properties.region, linesOf(route.geometry).flat());
   const whole = { lon: slot.lon ?? DEFAULT_VIEW.lon, lat: slot.lat ?? DEFAULT_VIEW.lat, zoom: slot.zoom ?? DEFAULT_VIEW.zoom };
-  for (const [id, r] of content.regions ?? []) if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, own.get(id), whole), ...underIndex(r, content.regions, pinMaps, counts), ...datesIndex(r, content.regions) };
+  for (const [id, r] of content.regions ?? [])
+    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole), ...underIndex(r, content.regions, counts), ...datesIndex(r, content.regions) };
   return out;
 }
 
@@ -120,7 +135,7 @@ export function generateSlotPages(
   return Object.entries(content.slots.slots).map(([slug, slot]) => {
     const map = content.maps.get(slot.map)!;
     const cfg = buildViewerConfig(slug, slot, map, toRoot);
-    // What routes the slot has (kinds and pin maps), so an embed only fetches routes/<slot>.json when ?routes= or ?pins= can show some.
+    // What routes the slot has (kinds and the maps they belong to), so an embed only fetches routes/<slot>.json when it can show some.
     const routes = routeSummary(slotRoutes(content, slug));
     if (routes) cfg.routes = routes;
     return {
@@ -181,15 +196,15 @@ export function generateRegionFiles(content: Content): { path: string; json: str
 export function generatePinFiles(content: Content): { path: string; json: string }[] {
   const bySlot = new Map<string, PinFeature[]>();
   for (const pin of content.pins?.values() ?? []) bySlot.set(pin.properties.slot, [...(bySlot.get(pin.properties.slot) ?? []), pin]);
-  return [...bySlot].sort(([a], [b]) => a.localeCompare(b)).map(([slot, pins]) => ({ path: `pins/${slot}.json`, json: pinsJson(pins, (content.pinMaps?.maps ?? []).filter((m) => m.slot === slot)) }));
+  return [...bySlot].sort(([a], [b]) => a.localeCompare(b)).map(([slot, pins]) => ({ path: `pins/${slot}.json`, json: pinsJson(pins, (id) => content.regions?.get(id)?.properties.name) }));
 }
 
 const slotRoutes = (content: Content, slot: string): RouteFeature[] => [...(content.routes?.values() ?? [])].filter((r) => r.properties.slot === slot);
 
-/** routes/<slot>.json for every slot that has routes: the lines an embed draws with ?routes=… (minified, without who drew them). */
+/** routes/<slot>.json for every slot that has routes: the lines an embed draws with a map's pins, ?pins=… or ?routes=… (minified, without who drew them). */
 export function generateRouteFiles(content: Content): { path: string; json: string }[] {
   const slots = [...new Set([...(content.routes?.values() ?? [])].map((r) => r.properties.slot))].sort();
-  return slots.map((slot) => ({ path: `routes/${slot}.json`, json: routesJson(slotRoutes(content, slot), (content.pinMaps?.maps ?? []).filter((m) => m.slot === slot)) }));
+  return slots.map((slot) => ({ path: `routes/${slot}.json`, json: routesJson(slotRoutes(content, slot), (id) => content.regions?.get(id)?.properties.name) }));
 }
 
 /**

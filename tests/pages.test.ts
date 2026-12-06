@@ -183,20 +183,17 @@ describe("regions in the build", () => {
     expect(e.lg).toEqual([{ n: "Faith", ids: ["evil"] }, { n: evil, ids: ["other"] }]);
   });
 
-  it("indexes layer groups and pin groups: a section per group, the group's fill and start state for its members", () => {
+  it("indexes layer groups: a section per group, the group's fill and start state for its members", () => {
     const other = { ...region, id: "other" };
     const host = {
       ...region,
       id: "host",
-      properties: { ...region.properties, name: "h", layerGroups: [{ name: "Religion", regions: [{ id: "evil" }, { id: "other", fill: 0.5 }], on: true, fill: 0.7 }, { name: "Gone", regions: [{ id: "missing" }] }], pinGroups: [{ name: "Holy sites", pinMaps: ["a-map"] }, { name: "Battles", pinMaps: ["b-map"], on: false }] },
+      properties: { ...region.properties, name: "h", layerGroups: [{ name: "Religion", regions: [{ id: "evil" }, { id: "other", fill: 0.5 }], on: true, fill: 0.7 }, { name: "Gone", regions: [{ id: "missing" }] }] },
     };
-    const maps = { maps: [{ id: "a-map", name: "A", slot: "inara" }, { id: "b-map", name: "B", slot: "inara" }], folders: [] };
-    const c: Content = { ...content, pinMaps: maps as Content["pinMaps"], regions: new Map([["evil", region], ["other", other], ["host", host]] as [string, RegionFeature][]) };
+    const c: Content = { ...content, regions: new Map([["evil", region], ["other", other], ["host", host]] as [string, RegionFeature][]) };
     const e = dataOf(generateSlotPages(c, "", "g.js")[0].html).regions!.host;
     expect(e.u).toEqual([{ id: "evil", on: true, fill: 0.7 }, { id: "other", on: true, fill: 0.5 }]);
     expect(e.lg).toEqual([{ n: "Religion", ids: ["evil", "other"] }]);
-    expect(e.pm).toEqual(["a-map", "b-map"]);
-    expect(e.pg).toEqual([{ n: "Holy sites", ids: ["a-map"] }, { n: "Battles", ids: ["b-map"], off: true }]);
   });
 
   it("writes regions/<id>.json minified, with the name as plain JSON text", () => {

@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { port } from "./ports.mjs";
-import { pickPinMap, pickRegion } from "./regions-ui.mjs";
+import { pickRegion } from "./regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { adminPages, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
@@ -24,7 +24,7 @@ const SHOTS = process.env.E2E_SHOTS === "1";
 await mkdir(OUT, { recursive: true });
 const { check, step, finish } = recorder({ grouped: true });
 
-/* ── Fixture: two pins in a pin map, and "live" files that are fakes ── */
+/* ── Fixture: two pins on a map that holds only pins, and "live" files that are fakes ── */
 const OWNER = { id: 45669787, login: "Flanz1" };
 const pin = (id, name, kind, at, extra = {}) => ({
   $schema: "../../schema/pin.schema.json",
@@ -35,11 +35,11 @@ const pin = (id, name, kind, at, extra = {}) => ({
 });
 const dir = await makeFixture({ quiet: true });
 writeFileSync(
-  path.join(dir, "content/pinmaps.json"),
-  JSON.stringify({ $schema: "../schema/pinmaps.schema.json", folders: [], maps: [{ id: "holy-sites", name: "Holy sites", slot: SLOT.slug }] }, null, 2) + "\n",
+  path.join(dir, "content/regions/holy-sites.json"),
+  JSON.stringify({ $schema: "../../schema/region.schema.json", type: "Feature", id: "holy-sites", properties: { name: "Holy sites", slot: SLOT.slug, map: "landmarks", color: "#c0392b", createdBy: OWNER, created: "2026-11-14T10:00:00Z" }, geometry: { type: "MultiPolygon", coordinates: [] } }, null, 2) + "\n",
 );
 mkdirSync(path.join(dir, "content/pins"), { recursive: true });
-const pins = [pin("old-ruin", "Old Ruin", "ruin", [-175, -20], { pinMap: "holy-sites" }), pin("quiet-town", "Quiet Town", "town", [65, -35])];
+const pins = [pin("old-ruin", "Old Ruin", "ruin", [-175, -20], { region: "holy-sites" }), pin("quiet-town", "Quiet Town", "town", [65, -35], { region: "holy-sites" })];
 for (const p of pins) writeFileSync(path.join(dir, "content/pins", `${p.id}.json`), JSON.stringify(p, null, 2) + "\n");
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
@@ -136,13 +136,6 @@ await step(L, "badges and the strip while three saves wait", async () => {
   check(L, "its card shows it too, with an explanation on hover", (await badge(page, '#r-inspector .rcard[data-region="landmark-disc"]')) === 1 && /doesn't have it yet/.test((await page.locator("#r-inspector .badge.notlive").getAttribute("title")) ?? ""));
   await shot(page, "1440-light-region");
 
-  await page.click("#tab-btn-pins");
-  await page.selectOption("#tab-pins select[aria-label=Slot]", SLOT.slug);
-  await page.waitForSelector('#tab-pins .pn-marker[data-id="old-ruin"]');
-  check(L, "the saved pin's marker is flagged, the other isn't", (await page.getAttribute('#tab-pins .pn-marker[data-id="old-ruin"]', "data-not-live")) === "true" && (await page.getAttribute('#tab-pins .pn-marker[data-id="quiet-town"]', "data-not-live")) === "false");
-  check(L, "…and the marker's name says so", /not live yet/.test((await page.getAttribute('#tab-pins .pn-marker[data-id="old-ruin"]', "aria-label")) ?? ""));
-  check(L, "the pin's row shows Not live yet", (await badge(page, '#tab-pins .pn-row[data-pin-row="old-ruin"]')) === 1 && (await badge(page, '#tab-pins .pn-row[data-pin-row="quiet-town"]')) === 0);
-  await shot(page, "1440-light-pins");
   check(L, "no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
@@ -260,17 +253,16 @@ await step(U, "cards show which notes embed them", async () => {
   check(U, "…and still lets it through", await rd.locator('[data-action="rename-go"]').isEnabled());
   await rd.locator('button:has-text("Cancel")').click();
 
-  // Pins tab: the pin map.
-  await page.click("#tab-btn-pins");
-  await page.selectOption("#tab-pins select[aria-label=Slot]", SLOT.slug);
-  await pickPinMap(page, "holy-sites");
-  const pm = page.locator('#pn-inspector [data-usage-for="pinmap:holy-sites"]');
-  check(U, "a pin map says which notes embed it", (await pm.textContent()).includes("Used in 1 note"), await pm.textContent());
-  await page.locator('#pn-inspector [data-action="delete-map"]').click();
+  // A map that holds only pins, embedded by ?pins=<its id>.
+  await pickRegion(page, "holy-sites");
+  const pm = page.locator('#r-inspector [data-usage-for="region:holy-sites"]');
+  await pm.waitFor({ timeout: 10000 });
+  check(U, "a map embedded by ?pins=<its id> says which notes embed it", (await pm.textContent()).includes("Used in 1 note"), await pm.textContent());
+  await page.click('#regions .rcard[data-region="holy-sites"] [data-action="more"]');
+  await page.locator('.rmenu[data-region="holy-sites"] button:has-text("Delete")').click();
   const cd = page.locator("dialog.danger[open]");
   await cd.waitFor();
   check(U, "deleting it warns with the note", (await cd.locator(".usage-warning").textContent()).includes("This note will show a broken embed") && (await cd.locator(".usage-warning a").allTextContents()).join() === "Beta");
-  check(U, "…without blocking", await cd.locator('button.danger:has-text("Delete pin map")').isEnabled());
   await cd.locator('button:has-text("Cancel")').click();
 
   // Maps & slots: the slot row.

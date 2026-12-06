@@ -76,9 +76,9 @@ export function applyParams<T extends ViewDefaults>(base: T, search: string): T 
   return out;
 }
 
-/* ── Routes (?routes=, and the pin maps ?pins= names) ── */
+/* ── Routes (?routes=, and the maps ?pins= names) ── */
 
-/** What routes an embed shows: every one (`all`), or those of the kinds or pin maps in `names` (?routes=) or of the pin maps in `maps` (?pins=). */
+/** What routes an embed shows: every one (`all`), or those of the kinds or maps in `names` (?routes=) or of the maps in `maps` (?pins=, or a map's own and its layers'). */
 export interface RouteSelection {
   all: boolean;
   names: Set<string>;
@@ -88,12 +88,13 @@ export interface RouteSelection {
 const ROUTE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const OFF = ["0", "false", "no"];
 const ALL = ["1", "true", "all"];
-const names = (v: string): string[] => v.split(",").map((x) => x.trim()).filter((x) => ROUTE_NAME.test(x));
+// `region:<id>` names a map the same way a bare id does (see shared/pins.ts selectionIds).
+const names = (v: string): string[] => v.split(",").map((x) => x.trim().replace(/^region:/, "")).filter((x) => ROUTE_NAME.test(x));
 
 /**
- * ?routes=1 shows every route of the slot, ?routes=road,river those kinds (or pin maps), ?routes=0 none. ?pins=<pin map>
- * (or, on a region embed, the region's own pin maps, `regionPins`) also shows the routes in those pin maps; ?pins=1 doesn't.
- * Null when the embed shows no routes.
+ * ?routes=1 shows every route of the slot, ?routes=road,river those kinds (or maps), ?routes=0 none. ?pins=<map id> (or
+ * `region:<id>`; on a region embed with no ?pins=, `regionPins`: the maps whose own pins show, that is the region's own
+ * and its layers') also shows the routes of those maps; ?pins=1 doesn't. Null when the embed shows no routes.
  */
 export function routeSelection(search: string, regionPins?: string): RouteSelection | null {
   const q = new URLSearchParams(search);
@@ -107,10 +108,10 @@ export function routeSelection(search: string, regionPins?: string): RouteSelect
 }
 
 /** Whether a route is in the selection. */
-export const routeShown = (sel: RouteSelection, r: { kind: string; pinMap?: string }): boolean =>
-  sel.all || sel.names.has(r.kind) || (!!r.pinMap && (sel.names.has(r.pinMap) || sel.maps.has(r.pinMap)));
+export const routeShown = (sel: RouteSelection, r: { kind: string; region?: string }): boolean =>
+  sel.all || sel.names.has(r.kind) || (!!r.region && (sel.names.has(r.region) || sel.maps.has(r.region)));
 
-/** Whether the slot's routes (its page's summary: kinds `k`, pin maps `m`) include any the selection shows; false when it has none. */
+/** Whether the slot's routes (its page's summary: kinds `k`, maps with routes `m`) include any the selection shows; false when it has none. */
 export const routesWanted = (sel: RouteSelection | null, summary: { k: string[]; m: string[] } | undefined): boolean =>
   !!sel && !!summary && (sel.all || summary.k.some((k) => sel.names.has(k)) || summary.m.some((m) => sel.names.has(m) || sel.maps.has(m)));
 

@@ -30,7 +30,7 @@ export function generateFactsFiles(content: Content): { path: string; json: stri
     const pins: FactsPin[] = [...(content.pins?.values() ?? [])]
       .filter((p) => p.properties.slot === slug)
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((p) => ({ name: p.properties.name, kind: p.properties.kind, ...(p.properties.pinMap ? { pinMap: p.properties.pinMap } : {}), ...(p.properties.region ? { region: p.properties.region } : {}), at: p.geometry.coordinates }));
+      .map((p) => ({ name: p.properties.name, kind: p.properties.kind, ...(p.properties.region ? { region: p.properties.region } : {}), at: p.geometry.coordinates }));
     const facts: Map<string, FactsFile> = computeFacts(regions, pins, frame);
     for (const [id, f] of facts) out.push({ path: `facts/${id}.json`, json: JSON.stringify(f) });
   }

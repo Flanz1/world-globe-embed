@@ -197,7 +197,12 @@ describe("admin API sign-in", () => {
     expect(to.searchParams.get("redirect_uri")).toBe(`${API}/auth/callback`);
     const state = to.searchParams.get("state")!;
 
-    const forged = await call(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}&state=${state.slice(0, -2)}xx`);
+    // Change one character well inside the signature: every bit there counts (the last character carries spare bits,
+    // and a signature may already end in what a fixed suffix would write), so this is always a different, bad token.
+    const at = state.indexOf(".") + 10;
+    const forgedState = state.slice(0, at) + (state[at] === "A" ? "B" : "A") + state.slice(at + 1);
+    expect(forgedState).not.toBe(state);
+    const forged = await call(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}&state=${encodeURIComponent(forgedState)}`);
     expect(forged.status).toBe(400);
 
     const back = await call(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}&state=${encodeURIComponent(state)}`);
@@ -451,9 +456,11 @@ describe("admin API maps that hold pins", () => {
     expect(await tryCommit(ann, [put("content/pins/home.json", pin("home", { region: "only-pins", name: "Home" }))])).toBeNull();
   });
 
-  it("still refuses a pin with both a map and a pin map, a bad map id, and a region with an empty Polygon", async () => {
+  it("still refuses a pin that belongs to no map, a bad map id, and a region with an empty Polygon", async () => {
     const ann = await client(ANN);
-    expect(await tryCommit(ann, [put("content/pins/both.json", pin("both", { region: "ann-land", pinMap: "holy-sites" }))])).toMatch(/content.pins.both.json/);
+    const none = JSON.parse(pin("none", { region: "ann-land" }));
+    delete none.properties.region;
+    expect(await tryCommit(ann, [put("content/pins/none.json", JSON.stringify(none, null, 2) + "\n")])).toMatch(/content.pins.none.json/);
     expect(await tryCommit(ann, [put("content/pins/bad.json", pin("bad", { region: "Not An Id" }))])).toMatch(/content.pins.bad.json/);
     const hollow = withGeometry(region("hollow", ANN), { type: "Polygon", coordinates: [] });
     expect(await tryCommit(ann, [put("content/regions/hollow.json", hollow)])).toMatch(/content.regions.hollow.json/);
@@ -748,7 +755,7 @@ describe("admin API routes", () => {
       $schema: "../../schema/route.schema.json",
       type: "Feature",
       id,
-      properties: { slot: "aerthos", map: "globe-map", name: "Kings road", kind: "road", createdBy: by, created: "2026-12-01T10:00:00Z", updatedBy, updated: "2026-12-01T10:00:00Z", ...extra },
+      properties: { slot: "aerthos", map: "globe-map", name: "Kings road", kind: "road", region: "aerthos-home", createdBy: by, created: "2026-12-01T10:00:00Z", updatedBy, updated: "2026-12-01T10:00:00Z", ...extra },
       geometry: { type: Array.isArray((coordinates as unknown[][])[0]?.[0]) ? "MultiLineString" : "LineString", coordinates },
     }) + "\n";
   const file = (id: string) => `content/routes/${id}.json`;

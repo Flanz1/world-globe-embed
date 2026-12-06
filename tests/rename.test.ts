@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { renameInCategories, renameInPin, renameInRegion, newIdProblem } from "../src/shared/rename.ts";
+import { renameInCategories, renameInPin, renameInRegion, renameInRoute, newIdProblem } from "../src/shared/rename.ts";
+import type { RouteFeature } from "../src/shared/routes.ts";
 import type { PinFeature } from "../src/shared/pins.ts";
 import { REGION_ID, type RegionFeature } from "../src/shared/region.ts";
 
@@ -26,10 +27,8 @@ describe("renameInPin", () => {
     expect(renameInPin(f, "old", "new")?.properties.region).toBe("new");
     expect(f.properties.region).toBe("old");
   });
-  it("returns null for pins of other maps, of a pin map, or of none", () => {
+  it("returns null for pins of other maps", () => {
     expect(renameInPin(pin({ region: "other" }), "old", "new")).toBeNull();
-    expect(renameInPin(pin({ pinMap: "old" }), "old", "new")).toBeNull();
-    expect(renameInPin(pin({}), "old", "new")).toBeNull();
   });
 });
 
@@ -51,5 +50,15 @@ describe("newIdProblem", () => {
     expect(newIdProblem("Bad Id", "old", taken, REGION_ID)).toBeTruthy();
     expect(newIdProblem("a", "old", taken, REGION_ID)).toMatch(/taken/);
     expect(newIdProblem("fresh-id", "old", taken, REGION_ID)).toBeNull();
+  });
+});
+
+describe("renameInRoute", () => {
+  const route = (region: string): RouteFeature => ({ type: "Feature", id: "r", properties: { slot: "s", map: "m", name: "R", kind: "road", region }, geometry: { type: "LineString", coordinates: [[0, 0], [1, 1]] } });
+  it("moves a route of the renamed map to the new id, and leaves other maps' routes alone", () => {
+    const f = route("old");
+    expect(renameInRoute(f, "old", "new")!.properties.region).toBe("new");
+    expect(f.properties.region).toBe("old");
+    expect(renameInRoute(route("other"), "old", "new")).toBeNull();
   });
 });

@@ -50,8 +50,8 @@ describe("computeFacts", () => {
     const regions = [region("a", [box(0, 0, 10, 10), box(100, 0, 110, 10)]), region("b", [box(10, 0, 20, 10)])];
     const pins = [
       { name: "Port", kind: "port" as const, at: [5, 5] as [number, number] },
-      { name: "Far", kind: "city" as const, at: [-90, 5] as [number, number], pinMap: "x" },
-      { name: "Fort", kind: "fortress" as const, at: [105, 2] as [number, number], pinMap: "forts" },
+      { name: "Far", kind: "city" as const, at: [-90, 5] as [number, number], region: "x" },
+      { name: "Fort", kind: "fortress" as const, at: [105, 2] as [number, number], region: "forts" },
     ];
     const f = computeFacts(regions, pins, FRAME).get("a")!;
     const want = sphericalArea({ type: "Polygon", coordinates: [box(0, 0, 10, 10)] }) / (4 * Math.PI);
@@ -60,7 +60,7 @@ describe("computeFacts", () => {
     expect(f.p[0].n?.map((k) => f.r[k].id)).toEqual(["b"]);
     expect(f.p[1].n).toBeUndefined();
     expect(f.p[0].i?.map((k) => f.i[k].name)).toEqual(["Port"]);
-    expect(f.p[1].i?.map((k) => f.i[k])).toEqual([{ name: "Fort", kind: "fortress", map: "forts" }]);
+    expect(f.p[1].i?.map((k) => f.i[k])).toEqual([{ name: "Fort", kind: "fortress", reg: "forts" }]);
   });
   it("measures on the globe, after pole padding", () => {
     const r = [region("a", [box(0, 0, 10, 10)])];

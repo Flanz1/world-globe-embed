@@ -44,10 +44,10 @@ w(mk("kingdom", [-30, -20, -10, 0], { color: "#00c853", name: "Kingdom", from: 1
 w(mk("kingdom-1300", [-40, -25, 0, 5], { color: "#d500f9", name: "Kingdom", from: 1300, eraOf: "kingdom" }));
 // For the editor: a dated region with no end yet.
 w(mk("duchy", [40, 10, 60, 30], { color: "#2979ff", name: "Duchy", from: 1000 }));
-// Pins: one until 1150, one from 1150, one undated.
+// Pins (on the map "duchy", which is not in the stack): one until 1150, one from 1150, one undated.
 mkdirSync(path.join(dir, "content/pins"), { recursive: true });
 const pin = (id, name, at, extra) =>
-  writeFileSync(path.join(dir, `content/pins/${id}.json`), JSON.stringify({ type: "Feature", id, properties: { slot: SLOT.slug, map: MAP.id, name, kind: "fortress", ...extra }, geometry: { type: "Point", coordinates: at } }, null, 2) + "\n");
+  writeFileSync(path.join(dir, `content/pins/${id}.json`), JSON.stringify({ type: "Feature", id, properties: { slot: SLOT.slug, map: MAP.id, name, kind: "fortress", region: "duchy", ...extra }, geometry: { type: "Point", coordinates: at } }, null, 2) + "\n");
 pin("old-fort", "Old Fort", [110, -46], { to: 1150 });
 pin("new-fort", "New Fort", [105, -40], { from: 1150 });
 pin("ever-well", "Ever Well", [95, -55], {});

@@ -1,7 +1,7 @@
 /**
- * What region folders (categories.ts) and pin maps with their folders (pinmaps.ts) have in common: reading and
- * optimistically saving their JSON file, the dialogs to name a folder or move it, and the delete confirmation text.
- * Each file passes in what really differs (its path and type, the data-* attributes the e2e suites drive, messages).
+ * Region folders (categories.ts): reading and optimistically saving their JSON file, the dialogs to name a folder or
+ * move it, and the delete confirmation text. The caller passes in its path and type, the data-* attributes the e2e
+ * suites drive, and its messages.
  */
 import { cleanName, moveTargets, pathName, type Category, type CategoriesFile } from "../shared/categories.ts";
 import { h } from "./dom.ts";

@@ -26,6 +26,8 @@ export interface RouteHost {
   project(p: Position, nearX?: number): { x: number; y: number; ok: boolean };
   /** Flat map only: how wide one copy of the map is on screen (it repeats sideways). */
   span?: () => number;
+  /** Whether a map (region id) is switched off in the legend: its routes hide with its pins. */
+  regionOff?: (id: string) => boolean;
 }
 
 export interface RouteLayer {
@@ -107,7 +109,18 @@ export async function setupRoutes(cfg: ViewerConfig, host: RouteHost, sel: Route
   }
   const routes = (file?.routes ?? []).filter((r) => routeShown(sel, r));
   if (!routes.length) return null;
-  return buildRoutes(cfg, host, routes, new Map((file?.maps ?? []).map((m) => [m.id, m.name])));
+  return buildRoutes(cfg, host, routes, new Map((file?.regions ?? []).map((m) => [m.id, m.name])));
+}
+
+/**
+ * Admin preview only: builds the layer from a routes file the admin page sent (with the pins, { type: "wge-pins", routes,
+ * show }), validated like a fetched one. Null when none of them is shown.
+ */
+export function previewRoutes(cfg: ViewerConfig, host: RouteHost, sel: RouteSelection, data: unknown): RouteLayer | null {
+  const file = parseRoutesFile(data);
+  const routes = (file?.routes ?? []).filter((r) => routeShown(sel, r));
+  if (!routes.length) return null;
+  return buildRoutes(cfg, host, routes, new Map((file?.regions ?? []).map((m) => [m.id, m.name])));
 }
 
 function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], mapNames: Map<string, string>): RouteLayer {
@@ -139,7 +152,7 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
 
   const kindText = (r: RouteData) => {
     const k = routeKindInfo(r.kind).label;
-    const m = r.pinMap && mapNames.get(r.pinMap);
+    const m = r.region && mapNames.get(r.region);
     return m ? `${m} · ${k}` : k;
   };
   const items: Item[] = routes.map((r) => {
@@ -165,7 +178,7 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
     const y = currentYear();
     return y === null || activeAt(r, y);
   };
-  const shown = (it: Item) => !off.has(it.r.kind) && aliveNow(it.r);
+  const shown = (it: Item) => !off.has(it.r.kind) && aliveNow(it.r) && !(it.r.region && host.regionOff?.(it.r.region));
 
   /* ── Drawing ── */
   function draw(): void {

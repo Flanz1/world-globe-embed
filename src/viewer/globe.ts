@@ -520,7 +520,7 @@ export async function start(ctx: StartContext): Promise<void> {
 
   /** Routes (?routes=…): lines over the map, under the pins; loaded only when asked. */
   let routeLayer: RouteLayer | null = null;
-  loadRoutes(cfg, { canvas, stage, project: ruler.project }, (l) => ((routeLayer = l), invalidate()));
+  loadRoutes(cfg, { canvas, stage, project: ruler.project, regionOff: (id) => visible.hidden.has(id) }, (l) => ((routeLayer = l), invalidate()));
 
   // Region embeds: clicking a part opens a card with its facts (not in the admin preview, whose region isn't built yet).
   const card =
@@ -562,7 +562,7 @@ export async function start(ctx: StartContext): Promise<void> {
     invalidate();
     return true;
   };
-  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups, (id) => visible.hidden.has(id)).then((l) => {
+  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, (id) => visible.hidden.has(id)).then((l) => {
     if (!l) return;
     pinLayer = l;
     invalidate();
@@ -571,7 +571,7 @@ export async function start(ctx: StartContext): Promise<void> {
   watchPreviewPins(stage, canvas, (l) => {
     pinLayer = l;
     invalidate();
-  }, zoomToPins);
+  }, zoomToPins, (id) => visible.hidden.has(id));
 
   /* ── View state ── */
   const view = { yaw: 0, pitch: 0, distance: BASE_DISTANCE };

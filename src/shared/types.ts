@@ -1,4 +1,4 @@
-import type { PinLegends } from "./pins.ts";
+import type { LegendsByMap } from "./pins.ts";
 /** Shapes shared by the viewer, the build scripts and the admin page. */
 import type { TileLevel, TileLevelWidth } from "./tiles.ts";
 import type { SlotTimeline } from "./timeline.ts";
@@ -110,13 +110,11 @@ export interface MapMeta {
 
 /** What a generated slot page hands to the viewer (inlined as JSON). */
 export interface ViewerConfig extends ViewDefaults {
-  /** Default for ?pins= on a region embed: the region's pin maps (ids, comma separated). Set by the page, never by the slot. */
+  /** Default for ?pins= on a region embed: `region:<id>` for the region and each layer member with pins (comma separated). Set by the page, never by the slot. */
   pins?: string;
-  /** The legend words of those pin maps (RegionProperties.pinLegends), when the region sets any. */
-  pinLegends?: PinLegends;
-  /** The region's pin groups (name + pin map ids): one switch each in the pin legend; `off` ones start hidden. */
-  pinGroups?: { n: string; ids: string[]; off?: true }[];
-  /** The slot's routes in brief (kinds `k`, pin maps `m`), set by the page only when it has some: an embed fetches routes/<slot>.json only when its ?routes= / ?pins= match. */
+  /** The legend words of those maps (their RegionProperties.pinLegend), by map id, when any sets them. */
+  pinWords?: LegendsByMap;
+  /** The slot's routes in brief (kinds `k`, the maps they belong to `m`), set by the page only when it has some: an embed fetches routes/<slot>.json only when it can show some. */
   routes?: { k: string[]; m: string[] };
   slug: string;
   title: string;

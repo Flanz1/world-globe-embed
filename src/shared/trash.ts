@@ -3,8 +3,9 @@
  * file, so the repository's save log already knows what was deleted, when and by whom, and the file as it was
  * is in the commit before. A deleted item stays in the "Recently deleted" list for TRASH_DAYS days and can be
  * restored (a normal save that puts the file back); after that it just drops off the list. A region deleted together
- * with its own pins (one save) is one item: its `pins` come back with it.
+ * with its own pins and routes (one save) is one item: its `pins` (pins and routes) come back with it.
  */
+import { GROUPS_MAX, GROUP_NAME_MAX, GROUP_REGIONS_MAX, groupRegionIds, regionGroups, type LayerGroup } from "./groups.ts";
 import type { HistoryEntry } from "./history.ts";
 
 export const TRASH_DAYS = 3;
@@ -22,8 +23,8 @@ export interface TrashItem {
   /** ISO time after which it leaves the list. */
   expires: string;
   /**
-   * A region only: the pins deleted in the same save, which come back with it. When that save deleted several regions,
-   * each region lists all of those pins, and a restore puts back only the ones whose `region` is this region.
+   * A region only: the pins and routes deleted in the same save, which come back with it. When that save deleted several
+   * regions, each region lists all of them, and a restore puts back only the ones whose `region` is this region.
    */
   pins?: TrashItem[];
 }
@@ -53,9 +54,9 @@ export function trashItems(entries: readonly HistoryEntry[], now: number, exists
       out.push({ kind: m[1] === "pins" ? "pin" : m[1] === "routes" ? "route" : "region", id: m[2], path: f.path, sha: e.sha, parent: e.parent, deletedBy: e.author.login, deletedAt: e.date, expires: new Date(at + TRASH_DAYS * DAY).toISOString() });
     }
   }
-  // Pins deleted in the same save as a region went with it (a region's delete takes its own pins): they are listed under it.
+  // Pins and routes deleted in the same save as a region went with it (a region's delete takes its own): they are listed under it.
   const regionSaves = new Set(out.filter((i) => i.kind === "region").map((i) => i.sha));
-  const along = out.filter((i) => i.kind === "pin" && regionSaves.has(i.sha));
+  const along = out.filter((i) => i.kind !== "region" && regionSaves.has(i.sha));
   return out
     .filter((i) => !along.includes(i))
     .map((i) => {
@@ -72,4 +73,90 @@ export function timeLeft(expires: string, now: number): string {
   const d = Math.floor(h / 24);
   if (d) return `${d} day${d === 1 ? "" : "s"}${h % 24 ? ` ${h % 24} hour${h % 24 === 1 ? "" : "s"}` : ""}`;
   return h ? `${h} hour${h === 1 ? "" : "s"}` : "under an hour";
+}
+
+/**
+ * A pin or route file from before pin maps became maps names its pin map (`pinMap`) instead of the map it belongs to
+ * (`region`). Restoring one turns `pinMap` into `region` with the same id (the migration turned every pin map into a map
+ * of that id), in the same place among the properties, when that map exists (`mapExists`); otherwise it can't come back,
+ * and the reason says so. Any other file is returned as it is.
+ */
+export function convertOldPin(f: { properties?: Record<string, unknown> } & Record<string, unknown>, mapExists: (id: string) => boolean, what: "pin" | "route" = "pin"): { file: typeof f } | { why: string } {
+  const p = f.properties;
+  const old = p?.pinMap;
+  if (!p || old === undefined) return { file: f };
+  if (typeof old !== "string" || !old) return { why: `This ${what} is from before pin maps became maps and names no map it could belong to.` };
+  if (typeof p.region === "string" && p.region) {
+    const { pinMap: _drop, ...rest } = p;
+    void _drop;
+    return { file: { ...f, properties: rest } };
+  }
+  if (!mapExists(old)) return { why: `This ${what} is from before pin maps became maps. It was in the pin map "${old}", and there is no map with that id to put it on. Make a map called "${old}" first (or ask someone to), then restore it.` };
+  return { file: { ...f, properties: Object.fromEntries(Object.entries(p).map(([k, v]) => (k === "pinMap" ? ["region", v] : [k, v]))) } };
+}
+
+/** A route file from before pin maps became maps: converted like a pin (see convertOldPin). */
+export const convertOldRoute = (f: { properties?: Record<string, unknown> } & Record<string, unknown>, mapExists: (id: string) => boolean) => convertOldPin(f, mapExists, "route");
+
+const MAP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/**
+ * A region file from before pin maps became maps can show pin maps on its embed: `pinGroups` (named groups of pin map
+ * ids, each one switch; `on` missing means shown), or the older `pinMaps` (one group per pin map), with `pinLegends`
+ * (its own legend words per pin map). Restoring one does what the migration did: every pin map it names that is now a
+ * map (`mapName` gives its name; undefined when there is no map with that id) joins its layer groups, a pin group
+ * becoming a layer group of the same name; the rest is dropped. `pinLegends` is dropped too (a map's legend words are
+ * its own now, `pinLegend`). `dropped` says, in plain words, what didn't come back; empty when nothing was lost.
+ * A region without these fields is returned as it is.
+ */
+export function convertOldRegion(f: { properties?: Record<string, unknown> } & Record<string, unknown>, mapName: (id: string) => string | undefined): { file: typeof f; dropped: string[] } {
+  const p = f.properties;
+  if (!p || (p.pinGroups === undefined && p.pinMaps === undefined && p.pinLegends === undefined)) return { file: f, dropped: [] };
+  const { pinGroups, pinMaps, pinLegends, ...rest } = p as Record<string, unknown> & { pinGroups?: unknown; pinMaps?: unknown; pinLegends?: unknown };
+  const dropped: string[] = [];
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && MAP_ID.test(x)) : []);
+  // The pin groups it had, newest form first: pinGroups, else one group per entry of pinMaps.
+  const old: { name: string; maps: string[]; on: boolean }[] = Array.isArray(pinGroups)
+    ? pinGroups.flatMap((g) => {
+        const x = g as { name?: unknown; pinMaps?: unknown; on?: unknown } | null;
+        if (!x || typeof x !== "object") return [];
+        return [{ name: typeof x.name === "string" ? x.name.trim().slice(0, GROUP_NAME_MAX) : "", maps: ids(x.pinMaps), on: x.on !== false }];
+      })
+    : ids(pinMaps).map((id) => ({ name: "", maps: [id], on: true }));
+  // The layer groups it already has (the older under list counts as groups too), to add to.
+  const groups: LayerGroup[] = regionGroups(rest as Parameters<typeof regionGroups>[0], (id) => mapName(id) ?? id).map((g) => ({ ...g, regions: [...g.regions] }));
+  const taken = new Set(groupRegionIds(groups));
+  let count = taken.size;
+  for (const g of old) {
+    const keep: string[] = [];
+    for (const id of g.maps) {
+      if (taken.has(id) || id === f.id) continue;
+      const name = mapName(id);
+      if (name === undefined) {
+        dropped.push(`the pin map "${id}" (there is no map with that id)`);
+        continue;
+      }
+      if (count >= GROUP_REGIONS_MAX) {
+        dropped.push(`the pin map "${id}" (the layer groups are full: at most ${GROUP_REGIONS_MAX} maps)`);
+        continue;
+      }
+      keep.push(id);
+      taken.add(id);
+      count++;
+    }
+    if (!keep.length) continue;
+    if (groups.length >= GROUPS_MAX) {
+      dropped.push(...keep.map((id) => `the pin map "${id}" (the region already has ${GROUPS_MAX} layer groups)`));
+      continue;
+    }
+    const name = g.name || (mapName(keep[0]) ?? keep[0]).trim().slice(0, GROUP_NAME_MAX) || keep[0];
+    groups.push({ name, regions: keep.map((id) => ({ id })), on: g.on });
+  }
+  if (pinLegends && typeof pinLegends === "object" && Object.keys(pinLegends).length) dropped.push("its own legend words for pin maps (each map has its own legend words now)");
+  const props: Record<string, unknown> = { ...rest };
+  delete props.under;
+  delete props.underTitle;
+  if (groups.length) props.layerGroups = groups;
+  else delete props.layerGroups;
+  return { file: { ...f, properties: props }, dropped };
 }
