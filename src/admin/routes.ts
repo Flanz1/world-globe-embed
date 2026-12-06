@@ -934,4 +934,10 @@ export function syncRouteButton(): void {
 export function initRoutes(h0: RouteHost): void {
   host = h0;
   wirePane();
+  // For the browser checks (scripts/e2e/routes.mjs), like the region editor's wgeEditor: where the open route's
+  // points and midpoints are on the pane, in pane pixels.
+  (host.pane() as HTMLElement & { wgeRoutes?: unknown }).wgeRoutes = {
+    points: () => vertexHandles.map((v) => [v.x, v.y]),
+    mids: () => midHandles.map((m) => [m.x, m.y]),
+  };
 }
