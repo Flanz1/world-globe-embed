@@ -171,7 +171,7 @@ export function bulkMoveDialog(o: { title: string; ids: string[]; noun: string; 
 }
 
 /** The confirmation behind "Delete…": lists the ticked ids and what deleting does. `effect` finishes the warning about embeds. */
-export function bulkDeleteDialog(o: { ids: string[]; noun: string; perSave: number; effect: string; run: (ids: string[]) => void }): void {
+export function bulkDeleteDialog(o: { ids: string[]; noun: string; perSave: number; effect: string; run: (ids: string[]) => void; /** Shown under the warning (e.g. the notes that embed them). */ extra?: Node | null }): void {
   const { ids, noun } = o;
   const m = modal(`Delete ${plural(ids.length, noun)}`, "danger");
   const shown = ids.slice(0, 10);
@@ -190,6 +190,7 @@ export function bulkDeleteDialog(o: { ids: string[]; noun: string; perSave: numb
       h("span", { className: "rename-note-icon", ariaHidden: "true", textContent: "⚠" }),
       h("div", {}, h("strong", { textContent: `Embeds that show these ${noun}s will stop showing them.` }), ` ${o.effect}`),
     ),
+    ...(o.extra ? [o.extra] : []),
     h("p", { className: "muted small", textContent: `They stay in Recently deleted for ${TRASH_DAYS} days, where you can restore them.` }),
   );
   m.foot.append(cancel, go);

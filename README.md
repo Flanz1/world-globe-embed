@@ -164,7 +164,7 @@ A region embed starts zoomed in on the region, so a small **locator inset** (top
 
 A pin marks one place (a city, a ruin, a battle site, a port…) on a slot's map. Embeds draw pins as small round markers on top of the map and of any region, on both the globe and the flat map. Hover or focus a marker for its name; click it for a card with its kind, a short description and, if it has one, an **Open note** button that opens the place's note (an `https://` address, normally in the Obsidian vault) in a new tab.
 
-**Showing pins.** Pins are off unless the embed asks: add `?pins=1` to a slot embed (or `&pins=1` to a region embed) for every pin of the slot, or `?pins=holy-sites` for just one **pin map**, or a comma list such as `?pins=holy-sites,battles` for several (pin maps are named in the next paragraph; you can also list pin kinds such as `city`). A region that includes pin maps shows their pins on its own embed with no `?pins=` at all; `?pins=0` turns them off and `?pins=1` shows every pin. In the admin page, the Pins tab's **Embed code…** lists the slot's pin maps as tick boxes (each pin map also has its own **Embed code…** button), and a region's **Copy embed code** has a **Show map pins** option. Kinds: `city`, `town`, `fortress`, `port`, `temple`, `ruin`, `battle`, `landmark`, `mountain`, `other`. Pins appear after the next deploy, like regions.
+**Showing pins.** Pins are off unless the embed asks: add `?pins=1` to a slot embed (or `&pins=1` to a region embed) for every pin of the slot, or `?pins=holy-sites` for just one **pin map**, or a comma list such as `?pins=holy-sites,battles` for several (pin maps are named in the next paragraph; you can also list pin kinds such as `city`). A region that includes pin maps shows their pins on its own embed with no `?pins=` at all, and so do the pins that belong to the region itself (a pin's `region`), and those of the regions in its layer groups (a layer's legend switch hides them with its borders); `?pins=0` turns them off, `?pins=1` shows every pin and a region's id (`?pins=north-kingdom`) shows that region's pins. A region may have no parts at all (a map of pins only): its embed then frames its pins. In the admin page, the Pins tab's **Embed code…** lists the slot's pin maps as tick boxes (each pin map also has its own **Embed code…** button), and a region's **Copy embed code** has a **Show map pins** option. Kinds: `city`, `town`, `fortress`, `port`, `temple`, `ruin`, `battle`, `landmark`, `mountain`, `other`. Pins appear after the next deploy, like regions.
 
 **Placing pins.** Open the **Pins** tab (`#pins`), pick a slot, press **Place a pin** and click the map (drag to move the map, wheel or the `+`/`−` buttons to zoom). Give it a name, a kind (decides the icon), an optional **pin map** (a pin is in at most one), an optional custom colour, a description (up to 300 characters) and an optional link, then **Place pin**. Drag a marker to move a pin, then **Save pin**. Every save is one commit that changes only `content/pins/<id>.json`. The same permissions as regions apply: *Create regions* places pins and edits or deletes your own; *Edit others' regions* edits anyone's; *Delete others' regions* deletes anyone's. Everyone can look.
 
@@ -222,7 +222,8 @@ Open `/admin/` on the site and **Sign in with GitHub** (see [Admin access](#admi
 - **upload a map**, optionally switching a slot to it in the same commit (up to 16384 px wide the image is re-encoded in your browser first, which also strips its metadata. Wider images go up as they are, with their metadata stripped, in 8 MB parts that process-maps joins again, and must be under 100 MB: save them as JPEG at quality 80–90. A 32768 px wide map is usually 40–70 MB);
 - **preview** any map or slot on the page itself as a real, spinnable globe. For a slot, you can adjust the north/south pole padding, pole colour and prime meridian live, use **Fit padding to image** for maps wider than 2:1, see whether the map is stretched or squashed, and **Save to slot**;
 - copy each slot's embed code;
-- follow the latest workflow runs, so you can see when your change is live.
+- follow the latest workflow runs, so you can see when your change is live: while saved changes wait for the deploy the strip under the header says "3 changes waiting to go live · about 4 min", and the things you saved carry a **Not live yet** badge (see [Not live yet](#not-live-yet));
+- see which Obsidian notes embed a region, pin map or slot, before you delete or rename it (see [Which notes use what](#which-notes-use-what)).
 
 Each action is a single commit made under your own GitHub account.
 
@@ -249,6 +250,20 @@ The schema is in `schema/slots.schema.json`. Editors like VS Code use it for aut
 ### Pole padding
 
 As in the desktop app, padding leaves part of the globe unmapped at the north and/or south pole and fills it with a solid colour. This is useful when a map doesn't reach the poles. A map wider than 2:1 keeps its proportions when the padding adds up to `100 × (1 − 2 / ratio)` percent (e.g. 33% total for a 3:1 map), and the admin page's **Fit padding to image** button works that out for you. A map narrower than 2:1 (like 6000×3465) is squashed a little north–south to fit, the same as in the desktop app.
+
+### Which notes use what
+
+Deleting a region, or changing its id, silently breaks every Obsidian note that embeds it. The admin page shows who that would be:
+
+- Region cards (Regions tab), pin maps (Pins tab) and slots (Maps & slots) say **Used in 3 notes**; open the line to see the notes, each a link to the published note, and when the notes were last read.
+- **Delete…** and **Change id…** for a region, and **Delete** for a pin map, warn "These 3 notes will show a broken embed" and name the notes. It never blocks: you can still go ahead.
+- **Health → Broken embeds** lists embeds in published notes that already point at a slot, region or pin map that no longer exists, with a link to the note.
+
+The list comes from `usage.json` on the site. `scripts/embed-usage.ts` reads the published Obsidian site (`https://wiki.garmeley.com`, or `$EMBED_USAGE_SITE`: its file list, then each note as the site serves it, a few at a time with a generic User-Agent), finds every `<iframe>` or link to `editor.garmeley.com/v/…` (or the old `flanz1.github.io/world-globe-embed/v/…`) and writes what it found: per note its path, title, address and embeds (slot, region, regions, pins, routes, view, and any other parameter as written). It runs in the Deploy workflow, after the build: an ordinary deploy keeps a `usage.json` younger than 12 hours (reading about 1,250 notes takes about 3 minutes), and Deploy also runs once a day on a schedule with no code change, which re-reads the notes and publishes the site as it is (no e2e suites run, nothing is committed). It only reads: if Obsidian Publish can't be reached it logs a warning and the previous live `usage.json` stays (or there is none, and the page simply shows no usage and says so in the Health tab). `usage.json` is a public file, with only what the published notes already show. Notes are read as published: a note you haven't published yet, or an embed added since the last read (at most a day), doesn't show.
+
+### Not live yet
+
+Saving in the admin page commits to `main`, and the embeds only change once the deploy that follows has published the site. Until then the things you saved show a **Not live yet** badge (region cards and rows, pin rows and markers, slot rows), and the strip says how many saved changes are waiting and about how long it takes (from the last few successful deploys, counting a deploy queued behind a running one). Every deploy writes its commit to `version.txt` on the live site; a save is live once that commit is the save or a later one. While something waits the page re-reads `version.txt` every 20 to 60 seconds (not while the tab is hidden) and the badges disappear as the site catches up. On a test branch nothing is flagged, since changes there never go live from the page.
 
 ### Who changed what
 
@@ -306,6 +321,9 @@ npm run build; and npm run measure
 set -x GITHUB_REPOSITORY Flanz1/world-globe-embed
 npm run build
 set -e GITHUB_REPOSITORY
+
+# Find the embeds of this site in the published Obsidian notes (what the admin page's "Used in N notes" shows); reads only
+env EMBED_USAGE_SITE=https://wiki.garmeley.com npx tsx scripts/embed-usage.ts --out dist/usage.json
 
 # Point the admin page at an admin API (worker/). The branch it writes to is the API's BRANCH setting;
 # the strip under the page's header shows a "Branch …" tag when that isn't the default branch.

@@ -63,11 +63,11 @@ export function alertBox(title: string, text: string): void {
   m.foot.append(h("button", { type: "button", textContent: "OK", onclick: m.close }));
 }
 
-export function confirmBox(title: string, text: string, ok: string, cancel = "Cancel", danger = false): Promise<boolean> {
+export function confirmBox(title: string, text: string, ok: string, cancel = "Cancel", danger = false, extra?: Node | null): Promise<boolean> {
   return new Promise((resolve) => {
     const m = modal(title, danger ? "danger" : "");
     let answer = false;
-    m.body.append(h("p", { textContent: text }));
+    m.body.append(h("p", { textContent: text }), ...(extra ? [extra] : []));
     m.foot.append(
       h("button", { type: "button", className: "ghost", textContent: cancel, onclick: m.close }),
       h("button", { type: "button", className: danger ? "danger" : "", textContent: ok, onclick: () => ((answer = true), m.close()) }),
@@ -165,13 +165,14 @@ export function openEmbedDialog(t: EmbedTarget): void {
 
 /* ── Delete ── */
 
-export function openDelete(id: string, onDelete: () => void): void {
+export function openDelete(id: string, onDelete: () => void, extra?: Node | null): void {
   const m = modal("Delete region", "danger");
   const input = h("input", { type: "text", autocomplete: "off", spellcheck: false, ariaLabel: "Type the region id to confirm" });
   const btn = h("button", { type: "button", className: "danger", textContent: "Delete region", disabled: true });
   m.body.append(
     h("p", {}, "This deletes ", h("code", { textContent: id }), " in one commit."),
     h("p", { className: "error", textContent: "Embeds that show this region will stop showing it: they fall back to the plain globe with a small “Region not found” note." }),
+    ...(extra ? [extra] : []),
     h("label", {}, "Type the region's id to confirm", input),
   );
   input.addEventListener("input", () => (btn.disabled = input.value !== id));
