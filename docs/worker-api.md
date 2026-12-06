@@ -40,7 +40,7 @@ Writes (need at least one change permission): `POST git/blobs` (size capped), `P
 `PATCH git/refs/heads/<branch>` is the step that publishes a change, and where rules are enforced. It must be the configured branch, `force` must be false, and the new commit must be a fast-forward of the current head (otherwise `422 Update is not a fast forward` and the admin page rebuilds on the new head and retries). The commit must be credited to the caller. Then the API diffs the commit against the head and, using permissions read fresh at the head (`content/access.json`), checks each changed file:
 
 - who may change it (`src/shared/access.ts`: creators edit their own regions; `editOthers`, `deleteOthers`, `renameIds`, `maps`, `users` for the rest);
-- that it matches its JSON schema (regions, pins, access, categories, pin maps, slots, maps);
+- that it matches its JSON schema (regions, pins, routes, access, categories, pin maps, slots, maps), and for routes the limits the schema can't count (2,000 points across all sections, no leg spanning half the world: `routeShapeProblem` in `src/shared/routes.ts`);
 - cross-file rules: category and pin-map folder moves, id changes, per-commit limits (`src/shared/categories.ts`).
 
 Problems come back as `403` with `errors: [...]`; a clean commit moves the branch and clears the permissions cache.
