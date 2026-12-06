@@ -225,7 +225,7 @@ describe("categories", () => {
     });
 
     it("rejects pins that aren't in the folder or repeat", () => {
-      expect(checkCategories({ categories: [{ id: "k", name: "K", regions: ["a"], pinned: ["z"] }] }).join()).toMatch(/isn't a region in this folder/);
+      expect(checkCategories({ categories: [{ id: "k", name: "K", regions: ["a"], pinned: ["z"] }] }).join()).toMatch(/isn't a map in this folder/);
       expect(checkCategories({ categories: [{ id: "k", name: "K", regions: ["a"], pinned: ["a", "a"] }] }).join()).toMatch(/pinned twice/);
       expect(checkCategories({ categories: [{ id: "k", name: "K", regions: ["a"], pinned: ["a"] }] })).toEqual([]);
     });

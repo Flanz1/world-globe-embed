@@ -95,23 +95,23 @@ async function relabelAll(tag) {
 }
 
 const twenty = ids.slice(0, 20);
-await step(E, "edit together: 20 changed regions", async () => {
+await step(E, "edit together: 20 changed maps", async () => {
   await openTogether(twenty, null);
   await relabelAll("T");
   const c = await saveAll(2);
   const paths = c.flatMap((x) => x.changes.map((ch) => ch.path));
   check(E, "saved as commits of at most 16 files each", c.length === 2 && c.every((x) => x.changes.length <= 16), c.map((x) => x.changes.length).join("+") + " " + (await msg()));
-  check(E, "all 20 regions are in them, once", new Set(paths).size === 20 && paths.length === 20);
-  check(E, "every region has its new label", twenty.every((id) => read(id).properties.partLabels[0] === `T ${id}`));
+  check(E, "all 20 maps are in them, once", new Set(paths).size === 20 && paths.length === 20);
+  check(E, "every map has its new label", twenty.every((id) => read(id).properties.partLabels[0] === `T ${id}`));
   check(E, "the other two are untouched", ids.slice(20).every((id) => read(id).properties.partLabels[0].startsWith("P ")));
-  check(E, "the editor says it's saved", /Saved 20 regions in 2 commits/.test(await msg()), await msg());
+  check(E, "the editor says it's saved", /Saved 20 maps in 2 commits/.test(await msg()), await msg());
   await page.click("dialog.editor .pv-head button.ghost");
 });
 
-await step(E, "linked region over 20 regions", async () => {
+await step(E, "linked map over 20 maps", async () => {
   await openTogether(twenty, "many-link");
   let c = await saveAll(1);
-  check(E, "a new linked region is written on its own", c.length === 1 && c[0].changes.length === 1 && read("many-link")?.properties.linked.length === 20, JSON.stringify(c.map((x) => x.changes.map((y) => y.path))));
+  check(E, "a new linked map is written on its own", c.length === 1 && c[0].changes.length === 1 && read("many-link")?.properties.linked.length === 20, JSON.stringify(c.map((x) => x.changes.map((y) => y.path))));
   await page.click("dialog.editor .pv-head button.ghost");
   await pickRegion(page, "many-link");
   await page.click('#regions .rcard[data-region="many-link"] [data-action="edit"]');
@@ -120,8 +120,8 @@ await step(E, "linked region over 20 regions", async () => {
   await relabelAll("L");
   c = await saveAll(2);
   const last = c.at(-1)?.changes.map((x) => x.path) ?? [];
-  check(E, "20 regions + the linked region: 2 commits, the linked region in the last", c.length === 2 && c.every((x) => x.changes.length <= 16) && last.includes("content/regions/many-link.json"), c.map((x) => x.changes.length).join("+"));
-  check(E, "every region and the snapshot have the new labels", twenty.every((id) => read(id).properties.partLabels[0] === `L ${id}`) && read("many-link").properties.partLabels.every((l) => l.startsWith("L ")));
+  check(E, "20 maps + the linked map: 2 commits, the linked map in the last", c.length === 2 && c.every((x) => x.changes.length <= 16) && last.includes("content/regions/many-link.json"), c.map((x) => x.changes.length).join("+"));
+  check(E, "every map and the snapshot have the new labels", twenty.every((id) => read(id).properties.partLabels[0] === `L ${id}`) && read("many-link").properties.partLabels.every((l) => l.startsWith("L ")));
   check(E, "saving again finds nothing to do", (await saveAll(1)).length === 0 && /Nothing to save/.test(await msg()), await msg());
   await page.click("dialog.editor .pv-head button.ghost");
 });

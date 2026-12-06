@@ -104,8 +104,8 @@ export interface PreparedImage {
 
 function checkShape(w: number, h: number): void {
   const aspect = w / h;
-  if (aspect < 1 || aspect > 4) throw new Error(`This image is ${w}×${h}. Globe maps need to be at least as wide as they are tall, and at most 4× as wide.`);
-  if (w < 1024) throw new Error(`This image is only ${w}px wide; maps need at least 1024px.`);
+  if (aspect < 1 || aspect > 4) throw new Error(`This image is ${w}×${h}. A base map needs to be at least as wide as it is tall, and at most 4× as wide.`);
+  if (w < 1024) throw new Error(`This image is only ${w}px wide; a base map needs at least 1024px.`);
 }
 
 export async function prepareImage(file: File): Promise<PreparedImage> {
@@ -118,7 +118,7 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
     if (clean.length > PASS_MAX_BYTES)
       throw new Error(
         `This ${info.width} px image is ${(clean.length / 1048576).toFixed(0)} MB, and images wider than ${REENCODE_MAX} px are uploaded as they are, so it has to be under ${PASS_MAX_BYTES / 1048576} MB. ` +
-          `Save it as a JPEG at quality 80–90 (a 32768 px map is usually 40–70 MB), or shrink it. For bigger files, ask whoever runs the repo to add it with "npm run import-map".`,
+          `Save it as a JPEG at quality 80–90 (a 32768 px base map is usually 40–70 MB), or shrink it. For bigger files, ask whoever runs the repo to add it with "npm run import-map".`,
       );
     const ext = info.kind === "jpeg" ? "jpg" : "png";
     return {
@@ -154,7 +154,7 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
       const wanted = Math.min(bmp.width, REENCODE_MAX);
       const note =
         w < wanted
-          ? ` Your browser couldn't make an image ${wanted} px wide, so it was shrunk to ${w} px and this map won't get the ${wanted >= 16384 ? "16384 tiles" : "8192 version"}. Try Chrome or Edge on a desktop.`
+          ? ` Your browser couldn't make an image ${wanted} px wide, so it was shrunk to ${w} px and this base map won't get the ${wanted >= 16384 ? "16384 tiles" : "8192 version"}. Try Chrome or Edge on a desktop.`
           : "";
       return { blob, ext, w, h: hgt, note };
     }

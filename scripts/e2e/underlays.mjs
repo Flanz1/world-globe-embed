@@ -77,7 +77,7 @@ await step(A, "open the editor on the country", async () => {
 let plain = [];
 let outsideBefore = [];
 const G = `${D} .ed-group`;
-await step(A, "adding a group of regions", async () => {
+await step(A, "adding a group of maps", async () => {
   plain = await pixel(104, -46);
   outsideBefore = await pixel(95, -46);
   await edTab(page, "legend");
@@ -87,23 +87,23 @@ await step(A, "adding a group of regions", async () => {
   check(A, "the group card shows at once", (await page.locator(G).count()) === 1);
   await page.fill(`${G}[data-group="r0"] input[name="group-name"]`, "Religion");
   await page.selectOption(`${G}[data-group="r0"] select[name="group-add"]`, "faith");
-  check(A, "a region added to the group shows as a row", (await page.locator(`${G}[data-group="r0"] .ed-group-row`).count()) === 1);
+  check(A, "a map added to the group shows as a row", (await page.locator(`${G}[data-group="r0"] .ed-group-row`).count()) === 1);
   await page.click(`${D} [data-act="group-new"]`);
   await page.fill(`${G}[data-group="r1"] input[name="group-name"]`, "Culture");
   await page.selectOption(`${G}[data-group="r1"] select[name="group-add"]`, "culture");
   check(A, "…and a second group", (await page.locator(G).count()) === 2 && (await page.locator(`${G}[data-group="r1"] .ed-group-row`).count()) === 1);
   await page.waitForTimeout(500);
   const now = await pixel(104, -46);
-  check(A, "the editor map paints the group's region under the region", JSON.stringify(now) !== JSON.stringify(plain), `${plain} → ${now}`);
+  check(A, "the editor map paints the group's map under the map", JSON.stringify(now) !== JSON.stringify(plain), `${plain} → ${now}`);
   const outside = await pixel(95, -46); // in the faith region, outside the country
-  check(A, "…cut to the region's outline (outside it nothing is added)", JSON.stringify(outside) === JSON.stringify(outsideBefore), `${outsideBefore} → ${outside}`);
+  check(A, "…cut to the map's outline (outside it nothing is added)", JSON.stringify(outside) === JSON.stringify(outsideBefore), `${outsideBefore} → ${outside}`);
   await page.screenshot({ path: path.join(OUT, "editor-groups.png") });
 });
 
 await step(A, "preview", async () => {
   await page.waitForFunction(() => [...document.querySelectorAll("iframe")].some((f) => f.contentDocument?.querySelectorAll(".rgroup").length === 2), null, { timeout: 15000 }).catch(() => {});
   const labels = await pv().locator(".rgroup-head span").allTextContents();
-  check(A, "the globe preview has a section per group (not the region)", labels.length === 2 && labels[0] === "Religion" && labels[1] === "Culture", labels.join(" | "));
+  check(A, "the globe preview has a section per group (not the map)", labels.length === 2 && labels[0] === "Religion" && labels[1] === "Culture", labels.join(" | "));
   const on = await pv().locator(".rgroup input").evaluateAll((e) => e.map((x) => x.checked));
   check(A, "first group on, the second off, as the defaults say", JSON.stringify(on) === JSON.stringify([true, false]), JSON.stringify(on));
   await page.fill(`${G}[data-group="r0"] input[name="group-name"]`, "Faiths");
@@ -120,7 +120,7 @@ await step(A, "preview", async () => {
   await page.fill(`${D} input[name="layer-label"]`, "Borders");
   await page.waitForTimeout(900);
   const l3 = await pv().locator(".rgroup-head span").allTextContents();
-  check(A, "'Readers can switch this region off too' adds the region's own switch", l3.length === 3 && l3.includes("Borders"), l3.join(" | "));
+  check(A, "'Readers can switch this map off too' adds the map's own switch", l3.length === 3 && l3.includes("Borders"), l3.join(" | "));
   await page.screenshot({ path: path.join(OUT, "editor-preview.png") });
 });
 
@@ -171,7 +171,7 @@ await step(A, "save", async () => {
   const lg = f.properties.layerGroups ?? [];
   check(A, "saved as layerGroups with each group's name, members, start state and fill", lg.length === 2 && lg[0].name === "Faiths" && lg[0].regions[0].id === "faith" && lg[0].fill === 0.8 && lg[1].name === "Culture" && lg[1].regions[0].id === "culture" && lg[1].on === true, JSON.stringify(lg));
   check(A, "…and none of the older fields", f.properties.under === undefined && f.properties.underTitle === undefined);
-  check(A, "…with the region's own switch", f.properties.ownToggle === true && f.properties.layerLabel === "Borders");
+  check(A, "…with the map's own switch", f.properties.ownToggle === true && f.properties.layerLabel === "Borders");
 });
 
 check(A, "no errors in the admin page", errors.length === 0, errors.join(" | ") || "none");

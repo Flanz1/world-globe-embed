@@ -225,9 +225,9 @@ export function splitLive(s: EditorState, sources: readonly LiveSource[]): LiveS
     };
     // A region that had parts shouldn't lose them all by accident; one that never had any (it holds pins) may stay empty.
     const problem = !ps.length && orig.parts.length
-      ? `${src.id} would have no parts left. Move a part back to it, or delete the region from the Regions tab instead.`
+      ? `${src.id} would have no parts left. Move a part back to it, or delete the map from the Maps tab instead.`
       : legend.length > LEGEND_MAX
-        ? `${src.id} would use ${legend.length} legend colours; a region can have at most ${LEGEND_MAX}. Give some of its parts colours it already has.`
+        ? `${src.id} would use ${legend.length} legend colours; a map can have at most ${LEGEND_MAX}. Give some of its parts colours it already has.`
         : null;
     return { id: src.id, state, problem };
   });

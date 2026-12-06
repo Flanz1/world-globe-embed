@@ -592,7 +592,7 @@ export function planMove(
 ): { parts: number[] | null } | { refused: string } {
   if (grabbed === null) {
     const first = Array.from({ length: n }, (_, p) => p).find((p) => locked[p] !== false);
-    return first === undefined ? { parts: null } : { refused: `${partName(first, labels)} is locked, so the whole region can't move. Unlock it in the Parts list first.` };
+    return first === undefined ? { parts: null } : { refused: `${partName(first, labels)} is locked, so the whole map can't move. Unlock it in the Parts list first.` };
   }
   if (locked[grabbed] !== false) return { refused: `${partName(grabbed, labels)} is locked: drag its vertices or midpoints to reshape it, or unlock it to move it.` };
   return { parts: set.filter((p) => p === grabbed || locked[p] === false) };

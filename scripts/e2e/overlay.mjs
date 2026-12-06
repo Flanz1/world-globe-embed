@@ -126,8 +126,8 @@ const open = async () => {
 
 await step(A, "everything is hidden by default", async () => {
   await open();
-  check(A, "the Other regions button is there, panel closed", (await btnText()) === "Other regions" && !(await panelOpen()));
-  check(A, "no outline is drawn for another region", (await outlinePixels(116)) === 0, await outlinePixels(116));
+  check(A, "the Other maps button is there, panel closed", (await btnText()) === "Other maps" && !(await panelOpen()));
+  check(A, "no outline is drawn for another map", (await outlinePixels(116)) === 0, await outlinePixels(116));
   await page.screenshot({ path: path.join(OUT, "editor-hidden.png") });
 });
 
@@ -137,7 +137,7 @@ await step(A, "the panel lists, filters and sorts", async () => {
   const box = await page.$eval(".ed-ov-btn", (b) => b.getBoundingClientRect().toJSON());
   const wrap = await page.$eval(".ed-canvas-wrap", (b) => b.getBoundingClientRect().toJSON());
   check(A, "…above the top right corner of the map", wrap.right - box.right < 30 && box.top - wrap.top < 30, JSON.stringify([box.right, wrap.right, box.top, wrap.top]));
-  check(A, "it lists the other regions by ID", JSON.stringify(await rows()) === JSON.stringify(["ov-alpha", "ov-beta", "ov-gamma"]), JSON.stringify(await rows()));
+  check(A, "it lists the other maps by ID", JSON.stringify(await rows()) === JSON.stringify(["ov-alpha", "ov-beta", "ov-gamma"]), JSON.stringify(await rows()));
   check(A, "every one is off", (await page.$$eval(".ed-ov-row input:checked", (l) => l.length)) === 0);
   await page.fill('.ed-ov-panel input[type="search"]', "gam");
   check(A, "search matches the ID", JSON.stringify(await rows()) === '["ov-gamma"]', JSON.stringify(await rows()));
@@ -159,39 +159,39 @@ await step(A, "the panel lists, filters and sorts", async () => {
   await page.selectOption('select[name="ov-sort"]', "id");
 });
 
-await step(A, "turning regions on and off", async () => {
+await step(A, "turning maps on and off", async () => {
   await page.click('.ed-ov-row[data-region="ov-alpha"] input');
   check(A, "ticking one draws it", (await outlinePixels(116)) > 0 && (await outlinePixels(127)) === 0, `${await outlinePixels(116)} / ${await outlinePixels(127)}`);
-  check(A, "the button counts what is on", (await btnText()) === "Other regions (1)", await btnText());
+  check(A, "the button counts what is on", (await btnText()) === "Other maps (1)", await btnText());
   check(A, "the choice is remembered in the browser", (await LS()) === '["ov-alpha"]', await LS());
   await page.screenshot({ path: path.join(OUT, "editor-one.png") });
   // Snapping follows what is visible: a vertex dragged next to alpha snaps to it...
   await dragPath([[110, -46], [110.6, -46.1], [111.18, -46.12]]);
   let s = await ed.state();
-  check(A, "a visible region is a snap target", s.parts[0][0].some((p) => p[0] === 111 && p[1] === -46), JSON.stringify(s.parts[0][0]));
+  check(A, "a visible map is a snap target", s.parts[0][0].some((p) => p[0] === 111 && p[1] === -46), JSON.stringify(s.parts[0][0]));
   await page.keyboard.press("Control+z");
   await page.selectOption('select[name="ov-category"]', "north");
   await page.click('[data-act="overlays-show"]');
-  check(A, "Show listed turns on what the filters list", (await outlinePixels(127)) > 0 && (await outlinePixels(138)) === 0 && (await btnText()) === "Other regions (2)", `${await btnText()} ${await outlinePixels(127)} ${await outlinePixels(138)}`);
+  check(A, "Show listed turns on what the filters list", (await outlinePixels(127)) > 0 && (await outlinePixels(138)) === 0 && (await btnText()) === "Other maps (2)", `${await btnText()} ${await outlinePixels(127)} ${await outlinePixels(138)}`);
   await page.click('[data-act="overlays-hide"]');
-  check(A, "Hide listed turns them off again", (await outlinePixels(116)) === 0 && (await btnText()) === "Other regions", await btnText());
+  check(A, "Hide listed turns them off again", (await outlinePixels(116)) === 0 && (await btnText()) === "Other maps", await btnText());
   await page.selectOption('select[name="ov-category"]', "");
   await page.click('[data-act="overlays-show"]');
-  check(A, "Show listed with no filter shows all", (await btnText()) === "Other regions (3)" && (await outlinePixels(138)) > 0);
+  check(A, "Show listed with no filter shows all", (await btnText()) === "Other maps (3)" && (await outlinePixels(138)) > 0);
   await page.screenshot({ path: path.join(OUT, "editor-all.png") });
   await page.click('[data-act="overlays-hide-all"]');
-  check(A, "Hide all hides everything", (await btnText()) === "Other regions" && (await outlinePixels(116)) === 0 && (await outlinePixels(138)) === 0);
+  check(A, "Hide all hides everything", (await btnText()) === "Other maps" && (await outlinePixels(116)) === 0 && (await outlinePixels(138)) === 0);
   // ...and a hidden one isn't.
   await dragPath([[110, -46], [110.6, -46.1], [111.18, -46.12]]);
   s = await ed.state();
-  check(A, "a hidden region is not a snap target", !s.parts[0][0].some((p) => p[0] === 111 && p[1] === -46), JSON.stringify(s.parts[0][0]));
+  check(A, "a hidden map is not a snap target", !s.parts[0][0].some((p) => p[0] === 111 && p[1] === -46), JSON.stringify(s.parts[0][0]));
   await page.keyboard.press("Control+z");
 });
 
 await step(A, "remembered next time", async () => {
   await page.click('.ed-ov-row[data-region="ov-beta"] input');
   await open();
-  check(A, "reopening the editor shows the same choice", (await btnText()) === "Other regions (1)" && (await outlinePixels(127)) > 0 && (await outlinePixels(116)) === 0, await btnText());
+  check(A, "reopening the editor shows the same choice", (await btnText()) === "Other maps (1)" && (await outlinePixels(127)) > 0 && (await outlinePixels(116)) === 0, await btnText());
   await page.keyboard.press("Escape");
   check(A, "no errors or dialogs in the admin page", errors.length === 0 && dialogs.length === 0, JSON.stringify([...errors, ...dialogs]));
 });

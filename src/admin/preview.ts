@@ -109,7 +109,7 @@ const values = () => {
   return { north: Number(north.value), south: Number(south.value), pole: pole.value, shift: roundShift(Number(shift.value)), radius: Number.isNaN(r) ? 0 : r, travel: travelValue().list };
 };
 
-/** Padding (split evenly) that keeps a map wider than 2:1 in proportion on the sphere. */
+/** Padding (split evenly) that keeps a base map wider than 2:1 in proportion on the sphere. */
 export function fitPadding(aspect: number): number {
   return aspect > 2 ? Math.round(((1 - 2 / aspect) / 2) * 1000) / 10 : 0;
 }
@@ -253,8 +253,8 @@ export function openPreview(opts: PreviewOptions): void {
   $("pv-title").textContent = opts.slug ? `Preview: ${opts.slug}` : "Preview";
   save.hidden = !opts.slug;
   note.textContent = opts.slug
-    ? "Saving commits the map, default view, padding, prime meridian, world size and timeline to this slot. Drag and zoom here don't change the embed's starting view."
-    : "Maps show up here once they're deployed.";
+    ? "Saving commits the base map, default view, padding, prime meridian, world size and timeline to this slot. Drag and zoom here don't change the embed's starting view."
+    : "Base maps show up here once they're deployed.";
   load();
   dialog.showModal();
 }

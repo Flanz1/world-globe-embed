@@ -151,7 +151,7 @@ export function openEmbedDialog(t: EmbedTarget): void {
     h(
       "div",
       { className: "sw-list" },
-      ...(t.region.hasParts === false ? [] : [check("label", "Show label"), check("dim", "Dim outside the region")]),
+      ...(t.region.hasParts === false ? [] : [check("label", "Show label"), check("dim", "Dim outside the borders")]),
       check("lock", "Start locked"),
       ...(t.region.hasLegend ? [check("key", "Show legend")] : []),
       // The region's own pins (and its layers') show by themselves; this adds every other pin of the slot.
@@ -160,7 +160,7 @@ export function openEmbedDialog(t: EmbedTarget): void {
     ),
     code,
     h("p", { className: "muted small", textContent: "“Follow the page” matches the reader's light or dark setting, and the Obsidian theme's own colours once the site's publish.js sends them." }),
-    h("p", { className: "muted small", textContent: "Paste this into an Obsidian note. Changing the region's id (More… → Change id…) or deleting the region breaks this embed." }),
+    h("p", { className: "muted small", textContent: "Paste this into an Obsidian note. Changing the map's id (More… → Change id…) or deleting the map breaks this embed." }),
   );
   m.foot.append(
     copied,
@@ -180,16 +180,16 @@ export function openEmbedDialog(t: EmbedTarget): void {
 export function openDelete(id: string, onDelete: () => void, extra?: Node | null, pins = 0, routes = 0): void {
   const held = [pins ? (pins === 1 ? "pin" : `${pins} pins`) : "", routes ? (routes === 1 ? "route" : `${routes} routes`) : ""].filter(Boolean).join(" and ");
   const one = pins + routes === 1;
-  const m = modal("Delete region", "danger");
-  const input = h("input", { type: "text", autocomplete: "off", spellcheck: false, ariaLabel: "Type the region id to confirm" });
-  const btn = h("button", { type: "button", className: "danger", textContent: "Delete region", disabled: true });
+  const m = modal("Delete map", "danger");
+  const input = h("input", { type: "text", autocomplete: "off", spellcheck: false, ariaLabel: "Type the map id to confirm" });
+  const btn = h("button", { type: "button", className: "danger", textContent: "Delete map", disabled: true });
   m.body.append(
     held
-      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${held} on it in one commit. Restoring the region from Recently deleted brings ${one ? `the ${held}` : "them"} back too.`)
+      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${held} on it in one commit. Restoring the map from Recently deleted brings ${one ? `the ${held}` : "them"} back too.`)
       : h("p", {}, "This deletes ", h("code", { textContent: id }), " in one commit."),
-    h("p", { className: "error", textContent: "Embeds that show this region will stop showing it: they fall back to the plain globe with a small “Region not found” note." }),
+    h("p", { className: "error", textContent: "Embeds that show this map will stop showing it: they fall back to the plain globe with a small “Map not found” note." }),
     ...(extra ? [extra] : []),
-    h("label", {}, "Type the region's id to confirm", input),
+    h("label", {}, "Type the map's id to confirm", input),
   );
   input.addEventListener("input", () => (btn.disabled = input.value !== id));
   btn.addEventListener("click", () => {
@@ -226,7 +226,7 @@ export function sendRegion(frame: HTMLIFrameElement, region: RegionData, centre 
 /** `pinShow` is what the embed shows by default (?pins=, see preview-pins.ts regionPinShow): the region's own pins and those of its layers that start shown. */
 export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: string, pinShow = "", legends?: LegendsByMap): void {
   const m = modal(`Preview: ${region.id}`, "rpreview");
-  const frame = h("iframe", { title: "Region embed preview", className: "rp-frame" });
+  const frame = h("iframe", { title: "Map embed preview", className: "rp-frame" });
   const hasParts = polygonsOf(region.geometry).length > 0;
   const state = { view: "globe" as "globe" | "flat", label: region.label, dim: false };
   const load = () => {

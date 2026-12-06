@@ -52,7 +52,7 @@ export function createSpotBar(spot: SpotFocus, o: { snap: () => void; onHide: ()
   let shown = true;
   const snap = h("button", { type: "button", className: "ghost", textContent: "Snap to neighbour", dataset: { act: "spot-snap" }, onclick: o.snap });
   const hide = h("button", { type: "button", className: "ghost", textContent: "Hide marker", ariaPressed: "false", dataset: { act: "spot-hide" } });
-  const text = h("span", { className: "ed-spot-text", textContent: spot.text ?? (spot.kind === "gap" ? "A gap between regions." : "A thin overlap of regions.") });
+  const text = h("span", { className: "ed-spot-text", textContent: spot.text ?? (spot.kind === "gap" ? "A gap between borders." : "A thin overlap of borders.") });
   const el = h("div", { className: "ed-spot-bar", role: "group", ariaLabel: spot.kind === "gap" ? "Gap to fix" : "Sliver to fix", dataset: { spot: spot.kind } }, text, h("span", { className: "ed-spot-act" }, snap, hide));
   for (const t of ["pointerdown", "mousedown", "wheel"] as const) el.addEventListener(t, (e) => e.stopPropagation());
   hide.addEventListener("click", () => {

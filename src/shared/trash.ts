@@ -146,7 +146,7 @@ export function convertOldRegion(f: { properties?: Record<string, unknown> } & R
     }
     if (!keep.length) continue;
     if (groups.length >= GROUPS_MAX) {
-      dropped.push(...keep.map((id) => `the pin map "${id}" (the region already has ${GROUPS_MAX} layer groups)`));
+      dropped.push(...keep.map((id) => `the pin map "${id}" (the map already has ${GROUPS_MAX} layer groups)`));
       continue;
     }
     const name = g.name || (mapName(keep[0]) ?? keep[0]).trim().slice(0, GROUP_NAME_MAX) || keep[0];

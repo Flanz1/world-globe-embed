@@ -60,7 +60,7 @@ export function splitEra(current: RegionFeature, year: number, newId: string, ta
   if (isYear(p.from) && year <= p.from) return `The new era has to start after this one does (${p.from}).`;
   if (isYear(p.to) && year >= p.to) return `The new era has to start before this one ends (${p.to}).`;
   if (!REGION_ID.test(newId)) return "The id can only use lowercase letters, digits and dashes (up to 64), starting with a letter or digit.";
-  if (newId === current.id || taken.has(newId)) return `There's already a region called "${newId}".`;
+  if (newId === current.id || taken.has(newId)) return `There's already a map called "${newId}".`;
   const base = p.eraOf ?? current.id;
   const next = structuredClone(current);
   next.id = newId;
@@ -88,11 +88,11 @@ export function checkEras(regions: ReadonlyMap<string, RegionFeature>): { errors
     if (base === undefined) continue;
     const rel = `content/regions/${id}.json`;
     const b = regions.get(base);
-    if (base === id) errors.push(`${rel}: "eraOf" points at the region itself`);
+    if (base === id) errors.push(`${rel}: "eraOf" points at the map itself`);
     // A deleted base mustn't break the next deploy: the era then shows on its own.
-    else if (!b) warnings.push(`${rel}: "eraOf" points at "${base}", which doesn't exist, so it shows as a region of its own.`);
+    else if (!b) warnings.push(`${rel}: "eraOf" points at "${base}", which doesn't exist, so it shows as a map of its own.`);
     else if (b.properties.slot !== r.properties.slot) errors.push(`${rel}: "eraOf" points at "${base}", which is on slot "${b.properties.slot}", not "${r.properties.slot}"`);
-    else if (b.properties.eraOf !== undefined) errors.push(`${rel}: "eraOf" points at "${base}", which is itself an era of "${b.properties.eraOf}". Point it at "${b.properties.eraOf}" (eras all share the first region of the group)`);
+    else if (b.properties.eraOf !== undefined) errors.push(`${rel}: "eraOf" points at "${base}", which is itself an era of "${b.properties.eraOf}". Point it at "${b.properties.eraOf}" (eras all share the first map of the group)`);
   }
   return { errors, warnings };
 }

@@ -439,7 +439,7 @@ export function checkLegend(p: RegionProperties, g: RegionGeometry, where: strin
     if (p.partLegend.length !== parts)
       errors.push(`${where}: "partLegend" has ${p.partLegend.length} entr${p.partLegend.length === 1 ? "y" : "ies"} but the geometry has ${parts} part${parts === 1 ? "" : "s"}; it needs one per part`);
     p.partLegend.forEach((k, i) => {
-      if (k !== OWN_COLOUR && (k < 0 || k >= n)) errors.push(`${where}: "partLegend" entry ${i} is ${k}, but the legend has ${n} entr${n === 1 ? "y" : "ies"} (use -1 for the region's own colour)`);
+      if (k !== OWN_COLOUR && (k < 0 || k >= n)) errors.push(`${where}: "partLegend" entry ${i} is ${k}, but the legend has ${n} entr${n === 1 ? "y" : "ies"} (use -1 for the map's own colour)`);
     });
   }
   if (p.partLabelHidden && p.partLabelHidden.length !== parts)

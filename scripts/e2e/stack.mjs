@@ -64,11 +64,11 @@ try {
     await page.waitForTimeout(500);
     check(`[${view}] toggling a layer on redraws`, !before.equals(await page.locator("#globe, canvas").first().screenshot()));
     await page.screenshot({ path: path.join(OUT, `underlay-${view}.png`) });
-    check(`[${view}] the region itself has no toggle`, !(await names(page)).includes("Provinces"));
+    check(`[${view}] the map itself has no toggle`, !(await names(page)).includes("Provinces"));
     await page.locator(".rlayers label", { hasText: "Magenta layer" }).locator("input").uncheck();
     await page.locator(".rlayers label", { hasText: "Yellow layer" }).locator("input").uncheck();
     await page.waitForTimeout(200);
-    check(`[${view}] both underlays can be switched off (the region stays)`, (await checked(page)).every((c) => !c));
+    check(`[${view}] both underlays can be switched off (the map stays)`, (await checked(page)).every((c) => !c));
     check(`[${view}] no page errors`, errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
@@ -80,7 +80,7 @@ try {
   await page.goto(`${SITE}/v/${SLOT.slug}/?region=grouped&view=flat`);
   await ready(page);
   await page.waitForSelector(".rgroup", { timeout: 15000 });
-  check("a group of two regions is one section with one switch", (await page.locator(".rgroup").count()) === 1 && (await names(page)).join("|") === "Overlays" && (await checked(page)).join() === "true");
+  check("a group of two maps is one section with one switch", (await page.locator(".rgroup").count()) === 1 && (await names(page)).join("|") === "Overlays" && (await checked(page)).join() === "true");
   const keysOn = await page.locator(".rgroup-keys li").allTextContents();
   await page.setViewportSize({ width: 375, height: 700 });
   await page.waitForTimeout(300);
@@ -108,7 +108,7 @@ try {
   await ready(page);
   await page.waitForSelector(".rlayers label", { timeout: 15000 });
   const stackNames = await names(page);
-  check("?regions= with a region that has underlays: its underlays get toggles", stackNames.includes("Magenta layer") && stackNames.includes("Yellow layer"), stackNames.join("|"));
+  check("?regions= with a map that has underlays: its underlays get toggles", stackNames.includes("Magenta layer") && stackNames.includes("Yellow layer"), stackNames.join("|"));
   await page.goto(`${SITE}/v/${SLOT.slug}/?regions=provinces,landmark-disc&view=flat&under=0`);
   await ready(page);
   await page.waitForSelector(".rlayers label", { timeout: 15000 });
@@ -119,7 +119,7 @@ try {
   check("toggle=0 hides the toggles", (await page.locator(".rlayers label").count()) === 0);
   await page.goto(`${SITE}/v/${SLOT.slug}/?regions=nope,also-nope&view=flat`);
   await ready(page).catch(() => {});
-  check("unknown regions: a note, no crash", (await page.locator(".rnote").count()) > 0);
+  check("unknown maps: a note, no crash", (await page.locator(".rnote").count()) > 0);
   check("no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
 } finally {

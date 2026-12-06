@@ -15,11 +15,11 @@ export const PERMISSIONS = ["maps", "regions", "editOthers", "deleteOthers", "re
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const PERMISSION_LABELS: Record<Permission, { label: string; help: string }> = {
-  maps: { label: "Maps & slots", help: "Open the Maps & slots tab: upload or replace map images, add slots and change slot settings." },
-  regions: { label: "Create regions", help: "Draw new regions, and edit or delete the regions they created. Also manage region folders and sort regions into them." },
-  editOthers: { label: "Edit others' regions", help: "Change regions other people created." },
-  deleteOthers: { label: "Delete others' regions", help: "Delete regions other people created." },
-  renameIds: { label: "Change region ids", help: "Change a region's id (More… → Change id…). Every embed link that uses the old id stops working, so this is for administrators." },
+  maps: { label: "Base maps & slots", help: "Open the Base maps tab: upload or replace base map images, add slots and change slot settings." },
+  regions: { label: "Create maps", help: "Draw new maps, and edit or delete the maps they created. Also manage map folders and sort maps into them." },
+  editOthers: { label: "Edit others' maps", help: "Change maps other people created." },
+  deleteOthers: { label: "Delete others' maps", help: "Delete maps other people created." },
+  renameIds: { label: "Change map ids", help: "Change a map's id (More… → Change id…). Every embed link that uses the old id stops working, so this is for administrators." },
   users: { label: "Manage users", help: "Open the Users tab: add people and change what they can do (only up to their own permissions)." },
 };
 
@@ -31,8 +31,8 @@ export const PRESETS: { name: string; permissions: Permission[] }[] = [
 
 /** Short names for the one-line summary under a person's role ("Create regions, edit others'"). */
 const SHORT: Record<Permission, string> = {
-  maps: "maps & slots",
-  regions: "create regions",
+  maps: "base maps & slots",
+  regions: "create maps",
   editOthers: "edit others'",
   deleteOthers: "delete others'",
   renameIds: "change ids",
@@ -119,7 +119,7 @@ export const canTransferRegions = (perms: ReadonlySet<Permission> | null, isOwne
 export function checkIdChange(paths: { path: string; before: boolean; after: boolean }[], actor: Actor): string | null {
   if (actor.owner || actor.permissions.has("renameIds")) return null;
   const regions = paths.filter((c) => pathKind(c.path) === "region");
-  return regions.some((c) => c.before && !c.after) && regions.some((c) => !c.before && c.after) ? "You don't have permission to change a region's id." : null;
+  return regions.some((c) => c.before && !c.after) && regions.some((c) => !c.before && c.after) ? "You don't have permission to change a map's id." : null;
 }
 
 /** True when two regions differ only in who created them and the save stamps (so an ownership transfer, nothing else). */
@@ -228,27 +228,27 @@ function checkRegionChange(d: FileDiff, actor: Actor, ownerId: number): string |
   const mine = owner === actor.id;
   if (!after) {
     if (actor.owner || canDeleteRegion(actor.permissions, actor.id, owner)) return null;
-    return mine ? "You don't have permission to delete regions." : `You can't delete "${id}": someone else created it.`;
+    return mine ? "You don't have permission to delete maps." : `You can't delete "${id}": someone else created it.`;
   }
-  if (after.id !== id) return `The region in ${d.path} must have the id "${id}".`;
+  if (after.id !== id) return `The map in ${d.path} must have the id "${id}".`;
   const updatedBy = after.properties?.updatedBy;
   if (!updatedBy || updatedBy.id !== actor.id || updatedBy.login !== actor.login) return `"${id}" must be saved with updatedBy set to you (${actor.login}).`;
   if (!before) {
-    if (!actor.owner && !actor.permissions.has("regions")) return "You don't have permission to create regions.";
+    if (!actor.owner && !actor.permissions.has("regions")) return "You don't have permission to create maps.";
     const c = after.properties?.createdBy;
     if (c && mayRecordCreator(actor)) return null; // The owner may record someone else as the creator (e.g. when moving regions over, or restoring a deleted one).
-    if (!c || c.id !== actor.id || c.login !== actor.login) return `New region "${id}" must have createdBy set to you (${actor.login}).`;
+    if (!c || c.id !== actor.id || c.login !== actor.login) return `New map "${id}" must have createdBy set to you (${actor.login}).`;
     return null;
   }
   const transfer = !same(before.properties?.createdBy, after.properties?.createdBy);
   const mayTransfer = canTransferRegions(actor.permissions, actor.owner);
   // Handing a region to someone else is allowed to the owner and admins, even for regions they couldn't otherwise edit, as long as nothing else changes — but not to themselves (which would grant edit/delete access).
   if (transfer && mayTransfer && !actor.owner && !canEditRegion(actor.permissions, actor.id, owner)) {
-    if (after.properties?.createdBy?.id === actor.id) return `You can't transfer "${id}" to yourself without permission to edit others' regions.`;
+    if (after.properties?.createdBy?.id === actor.id) return `You can't transfer "${id}" to yourself without permission to edit others' maps.`;
     if (onlyOwnershipDiffers(before, after)) return null;
   }
   if (!actor.owner && !canEditRegion(actor.permissions, actor.id, owner))
-    return mine ? "You don't have permission to edit regions." : `You can't edit "${id}": someone else created it.`;
+    return mine ? "You don't have permission to edit maps." : `You can't edit "${id}": someone else created it.`;
   if (transfer && !mayTransfer) return `Only the repository owner or an admin can change who created "${id}".`;
   return null;
 }
@@ -358,7 +358,7 @@ function checkCategoriesChange(d: FileDiff, actor: Actor): string | null {
     const owner = d.regionOwners?.[id];
     if (owner === undefined) return `Can't tell whether "${id}" exists.`;
     // A leftover id of a region that was deleted: anyone may tidy it away, but nobody may reserve a new one.
-    if (owner === null && placedAfter.has(id)) return `There's no region "${id}" to put in a category.`;
+    if (owner === null && placedAfter.has(id)) return `There's no map "${id}" to put in a category.`;
   }
   return null;
 }

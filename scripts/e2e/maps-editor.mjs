@@ -282,9 +282,9 @@ await step(A, "deleting a map takes its pins, and Restore brings them back", asy
   const dlg = page.locator("dialog.danger[open]");
   await dlg.waitFor();
   check(A, "the confirmation says how many pins go with it", /and the 3 pins on it/.test(await dlg.textContent()), await dlg.locator('[data-role="delete-pins"]').textContent());
-  await page.fill('dialog input[aria-label="Type the region id to confirm"]', "atlas-two");
+  await page.fill('dialog input[aria-label="Type the map id to confirm"]', "atlas-two");
   const n0 = mock.log.length;
-  await page.click('dialog.danger[open] button:has-text("Delete region")');
+  await page.click('dialog.danger[open] button:has-text("Delete map")');
   await waitCommit(page, n0);
   const c = mock.log[n0];
   check(A, "one commit deletes the map and its pins", !onBranch("content/regions/atlas-two.json") && ["atlas-a", "atlas-b", "po-one"].every((id) => !onBranch(`content/pins/${id}.json`)) && c?.changes.length === 4, JSON.stringify(c?.changes.map((x) => x.path)));
@@ -307,14 +307,14 @@ await step(A, "someone who can't delete a pin on their map can't delete the map"
   await page.click('#r-inspector .rcard[data-region="ann-map"] [data-action="more"]');
   const n0 = mock.log.length;
   await page.locator('.rmenu[data-region="ann-map"] button:has-text("Delete")').click();
-  const dlg = page.locator("dialog[open]", { hasText: "Can't delete region" });
+  const dlg = page.locator("dialog[open]", { hasText: "Can't delete map" });
   await dlg.waitFor({ timeout: 5000 });
   check(A, "the delete is blocked, naming the pin someone else placed", /on-ann/.test(await dlg.textContent()) && /someone else placed it/.test(await dlg.textContent()) && mock.log.length === n0, await dlg.textContent());
   check(A, "no errors in the contributor's page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
 
-await step(A, "Health lists a pin of a missing map; #pins opens Regions", async () => {
+await step(A, "Health lists a pin of a missing map; #pins opens Maps", async () => {
   const { ctx, page, errors } = await openAdmin("Flanz1");
   await page.goto(`${SITE}/admin/#health`);
   await page.waitForSelector('details[data-check="missing-region"]', { timeout: 20000 });
@@ -322,7 +322,7 @@ await step(A, "Health lists a pin of a missing map; #pins opens Regions", async 
   check(A, "the missing map is listed as a problem", /orphan/.test(await g.textContent()) && /gone-map/.test(await g.textContent()));
   await page.goto(`${SITE}/admin/#pins`);
   await page.waitForSelector("#tab-regions:not([hidden])", { timeout: 15000 });
-  check(A, "#pins (an old link to the Pins tab) opens the Regions tab", (await page.locator("#tab-pins").count()) === 0 && (await page.locator('[role=tab][aria-controls="tab-pins"]').count()) === 0);
+  check(A, "#pins (an old link to the Pins tab) opens the Maps tab", (await page.locator("#tab-pins").count()) === 0 && (await page.locator('[role=tab][aria-controls="tab-pins"]').count()) === 0);
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });

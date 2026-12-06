@@ -84,7 +84,7 @@ const MAX_COMMIT_LOOKUPS = 24;
 
 const parseRegion = (text: string): Parsed<RegionFeature> => {
   const feature = JSON.parse(text) as RegionFeature;
-  if (feature?.type !== "Feature" || !feature.geometry || !feature.properties) throw new Error("not a region");
+  if (feature?.type !== "Feature" || !feature.geometry || !feature.properties) throw new Error("not a map");
   return { feature, problem: checkGeometry(feature.geometry)[0] };
 };
 
@@ -94,7 +94,7 @@ export async function loadRegions(): Promise<void> {
   // Categories are optional: if the file can't be read, regions just show uncategorized. Read alongside the regions.
   const categoriesDone = loadCategories().catch(() => {});
   const files = (await gh.listTree("content/regions")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
-  const loaded: RegionEntry[] = await loadParsed(gh, files, parsed, parseRegion, "This file isn't a valid region (broken JSON or wrong shape).");
+  const loaded: RegionEntry[] = await loadParsed(gh, files, parsed, parseRegion, "This file isn't a valid map (broken JSON or wrong shape).");
   // Linked combined regions show their linked regions as they are now (the file holds a snapshot from its last save).
   const byId = new Map(loaded.map((e) => [e.id, e]));
   for (const e of loaded) {
@@ -103,7 +103,11 @@ export async function loadRegions(): Promise<void> {
     e.linkMissing = r.missing;
     if (r.feature) e.feature = r.feature;
   }
-  if (!hasPendingSaves()) entries = loaded;
+  if (!hasPendingSaves()) {
+    entries = loaded;
+    // The list has loaded with the new ids: a renamed region no longer needs holding on to.
+    for (const id of keepPicked) if (byId.has(id)) keepPicked.delete(id);
+  }
   // The cards show a badge for pending suggestions, so draw them again once those have arrived (they may come after the first draw).
   void loadSuggestions().then(() => {
     if (!hasPendingSaves()) renderRegions();
@@ -250,7 +254,7 @@ function card(e: RegionEntry): HTMLElement {
         ? h(
             "div",
             { className: "small rlinked" },
-            h("span", { className: "badge", textContent: "linked", title: "A linked combined region: it's made of these regions as they are now. Editing it edits them; editing them changes it." }),
+            h("span", { className: "badge", textContent: "linked", title: "A linked combined map: it's made of these maps as they are now. Editing it edits them; editing them changes it." }),
             ` ${linked.join(", ")}`,
             e.linkMissing?.length ? h("span", { className: "badge warn", textContent: `missing: ${e.linkMissing.join(", ")}` }) : null,
           )
@@ -268,7 +272,7 @@ function card(e: RegionEntry): HTMLElement {
         `Slot ${p.slot} · ${countsText(e)}${vertexCount(f.geometry) ? ` · ${vertexCount(f.geometry)} vertices` : ""}${p.legend?.length ? ` · ${p.legend.length + 1} colours` : ""}`,
         datesBadge(e),
         !slot ? h("span", { className: "badge error", textContent: "slot missing" }) : null,
-        differs ? h("span", { className: "badge warn", textContent: "drawn on a different map", title: `Drawn on "${p.map}"; the slot now shows "${slot!.map}".` }) : null,
+        differs ? h("span", { className: "badge warn", textContent: "drawn on a different base map", title: `Drawn on base map "${p.map}"; the slot now shows "${slot!.map}".` }) : null,
         e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
       ),
       usageLine("region", e.id),
@@ -281,7 +285,7 @@ function card(e: RegionEntry): HTMLElement {
       { className: "actions" },
       ...editButtons(e, f, noEdit, btn),
       !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small", textContent: `${openCountFor(e.id)} comment${openCountFor(e.id) > 1 ? "s" : ""}`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
-      !canEdit(f) || !pendingFor(e.id) ? null : h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}`, title: "Waiting in the list above the regions" }),
+      !canEdit(f) || !pendingFor(e.id) ? null : h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}`, title: "Waiting in the list above the maps" }),
       btn("Preview", () => slot && openRegionPreview(regionData(f), slot, slot.title ?? map?.name ?? p.slot, ...previewPins(e.id, p))),
       h("button", { type: "button", className: "ghost", textContent: "Embed code…", title: "Choose what to show and copy the embed code", dataset: { action: "embed" }, onclick: () => openEmbedDialog({ region: { id: e.id, name: regionTitle(e), label: p.label, hasLegend: !!p.legend?.length, hasParts: polygonsOf(f.geometry).length > 0 }, slot: p.slot, slotTitle: slot?.title ?? map?.name ?? p.slot }) }),
       regionMore(e, f, map, noEdit, noDelete),
@@ -305,22 +309,22 @@ function regionWhy(e: RegionEntry, f: RegionFeature): { noEdit: string; noDelete
   const someoneElse = ownerOf(f) !== currentUser()?.id;
   const linkBlock = f.properties.linked ? linkProblem(e) : "";
   return {
-    noEdit: linkBlock ? linkBlock : canEdit(f) ? "" : someoneElse ? `${creatorName(e)} created this region, and you can't edit other people's regions.` : "You don't have permission to edit regions.",
-    noDelete: canDelete(f) ? "" : someoneElse ? `${creatorName(e)} created this region, and you can't delete other people's regions.` : "You don't have permission to delete regions.",
+    noEdit: linkBlock ? linkBlock : canEdit(f) ? "" : someoneElse ? `${creatorName(e)} created this map, and you can't edit other people's maps.` : "You don't have permission to edit maps.",
+    noDelete: canDelete(f) ? "" : someoneElse ? `${creatorName(e)} created this map, and you can't delete other people's maps.` : "You don't have permission to delete maps.",
   };
 }
 
 /** The region's More… menu (the same on its card and in its folder's list). */
 function regionMore(e: RegionEntry, f: RegionFeature, map: MapMeta | undefined, noEdit: string, noDelete: string): HTMLElement {
   const linked = f.properties.linked ?? null;
-  const noCreate = can("regions") ? "" : "You don't have permission to create regions.";
+  const noCreate = can("regions") ? "" : "You don't have permission to create maps.";
   return moreMenu(`More actions for ${e.id}`, [
     // Editors who can edit it themselves can still send a suggestion for somebody else to accept (same name as everywhere).
     canEdit(f) && can("regions") && !linked ? item("Suggest changes", () => suggest(e), "", "Draw changes and send them for somebody else to accept or decline") : null,
-    item("Rename…", () => renameRegion(e), canEdit(f) ? "" : noEdit, "Change the name shown for this region. The id and embed links stay the same"),
+    item("Rename…", () => renameRegion(e), canEdit(f) ? "" : noEdit, "Change the name shown for this map. The id and embed links stay the same"),
     item("Change id…", () => changeId(e), linkedNoRename(e, f), "Change the id that embed links use"),
     item("Duplicate", () => duplicate(e), noCreate),
-    item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act }), linked ? "A linked region has no history of its own: open the regions it combines." : ""),
+    item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act }), linked ? "A linked map has no history of its own: open the maps it combines." : ""),
     canTransfer() ? item("Transfer", () => transfer(e, f), "") : null,
     item("Delete", () => del(e), noDelete, "", true),
   ], { data: { region: e.id } });
@@ -550,7 +554,7 @@ function row(e: RegionEntry, k: Category | null): HTMLElement {
     sel.on && e.feature ? cardBox(sel, e.id, domOrder, refreshSelection, "rrow-sel") : null,
     h(
       "button",
-      { type: "button", className: "rrow-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: sel.on ? "Tick or untick this region" : "Show this region's details and actions" },
+      { type: "button", className: "rrow-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: sel.on ? "Tick or untick this map" : "Show this map's details and actions" },
       swatchOf(e),
       h("span", { className: "rrow-name", textContent: regionTitle(e), title: regionTitle(e) === e.id ? "" : `${regionTitle(e)} (${e.id})` }),
       pinnedHere ? h("span", { className: "badge rrow-pin", title: "Pinned to the top of this folder", textContent: "pinned" }) : null,
@@ -573,7 +577,7 @@ function rowSlotBadge(e: RegionEntry): HTMLElement | null {
   const slot = deps.slots().slots[p.slot];
   if (!slot) return h("span", { className: "badge error", textContent: "slot missing", title: `Slot "${p.slot}" doesn't exist any more.` });
   if (slot.map === p.map) return null;
-  return h("span", { className: "badge warn", textContent: "different map", title: `Drawn on "${p.map}"; the slot now shows "${slot.map}".` });
+  return h("span", { className: "badge warn", textContent: "different base map", title: `Drawn on base map "${p.map}"; the slot now shows "${slot.map}".` });
 }
 
 /** A folder in the list: open/close arrow, then its name (picking it shows its actions in the inspector) and count. */
@@ -585,14 +589,14 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
   const head = h(
     "div",
     { className: `rfolder-head${on ? " picked" : ""}`, draggable: edit && !sel.on },
-    sel.on ? groupBox(sel, members.filter((m) => m.feature).map((m) => m.id), `Select all regions in ${title}`, refreshSelection) : null,
+    sel.on ? groupBox(sel, members.filter((m) => m.feature).map((m) => m.id), `Select all maps in ${title}`, refreshSelection) : null,
     h("button", { type: "button", className: "rfolder-toggle", onclick: () => toggleFolder(id, el), ariaExpanded: "true", ariaLabel: `Open or close ${title}`, title: "Open or close this folder" }, h("span", { className: "rfolder-arrow", ariaHidden: "true", textContent: "▾" })),
     h(
       "button",
       { type: "button", className: "rfolder-pick", ariaPressed: String(on), dataset: { pickFolder: id }, title: "Show this folder's actions", onclick: () => pick(on ? null : { kind: "folder", id }, !on) },
       folderIcon(),
       h("span", { className: "rfolder-name", textContent: title }),
-      h("span", { className: "rcount", textContent: String(total), title: `${total} region${total === 1 ? "" : "s"}` }),
+      h("span", { className: "rcount", textContent: String(total), title: `${total} map${total === 1 ? "" : "s"}` }),
     ),
   );
   if (k) {
@@ -606,7 +610,7 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
   dropTarget(head, k ? id : null);
   const empty = !members.length && !inner.length;
   const ordered = k ? pinFirst(k, members) : members;
-  el.append(head, h("div", { className: "rfolder-body" }, ...eraOrder(ordered).map((e) => row(e, k)), ...inner, ...(empty ? [h("p", { className: "muted small rfolder-empty", textContent: k ? "Empty. Drag a region here, or use a region's Folder menu." : "" })] : [])));
+  el.append(head, h("div", { className: "rfolder-body" }, ...eraOrder(ordered).map((e) => row(e, k)), ...inner, ...(empty ? [h("p", { className: "muted small rfolder-empty", textContent: k ? "Empty. Drag a map here, or use a map's Folder menu." : "" })] : [])));
   setFolderOpen(el, forceOpen || !collapsed.has(id));
   return el;
 }
@@ -619,7 +623,7 @@ function folderInspector(id: string): HTMLElement | null {
   const noEdit = k && !canAddCategory() ? "You don't have permission to change folders." : "";
   const noOrder = canAddCategory() ? "" : "You don't have permission to reorder folders.";
   const path = k ? pathName(categories(), k.id) : title;
-  const summary = `${path === title ? "" : `${path.replace(/ › [^›]*$/, "")} › ${title} · `}${total} region${total === 1 ? "" : "s"}${subs ? `, ${subs} subfolder${subs === 1 ? "" : "s"}` : k ? ", no subfolders" : ""}`;
+  const summary = `${path === title ? "" : `${path.replace(/ › [^›]*$/, "")} › ${title} · `}${total} map${total === 1 ? "" : "s"}${subs ? `, ${subs} subfolder${subs === 1 ? "" : "s"}` : k ? ", no subfolders" : ""}`;
   const rows = (k ? pinFirst(k, members) : members).map((e) => {
     const slot = e.feature ? deps.slots().slots[e.feature.properties.slot] : undefined;
     const map = e.feature ? deps.maps().find((m) => m.id === (slot?.map ?? e.feature!.properties.map)) : undefined;
@@ -627,7 +631,7 @@ function folderInspector(id: string): HTMLElement | null {
     return h(
       "div",
       { className: "r-mini", dataset: { mini: e.id } },
-      h("button", { type: "button", className: "r-mini-name", title: "Show this region's details", onclick: () => pick({ kind: "region", id: e.id }, true) }, swatchOf(e), h("span", { textContent: regionTitle(e) })),
+      h("button", { type: "button", className: "r-mini-name", title: "Show this map's details", onclick: () => pick({ kind: "region", id: e.id }, true) }, swatchOf(e), h("span", { textContent: regionTitle(e) })),
       ...(e.feature && why ? [...editButtons(e, e.feature, why.noEdit, regionBtn), regionMore(e, e.feature, map, why.noEdit, why.noDelete)] : [h("span", { className: "badge error", textContent: "can't be read" })]),
     );
   });
@@ -647,8 +651,8 @@ function folderInspector(id: string): HTMLElement | null {
           inspBtn("Move to…", "move", () => moveFolder(k), noEdit),
           inspBtn("Delete", "delete", () => void removeCategory(k), noEdit, "ghost danger"),
         )
-      : h("p", { className: "muted small", textContent: "Regions that aren't in a folder. Move them into one with a region's Folder menu, or by dragging." }),
-    members.length ? h("h4", { className: "r-insp-h", textContent: k ? "Regions in this folder" : "Regions" }) : null,
+      : h("p", { className: "muted small", textContent: "Maps that aren't in a folder. Move them into one with a map's Folder menu, or by dragging." }),
+    members.length ? h("h4", { className: "r-insp-h", textContent: k ? "Maps in this folder" : "Maps" }) : null,
     ...rows,
   );
 }
@@ -684,9 +688,10 @@ function renderInspector(): void {
   const body = !picked ? null : picked.kind === "folder" ? folderInspector(picked.id) : regionInspector(picked.id);
   // The picked thing is gone (deleted, or filtered out of the list): nothing to show.
   // A region whose id just changed stays picked until the reload brings it under its new id (the pins or routes may load
-  // first and redraw before the regions do).
-  if (picked && !body && !(picked.kind === "region" && renamedNotes.has(picked.id))) picked = null;
-  box.replaceChildren(body ?? h("p", { className: "muted r-insp-empty", textContent: entries.length ? "Pick a folder or region to see its actions." : "" }));
+  // first and redraw before the regions do). That hold ends as soon as the region is shown, loaded or deleted.
+  if (picked?.kind === "region" && body) keepPicked.delete(picked.id);
+  if (picked && !body && !(picked.kind === "region" && keepPicked.has(picked.id))) picked = null;
+  box.replaceChildren(body ?? h("p", { className: "muted r-insp-empty", textContent: entries.length ? "Pick a folder or map to see its actions." : "" }));
   box.classList.toggle("open", !!body);
 }
 
@@ -800,7 +805,7 @@ export function renderRegions(): void {
   creatorOptions();
   for (const b of document.querySelectorAll<HTMLButtonElement>(".r-new")) {
     b.disabled = !can("regions");
-    b.title = can("regions") ? "" : "You don't have permission to create regions.";
+    b.title = can("regions") ? "" : "You don't have permission to create maps.";
   }
   $<HTMLButtonElement>("#r-combine").disabled = !can("regions");
 
@@ -829,18 +834,18 @@ export function renderRegions(): void {
   $<HTMLButtonElement>("#r-new-category").hidden = !entries.length;
   $<HTMLButtonElement>("#r-combine").hidden = !entries.length;
   $<HTMLButtonElement>("#r-new-category").disabled = !canAddCategory();
-  $<HTMLButtonElement>("#r-new-category").title = canAddCategory() ? "Add a folder to sort regions into" : "You don't have permission to create folders.";
+  $<HTMLButtonElement>("#r-new-category").title = canAddCategory() ? "Add a folder to sort maps into" : "You don't have permission to create folders.";
   const filtering = !!(q || slot || whoId != null);
   folderInfo.clear();
   let out: HTMLElement[];
-  if (entries.length && !shown.length) out = [h("p", { className: "muted", textContent: "No regions match." })];
+  if (entries.length && !shown.length) out = [h("p", { className: "muted", textContent: "No maps match." })];
   else if (!cats.length) out = eraOrder(shown).map((e) => row(e, null));
   else out = folderNodes(shown, filtering, ({ id, title, k, members, kids, total, pos }) => folder(id, title, members, k, pos, filtering, kids, total));
   $("#r-tree").replaceChildren(...out);
   const nFolders = folderInfo.size - (folderInfo.has(UNCATEGORIZED) ? 1 : 0);
   $("#r-summary").textContent = !entries.length
     ? ""
-    : `${shown.length === entries.length ? "" : `${shown.length} of `}${entries.length} region${entries.length === 1 ? "" : "s"}${cats.length ? ` in ${cats.length} folder${cats.length === 1 ? "" : "s"}` : ""} · pick ${nFolders ? "a folder or region" : "a region"} to see its actions`;
+    : `${shown.length === entries.length ? "" : `${shown.length} of `}${entries.length} map${entries.length === 1 ? "" : "s"}${cats.length ? ` in ${cats.length} folder${cats.length === 1 ? "" : "s"}` : ""} · pick ${nFolders ? "a folder or map" : "a map"} to see its actions`;
   const coll = $<HTMLButtonElement>("#r-collapse");
   coll.hidden = !cats.length;
   coll.textContent = cats.length && cats.every((k) => collapsed.has(k.id)) ? "Expand all" : "Collapse all";
@@ -848,9 +853,9 @@ export function renderRegions(): void {
   // Phones: the toolbar keeps New region and + Folder; the rest go in More….
   const click = (sel: string) => () => $<HTMLButtonElement>(sel).click();
   $("#r-more").replaceChildren(
-    moreMenu("More region actions", [
-      item($("#r-select").getAttribute("aria-pressed") === "true" ? "Stop selecting" : "Select regions", click("#r-select"), entries.length ? "" : "There are no regions yet."),
-      item("Combine regions…", click("#r-combine"), $<HTMLButtonElement>("#r-combine").disabled ? "You don't have permission to create regions." : entries.length ? "" : "There are no regions yet."),
+    moreMenu("More map actions", [
+      item($("#r-select").getAttribute("aria-pressed") === "true" ? "Stop selecting" : "Select maps", click("#r-select"), entries.length ? "" : "There are no maps yet."),
+      item("Combine maps…", click("#r-combine"), $<HTMLButtonElement>("#r-combine").disabled ? "You don't have permission to create maps." : entries.length ? "" : "There are no maps yet."),
       item("Recently deleted…", click("#r-trash")),
     ]),
   );
@@ -976,7 +981,7 @@ function suggest(e: RegionEntry): void {
 async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
   const e = entries.find((x) => x.id === s.region);
   if (!e?.feature || e.feature.properties.linked) {
-    if (await confirmBox("Region gone", `"${s.region}" doesn't exist as an editable region any more. Decline ${s.by.login}'s suggestion?`, "Decline", "Keep")) await declineSuggestion(s);
+    if (await confirmBox("Map gone", `"${s.region}" doesn't exist as an editable map any more. Decline ${s.by.login}'s suggestion?`, "Decline", "Keep")) await declineSuggestion(s);
     return;
   }
   const full = await deps.gh().suggestion(s.id);
@@ -995,9 +1000,9 @@ async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
       kind: "review",
       by: s.by.login,
       note: s.note,
-      warning: s.base === e.sha ? "" : "The region has changed since this was sent: accepting replaces the current version.",
+      warning: s.base === e.sha ? "" : "The map has changed since this was sent: accepting replaces the current version.",
       current: e.feature,
-      commitMessage: `Accept ${s.by.login}'s suggestion for region ${s.region}`,
+      commitMessage: `Accept ${s.by.login}'s suggestion for map ${s.region}`,
       accepted: () => markAccepted(s),
       decline: () => declineSuggestion(s),
     },
@@ -1013,12 +1018,14 @@ export function newRegion(slot: string): void {
 
 /** Cards of regions just given a new id carry a note about the old embeds until the page is reloaded. */
 const renamedNotes = new Map<string, string>();
+/** Ids just changed, whose region may not be in the list yet: the inspector keeps them picked until it is (or they are deleted). */
+const keepPicked = new Set<string>();
 
 /** Why the id can't be changed right now (null when it can). */
 function linkedNoRename(e: RegionEntry, f: RegionFeature): string {
-  if (!can("renameIds")) return "Only administrators can change a region's id.";
-  if (!canEdit(f) || !canDelete(f)) return canEdit(f) ? "You can't delete other people's regions, and changing an id removes the old one." : "You can't change other people's regions.";
-  if (pendingFor(e.id)) return "Decide the suggestions waiting for this region first: they would point at the old id.";
+  if (!can("renameIds")) return "Only administrators can change a map's id.";
+  if (!canEdit(f) || !canDelete(f)) return canEdit(f) ? "You can't delete other people's maps, and changing an id removes the old one." : "You can't change other people's maps.";
+  if (pendingFor(e.id)) return "Decide the suggestions waiting for this map first: they would point at the old id.";
   return "";
 }
 
@@ -1059,17 +1066,17 @@ function changeId(e: RegionEntry): void {
       h("strong", { textContent: "Embeds that use the old id will stop working." }),
       " Anything that points at ",
       h("code", { textContent: e.id }),
-      " (an iframe in an Obsidian note, a pasted link) shows the plain globe with a “Region not found” note until you change it to the new id.",
+      " (an iframe in an Obsidian note, a pasted link) shows the plain globe with a “Map not found” note until you change it to the new id.",
     ),
   );
   const usageNote = usageWarning("region", [e.id], "Change their embeds to the new id after renaming. You can still go ahead.");
   const limit = regionsPerCommit(owner) - 2;
   const tooMany =
     refs.length + pinRefs.length > limit
-      ? `${[refs.length ? plural(refs.length, "other region") : "", heldText].filter(Boolean).join(" and ")} refer to it; one save can change at most ${limit}.${pinRefs.length ? " Move some of its pins or routes to another map first." : ""}`
+      ? `${[refs.length ? plural(refs.length, "other map") : "", heldText].filter(Boolean).join(" and ")} refer to it; one save can change at most ${limit}.${pinRefs.length ? " Move some of its pins or routes to another map first." : ""}`
       : "";
   const refsNote = refs.length
-    ? h("p", { className: "muted small", dataset: { role: "rename-refs" } }, `${refs.length} other region${refs.length > 1 ? "s" : ""} refer${refs.length > 1 ? "" : "s"} to it and will be updated automatically: `, h("strong", { textContent: refs.map((x) => x.id).join(", ") }), ".")
+    ? h("p", { className: "muted small", dataset: { role: "rename-refs" } }, `${refs.length} other map${refs.length > 1 ? "s" : ""} refer${refs.length > 1 ? "" : "s"} to it and will be updated automatically: `, h("strong", { textContent: refs.map((x) => x.id).join(", ") }), ".")
     : null;
   const pinsNote = pinRefs.length ? h("p", { className: "muted small", dataset: { role: "rename-pins" }, textContent: `The ${heldText} on it ${pinRefs.length === 1 ? "moves" : "move"} to the new id in the same save.` }) : null;
   type Doc = RegionFeature | Held;
@@ -1100,9 +1107,9 @@ function changeId(e: RegionEntry): void {
         const r = refusal(d);
         if (r) {
           why = d.path.startsWith("content/pins/")
-            ? `${r} The pins on this region move with its id, so you can't change it: move that pin to another map first, or ask whoever placed it.`
+            ? `${r} The pins on this map move with its id, so you can't change it: move that pin to another map first, or ask whoever placed it.`
             : d.path.startsWith("content/routes/")
-              ? `${r} The routes on this region move with its id, so you can't change it: move that route to another map first, or ask whoever drew it.`
+              ? `${r} The routes on this map move with its id, so you can't change it: move that route to another map first, or ask whoever drew it.`
               : r;
           break;
         }
@@ -1124,7 +1131,7 @@ function changeId(e: RegionEntry): void {
     m.close();
     const oldId = e.id;
     void deps.act(`Changing the id of ${oldId} to ${id}…`, async () => {
-      const sha = await gh.commit(`Change region id ${oldId} to ${id}`, async () => {
+      const sha = await gh.commit(`Change map id ${oldId} to ${id}`, async () => {
         const cur = JSON.parse((await gh.readFile(e.path)).text) as RegionFeature;
         const referring: { path: string; feature: RegionFeature }[] = [];
         for (const x of refs) referring.push({ path: x.path, feature: JSON.parse((await gh.readFile(x.path)).text) as RegionFeature });
@@ -1145,6 +1152,7 @@ function changeId(e: RegionEntry): void {
       } catch {
         /* no folders file, or it couldn't be updated: the region just shows as uncategorized */
       }
+      keepPicked.add(id);
       renamedNotes.set(id, `Renamed from ${oldId}: update embeds that use the old id (v/${f.properties.slot}/?region=${oldId}).`);
       // The inspector follows the region to its new id.
       if (picked?.kind === "region" && picked.id === oldId) picked = { kind: "region", id };
@@ -1184,9 +1192,9 @@ function duplicate(e: RegionEntry): void {
 export function openCombine(): void {
   // A map with no parts (it only holds pins) has nothing to combine.
   const usable = entries.filter((e) => e.feature && !e.problem && polygonsOf(e.feature.geometry).length).sort((a, b) => a.id.localeCompare(b.id));
-  const m = modal("Combine regions", "combine-dlg");
+  const m = modal("Combine maps", "combine-dlg");
   if (usable.length < 2) {
-    m.body.append(h("p", { textContent: "You need at least two regions to combine." }));
+    m.body.append(h("p", { textContent: "You need at least two maps to combine." }));
     m.foot.append(h("button", { type: "button", textContent: "OK", onclick: m.close }));
     return;
   }
@@ -1195,7 +1203,7 @@ export function openCombine(): void {
   const taken = new Set(entries.map((x) => x.id));
   let nameTouched = false;
   let base: RegionBase | null = null;
-  const nameIn = h("input", { type: "text", maxLength: NAME_MAX, autocomplete: "off", ariaLabel: "Name of the new region", name: "combine-name" });
+  const nameIn = h("input", { type: "text", maxLength: NAME_MAX, autocomplete: "off", ariaLabel: "Name of the new map", name: "combine-name" });
   nameIn.addEventListener("input", () => ((nameTouched = true), update()));
   const idNote = h("p", { className: "muted small", dataset: { role: "combine-id" } });
   const autoId = randomId("region", taken);
@@ -1207,14 +1215,14 @@ export function openCombine(): void {
   const keepLinked = h("input", { type: "checkbox", checked: true, name: "keep-linked" });
   keepLinked.addEventListener("change", () => update());
   // Search, creator filter and sorting work like the Regions list; regions sit in their folders.
-  const qIn = h("input", { type: "search", placeholder: "Name, id or creator", autocomplete: "off", ariaLabel: "Search regions", dataset: { role: "combine-search" } });
+  const qIn = h("input", { type: "search", placeholder: "Name, id or creator", autocomplete: "off", ariaLabel: "Search maps", dataset: { role: "combine-search" } });
   const whoSel = h("select", { ariaLabel: "Created by", dataset: { role: "combine-creator" } });
   whoSel.append(
     h("option", { value: "", textContent: "Anyone" }),
     h("option", { value: "me", textContent: "Me" }),
     ...creatorChoices(usable.map(filterable), currentUser()?.id).map(([id, name]) => h("option", { value: String(id), textContent: name })),
   );
-  const sortSel = h("select", { ariaLabel: "Sort regions", dataset: { role: "combine-sort" } });
+  const sortSel = h("select", { ariaLabel: "Sort maps", dataset: { role: "combine-sort" } });
   sortSel.append(...[["name", "Id"], ["updated", "Last updated"], ["created", "Newest first"], ["creator", "Creator"]].map(([v, t]) => h("option", { value: v, textContent: t })));
   const closed = new Set<string>();
   const list = h("div", { className: "combine-list" });
@@ -1228,7 +1236,7 @@ export function openCombine(): void {
       if (!box.checked && i >= 0) picked.splice(i, 1);
       update();
     });
-    return h("label", { className: "check" }, box, swatch(safeColor(p.color)), h("span", { textContent: e.id }), h("span", { className: "muted small", textContent: ` slot ${p.slot} · map ${p.map}` }));
+    return h("label", { className: "check" }, box, swatch(safeColor(p.color)), h("span", { textContent: e.id }), h("span", { className: "muted small", textContent: ` slot ${p.slot} · base map ${p.map}` }));
   };
 
   function renderList(): void {
@@ -1251,7 +1259,7 @@ export function openCombine(): void {
       return d;
     };
     let out: HTMLElement[];
-    if (!shown.length) out = [h("p", { className: "muted small", textContent: "No regions match." })];
+    if (!shown.length) out = [h("p", { className: "muted small", textContent: "No maps match." })];
     else if (!categories().categories.length) out = shown.map(row);
     else out = folderNodes(shown, filtering, ({ id, title, members, kids, total }) => group(id, title, members.map(row), kids, total));
     list.replaceChildren(...out);
@@ -1275,15 +1283,15 @@ export function openCombine(): void {
         className: maps.size > 1 ? "warn small" : "muted small",
         textContent:
           maps.size > 1
-            ? "These regions were drawn on different maps. Pick the map the new region goes on: areas from the other maps are copied as they are and only line up if the maps share the same layout."
-            : "These regions are on different slots. Pick the slot the new region goes on.",
+            ? "These maps were drawn on different base maps. Pick the base map the new map goes on: areas from the other base maps are copied as they are and only line up if the base maps share the same layout."
+            : "These maps are on different slots. Pick the slot the new map goes on.",
       }),
       ...bases.map((b) =>
         h(
           "label",
           { className: "check" },
           h("input", { type: "radio", name: "combine-base", checked: !!base && baseKey(b) === baseKey(base), onchange: () => ((base = b), update()) }),
-          `Slot ${b.slot}, map ${b.map}`,
+          `Slot ${b.slot}, base map ${b.map}`,
           h("span", { className: "muted small", textContent: ` (${b.ids.join(", ")})` }),
         ),
       ),
@@ -1292,7 +1300,7 @@ export function openCombine(): void {
     const id = slugify(nameIn.value) ? uniqueId(nameIn.value, taken) : autoId;
     idNote.textContent = sources.length ? `Id: ${id} · set when you save, then permanent` : "";
     const problems: string[] = [];
-    if (sources.length < 2) problems.push("Tick at least two regions.");
+    if (sources.length < 2) problems.push("Tick at least two maps.");
     if (base && sources.length >= 2 && !deps.slots().slots[base.slot]) problems.push(`The slot "${base.slot}" doesn't exist any more.`);
     const r = sources.length >= 2 && base ? combineRegions(sources, { id: REGION_ID.test(id) ? id : "combined", base }) : null;
     if (r) problems.push(...r.errors);
@@ -1305,7 +1313,7 @@ export function openCombine(): void {
     const why = togetherProblem(picked);
     together.disabled = !!why;
     together.title = why;
-    togetherWhy.textContent = sources.length >= 2 ? (why || "Edit together: open these regions in one editor; saving writes the changes back to each of them.") : "";
+    togetherWhy.textContent = sources.length >= 2 ? (why || "Edit together: open these maps in one editor; saving writes the changes back to each of them.") : "";
     out.replaceChildren(
       ...problems.map((t) => h("p", { className: sources.length < 2 ? "muted small" : "error small", textContent: t })),
       ...(r?.notes ?? []).map((t) => h("p", { className: "warn small", textContent: t })),
@@ -1339,15 +1347,15 @@ export function openCombine(): void {
     h("p", {
       className: "small",
       textContent:
-        "Tick the regions to combine. Combine makes one new region from them, which opens in the editor for you to check and save. Kept linked, it stays made of the originals: editing it edits them and editing them changes it. Unlinked, it's a separate copy. Edit together just opens the regions in one editor without making anything new. The first region you tick sets the main colour.",
+        "Tick the maps to combine. Combine makes one new map from them, which opens in the editor for you to check and save. Kept linked, it stays made of the originals: editing it edits them and editing them changes it. Unlinked, it's a separate copy. Edit together just opens the maps in one editor without making anything new. The first map you tick sets the main colour.",
     }),
     filterRow,
     list,
-    h("label", {}, "New region name ", nameIn),
+    h("label", {}, "New map name ", nameIn),
     idNote,
     h(
       "label",
-      { className: "check", title: "The new region is made of the ticked regions as they are now: editing it edits them, and editing them changes it. Untick for a separate copy." },
+      { className: "check", title: "The new map is made of the ticked maps as they are now: editing it edits them, and editing them changes it. Untick for a separate copy." },
       keepLinked,
       "Keep linked to the originals (edits go both ways)",
     ),
@@ -1361,13 +1369,13 @@ export function openCombine(): void {
 
 /** Why the picked regions can't be edited together, or "". */
 function togetherProblem(picked: readonly RegionEntry[], max = MAX_LIVE): string {
-  if (picked.length < 2) return "Tick at least two regions.";
-  if (picked.length > max) return `At most ${max} regions can be ${max === LINKED_MAX ? "linked" : "edited together"}.`;
+  if (picked.length < 2) return "Tick at least two maps.";
+  if (picked.length > max) return `At most ${max} maps can be ${max === LINKED_MAX ? "linked" : "edited together"}.`;
   const linkedOnes = picked.filter((e) => e.feature?.properties.linked).map((e) => e.id);
-  if (linkedOnes.length) return `${linkedOnes.join(", ")} ${linkedOnes.length > 1 ? "are linked regions" : "is a linked region"}: tick the regions ${linkedOnes.length > 1 ? "they link" : "it links"} instead.`;
+  if (linkedOnes.length) return `${linkedOnes.join(", ")} ${linkedOnes.length > 1 ? "are linked maps" : "is a linked map"}: tick the maps ${linkedOnes.length > 1 ? "they link" : "it links"} instead.`;
   const no = picked.filter((e) => !e.feature || !canEdit(e.feature)).map((e) => e.id);
   if (no.length) return `You can't edit ${no.join(", ")}, so ${no.length > 1 ? "they" : "it"} can't be edited together with the others.`;
-  if (new Set(picked.map((e) => e.feature!.properties.slot)).size > 1) return "Only regions on the same slot can be edited together.";
+  if (new Set(picked.map((e) => e.feature!.properties.slot)).size > 1) return "Only maps on the same slot can be edited together.";
   const slot = picked[0].feature!.properties.slot;
   if (!deps.slots().slots[slot]) return `The slot "${slot}" doesn't exist any more.`;
   return "";
@@ -1401,7 +1409,7 @@ function linkProblem(e: RegionEntry): string {
   const f = e.feature;
   if (!f || !canEdit(f)) return "";
   const ids = (f.properties.linked ?? []).filter((id) => !e.linkMissing?.includes(id));
-  if (!ids.length) return "None of the regions this links exist any more.";
+  if (!ids.length) return "None of the maps this links exist any more.";
   const no = ids.filter((id) => {
     const x = entries.find((y) => y.id === id)?.feature;
     return !x || !canEdit(x);
@@ -1442,7 +1450,7 @@ async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> {
   const go = h("button", { type: "button", textContent: "Transfer", disabled: true });
   select.addEventListener("change", () => (go.disabled = Number(select.value) === now));
   m.body.append(
-    h("p", {}, "Choose who created ", h("code", { textContent: e.id }), ". They become its owner: they can edit and delete it as their own. Nothing else about the region changes."),
+    h("p", {}, "Choose who created ", h("code", { textContent: e.id }), ". They become its owner: they can edit and delete it as their own. Nothing else about the map changes."),
     h("label", {}, "Creator", select),
   );
   go.addEventListener("click", () => {
@@ -1450,7 +1458,7 @@ async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> {
     if (!to) return;
     m.close();
     void deps.act(`Transferring ${e.id} to ${to.login}…`, () =>
-      deps.gh().commit(`Transfer region ${e.id} to ${to.login}`, async () => {
+      deps.gh().commit(`Transfer map ${e.id} to ${to.login}`, async () => {
         const cur = await deps.gh().readFile(e.path);
         const r = JSON.parse(cur.text) as RegionFeature;
         r.properties.createdBy = to;
@@ -1481,7 +1489,7 @@ function undoDelete(e: RegionEntry, pins: { path: string; feature: Held }[] = []
     return t ? [{ path: x.path, content: t }] : [];
   });
   void optimistic({
-    label: `Restore region ${e.id}`,
+    label: `Restore map ${e.id}`,
     check: () => refusal({ path: e.path, before: null, after: text }) ?? pinFiles.map((x) => refusal({ path: x.path, before: null, after: x.content })).find(Boolean) ?? null,
     apply: () => {
       const before = entries;
@@ -1490,7 +1498,7 @@ function undoDelete(e: RegionEntry, pins: { path: string; feature: Held }[] = []
     },
     undo: (before) => void (entries = before),
     render: renderRegions,
-    commit: () => deps.gh().commit(`Restore region ${e.id}${pinFiles.length ? ` and ${heldCount(pinFiles)}` : ""}`, async () => [{ path: e.path, content: text }, ...pinFiles]),
+    commit: () => deps.gh().commit(`Restore map ${e.id}${pinFiles.length ? ` and ${heldCount(pinFiles)}` : ""}`, async () => [{ path: e.path, content: text }, ...pinFiles]),
   });
 }
 
@@ -1512,23 +1520,24 @@ function del(e: RegionEntry): void {
   // The region's own pins and routes go with it, in the same save (Restore puts them back together).
   const pins = heldOf(e.id);
   const blocked = pinsDeleteProblem(e.id, pins, perCommit() - 1);
-  if (blocked) return alertBox("Can't delete region", blocked);
+  if (blocked) return alertBox("Can't delete map", blocked);
   openDelete(
     e.id,
     () => {
       void optimistic({
-        label: `Delete region ${e.id}`,
+        label: `Delete map ${e.id}`,
         check: () => refusal({ path: e.path, before: e.feature ? serialize(e.feature) : "", after: null }) ?? (pinsDeleteProblem(e.id, pins, perCommit() - 1) || null),
         apply: () => {
           const before = entries;
           entries = entries.filter((x) => x.id !== e.id);
-          if (e.feature) showSnackbar(`Deleted region ${e.id}${pins.length ? ` and ${heldCount(pins)}` : ""}`, { label: "Undo", run: () => undoDelete(e, pins) });
+          keepPicked.delete(e.id);
+          if (e.feature) showSnackbar(`Deleted map ${e.id}${pins.length ? ` and ${heldCount(pins)}` : ""}`, { label: "Undo", run: () => undoDelete(e, pins) });
           return before;
         },
         undo: (before) => void (entries = before),
         render: renderRegions,
         commit: () =>
-          deps.gh().commit(`Delete region ${e.id}${pins.length ? ` and its ${heldCount(pins)}` : ""}`, async () => [
+          deps.gh().commit(`Delete map ${e.id}${pins.length ? ` and its ${heldCount(pins)}` : ""}`, async () => [
             { path: e.path, content: "", delete: true },
             ...pins.map((x) => ({ path: x.path, content: "", delete: true })),
           ]),
@@ -1555,7 +1564,7 @@ const refreshSelection = (): void => {
 const domOrder = screenOrder(() => document, "#r-tree .rrow[data-region]:not(.broken)", "region");
 const byIds = (ids: string[]): RegionEntry[] => entriesFor(ids, (id) => entries.find((x) => x.id === id));
 const perCommit = (): number => regionsPerCommit(!!currentUser()?.owner);
-const nameOf = (part: RegionEntry[]) => nameOfMany(part, "region", (e) => e.id);
+const nameOf = (part: RegionEntry[]) => nameOfMany(part, "map", (e) => e.id);
 
 function setSelecting(on: boolean): void {
   sel.setMode(on);
@@ -1586,7 +1595,7 @@ function renameRegion(e: RegionEntry): void {
   const f = e.feature;
   if (!f) return;
   nameDialog({
-    title: "Rename region",
+    title: "Rename map",
     label: "Name",
     initial: f.properties.name?.trim() ?? "",
     placeholder: nameFromId(e.id),
@@ -1598,7 +1607,7 @@ function renameRegion(e: RegionEntry): void {
 }
 
 async function saveName(e: RegionEntry, name: string): Promise<void> {
-  const message = name ? `Rename region ${e.id} to "${name}"` : `Clear the name of region ${e.id}`;
+  const message = name ? `Rename map ${e.id} to "${name}"` : `Clear the name of map ${e.id}`;
   await optimistic({
     label: message,
     check: () => refusal({ path: e.path, before: serialize(e.feature!), after: serialize(withName(e.feature!, name)) }),
@@ -1615,11 +1624,11 @@ async function saveName(e: RegionEntry, name: string): Promise<void> {
 }
 
 const bulkWhy = {
-  move: () => (!can("regions") ? "You don't have permission to create regions." : categories().categories.length ? "" : "There are no folders yet: add one with + Folder first."),
+  move: () => (!can("regions") ? "You don't have permission to create maps." : categories().categories.length ? "" : "There are no folders yet: add one with + Folder first."),
   colour: (ids: string[]) =>
-    blockedList("region", "change the colour of", ids.filter((id) => { const f = byIds([id])[0]?.feature; return !f || !!f.properties.linked || !canEdit(f); })),
+    blockedList("map", "change the colour of", ids.filter((id) => { const f = byIds([id])[0]?.feature; return !f || !!f.properties.linked || !canEdit(f); })),
   delete: (ids: string[]) => {
-    const no = blockedList("region", "delete", ids.filter((id) => { const f = byIds([id])[0]?.feature; return !f || !canDelete(f); }));
+    const no = blockedList("map", "delete", ids.filter((id) => { const f = byIds([id])[0]?.feature; return !f || !canDelete(f); }));
     if (no) return no;
     // Their own pins and routes go with them: one that this person may not delete blocks its region.
     const held = ids.map((id) => pinsDeleteProblem(id, heldOf(id), perCommit() - 1)).find(Boolean);
@@ -1629,19 +1638,19 @@ const bulkWhy = {
 
 function bulkMove(ids: string[]): void {
   const cats = categories().categories;
-  bulkMoveDialog({ title: "Move to folder", ids, noun: "region", where: "folder", field: "bulk-folder", none: "Uncategorized (no folder)", options: cats.map((k) => [k.id, pathName(categories(), k.id)]), perSave: 24, run: (folder) => void moveRegions(ids, folder || null) });
+  bulkMoveDialog({ title: "Move to folder", ids, noun: "map", where: "folder", field: "bulk-folder", none: "Uncategorized (no folder)", options: cats.map((k) => [k.id, pathName(categories(), k.id)]), perSave: 24, run: (folder) => void moveRegions(ids, folder || null) });
 }
 
 function bulkColour(ids: string[]): void {
   const m = modal("Change colour");
   const first = byIds(ids)[0]?.feature?.properties.color;
   const input = h("input", { type: "color", value: hex6(typeof first === "string" && REGION_COLOR.test(first) ? first : "#888888"), ariaLabel: "New colour", dataset: { field: "bulk-colour" } });
-  const go = h("button", { type: "button", textContent: `Change ${plural(ids.length, "region")}`, dataset: { action: "confirm-bulk-colour" } });
+  const go = h("button", { type: "button", textContent: `Change ${plural(ids.length, "map")}`, dataset: { action: "confirm-bulk-colour" } });
   go.addEventListener("click", () => {
     m.close();
     void recolour(ids, input.value.toLowerCase());
   });
-  m.body.append(h("p", { className: "muted small", textContent: `Sets the main colour of ${plural(ids.length, "region")} in one save. Parts that have their own colour keep it.` }), h("label", {}, "Colour ", input));
+  m.body.append(h("p", { className: "muted small", textContent: `Sets the main colour of ${plural(ids.length, "map")} in one save. Parts that have their own colour keep it.` }), h("label", {}, "Colour ", input));
   m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
   input.focus();
 }
@@ -1657,12 +1666,13 @@ const recolour = (ids: string[], color: string): Promise<void> =>
 
 function bulkDelete(ids: string[]): void {
   const held = ids.flatMap((id) => heldOf(id));
-  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: `They fall back to the plain globe with a small “Region not found” note.${held.length ? ` The ${heldCount(held)} on them ${held.length === 1 ? "is" : "are"} deleted with them.` : ""}`, run: removeMany, extra: usageWarning("region", ids, "Their embeds fall back to the plain globe. You can still go ahead.") });
+  bulkDeleteDialog({ ids, noun: "map", perSave: perCommit(), effect: `They fall back to the plain globe with a small “Map not found” note.${held.length ? ` The ${heldCount(held)} on them ${held.length === 1 ? "is" : "are"} deleted with them.` : ""}`, run: removeMany, extra: usageWarning("region", ids, "Their embeds fall back to the plain globe. You can still go ahead.") });
 }
 
 /** Deleting regions takes their own pins and routes along, in the same save. */
-const removeMany = (ids: string[]): Promise<void> =>
-  saveInBatches<RegionFeature, RegionEntry>({
+const removeMany = (ids: string[]): Promise<void> => {
+  for (const id of ids) keepPicked.delete(id);
+  return saveInBatches<RegionFeature, RegionEntry>({
     ...batches,
     all: byIds(ids),
     size: perCommit(),
@@ -1671,6 +1681,7 @@ const removeMany = (ids: string[]): Promise<void> =>
     verb: "delete",
     along: (e) => heldOf(e.id).map((x) => ({ path: x.path, text: serialize(x.feature) })),
   });
+}
 
 export function initRegions(d: RegionsDeps): void {
   deps = d;
@@ -1694,7 +1705,7 @@ export function initRegions(d: RegionsDeps): void {
   });
   bar = selectionBar(
     sel,
-    "region",
+    "map",
     [
       { text: "Move to folder…", action: "bulk-move", why: bulkWhy.move, run: bulkMove },
       { text: "Change colour…", action: "bulk-colour", why: bulkWhy.colour, run: bulkColour },

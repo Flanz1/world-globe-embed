@@ -120,13 +120,13 @@ try {
   for (const view of ["flat", "globe"]) {
     /* ═════════════ 1. A region shows its own pins ═════════════ */
     const G = `own pins [${view}]`;
-    await step(G, "region embed", async () => {
+    await step(G, "map embed", async () => {
       const { ctx, page, log } = await open("region=landmark-disc", view, { pins: 2 });
-      check(G, "a region embed shows its own pins with no ?pins=, and not the slot's other pins", same(await allPins(page), ["Isle Harbour", "Standing Stones"]), (await allPins(page)).join(", "));
+      check(G, "a map embed shows its own pins with no ?pins=, and not the slot's other pins", same(await allPins(page), ["Isle Harbour", "Standing Stones"]), (await allPins(page)).join(", "));
       check(G, "…both visible", same(await shownPins(page), ["Isle Harbour", "Standing Stones"]));
       const c = await centreOf(page, "Isle Harbour");
       check(G, "…the pin sits on the disc it marks (the middle of the stage)", !!c && Math.hypot(c[0] - 450, c[1] - 260) < 70, JSON.stringify(c));
-      check(G, "the region's pinLegend words title the legend", (await page.locator(".wpl-head").textContent()) === "Isle places", await page.locator(".wpl-head").textContent());
+      check(G, "the map's pinLegend words title the legend", (await page.locator(".wpl-head").textContent()) === "Isle places", await page.locator(".wpl-head").textContent());
       const chips = await page.locator(".wpl-chip").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
       check(G, "…and name the kinds", chips.some((t) => t.startsWith("Harbour,")) && chips.some((t) => t.startsWith("Old stones,")), chips.join(" | "));
       await page.screenshot({ path: path.join(OUT, `own-${view}.png`) });
@@ -141,10 +141,10 @@ try {
       check(G, "?pins=1 shows every pin of the slot", (await allPins(all.page)).length === PINS.length);
       await all.ctx.close();
       const other = await open("region=landmark-disc&pins=pins-only", view, { pins: 3 });
-      check(G, "?pins=<region id> shows the pins of that region (and not the region's own)", same(await allPins(other.page), ["Pins Only A", "Pins Only B", "Pins Only C"]), (await allPins(other.page)).join(", "));
+      check(G, "?pins=<region id> shows the pins of that map (and not the map's own)", same(await allPins(other.page), ["Pins Only A", "Pins Only B", "Pins Only C"]), (await allPins(other.page)).join(", "));
       await other.ctx.close();
       const mixed = await open("region=landmark-disc&pins=pins-only,region:solo,battle", view, { pins: 5 });
-      check(G, "…a list mixes region ids, region:<id> and kinds", same(await allPins(mixed.page), ["B Pin", "Pins Only A", "Pins Only B", "Pins Only C", "Solo Pin"]), (await allPins(mixed.page)).join(", "));
+      check(G, "…a list mixes map ids, map:<id> and kinds", same(await allPins(mixed.page), ["B Pin", "Pins Only A", "Pins Only B", "Pins Only C", "Solo Pin"]), (await allPins(mixed.page)).join(", "));
       await mixed.ctx.close();
     });
 
@@ -152,14 +152,14 @@ try {
     const P = `pins only [${view}]`;
     await step(P, "several pins", async () => {
       const { ctx, page, log } = await open("region=pins-only", view, { pins: 3, settle: 2000 });
-      check(P, "the embed loads and shows no 'Region not found'", (await page.locator(".rnote").count()) === 0);
+      check(P, "the embed loads and shows no 'Map not found'", (await page.locator(".rnote").count()) === 0);
       check(P, "its own pins are shown by default", same(await allPins(page), ["Pins Only A", "Pins Only B", "Pins Only C"]));
       const cs = await Promise.all(["Pins Only A", "Pins Only B", "Pins Only C"].map((n) => centreOf(page, n)));
       const on = cs.every((c) => c && c[0] > 0 && c[0] < 900 && c[1] > 0 && c[1] < 520);
       check(P, "the view is framed on them: every pin is on screen", on, JSON.stringify(cs));
       const mean = [cs.reduce((a, c) => a + c[0], 0) / 3, cs.reduce((a, c) => a + c[1], 0) / 3];
       check(P, "…around the middle of the stage", Math.hypot(mean[0] - 450, mean[1] - 260) < 150, JSON.stringify(mean));
-      check(P, "the legend carries the region's pinLegend title", (await page.locator(".wpl-head").textContent()) === "Our places", await page.locator(".wpl-head").textContent());
+      check(P, "the legend carries the map's pinLegend title", (await page.locator(".wpl-head").textContent()) === "Our places", await page.locator(".wpl-head").textContent());
       await page.screenshot({ path: path.join(OUT, `pins-only-${view}.png`) });
       // The view lock and a click on the map must not throw on a region without parts.
       await page.locator("#btn-lock").click();
@@ -195,16 +195,16 @@ try {
     const L = `layers [${view}]`;
     await step(L, "switches", async () => {
       const { ctx, page, log } = await open("region=host", view, { pins: 3 });
-      check(L, "the region's own pins and its layers' pins show by default", same(await shownPins(page), ["A Pin", "B Pin", "Host Pin"]), (await shownPins(page)).join(", "));
+      check(L, "the map's own pins and its layers' pins show by default", same(await shownPins(page), ["A Pin", "B Pin", "Host Pin"]), (await shownPins(page)).join(", "));
       await page.waitForSelector(".rlayers label", { timeout: 15000 });
       const sw = (name) => page.locator(".rlayers label", { hasText: name }).locator("input");
       await sw("Layer B").uncheck();
       await page.waitForTimeout(400);
-      check(L, "switching a layer group off hides its region's pins with its borders", same(await shownPins(page), ["A Pin", "Host Pin"]), (await shownPins(page)).join(", "));
+      check(L, "switching a layer group off hides its map's pins with its borders", same(await shownPins(page), ["A Pin", "Host Pin"]), (await shownPins(page)).join(", "));
       await page.screenshot({ path: path.join(OUT, `layer-off-${view}.png`) });
       await sw("Layer A").uncheck();
       await page.waitForTimeout(400);
-      check(L, "…the region's own pins stay (they need no switch of their own)", same(await shownPins(page), ["Host Pin"]), (await shownPins(page)).join(", "));
+      check(L, "…the map's own pins stay (they need no switch of their own)", same(await shownPins(page), ["Host Pin"]), (await shownPins(page)).join(", "));
       await sw("Layer B").check();
       await sw("Layer A").check();
       await page.waitForTimeout(400);
@@ -238,7 +238,7 @@ try {
     const S = `stacked [${view}]`;
     await step(S, "own pins of each", async () => {
       const { ctx, page, log } = await open("regions=landmark-disc,pins-only", view, { pins: 5 });
-      check(S, "?regions= shows each stacked region's own pins (and not the slot's others)", same(await allPins(page), ["Isle Harbour", "Pins Only A", "Pins Only B", "Pins Only C", "Standing Stones"]), (await allPins(page)).join(", "));
+      check(S, "?regions= shows each stacked map's own pins (and not the slot's others)", same(await allPins(page), ["Isle Harbour", "Pins Only A", "Pins Only B", "Pins Only C", "Standing Stones"]), (await allPins(page)).join(", "));
       const none = await open("regions=nothing,far&pins=0", view);
       check(S, "…?pins=0 still turns them off", (await allPins(none.page)).length === 0);
       await none.ctx.close();
@@ -254,17 +254,17 @@ try {
   /* ═════════════ 5. The build ═════════════ */
   await step("build", "files", async () => {
     const pins = JSON.parse(readFileSync(path.join(DIST, "pins", `${SLOT.slug}.json`), "utf8"));
-    check("build", "the pins file carries each pin's region", pins.pins.find((p) => p.id === "a-pin")?.region === "layer-a" && pins.pins.find((p) => p.id === "elsewhere")?.region === "far");
+    check("build", "the pins file carries each pin's map", pins.pins.find((p) => p.id === "a-pin")?.region === "layer-a" && pins.pins.find((p) => p.id === "elsewhere")?.region === "far");
     check("build", "…and the names of the maps, for the cards", pins.regions?.some((r) => r.id === "landmark-disc" && r.name === "Magenta Isle"), JSON.stringify(pins.regions));
     const empty = JSON.parse(readFileSync(path.join(DIST, "regions", "pins-only.json"), "utf8"));
-    check("build", "an empty region's file has no parts", empty.geometry.type === "MultiPolygon" && empty.geometry.coordinates.length === 0 && !empty.parts);
+    check("build", "an empty map's file has no parts", empty.geometry.type === "MultiPolygon" && empty.geometry.coordinates.length === 0 && !empty.parts);
     check("build", "…and no facts file (nothing to measure)", !existsSync(path.join(DIST, "facts", "pins-only.json")) && existsSync(path.join(DIST, "facts", "host.json")));
     const html = readFileSync(path.join(DIST, "v", SLOT.slug, "index.html"), "utf8");
     const idx = JSON.parse(/<script type="application\/json" id="wge-data">(.*?)<\/script>/s.exec(html)[1]).regions;
-    check("build", "the index lists the regions whose own pins show with a region", same(idx.host.rp, ["host", "layer-a", "layer-b"]) && same(idx["landmark-disc"].rp, ["landmark-disc"]) && idx["pins-only"].rp?.[0] === "pins-only", JSON.stringify([idx.host.rp, idx["pins-only"].rp]));
+    check("build", "the index lists the maps whose own pins show with a map", same(idx.host.rp, ["host", "layer-a", "layer-b"]) && same(idx["landmark-disc"].rp, ["landmark-disc"]) && idx["pins-only"].rp?.[0] === "pins-only", JSON.stringify([idx.host.rp, idx["pins-only"].rp]));
     const lo = idx["layers-only"].b;
     check("build", "a map of layers only is framed on its layers, not the whole slot", lo[0] >= 120 && lo[2] <= 160 && lo[1] >= 10 && lo[3] <= 50, JSON.stringify(lo));
-    check("build", "a region's pinLegend goes into the index under its own id", idx["landmark-disc"].pl?.["landmark-disc"]?.title === "Isle places", JSON.stringify(idx["landmark-disc"].pl));
+    check("build", "a map's pinLegend goes into the index under its own id", idx["landmark-disc"].pl?.["landmark-disc"]?.title === "Isle places", JSON.stringify(idx["landmark-disc"].pl));
   });
 } finally {
   await browser.close();

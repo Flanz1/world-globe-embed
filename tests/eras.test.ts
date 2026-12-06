@@ -98,9 +98,9 @@ describe("validation", () => {
     const r = checkEras(m);
     expect(r.errors.join("\n")).toMatch(/chain\.json: "eraOf" points at "era", which is itself an era of "base"/);
     expect(r.errors.join("\n")).toMatch(/far\.json: "eraOf" points at "base", which is on slot "s", not "t"/);
-    expect(r.errors.join("\n")).toMatch(/self\.json: "eraOf" points at the region itself/);
+    expect(r.errors.join("\n")).toMatch(/self\.json: "eraOf" points at the map itself/);
     expect(r.errors).toHaveLength(3);
-    expect(r.warnings).toEqual(['content/regions/orphan.json: "eraOf" points at "gone", which doesn\'t exist, so it shows as a region of its own.']);
+    expect(r.warnings).toEqual(['content/regions/orphan.json: "eraOf" points at "gone", which doesn\'t exist, so it shows as a map of its own.']);
   });
 
   it("validates dates, eras and the slot timeline in content/", () => {

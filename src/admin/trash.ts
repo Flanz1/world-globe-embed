@@ -65,7 +65,7 @@ export function openTrash(o: TrashOptions): void {
   const m = modal("Recently deleted", "history");
   const status = h("p", { className: "muted small", textContent: "Loading…" });
   const list = h("ul", { className: "hist-list", ariaLabel: "Recently deleted" });
-  m.body.append(h("p", { className: "muted small", textContent: `Deleted regions, map pins and routes can be restored for ${TRASH_DAYS} days. After that they are gone for good from this page.` }), status, list);
+  m.body.append(h("p", { className: "muted small", textContent: `Deleted maps, pins and routes can be restored for ${TRASH_DAYS} days. After that they are gone for good from this page.` }), status, list);
 
   /**
    * The pins and routes deleted in the same save as region `it` that belong to it, as files to put back (each as it was,
@@ -87,7 +87,7 @@ export function openTrash(o: TrashOptions): void {
       const text = restoredFile(old!);
       if (text === null) continue;
       const why = refusal({ path: p.path, before: null, after: text });
-      if (why) throw new Error(`The ${p.kind} "${p.id}" on ${it.id} can't come back with it: ${/createdBy/.test(why) ? `only whoever ${p.kind === "route" ? "drew" : "placed"} it, or someone who may edit and delete other people's regions, can restore it.` : why}`);
+      if (why) throw new Error(`The ${p.kind} "${p.id}" on ${it.id} can't come back with it: ${/createdBy/.test(why) ? `only whoever ${p.kind === "route" ? "drew" : "placed"} it, or someone who may edit and delete other people's maps, can restore it.` : why}`);
       out.push({ path: p.path, content: text });
     }
     return out;
@@ -143,7 +143,7 @@ export function openTrash(o: TrashOptions): void {
     if (r.dropped.length) {
       const ok = await confirmBox(
         "Restore without some of its pins",
-        `This region is from before pin maps became maps. Its pin maps come back as layer groups of the maps with the same ids, but not ${r.dropped.join("; ")}. Restore it anyway?`,
+        `This map is from before pins and routes belonged to maps. Its old pin maps come back as layer groups of the maps with the same ids, but not ${r.dropped.join("; ")}. Restore it anyway?`,
         "Restore",
         "Cancel",
       );
@@ -169,7 +169,7 @@ export function openTrash(o: TrashOptions): void {
       const text = old === null ? null : restoredFile(old);
       if (text === null) throw new Error("The deleted version can't be read any more.");
       const why = refusal({ path: it.path, before: null, after: text });
-      if (why) throw new Error(/createdBy/.test(why) ? `Only ${it.kind === "pin" ? "whoever placed" : it.kind === "route" ? "whoever drew" : "whoever created"} it, or someone who may edit and delete other people's regions, can restore "${it.id}".` : why);
+      if (why) throw new Error(/createdBy/.test(why) ? `Only ${it.kind === "pin" ? "whoever placed" : it.kind === "route" ? "whoever drew" : "whoever created"} it, or someone who may edit and delete other people's maps, can restore "${it.id}".` : why);
       const pins = await pinsAlong(it);
       m.close();
       const label = `${it.kind} ${it.id}${pins.length ? ` and ${heldText(pins.map((x) => x.path))}` : ""}`;
@@ -194,7 +194,7 @@ export function openTrash(o: TrashOptions): void {
           h(
             "li",
             {},
-            h("div", { className: "hist-item" }, h("strong", { textContent: `${it.kind === "pin" ? "Pin" : it.kind === "route" ? "Route" : "Region"} ${it.id}` }), it.pins?.length ? h("span", { className: "small", dataset: { role: "trash-pins" }, textContent: items.filter((x) => x.sha === it.sha).length > 1 ? (it.pins.some((x) => x.kind === "route") ? "with its pins and routes" : "with its pins") : `with ${heldText(it.pins.map((x) => x.path))}` }) : null, h("span", { className: "muted small", textContent: `deleted by ${it.deletedBy} · ${when(it.deletedAt)} · ${timeLeft(it.expires, now)} left` }), h("div", { className: "actions" }, btn, note)),
+            h("div", { className: "hist-item" }, h("strong", { textContent: `${it.kind === "pin" ? "Pin" : it.kind === "route" ? "Route" : "Map"} ${it.id}` }), it.pins?.length ? h("span", { className: "small", dataset: { role: "trash-pins" }, textContent: items.filter((x) => x.sha === it.sha).length > 1 ? (it.pins.some((x) => x.kind === "route") ? "with its pins and routes" : "with its pins") : `with ${heldText(it.pins.map((x) => x.path))}` }) : null, h("span", { className: "muted small", textContent: `deleted by ${it.deletedBy} · ${when(it.deletedAt)} · ${timeLeft(it.expires, now)} left` }), h("div", { className: "actions" }, btn, note)),
           ),
         );
       }

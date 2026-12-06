@@ -1,11 +1,11 @@
 // e2e-suite: roots=ADMIN,src/admin/warp.ts,src/shared/warp.ts weight=1
 /**
- * Browser checks for "Warp regions…" (Maps & slots → a slot's More… menu), in headless Chromium.
+ * Browser checks for "Warp regions…" (Base maps & slots → a slot's More… menu), in headless Chromium.
  *
  *   npm run e2e -- warp
  *
  * The slot "align" is switched to a redrawn copy of its map (landmarks-v2), so its regions show the usual
- * "drawn on a different map" badge and nothing opens by itself. The owner opens the tool from More…, places point
+ * "drawn on a different base map" badge and nothing opens by itself. The owner opens the tool from More…, places point
  * pairs that move everything 10° east, sees Apply stay disabled until 3 pairs, sees the per-pair error from 4 pairs,
  * applies (one save here), and every region and the pin move 10° east onto landmarks-v2. Someone with Maps but not
  * "edit others" gets no Warp item. Screenshots at 1440, 768 and 375 px in light and dark go to .e2e/warp/.
@@ -72,7 +72,7 @@ const slotCard = (page) => page.locator("#slots .slot", { has: page.locator(`cod
 async function openWarp(page) {
   await page.click("#tab-btn-maps");
   await slotCard(page).locator('[data-action="more"]').click();
-  await page.locator(`.rmenu[data-region="${SLOT.slug}"] button:has-text("Warp regions")`).click();
+  await page.locator(`.rmenu[data-region="${SLOT.slug}"] button:has-text("Warp maps")`).click();
   await page.waitForSelector("dialog.warp[open]", { timeout: 10000 });
   // Both pictures drawn.
   await page.waitForTimeout(800);
@@ -99,13 +99,13 @@ const shots = [];
 try {
   const owner = await adminPage("Flanz1");
   const { page } = owner;
-  const badge = await page.locator("#r-tree .rrow .badge.warn", { hasText: "different map" }).count();
-  check("regions still on the old map keep the 'drawn on a different map' badge", badge >= Object.keys(before).length, `${badge} badges`);
+  const badge = await page.locator("#r-tree .rrow .badge.warn", { hasText: "different base map" }).count();
+  check("maps still on the old map keep the 'drawn on a different base map' badge", badge >= Object.keys(before).length, `${badge} badges`);
   await page.click("#tab-btn-maps");
   await page.waitForTimeout(500);
   check("nothing opens or prompts by itself when a slot's map changed", (await page.locator("dialog[open]").count()) === 0);
   await openWarp(page);
-  check("the tool starts from the map the regions were drawn on", (await page.locator('dialog.warp select[name="from-map"]').inputValue()) === MAP.id);
+  check("the tool starts from the map the maps were drawn on", (await page.locator('dialog.warp select[name="from-map"]').inputValue()) === MAP.id);
   const apply = page.locator('dialog.warp [data-action="apply"]');
   check("Apply is disabled with a reason until there are 3 pairs", (await apply.isDisabled()) && /at least 3/.test((await apply.getAttribute("title")) ?? ""), await apply.getAttribute("title"));
 
@@ -116,7 +116,7 @@ try {
   }
   check("3 pairs: Apply is enabled", !(await apply.isDisabled()));
   check("each pair has a numbered marker on both maps", (await page.locator("dialog.warp .wp-col-old .wp-mark").count()) === 3 && (await page.locator("dialog.warp .wp-col-new .wp-mark").count()) === 3);
-  check("the footer says what will move", /regions? and 1 pin will move onto landmarks-v2/.test(await page.locator("dialog.warp .wp-status").textContent()), await page.locator("dialog.warp .wp-status").textContent());
+  check("the footer says what will move", /maps? and 1 pin will move onto landmarks-v2/.test(await page.locator("dialog.warp .wp-status").textContent()), await page.locator("dialog.warp .wp-status").textContent());
   await clickAt(page, "old", PAIRS[3][0]);
   await clickAt(page, "new", PAIRS[3][1]);
   let errs = await page.locator("dialog.warp .wp-point").allTextContents();
@@ -189,14 +189,14 @@ try {
   await apply.click();
   await page.waitForSelector('dialog[open] [data-action="confirm-warp"]', { timeout: 10000 });
   const confirmText = await page.locator("dialog[open]:not(.warp) .dlg-body").textContent();
-  check("the confirm says what moves and in how many saves", /Moves \d+ regions? and 1 pin from landmarks onto landmarks-v2, in 1 save/.test(confirmText), confirmText);
+  check("the confirm says what moves and in how many saves", /Moves \d+ maps? and 1 pin from landmarks onto landmarks-v2, in 1 save/.test(confirmText), confirmText);
   await page.screenshot({ path: path.join(OUT, "1440-light-confirm.png") });
   shots.push("1440-light-confirm.png");
   await page.click('dialog[open] [data-action="confirm-warp"]');
   await waitCommit(page, n0);
-  await page.waitForFunction(() => /Moved \d+ regions?/.test(document.querySelector("dialog.warp .wp-status")?.textContent ?? ""), null, { timeout: 20000 });
+  await page.waitForFunction(() => /Moved \d+ maps?/.test(document.querySelector("dialog.warp .wp-status")?.textContent ?? ""), null, { timeout: 20000 });
   check("applying is one commit here", mock.log.length === n0 + 1, mock.log.slice(n0).map((c) => c.message).join(" / "));
-  check("the commit message names the maps and the pairs", /Warp \d+ regions? and 1 pin from map "landmarks" onto "landmarks-v2" \(4 point pairs\)/.test(mock.log.at(-1)?.message ?? ""), mock.log.at(-1)?.message);
+  check("the commit message names the maps and the pairs", /Warp \d+ maps? and 1 pin from base map "landmarks" onto "landmarks-v2" \(4 point pairs\)/.test(mock.log.at(-1)?.message ?? ""), mock.log.at(-1)?.message);
 
   let movedOk = 0;
   let worst = 0;
@@ -210,18 +210,18 @@ try {
     worst = Math.max(worst, Math.abs(dLon - 10), Math.abs(b[1] - a[1]));
     if (Math.abs(dLon - 10) < 1.5 && Math.abs(b[1] - a[1]) < 1.5 && r.properties.updatedBy?.login === "Flanz1") movedOk++;
   }
-  check("every region moved about 10° east onto the new map, saved by the owner", movedOk === ids.length, `${movedOk}/${ids.length}, worst off by ${worst.toFixed(2)}°`);
+  check("every map moved about 10° east onto the new map, saved by the owner", movedOk === ids.length, `${movedOk}/${ids.length}, worst off by ${worst.toFixed(2)}°`);
   const pin = onBranch("content/pins/warp-pin.json");
   check("the pin moved with them", pin?.properties.map === NEW && Math.abs(pin.geometry.coordinates[0] - 40) < 1.5 && Math.abs(pin.geometry.coordinates[1] - 20) < 1.5, JSON.stringify(pin?.geometry));
   const other = onBranch("content/regions/old-map-region.json");
-  check("regions of other slots are left alone", other?.properties.map === "retired-map");
+  check("maps of other slots are left alone", other?.properties.map === "retired-map");
   check("no errors in the owner's page", owner.errors.length === 0, owner.errors.join(" | "));
   await owner.ctx.close();
 
   const mo = await adminPage("drafter-bo");
   await mo.page.click("#tab-btn-maps");
   await mo.page.waitForSelector("#slots .slot", { timeout: 10000 });
-  check("someone without 'edit others' gets no Warp regions item", (await slotCard(mo.page).locator('[data-action="more"]').count()) === 0 && (await mo.page.locator('button:has-text("Warp regions")').count()) === 0);
+  check("someone without 'edit others' gets no Warp maps item", (await slotCard(mo.page).locator('[data-action="more"]').count()) === 0 && (await mo.page.locator('button:has-text("Warp maps")').count()) === 0);
   await mo.ctx.close();
 } catch (e) {
   check("ran to the end", false, `threw: ${(e && e.message) || e}`.slice(0, 400));

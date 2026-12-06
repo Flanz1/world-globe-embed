@@ -85,7 +85,7 @@ export async function moveRegions(ids: string[], categoryId: string | null): Pro
   const name = current.categories.find((k) => k.id === categoryId)?.name;
   for (let i = 0; i < ids.length; i += MAX_MOVED_PER_COMMIT) {
     const part = ids.slice(i, i + MAX_MOVED_PER_COMMIT);
-    await save(`Move ${part.length === 1 ? `region ${part[0]}` : `${part.length} regions`} ${name ? `to category ${name}` : "out of its category"}`, (c) => assignRegions(c, part, categoryId));
+    await save(`Move ${part.length === 1 ? `map ${part[0]}` : `${part.length} maps`} ${name ? `to category ${name}` : "out of its category"}`, (c) => assignRegions(c, part, categoryId));
   }
 }
 
@@ -95,11 +95,11 @@ export function moveFolderTo(k: Category, parent: string | null): Promise<void> 
 }
 
 export const pin = (k: Category, regionId: string, on: boolean): Promise<void> =>
-  save(`${on ? "Pin" : "Unpin"} region ${regionId} ${on ? "to the top of" : "in"} category ${k.name}`, (c) => pinRegion(c, k.id, regionId, on));
+  save(`${on ? "Pin" : "Unpin"} map ${regionId} ${on ? "to the top of" : "in"} category ${k.name}`, (c) => pinRegion(c, k.id, regionId, on));
 
 /** Puts pinned region `id` before (or after) pinned region `other`. */
 export const reorderPin = (k: Category, id: string, other: string, after = false): Promise<void> =>
-  save(`Reorder pinned regions in category ${k.name}`, (c) => movePin(c, k.id, id, other, after));
+  save(`Reorder pinned maps in category ${k.name}`, (c) => movePin(c, k.id, id, other, after));
 
 export function shift(k: Category, by: -1 | 1): Promise<void> {
   return save(`Move category ${k.name} ${by < 0 ? "up" : "down"}`, (c) => shiftCategory(c, k.id, by));
@@ -135,5 +135,5 @@ export async function remove(k: Category): Promise<void> {
   if (!canAddCategory()) return;
   const n = k.regions.filter((r) => deps.regionIds().has(r)).length;
   const sub = childrenOf(current, k.id).length;
-  if (await confirmDeleteFolder(k.name, n, sub, "region", "Uncategorized")) void save(`Delete category ${k.name}`, (c) => removeCategory(c, k.id));
+  if (await confirmDeleteFolder(k.name, n, sub, "map", "Uncategorized")) void save(`Delete category ${k.name}`, (c) => removeCategory(c, k.id));
 }
