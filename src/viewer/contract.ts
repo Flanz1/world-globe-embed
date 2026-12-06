@@ -1,5 +1,6 @@
 import type { RegionData, RegionIndexEntry } from "../shared/region.ts";
 import type { PreviewMap, TravelSpeed, ViewerConfig } from "../shared/types.ts";
+import type { Era } from "../shared/eras.ts";
 
 /** JSON inlined into each slot page as <script type="application/json" id="wge-data">. */
 export interface BootData {
@@ -70,6 +71,11 @@ export interface RegionContext {
   data: Promise<RegionData | null>;
   /** Preview page only: later live updates from the admin page. */
   subscribe?: (cb: (r: RegionData, centre: boolean, focus: number) => void) => void;
+  /**
+   * ?region=<id> of a region with eras (shared/eras.ts): the group, the era loaded first, and how to load another
+   * (each file once) and show it (the viewers get it through subscribe). The year slider (timeline.ts) drives it.
+   */
+  eras?: { list: Era[]; shown: string; load(id: string): Promise<RegionData | null>; show(id: string, r: RegionData): void };
   /** label=0|1, or null to use the region's own setting. */
   label: boolean | null;
   /** Show the region's legend, if it has one (key=0 hides it). */
