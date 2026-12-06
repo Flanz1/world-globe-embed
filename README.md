@@ -4,7 +4,8 @@ A lightweight 3D globe for embedding in an Obsidian Publish site (or any page) w
 
 - **Viewer:** `https://editor.garmeley.com/v/<slot>/`
 - **Admin page:** `https://editor.garmeley.com/admin/`
-- **Slot list with embed codes:** `https://editor.garmeley.com/`
+- **Landing page:** `https://editor.garmeley.com/`: one card per slot with a live globe, *Open*, *Copy embed code* and *Browse the atlas*
+- **Atlas:** `https://editor.garmeley.com/v/<slot>/atlas/`: every map of a slot by folder, with a preview of each, a live view on request and its embed code
 
 Old `https://flanz1.github.io/world-globe-embed/...` links still work: GitHub Pages redirects them to the same path on `editor.garmeley.com`.
 
