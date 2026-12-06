@@ -228,7 +228,7 @@ await step(A, "New era from year… in the editor", async () => {
   const from = page.locator(`${D} [data-dates] input[name="from"]`);
   check(A, "the Dates fields show the region's years", (await from.inputValue()) === "1000");
   await page.locator(`${D} [data-dates] input[name="to"]`).fill("900");
-  check(A, "an end before the start is refused next to the fields", ((await page.locator(`${D} [data-dates] .error`).first().textContent()) ?? "").length > 0);
+  check(A, "an end before the start is refused next to the fields", ((await page.locator(`${D} [data-dates] .dates-error`).first().textContent()) ?? "").length > 0);
   await page.locator(`${D} [data-dates] input[name="to"]`).fill("");
   await page.screenshot({ path: path.join(OUT, "editor-dates-1440.png") });
   const n0 = mock.log.length;

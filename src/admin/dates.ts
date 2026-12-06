@@ -33,7 +33,9 @@ export function datesFields(initial: Dated, opts: { disabled?: boolean; onInput?
     h("input", { type: "text", inputMode: "numeric", autocomplete: "off", name, value: isYear(v) ? String(v) : "", disabled: !!opts.disabled, placeholder: "Any", ariaLabel: label, size: 8 });
   const from = mk("from", "From year", initial.from);
   const to = mk("to", "Until year (not included)", initial.to);
-  const err = h("span", { className: "error small", role: "alert" });
+  // Not class "error": forms look up their own message as the first ".error" in them (pins.ts).
+  const err = h("span", { className: "small dates-error", role: "alert" });
+  err.style.color = "var(--md-sys-color-error)";
   const read = () => ({ from: yearValue(from.value), to: yearValue(to.value) });
   const problem = () => datesProblem(read());
   const show = () => (err.textContent = problem());
