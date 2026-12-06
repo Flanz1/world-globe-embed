@@ -52,6 +52,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/live.ts` | "Not live yet": which saves came after the live commit (version.txt), what they changed (regions, pins, slots), the deploy-time estimate and the re-check delay. |
 | `src/shared/measure.ts` | Real-size maths for the embed's ruler and the editor's area readout. |
 | `src/shared/page.ts` | Renders the static HTML for one slot (/v/<slug>/index.html). |
+| `src/shared/outline.ts` | A map drawn small: its outline as one SVG path (`outlinePath`) or its pins as dots (`pinDots`) in a 160×100 box, plus the names tiles show (`displayName`, `tileTitle`). Used by the atlas page and the admin page; no DOM. |
 | `src/shared/params.ts` | Reads and normalises the embed's query parameters (`grid`, `bg`, `zoom`, pole padding, …) and the slot defaults they override. |
 | `src/shared/pin-icons.ts` | Pin icons: line drawings in a 24×24 box, built as SVG elements (never from strings of markup). |
 | `src/shared/pins.ts` | Map pins: single places (a city, a ruin, a battle site…) on a slot's map. |
@@ -163,7 +164,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
 | `scripts/generate-pages.ts` | Post-build step: writes dist/v/<slug>/index.html for every slot, plus the landing page. |
 | `scripts/import-map.ts` | Adds a map straight from a local image, for originals too big to upload to GitHub (over 100 MB, or wider than the admin page can take). |
-| `scripts/lib/atlas.ts` | Generates the experimental static atlas page (`v/<slot>/atlas/index.html`) listing every region of a slot by category with inline SVG previews. |
+| `scripts/lib/atlas.ts` | Generates the experimental static atlas page (`v/<slot>/atlas/index.html`) listing every map of a slot by folder with inline SVG previews (drawn by `src/shared/outline.ts`). |
 | `scripts/lib/build-boot.ts` | Compiles `src/viewer/boot.ts` into a small minified IIFE for inlining. |
 | `scripts/lib/coast-build.ts` | Builds a map's coast file (public/maps/<id>/<hash>-coast.bin) from its textures, and the pieces process-maps and `npm run coast` share. |
 | `scripts/lib/coast-mask.ts` | Finds land and open sea in a painted map, and traces the coast between them. |
