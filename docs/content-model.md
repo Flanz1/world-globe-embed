@@ -9,7 +9,8 @@ Everything the site shows lives under `content/` and `public/maps/`, and is vali
 | `public/maps/<id>/` | `process-maps` | | `<hash>-1024.webp` … `-8192.webp`, tiles `<hash>-16384-<col>-<row>.webp`, `<hash>-coast.bin`. The hash is in the name so files can be cached for ever. |
 | `content/regions/<id>.json` | region editor | `region.schema.json` | One GeoJSON Feature per region. See below. |
 | `content/pins/<id>.json` | Pins tab | `pin.schema.json` | One GeoJSON Point Feature per pin: `slot`, `map`, `name`, `kind`, `pinMap` or `region` (never both), `color`, `description`, `link`, `from`/`to` (years), creator/updater stamps. |
-| `content/pinmaps.json` | Pins tab | `pinmaps.schema.json` | Pin maps (named, embeddable sets of pins, each on one slot) and the folders they sit in. |
+| `content/routes/<id>.json` | Pins tab (Draw a route) | `route.schema.json` | One GeoJSON LineString (or MultiLineString, one line per section) Feature per route: `slot`, `map`, `name`, `kind` (`road`, `trade`, `river`, `sea`, `march`, `pilgrimage`, `other`), `pinMap`, `color`, `description`, `link`, `from`/`to` (years), creator/updater stamps. See below. |
+| `content/pinmaps.json` | Pins tab | `pinmaps.schema.json` | Pin maps (named, embeddable sets of pins and routes, each on one slot) and the folders they sit in. |
 | `content/categories.json` | Regions tab | `categories.schema.json` | Region folders: nested, each lists region ids. A region is in at most one; others show as "Uncategorized". |
 | `content/access.json` | Users tab | `access.schema.json` | Who may use the admin page: GitHub account id + login + permissions. See [admin-access.md](admin-access.md). |
 | `content/incoming/` | uploads | | Drop folder for new images; emptied by `process-maps`. |
@@ -34,3 +35,11 @@ Accounts store the permanent numeric GitHub **id** next to the login, because lo
 ## IDs
 
 Slot, map, region, pin, pin map and category ids all match `^[a-z0-9][a-z0-9-]{0,63}$`. A map's file name must equal its `id`; the Worker rejects a mismatch.
+
+## Routes
+
+A route is a line on a slot's map (roads, trade routes, rivers, sea lanes, army marches, pilgrim paths). Its coordinates are `[lon, lat]` in the **map image's frame**, like pins and regions, so it stays on the land when the slot's pole padding or prime meridian shift change. Between two points the route follows the great circle on the globe (embeds and the admin page interpolate it; the file keeps only the points), and each leg takes the shorter way round, so a route may cross the ±180° edge. A leg that spans exactly half the world is refused (which way round would be a guess).
+
+Limits: 2–2000 points per section, at most 50 sections and 2,000 points per route in all (the schema checks each section; `routeShapeProblem` in `src/shared/routes.ts` checks the total and runs in the Worker too), 500 routes per slot (checked by `npm run validate`; the admin page refuses the 501st). `pinMap` sorts a route into a pin map like a pin, so `?pins=<pin map>` and regions that include that pin map show it. Permissions are the pins' (`src/shared/access.ts`).
+
+The build writes `routes/<slot>.json` (no creator info) for each slot that has routes, and inlines a summary (`routes: {k: kinds, m: pin maps}`) into the slot page so an embed fetches the file and the route code only when `?routes=` or `?pins=` can show some.

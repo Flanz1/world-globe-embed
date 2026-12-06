@@ -16,6 +16,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/overlay-worker.ts` | Paints the globe's region overlay off the main thread (`OffscreenCanvas`), so rasterising fills, hatching and borders never blocks dragging or zooming. |
 | `src/viewer/inset.ts` | The locator inset: a small orthographic globe in the corner of a region embed (or any embed with ?inset=1) showing where the region lies and what the main view shows, drawn on a 2D canvas from the 1024 px texture the embed already has; shared by the globe and flat viewers through one hook each. |
 | `src/viewer/pins.ts` | Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map, or a region's id for that region's own pins; a region embed shows its own pins by itself) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. |
+| `src/viewer/route-load.ts` | Loads the embed's route layer only when ?routes= or ?pins= asks for routes the slot has (the slot page's route summary), so embeds without routes never fetch routes/<slot>.json or the route code. |
+| `src/viewer/routes.ts` | Routes in the embed, shared by the globe and flat viewers: lines drawn on a 2D canvas over the map (great circles, styled by kind, redrawn sharp every frame, wrapped on the flat map), a focusable handle per route, the hover name, the card (kind, length, travel times, description, note link) and the legend's kind switches. |
 | `src/viewer/region-ui.ts` | Region embed UI shared by the globe and flat viewers: the view lock, the region label and the "Region not found" note. |
 | `src/viewer/region-card.ts` | Region cards: clicking a part of a region embed opens a small card with its area (km² and share of the world), the regions it borders and the pins inside it, read from the build-time facts/<region>.json. |
 | `src/viewer/ruler.ts` | The embed's ruler: a reader tool (corner button) that measures distance along the globe's surface and the area of a shape, in km or miles, using the world radius an admin set for the slot. |
@@ -54,6 +56,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/pin-icons.ts` | Pin icons: line drawings in a 24×24 box, built as SVG elements (never from strings of markup). |
 | `src/shared/pinmaps.ts` | Pin maps: named, embeddable sets of pins ("Holy sites", "Battles"), kept in folders that nest like the Regions tab's (content/pinmaps.json). |
 | `src/shared/pins.ts` | Map pins: single places (a city, a ruin, a battle site…) on a slot's map. |
+| `src/shared/route-draw.ts` | Drawing routes on a canvas (a kind's stroke, its dark casing, march arrowheads) and the small SVG line samples for legends and lists; shared by the embed and the admin page. |
+| `src/shared/routes.ts` | Routes: lines on a slot's map (roads, trade routes, rivers, sea lanes, army marches, pilgrim paths). Kinds and their line styles, the checks the schema can't express, the embed file, great-circle paths, length, midpoint and wrapping maths. |
 | `src/shared/raster.ts` | Draws a region onto a 2D canvas. |
 | `src/shared/region-paint.ts` | Turns a region into what raster.ts paints: a colour per part, which parts overlap which, and the contested land where parts of different colours overlap. |
 | `src/shared/region.ts` | Region types and helpers shared by the build, the viewer and the admin page. |
@@ -93,6 +97,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/optimistic.ts` | Optimistic saves for the admin page. |
 | `src/admin/pinmaps.ts` | Pin maps and their folders on the admin page's Pins tab (content/pinmaps.json): the state, the dialogs to add, rename, move, reorder and delete folders and pin maps, and the folder tree itself. |
 | `src/admin/pins.ts` | The Pins tab: places (cities, ruins, battle sites…) marked on a slot's map. |
+| `src/admin/routes.ts` | Routes on the Pins tab: drawing (click, double-click or Enter, Backspace, Esc), editing points (drag, midpoint insert, Alt+click delete, snap to pins), the route form, saving and deleting (one commit each), embed code and the routes' rows in the pin map list. Styles in routes.css. |
 | `src/admin/preview-pins.ts` | Sends this slot's pins to a same-origin preview iframe, so the preview shows what the embed will (the pins aren't deployed yet), and works out which pins a map's preview shows (its own, its layers', its pin maps'). |
 | `src/admin/preview.ts` | The admin page's preview dialog: shows the real viewer (preview/?map=<id>) in a same-origin iframe and adjusts pole padding live with postMessage, then optionally saves to a slot. |
 | `src/admin/region-dialogs.ts` | Small dialogs for regions: embed code, rename, delete, preview, and a generic confirm. |
@@ -153,7 +158,7 @@ One line per source file: what it is for. The first comment in each file says mo
 
 | File | Purpose |
 |---|---|
-| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, pinmaps, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval). |
+| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, pinmaps, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval). |
 | `scripts/coast.ts` | Builds (or rebuilds) the coast file of maps that are already processed, from their textures: npm run coast                 every map npm run coast -- my-map    one map npm run coast -- my-map --mask out/mask.png   also write the… |
 | `scripts/content-health.ts` | CLI: the content health check over content/, with gaps and slivers, as a Markdown report (also to the Actions job summary): npm run health, add --fail to exit 1 when a problem is found (notices, such as gaps and slivers, never fail it). |
 | `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
