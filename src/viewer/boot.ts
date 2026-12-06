@@ -122,11 +122,13 @@ if (regionId !== null) {
   const entry = inIndex(regionId);
   // region=<id>: the region's own underlays go below it (under=0 leaves them out).
   const under = !stacked && !preview && entry?.u && q.get("under") !== "0" ? entry.u.filter((e) => e.id !== regionId && inIndex(e.id)) : [];
-  // A region that includes pin maps shows their pins unless the embed code says otherwise (?pins=0 turns them off).
-  if (!stacked && !preview && entry?.pm?.length && !q.has("pins")) {
-    cfg.pins = entry.pm.join(",");
-    if (entry.pl) cfg.pinLegends = entry.pl;
-    if (entry.pg) cfg.pinGroups = entry.pg;
+  // A region shows its own pins, those of the regions in its layers (they go with their layer switches) and the pins of the pin maps it includes, unless the embed code says otherwise (?pins=0 turns them off).
+  // A region's pins are named `region:<id>` so a region called "city" can't select every city.
+  const ownPins = !stacked && !preview ? (entry?.rp ?? []).filter((id) => id === regionId || under.some((e) => e.id === id)) : [];
+  if (!stacked && !preview && (entry?.pm?.length || ownPins.length) && !q.has("pins")) {
+    cfg.pins = [...ownPins.map((id) => `region:${id}`), ...(entry?.pm ?? [])].join(",");
+    if (entry?.pl) cfg.pinLegends = entry.pl;
+    if (entry?.pg) cfg.pinGroups = entry.pg;
   }
   const ids = stacked ? stacked.filter(inIndex) : [...under.map((e) => e.id), regionId];
   // Stacked regions bring their own underlays (under=0 leaves them out): each goes just below its region, cut to it. Their ids are `<id>@<region>`, as one underlay can serve several regions.

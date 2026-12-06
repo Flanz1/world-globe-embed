@@ -2,7 +2,8 @@
  * Map pins: single places (a city, a ruin, a battle site…) on a slot's map. One file per pin in
  * content/pins/<id>.json, a GeoJSON Point Feature in the map image's own lon/lat frame, like regions.
  * The site build bundles each slot's pins into pins/<slot>.json, which embeds fetch when asked with
- * ?pins=1 (every pin) or ?pins=holy-sites,city (only the pins of those pin maps, or of those kinds).
+ * ?pins=1 (every pin) or ?pins=holy-sites,city (only the pins of those pin maps or regions, or of those kinds). A region's embed
+ * shows the region's own pins by default (`properties.region`).
  */
 import type { Account } from "./access.ts";
 import { round } from "./geo.ts";
@@ -59,8 +60,10 @@ export interface PinFeature {
     map: string;
     name: string;
     kind: PinKind;
-    /** The pin map (content/pinmaps.json) this pin belongs to, if any; an embed can show just one pin map. */
+    /** The pin map (content/pinmaps.json) this pin belongs to, if any; an embed can show just one pin map. Never together with `region`. */
     pinMap?: string;
+    /** The map (a region file, content/regions/<id>.json, which may have no parts) this pin belongs to, if any: that map's embed shows it by default. Never together with `pinMap`. */
+    region?: string;
     color?: string;
     description?: string;
     link?: string;
@@ -86,6 +89,8 @@ export interface PinData {
   at: [number, number];
   /** Id of the pin map it belongs to. */
   pinMap?: string;
+  /** Id of the region (map) it belongs to. */
+  region?: string;
   color?: string;
   description?: string;
   link?: string;
@@ -116,6 +121,8 @@ export function checkPin(f: PinFeature, where = `pin "${f.id}"`): string[] {
   const p = f.properties;
   if (!text(p.name, PIN_NAME_MAX) || !p.name.trim()) out.push(`${where}: the name must be 1–${PIN_NAME_MAX} characters of plain text`);
   if (p.pinMap !== undefined && !PIN_ID.test(p.pinMap)) out.push(`${where}: the pin map must be an id of lowercase letters, digits and dashes`);
+  if (p.region !== undefined && !(typeof p.region === "string" && PIN_ID.test(p.region))) out.push(`${where}: the map ("region") must be an id of lowercase letters, digits and dashes`);
+  if (p.pinMap !== undefined && p.region !== undefined) out.push(`${where}: a pin can belong to a pin map or to a map ("region"), not both`);
   if (p.description !== undefined && !(typeof p.description === "string" && p.description.length <= PIN_DESCRIPTION_MAX)) out.push(`${where}: the description is too long`);
   if (p.link !== undefined && safeLink(p.link) === null) out.push(`${where}: the link must be a full https:// address`);
   const [lon, lat] = f.geometry.coordinates;
@@ -134,6 +141,7 @@ export function pinData(f: PinFeature): PinData {
     kind: p.kind,
     at: [round(lon), round(lat)],
     ...(p.pinMap ? { pinMap: p.pinMap } : {}),
+    ...(p.region ? { region: p.region } : {}),
     ...(p.color ? { color: p.color } : {}),
     ...(p.description ? { description: p.description } : {}),
     ...(p.link ? { link: p.link } : {}),
@@ -188,6 +196,7 @@ export function parsePinsFile(j: unknown): PinsFile | null {
       kind: r.kind,
       at: [at[0], at[1]],
       ...(typeof r.pinMap === "string" && PIN_ID.test(r.pinMap) ? { pinMap: r.pinMap } : {}),
+      ...(typeof r.region === "string" && PIN_ID.test(r.region) ? { region: r.region } : {}),
       ...(typeof r.color === "string" && PIN_COLOR.test(r.color) ? { color: r.color } : {}),
       ...(typeof r.description === "string" && r.description.length <= PIN_DESCRIPTION_MAX ? { description: r.description } : {}),
       ...(link ? { link } : {}),
@@ -201,28 +210,37 @@ export function parsePinsFile(j: unknown): PinsFile | null {
   return { pins: out, maps };
 }
 
-/** What ?pins= asked for: every pin, or the pins of those pin maps (by id) or of those kinds. */
+/** What ?pins= asked for: every pin, or the pins of those pin maps and regions (by id) or of those kinds. */
 export type PinSelection = "all" | Set<string>;
 
+/** A selection entry that names a region only (never a kind or a pin map): `region:<id>`. The embed uses it for a region's own default so a region called "city" doesn't select every city. */
+export const REGION_SEL = "region:";
+
 /**
- * ?pins= : "1"/"true"/"all" → every pin; a comma list → only the pins in those pin maps (`holy-sites`) or of those
- * kinds (`city`, `battle`); "0", empty or missing → none (null). A name that is no pin map or kind simply matches nothing.
+ * ?pins= : "1"/"true"/"all" → every pin; a comma list → only the pins in those pin maps (`holy-sites`) or regions (a
+ * region's id, or `region:<id>` for the region only), or of those kinds (`city`, `battle`); "0", empty or missing →
+ * none (null). A name that is no pin map, region or kind simply matches nothing.
  */
 export function parsePinsParam(v: string | null | undefined): PinSelection | null {
   if (v == null) return null;
   const s = v.trim().toLowerCase();
   if (!s || s === "0" || s === "false" || s === "no") return null;
   if (s === "1" || s === "true" || s === "all") return "all";
-  const names = s.split(",").map((x) => x.trim()).filter((x) => PIN_ID.test(x));
+  const names = s.split(",").map((x) => x.trim()).filter((x) => PIN_ID.test(x.startsWith(REGION_SEL) ? x.slice(REGION_SEL.length) : x));
   return names.length ? new Set(names) : null;
 }
 
-export const pinShown = (sel: PinSelection, p: { kind: PinKind; pinMap?: string }): boolean => sel === "all" || sel.has(p.kind) || (!!p.pinMap && sel.has(p.pinMap));
+/** Whether a pin is in the selection: by kind, by its pin map's id, or by the id of the region it belongs to. */
+export const pinShown = (sel: PinSelection, p: { kind: PinKind; pinMap?: string; region?: string }): boolean =>
+  sel === "all" || sel.has(p.kind) || (!!p.pinMap && sel.has(p.pinMap)) || (!!p.region && (sel.has(p.region) || sel.has(REGION_SEL + p.region)));
+
+/** The ids (pin maps and regions) a selection string lists, in order, without the `region:` prefix: what picks the legend words. */
+export const selectionIds = (v: string | undefined): string[] => (v ? v.split(",").map((x) => (x.startsWith(REGION_SEL) ? x.slice(REGION_SEL.length) : x)) : []);
 
 /** Pin markers shrink a little on small embeds so they don't swamp the map. */
 export const markerSize = (stageMin: number): number => Math.round(clamp(stageMin / 18, 18, 28));
 
-/** Per pin map id: its own legend words. */
+/** Per pin map id (or region id, for the region's own `pinLegend`): its own legend words. */
 export type PinLegends = Record<string, PinLegend>;
 export const PIN_LEGENDS_MAX = 8;
 
@@ -238,12 +256,13 @@ export function cleanLegends(v: unknown): PinLegends | undefined {
 }
 
 /**
- * The words one embed's legend uses, when several pin maps are shown: the title of the first pin map (in `order`) that has
- * one, and for each kind the label from the first pin map that has pins of that kind and gives it a label.
+ * The words one embed's legend uses, when several pin maps (or regions) are shown: the title of the first one (in `order`)
+ * that has one, and for each kind the label from the first one that has pins of that kind and gives it a label.
+ * A pin counts for its pin map's id and for its region's id.
  */
-export function resolveLegend(pins: readonly { kind: PinKind; pinMap?: string }[], legends: PinLegends | undefined, order: readonly string[]): PinLegend | undefined {
+export function resolveLegend(pins: readonly { kind: PinKind; pinMap?: string; region?: string }[], legends: PinLegends | undefined, order: readonly string[]): PinLegend | undefined {
   if (!legends) return undefined;
-  const shown = new Set(pins.map((p) => p.pinMap).filter((x): x is string => !!x));
+  const shown = new Set(pins.flatMap((p) => [p.pinMap, p.region]).filter((x): x is string => !!x));
   const ids = [...order, ...Object.keys(legends)].filter((id, i, all) => all.indexOf(id) === i && shown.has(id) && legends[id]);
   const out: PinLegend = {};
   for (const id of ids) if (!out.title && legends[id].title) out.title = legends[id].title;
@@ -251,7 +270,7 @@ export function resolveLegend(pins: readonly { kind: PinKind; pinMap?: string }[
   for (const k of KIND_IDS as PinKind[])
     for (const id of ids) {
       const l = legends[id].kinds?.[k];
-      if (l && pins.some((p) => p.kind === k && p.pinMap === id)) {
+      if (l && pins.some((p) => p.kind === k && (p.pinMap === id || p.region === id))) {
         kinds[k] = l;
         break;
       }
