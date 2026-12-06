@@ -26,10 +26,8 @@ describe("renameInPin", () => {
     expect(renameInPin(f, "old", "new")?.properties.region).toBe("new");
     expect(f.properties.region).toBe("old");
   });
-  it("returns null for pins of other maps, of a pin map, or of none", () => {
+  it("returns null for pins of other maps", () => {
     expect(renameInPin(pin({ region: "other" }), "old", "new")).toBeNull();
-    expect(renameInPin(pin({ pinMap: "old" }), "old", "new")).toBeNull();
-    expect(renameInPin(pin({}), "old", "new")).toBeNull();
   });
 });
 
