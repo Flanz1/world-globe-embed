@@ -164,15 +164,16 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
 | `scripts/generate-pages.ts` | Post-build step: writes dist/v/<slug>/index.html for every slot, plus the landing page. |
 | `scripts/import-map.ts` | Adds a map straight from a local image, for originals too big to upload to GitHub (over 100 MB, or wider than the admin page can take). |
-| `scripts/lib/atlas.ts` | Generates the experimental static atlas page (`v/<slot>/atlas/index.html`) listing every map of a slot by folder with inline SVG previews (drawn by `src/shared/outline.ts`). |
+| `scripts/lib/atlas.ts` | Generates the static atlas page (`v/<slot>/atlas/index.html`): every map of a slot by folder (a folder list that follows the admin page's tree, a menu on phones), as tiles with inline SVG previews drawn by `src/shared/outline.ts` (outline, or dots for a map with only pins), Load live view and Copy embed code. Linked from the landing page. |
 | `scripts/lib/build-boot.ts` | Compiles `src/viewer/boot.ts` into a small minified IIFE for inlining. |
 | `scripts/lib/coast-build.ts` | Builds a map's coast file (public/maps/<id>/<hash>-coast.bin) from its textures, and the pieces process-maps and `npm run coast` share. |
 | `scripts/lib/coast-mask.ts` | Finds land and open sea in a painted map, and traces the coast between them. |
 | `scripts/lib/content.ts` | Loads and validates content/slots.json, content/maps/*.json and content/regions/*.json. |
 | `scripts/lib/facts.ts` | Writes facts/<region>.json for every region (borders only count between regions in the same top-level category folder). |
-| `scripts/lib/landing.ts` | The small, unindexed landing page listing slots and their embed snippets. |
+| `scripts/lib/landing.ts` | The landing page (`/`, unindexed): one card per slot with a lazy live globe, Open, Copy embed code and Browse the atlas, and a quiet link to the admin page. |
 | `scripts/lib/pages.ts` | Generates the static files for a build: slot pages, the preview page, region and pin JSON. |
 | `scripts/lib/paths.ts` | Repository paths (content, regions, pins, maps) shared by the scripts. |
+| `scripts/lib/public-style.ts` | The look of the landing page and the atlas: the admin page's Material You roles (from `schemeFromSeed()`, same property names, light and dark), buttons, and the Copy embed code script, generated at build time so neither page imports the admin stylesheet. |
 | `scripts/lib/process.ts` | Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. |
 | `scripts/lib/usage-scan.ts` | Reads an Obsidian Publish site (its file list and each note) and decides which usage.json to publish; `fetch` is a parameter so tests use a fake site. |
 | `scripts/make-sample.ts` | Generates a procedural equirectangular test world (seamless, sampled on the sphere) and runs it through the same processing as uploads. |
