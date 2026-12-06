@@ -435,6 +435,31 @@ describe("admin API permissions", () => {
   });
 });
 
+describe("admin API maps that hold pins", () => {
+  const withGeometry = (text: string, geometry: unknown) => JSON.stringify({ ...JSON.parse(text), geometry }, null, 2) + "\n";
+  const emptyRegion = (id: string) => withGeometry(region(id, ANN, ANN, { pinLegend: { title: "Places", kinds: { city: "Hold" } } }), { type: "MultiPolygon", coordinates: [] });
+  const pin = (id: string, props: Record<string, unknown> = {}) =>
+    JSON.stringify({ type: "Feature", id, properties: { slot: "aerthos", map: "globe-map", name: id, kind: "city", createdBy: ANN, created: "2026-11-12T10:00:00Z", updatedBy: ANN, ...props }, geometry: { type: "Point", coordinates: [10, 20] } }, null, 2) + "\n";
+
+  it("accepts a map with no parts and a pin that belongs to it", async () => {
+    const ann = await client(ANN);
+    const text = emptyRegion("only-pins");
+    expect(JSON.parse(text).geometry).toEqual({ type: "MultiPolygon", coordinates: [] });
+    expect(await tryCommit(ann, [put("content/regions/only-pins.json", text), put("content/pins/home.json", pin("home", { region: "only-pins" }))])).toBeNull();
+    expect(JSON.parse(mock.read("main", "content/pins/home.json")!).properties.region).toBe("only-pins");
+    // Saving it again, and the pin on its own, keep working.
+    expect(await tryCommit(ann, [put("content/pins/home.json", pin("home", { region: "only-pins", name: "Home" }))])).toBeNull();
+  });
+
+  it("still refuses a pin with both a map and a pin map, a bad map id, and a region with an empty Polygon", async () => {
+    const ann = await client(ANN);
+    expect(await tryCommit(ann, [put("content/pins/both.json", pin("both", { region: "ann-land", pinMap: "holy-sites" }))])).toMatch(/content.pins.both.json/);
+    expect(await tryCommit(ann, [put("content/pins/bad.json", pin("bad", { region: "Not An Id" }))])).toMatch(/content.pins.bad.json/);
+    const hollow = withGeometry(region("hollow", ANN), { type: "Polygon", coordinates: [] });
+    expect(await tryCommit(ann, [put("content/regions/hollow.json", hollow)])).toMatch(/content.regions.hollow.json/);
+  });
+});
+
 describe("admin API user management", () => {
   const access = () => JSON.parse(mock.read("main", "content/access.json")!) as AccessFile;
   const withUsers = (f: (a: AccessFile) => void) => {

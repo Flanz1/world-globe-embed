@@ -13,7 +13,7 @@ import type { PinMapsFile } from "./pinmaps.ts";
 import { OWN_COLOUR, type RegionFeature } from "./region.ts";
 import type { SlotsFile } from "./types.ts";
 
-export type HealthCode = "unreadable" | "older-map" | "pin-outside" | "unused-pin-map" | "no-category" | "empty-colour" | "near-cap" | "missing-pin-map" | "gap" | "sliver";
+export type HealthCode = "unreadable" | "older-map" | "pin-outside" | "unused-pin-map" | "no-category" | "empty-colour" | "near-cap" | "missing-pin-map" | "missing-region" | "gap" | "sliver";
 
 /** "problem" is something that is probably wrong, "notice" something worth a look. */
 export type HealthSeverity = "problem" | "notice";
@@ -51,6 +51,7 @@ export const HEALTH_CHECKS: { code: HealthCode; title: string; help: string }[] 
   { code: "older-map", title: "Drawn on a different map", help: "Drawn or placed on another map than the one its slot shows now, so it may sit in the wrong place." },
   { code: "pin-outside", title: "Pins outside their region", help: "A pin of a pin map that a region shows, lying outside every region that shows that pin map." },
   { code: "missing-pin-map", title: "Pin map doesn't exist", help: "A region or pin names a pin map that isn't in the Pins tab." },
+  { code: "missing-region", title: "Map doesn't exist", help: "A pin names a map (region) as the one it belongs to, but that map isn't on the pin's slot." },
   { code: "unused-pin-map", title: "Unused pin maps", help: "A pin map with no pins in it that no region shows." },
   { code: "no-category", title: "Regions in no folder", help: "Regions that aren't in any folder of the Regions tab." },
   { code: "empty-colour", title: "Empty colour folders", help: "A colour (legend entry) that no part of the region is drawn in." },
@@ -112,6 +113,15 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
   for (const { id, feature: f } of pins) {
     const pm = f!.properties.pinMap;
     if (pm && !pinMapIds.has(pm)) add("missing-pin-map", "problem", "pin", id, `Belongs to the pin map "${pm}", which doesn't exist.`);
+  }
+
+  // A pin that belongs to a map (region): that map must exist, on the pin's own slot.
+  const regionSlot = new Map(input.regions.map((r) => [r.id, r.feature?.properties.slot]));
+  for (const { id, feature: f } of pins) {
+    const rid = f!.properties.region;
+    if (!rid) continue;
+    if (!regionSlot.has(rid)) add("missing-region", "problem", "pin", id, `Belongs to the map "${rid}", which doesn't exist.`);
+    else if (regionSlot.get(rid) !== undefined && regionSlot.get(rid) !== f!.properties.slot) add("missing-region", "problem", "pin", id, `Belongs to the map "${rid}", which is on another slot ("${regionSlot.get(rid)}", not "${f!.properties.slot}").`);
   }
 
   const used = new Set(pins.map((p) => p.feature!.properties.pinMap).filter(Boolean));
