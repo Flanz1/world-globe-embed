@@ -57,12 +57,12 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/raster.ts` | Draws a region onto a 2D canvas. |
 | `src/shared/region-paint.ts` | Turns a region into what raster.ts paints: a colour per part, which parts overlap which, and the contested land where parts of different colours overlap. |
 | `src/shared/region.ts` | Region types and helpers shared by the build, the viewer and the admin page. |
-| `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it). |
+| `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it), rewriting the references to it, its pins' `region` included. |
 | `src/shared/timeline.ts` | Dates on regions and pins (`from` inclusive, `to` exclusive) and a slot's timeline: `activeAt`, overlap, change years for the slider's ticks, `?year=` parsing, checks and year formatting. Pure, generic over anything with `from`/`to`. |
 | `src/shared/theme-prefs.ts` | The colour theme of an account (accent seed + light/dark/system), as the admin page and the admin API both see it. |
 | `src/shared/tiers.ts` | Which texture to load next. |
 | `src/shared/tiles.ts` | Tile levels above 8192: the map at 16384 (and 32768) px wide, cut into square tiles, so a zoomed-in view loads only the few tiles it shows instead of a whole texture of half a gigabyte or more. |
-| `src/shared/trash.ts` | The trash for deleted regions and map pins. |
+| `src/shared/trash.ts` | The trash for deleted regions and map pins (a region's pins deleted with it are listed under it and restored with it). |
 | `src/shared/types.ts` | Shapes shared by the viewer, the build scripts and the admin page. |
 | `src/shared/usage.ts` | Embed usage: parses embed addresses of this site found in Obsidian notes (slot, region, regions, pins, routes, view, other params), the usage.json shape, which notes use what, and which embeds are broken. |
 | `src/shared/warp.ts` | Warping regions and pins from one drawing of a world onto another: a thin-plate spline (or straight affine fit) from matched point pairs, with edges split only where the bend needs it. |
@@ -93,7 +93,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/optimistic.ts` | Optimistic saves for the admin page. |
 | `src/admin/pinmaps.ts` | Pin maps and their folders on the admin page's Pins tab (content/pinmaps.json): the state, the dialogs to add, rename, move, reorder and delete folders and pin maps, and the folder tree itself. |
 | `src/admin/pins.ts` | The Pins tab: places (cities, ruins, battle sites…) marked on a slot's map. |
-| `src/admin/preview-pins.ts` | Sends this slot's pins to a same-origin preview iframe, so the preview shows what the embed will (the pins aren't deployed yet). |
+| `src/admin/preview-pins.ts` | Sends this slot's pins to a same-origin preview iframe, so the preview shows what the embed will (the pins aren't deployed yet), and works out which pins a map's preview shows (its own, its layers', its pin maps'). |
 | `src/admin/preview.ts` | The admin page's preview dialog: shows the real viewer (preview/?map=<id>) in a same-origin iframe and adjusts pole padding live with postMessage, then optionally saves to a slot. |
 | `src/admin/region-dialogs.ts` | Small dialogs for regions: embed code, rename, delete, preview, and a generic confirm. |
 | `src/admin/region-eras.ts` | Dates and eras on the Regions tab: the years badge, eras listed indented under their base, and the card's era line. |
@@ -128,8 +128,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/merge.ts` | Combining parts and extending a part with a drawn shape: polygon unions that also close small gaps between the shapes. |
 | `src/admin/editor/model.ts` | The region editor's data model: pure functions on an immutable-ish state, plus an undo/redo command stack. |
 | `src/admin/editor/overlay-filter.ts` | The editor's "Other regions" tool: a button at the right end of the toolbar that opens a panel (top right of the map) to choose which other regions are drawn as outlines (and used as snap targets). |
-| `src/admin/editor/pin-tool.ts` | The region editor's Pin tool: click the map to drop a pin, click to edit, or drag to move pins from inside the editor (saved independently via the Pins tab's save code). |
-| `src/admin/editor/pins-layer.ts` | Read-only pins overlay painted on the editor canvas beneath region handles, toggled from the "Other regions" panel. |
+| `src/admin/editor/pin-tool.ts` | The region editor's Pin tool: click the map to drop a pin, click to edit, or drag to move pins from inside the editor (saved independently via the Pins tab's save code). A new pin belongs to the open map by default ("Belongs to": this map, a pin map, or the slot only; the last choice is remembered). |
+| `src/admin/editor/pins-layer.ts` | Pins overlay painted on the editor canvas beneath region handles: the open map's own pins always, the slot's other pins dimmed under the "Show other pins" switch. |
 | `src/admin/editor/presence.ts` | "Someone is editing this": an editor tab tells the admin API's editing room which regions it has open (../editing.ts keeps a WebSocket to it), and hears straight away who else has regions open. |
 | `src/admin/editor/sheet-math.ts` | Pure height and snap-point calculations (`peek`, `half`, `full`) for the editor's responsive bottom sheet. |
 | `src/admin/editor/sheet.ts` | The editor's tabbed inspector (floating collapsible card on wide screens, bottom sheet on phones/tablets) and the bottom-left globe minimap. |

@@ -31,6 +31,13 @@ describe("trash", () => {
     expect(trashItems(entries, NOW)).toEqual([]);
   });
 
+  it("lists the pins deleted with a region under it, not on their own", () => {
+    const items = trashItems([save("b", 1, [gone("my-map"), gone("p1", "pins"), gone("p2", "pins")]), save("a", 2, [gone("lone", "pins")])], NOW);
+    expect(items.map((i) => [i.kind, i.id])).toEqual([["region", "my-map"], ["pin", "lone"]]);
+    expect(items[0].pins?.map((p) => [p.id, p.parent])).toEqual([["p1", "b-parent"], ["p2", "b-parent"]]);
+    expect(items[1].pins).toBeUndefined();
+  });
+
   it("asks the save log for the last 3 days and words the time left", () => {
     expect(trashSince(NOW)).toBe("2026-11-12T12:00:00Z");
     expect(timeLeft(ago(-50), NOW)).toBe("2 days 2 hours");

@@ -93,7 +93,9 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
 ## Editor
 - The drawing tools form one segmented button, followed by the [Pin][Comments] place-mode group. Pin and Comments use
   a shared popover at 768/1440 px and a bottom sheet at 375 px.
-- Side panel sections: Region / Parts / Underlays / Layers (sections on desktop, sheet tabs on phone).
+- Side panel sections: Region / Parts / Pins / Underlays / Layers (sections on desktop, sheet tabs on phone). Pins
+  lists the map's own pins (icon, name, kind) with a search field and a Select mode (bulk Move / Delete); it is
+  hidden when the map has no pins. Other pins of the slot draw dimmed (45%) under the *Show other pins* switch.
 - Toolbar labels (#163): drawing tools have labels; secondary tools are icon-only (title, `aria-label` and visually
   hidden text). Under 1600 px Undo/Redo/Snap go icon-only; under 1400 px Pin/Comments too. *Other regions* stays
   visible without scrolling at ≥1280 px. Counts on icon buttons are a small pill at the top right.

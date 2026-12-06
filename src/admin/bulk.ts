@@ -155,11 +155,14 @@ export const entriesFor = <E extends { feature: unknown }>(ids: string[], find: 
 /** What a save of a few of them is called: `region big-ring` or `3 regions`. `name` says how one is written. */
 export const nameOf = <E>(part: E[], noun: string, name: (e: E) => string): string => (part.length === 1 ? `${noun} ${name(part[0])}` : `${part.length} ${noun}s`);
 
-/** The dialog behind "Move to…": pick the one place (`where`: "folder", "pin map") all the ticked items go to. `run` gets the chosen value ("" is the first option). */
-export function bulkMoveDialog(o: { title: string; ids: string[]; noun: string; where: string; field: string; none: string; options: [value: string, text: string][]; perSave: number; run: (value: string) => void }): void {
+/**
+ * The dialog behind "Move to…": pick the one place (`where`: "folder", "pin map", "map") all the ticked items go to. `run` gets the
+ * chosen value; `none` is a first option with the value "" (left out when not given).
+ */
+export function bulkMoveDialog(o: { title: string; ids: string[]; noun: string; where: string; field: string; none?: string; options: [value: string, text: string][]; perSave: number; run: (value: string) => void }): void {
   const m = modal(o.title);
   const label = o.where[0].toUpperCase() + o.where.slice(1);
-  const select = h("select", { ariaLabel: label, dataset: { field: o.field } }, h("option", { value: "", textContent: o.none }), ...o.options.map(([value, text]) => h("option", { value, textContent: text })));
+  const select = h("select", { ariaLabel: label, dataset: { field: o.field } }, o.none === undefined ? null : h("option", { value: "", textContent: o.none }), ...o.options.map(([value, text]) => h("option", { value, textContent: text })));
   const go = h("button", { type: "button", textContent: `Move ${plural(o.ids.length, o.noun)}`, dataset: { action: "confirm-bulk-move" } });
   go.addEventListener("click", () => {
     m.close();
@@ -216,13 +219,25 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
   change: ((f: F) => F) | null;
   /** What a refusal says it was about: "change the colour of", "delete". */
   verb: string;
+  /**
+   * Deleting only: other files that go with each item in the same save (a region's own pins), as they are now. A save then
+   * holds as many items as fit in `size` files, the item's own file and these together.
+   */
+  along?: (e: E) => { path: string; text: string }[];
   entries: { get: () => E[]; set: (next: E[]) => void };
   gh: () => GitHub;
   render: () => void;
 }): Promise<void> {
   const { all, size, change, entries } = o;
-  for (let i = 0; i < all.length; i += size) {
-    const part = all.slice(i, i + size);
+  const along = (e: E) => (change ? [] : (o.along?.(e) ?? []));
+  const parts: E[][] = [];
+  for (const e of all) {
+    const last = parts[parts.length - 1];
+    const files = (p: E[]) => p.reduce((n, x) => n + 1 + along(x).length, 0);
+    if (last && files(last) + 1 + along(e).length <= size) last.push(e);
+    else parts.push([e]);
+  }
+  for (const part of parts) {
     const partIds = new Set(part.map((x) => x.id));
     const label = o.label(part);
     await optimistic<E[]>({
@@ -231,6 +246,11 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
         for (const e of part) {
           const why = refusal({ path: e.path, before: serialize(e.feature), after: change ? serialize(change(e.feature!)) : null });
           if (why) return `Can't ${o.verb} ${e.id}: ${why}`;
+          for (const x of along(e)) {
+            const w = refusal({ path: x.path, before: x.text, after: null });
+            if (w) return `Can't ${o.verb} ${e.id}: its pins go with it, and ${w.replace(/^You /, "you ")}`;
+          }
+          if (1 + along(e).length > size) return `Can't ${o.verb} ${e.id}: it holds ${along(e).length} pins, more than one save can delete. Move some to another map first.`;
         }
         return null;
       },
@@ -243,7 +263,7 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
       render: o.render,
       commit: () =>
         o.gh().commit(label, async () => {
-          if (!change) return part.map((e) => ({ path: e.path, content: "", delete: true }));
+          if (!change) return part.flatMap((e) => [e, ...along(e)].map((x) => ({ path: x.path, content: "", delete: true })));
           const out: { path: string; content: string }[] = [];
           for (const e of part) out.push({ path: e.path, content: serialize(change(JSON.parse((await o.gh().readFile(e.path)).text) as F)) });
           return out;
