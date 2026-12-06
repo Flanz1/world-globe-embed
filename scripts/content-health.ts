@@ -1,6 +1,7 @@
 /**
  * CLI: the content health check (src/shared/health.ts) over content/. Prints a Markdown report, also to the
- * job summary when run by GitHub Actions. Always exits 0 unless --fail is given and a "problem" was found.
+ * job summary when run by GitHub Actions. Always exits 0 unless --fail is given and a "problem" was found
+ * (gaps and slivers between regions are notices, so they never fail it).
  */
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -41,7 +42,7 @@ const issues = checkHealth({
   categories,
   pinMaps: content.pinMaps ?? null,
   slots: content.slots,
-});
+}, { spots: true });
 const report = healthMarkdown(issues);
 console.log(report);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + "\n");

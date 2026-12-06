@@ -20,6 +20,8 @@ import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { loadMapImage } from "./images.ts";
 import { loadParsed, stamp, type Parsed } from "./helpers.ts";
 import { confirmBox, modal } from "./region-dialogs.ts";
+import { notLive, notLiveBadge } from "./live.ts";
+import { usageLine } from "./usage.ts";
 import { canOrganise, folderActions, folderInfo, initPinMaps, loadPinMaps, moveMapDialog, newFolder, newMap, pinMaps, removeMap, renameMap, renderTree } from "./pinmaps.ts";
 import { folderOf, mapById, mapsOfSlot, treeOf, type PinMap } from "../shared/pinmaps.ts";
 import { pathName } from "../shared/categories.ts";
@@ -206,7 +208,9 @@ function draw(): void {
     }
     const lab = b.querySelector<HTMLElement>(".pn-label");
     if (lab) lab.textContent = p.name;
-    b.title = `${p.name || "(unnamed)"}, ${kindInfo(p.kind).label}`;
+    const waiting = id !== "new" && notLive("pin", id);
+    b.dataset.notLive = String(waiting);
+    b.title = `${p.name || "(unnamed)"}, ${kindInfo(p.kind).label}${waiting ? ", not live yet" : ""}`;
     b.setAttribute("aria-label", b.title);
     b.setAttribute("aria-pressed", String(selected === id));
     b.dataset.ticked = String(sel.on && sel.has(id));
@@ -380,6 +384,7 @@ function pinMapInspector(id: string): HTMLElement | null {
     { className: "r-insp-body", dataset: { inspPinmap: m.id } },
     inspHead(null, m.name, String(all.length), () => pickGroup(null)),
     h("p", { className: "muted small r-insp-sub", textContent: sub }),
+    usageLine("pinmap", m.id),
     h(
       "div",
       { className: "r-insp-actions" },
@@ -743,6 +748,7 @@ function pinRow(e: PinEntry, inInspector = false): HTMLElement {
     sw,
     h("span", { className: "pn-name", textContent: p.name }),
     h("span", { className: "muted small", textContent: kindInfo(p.kind).label }),
+    notLiveBadge("pin", e.id),
   );
   if (!sel.on || inInspector) return row;
   // Selecting: the row ticks instead of opening the pin.
