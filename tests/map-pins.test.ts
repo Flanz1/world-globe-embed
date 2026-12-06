@@ -27,7 +27,7 @@ const square = (x: number, y: number, s = 10): Position[][] => [[[x, y], [x + s,
 const pin = (id: string, over: Partial<PinFeature["properties"]> = {}, at: [number, number] = [10, 20]): PinFeature => ({
   type: "Feature",
   id,
-  properties: { slot: "inara", map: "terra", name: id, kind: "port", createdBy: ME, updatedBy: ME, ...over },
+  properties: { slot: "inara", map: "terra", name: id, kind: "port", region: "north", createdBy: ME, updatedBy: ME, ...over },
   geometry: { type: "Point", coordinates: at },
 });
 const region = (id: string, over: Partial<RegionFeature["properties"]> = {}, geometry: RegionFeature["geometry"] = { type: "Polygon", coordinates: square(0, 0) }): RegionFeature => ({
@@ -45,30 +45,25 @@ describe("a pin that belongs to a region", () => {
     expect(validatePin(pin("a", { region: "North Kingdom" }))).toBe(false);
     expect(validatePin(pin("a", { region: "" }))).toBe(false);
   });
-  it("may not also belong to a pin map", () => {
-    const both = pin("a", { region: "north", pinMap: "holy-sites" });
-    expect(checkPin(both)).toEqual([expect.stringMatching(/pin map or to a map.*not both/)]);
-    expect(validatePin(both)).toBe(false);
-    expect(validatePin(pin("a", { pinMap: "holy-sites" }))).toBe(true);
-  });
-  it("travels in the slot's pin bundle and survives parsing", () => {
-    const d = JSON.parse(pinsJson([pin("a", { region: "north" }), pin("b", { pinMap: "holy-sites" }), pin("c")], [{ id: "holy-sites", name: "Holy sites" }])) as { pins: { id: string; region?: string }[]; maps: unknown[] };
-    expect(d.pins.map((p) => p.region)).toEqual(["north", undefined, undefined]);
-    expect(d.maps).toHaveLength(1); // a region is not a pin map: no name row for it
+  it("travels in the slot's pin bundle with its map's name, and survives parsing", () => {
+    const d = JSON.parse(pinsJson([pin("a", { region: "north" }), pin("b", { region: "south" })], (id) => (id === "north" ? "The North" : undefined))) as { pins: { id: string; region?: string }[]; regions: unknown[] };
+    expect(d.pins.map((p) => p.region)).toEqual(["north", "south"]);
+    // The card names the map a pin is on: the names go along (a map without a name has no row).
+    expect(d.regions).toEqual([{ id: "north", name: "The North" }]);
     const f = parsePinsFile(d)!;
     expect(f.pins[0].region).toBe("north");
-    expect(f.pins[1].region).toBeUndefined();
+    expect(f.regions).toEqual([{ id: "north", name: "The North" }]);
     expect(parsePinsFile({ pins: [{ ...d.pins[0], region: "Bad Id" }] })!.pins[0].region).toBeUndefined();
     expect(parsePinsFile({ pins: [{ ...d.pins[0], region: 5 }] })!.pins[0].region).toBeUndefined();
   });
 });
 
 describe("?pins= and regions", () => {
-  it("a region's id selects the pins of that region, next to kinds and pin maps", () => {
+  it("a region's id selects the pins of that region, next to kinds", () => {
     const sel = parsePinsParam("north, holy-sites,battle")!;
     expect(pinShown(sel, { kind: "city", region: "north" })).toBe(true);
     expect(pinShown(sel, { kind: "city", region: "south" })).toBe(false);
-    expect(pinShown(sel, { kind: "temple", pinMap: "holy-sites" })).toBe(true);
+    expect(pinShown(sel, { kind: "temple", region: "holy-sites" })).toBe(true);
     expect(pinShown(sel, { kind: "battle", region: "south" })).toBe(true);
     expect(pinShown(sel, { kind: "city" })).toBe(false);
     expect(pinShown("all", { kind: "city", region: "south" })).toBe(true);
@@ -87,16 +82,16 @@ describe("?pins= and regions", () => {
 describe("pin legend words of a region", () => {
   const pins = [
     { kind: "city" as const, region: "north" },
-    { kind: "port" as const, pinMap: "harbours" },
+    { kind: "port" as const, region: "harbours" },
     { kind: "ruin" as const, region: "layer" },
   ];
   const legends = { north: { title: "Our places", kinds: { city: "Hold" } }, harbours: { title: "Harbours", kinds: { city: "Harbour town", port: "Dock" } } };
-  it("takes part next to the pin maps' legends, the first in order winning", () => {
+  it("takes part next to the other shown maps' legends, the first in order winning", () => {
     expect(resolveLegend(pins, legends, ["north", "harbours"])).toEqual({ title: "Our places", kinds: { city: "Hold", port: "Dock" } });
     expect(resolveLegend(pins, legends, ["harbours", "north"])).toEqual({ title: "Harbours", kinds: { city: "Hold", port: "Dock" } });
   });
   it("only counts words of a region whose pins are shown", () => {
-    expect(resolveLegend([{ kind: "port", pinMap: "harbours" }], legends, ["north", "harbours"])).toEqual({ title: "Harbours", kinds: { port: "Dock" } });
+    expect(resolveLegend([{ kind: "port", region: "harbours" }], legends, ["north", "harbours"])).toEqual({ title: "Harbours", kinds: { port: "Dock" } });
     expect(resolveLegend([{ kind: "ruin", region: "layer" }], legends, ["north"])).toBeUndefined();
   });
   it("labels only kinds the region's own pins have", () => {
@@ -110,7 +105,6 @@ function contentOf(regions: RegionFeature[], pins: PinFeature[], slot: Record<st
     maps: new Map(),
     regions: new Map(regions.map((r) => [r.id, r])),
     pins: new Map(pins.map((p) => [p.id, p])),
-    pinMaps: { folders: [], maps: [{ id: "holy-sites", name: "Holy sites", slot: "inara" }] },
   };
 }
 
@@ -146,12 +140,26 @@ describe("a region's index entry (the inline index of its slot page)", () => {
     const old = contentOf([region("north", { under: [{ id: "faith" }] }), region("faith")], [pin("f", { region: "faith" })]);
     expect(regionIndex(old, "inara").north.rp).toEqual(["faith"]);
   });
-  it("keeps the pin maps as they were", () => {
-    const c = contentOf([region("north", { pinMaps: ["holy-sites"], pinLegends: { "holy-sites": { title: "Holy" } } })], [pin("a", { pinMap: "holy-sites" })]);
+  it("carries the legend words of its layers' maps, each under its own id", () => {
+    const c = contentOf([region("north", { layerGroups: [{ name: "Holy", regions: [{ id: "holy-sites" }] }] }), region("holy-sites", { pinLegend: { title: "Holy" } }, EMPTY)], [pin("a", { region: "holy-sites" })]);
     const e = regionIndex(c, "inara").north;
-    expect(e.pm).toEqual(["holy-sites"]);
+    expect(e.rp).toEqual(["holy-sites"]);
     expect(e.pl).toEqual({ "holy-sites": { title: "Holy" } });
-    expect(e.rp).toBeUndefined();
+  });
+  it("frames a map with no parts but layers on its layers: their outlines and their pins, not the whole slot", () => {
+    const c = contentOf(
+      [region("gather", { layerGroups: [{ name: "L", regions: [{ id: "west" }, { id: "dots" }] }] }, EMPTY), region("west", {}, { type: "Polygon", coordinates: square(-60, 10, 20) }), region("dots", {}, EMPTY)],
+      [pin("p", { region: "dots" }, [-20, 50])],
+      { lat: 0, lon: 120, zoom: 1 },
+    );
+    const e = regionIndex(c, "inara").gather;
+    expect(e.b).toEqual([-60, 10, -20, 50]);
+    expect(e.c[0]).toBeLessThan(-20);
+    expect(e.c[0]).toBeGreaterThan(-60);
+    expect(e.c[1]).toBeGreaterThan(10);
+    // Its own pins count too; with nothing in its layers it still falls back to the slot's view.
+    const bare = contentOf([region("gather", { layerGroups: [{ name: "L", regions: [{ id: "dots" }] }] }, EMPTY), region("dots", {}, EMPTY)], [], { lat: 0, lon: 120, zoom: 1 });
+    expect(regionIndex(bare, "inara").gather).toMatchObject({ c: [120, 0], z: 1 });
   });
   it("frames a region with no parts on its own pins, never closer than the minimum", () => {
     const c = contentOf([region("empty", {}, EMPTY)], [pin("only", { region: "empty" }, [100, 40])]);
@@ -212,12 +220,10 @@ describe("a region with no parts", () => {
     expect(validateRegion({ ...empty, geometry: { type: "Polygon", coordinates: [] } })).toBe(false);
     expect(validateRegion({ ...empty, geometry: { type: "MultiPolygon", coordinates: [[]] } })).toBe(false);
   });
-  it("accepts a pinLegend like pinLegends: known kinds, short words", () => {
+  it("accepts a pinLegend: known kinds, short words", () => {
     expect(validateRegion(region("a", { pinLegend: { title: "T", kinds: { city: "Hold" } } }))).toBe(true);
     expect(validateRegion(region("a", { pinLegend: { kinds: { nonsense: "x" } } as never }))).toBe(false);
     expect(validateRegion(region("a", { pinLegend: { title: "x".repeat(31) } }))).toBe(false);
-    expect(validateRegion(region("a", { pinLegends: { "holy-sites": { title: "Holy" } } }))).toBe(true);
-    expect(validateRegion(region("a", { pinLegends: { "holy-sites": { title: "" } } }))).toBe(false);
   });
   it("passes the geometry checks, the embed's own parse and the region file build", () => {
     expect(checkGeometry(empty.geometry)).toEqual([]);
@@ -279,8 +285,10 @@ describe("content with maps that hold pins", () => {
     expect(r.content?.regions?.get("empty")?.geometry).toEqual(EMPTY);
     expect(generateRegionFiles(r.content!).map((f) => f.path)).toEqual(["regions/empty.json"]);
   });
-  it("warns about a pin whose map is gone or on another slot, and refuses one with a region and a pin map", () => {
-    const r = loadContent(project({ "empty.json": region("empty", {}, EMPTY) }, { "a.json": pin("a", { region: "gone" }), "b.json": pin("b", { region: "empty", pinMap: "holy-sites" }) }));
+  it("warns about a pin whose map is gone or on another slot, and refuses one that belongs to no map", () => {
+    const none = pin("b");
+    delete (none.properties as { region?: string }).region;
+    const r = loadContent(project({ "empty.json": region("empty", {}, EMPTY) }, { "a.json": pin("a", { region: "gone" }), "b.json": none }));
     expect(r.warnings.join("\n")).toMatch(/content\/pins\/a\.json: the map "gone" doesn't exist/);
     expect(r.errors.join("\n")).toMatch(/content\/pins\/b\.json/);
     expect(r.content).toBeNull();
@@ -296,7 +304,6 @@ describe("health of pins that belong to a region", () => {
     regions: [{ id: "north", feature: region("north") }, { id: "empty", feature: region("empty", {}, EMPTY) }, { id: "far", feature: region("far", { slot: "other" }) }],
     pins: [],
     categories: null,
-    pinMaps: null,
     slots: { slots: { inara: { map: "terra" }, other: { map: "terra" } } },
   });
   const codes = (i: HealthInput) => checkHealth(i).map((x) => `${x.code}:${x.subject.id}`);
@@ -312,5 +319,25 @@ describe("health of pins that belong to a region", () => {
     expect(checkHealth(i)[0]).toMatchObject({ severity: "problem", subject: { kind: "pin" } });
     expect(checkHealth(i)[0].message).toMatch(/"gone".*doesn't exist/);
     expect(checkHealth(i)[1].message).toMatch(/another slot/);
+  });
+});
+
+describe("the pin map that became a map (the real content)", () => {
+  const real = loadContent();
+  it("loads cleanly, with no pin maps file left", () => {
+    expect(real.errors).toEqual([]);
+    expect(Object.keys(contentPaths())).not.toContain("pinMaps");
+  });
+  it("is a region with no parts on the same slot, holding the five pins, and shows as a layer of zuhurism", () => {
+    const c = real.content as Required<Content>;
+    const m = c.regions.get("zuhurist-holy-sites")!;
+    expect(m.properties).toMatchObject({ name: "Zuhurist holy sites", slot: "inara" });
+    expect(m.geometry).toEqual({ type: "MultiPolygon", coordinates: [] });
+    expect(validateRegion(m)).toBe(true);
+    const own = [...c.pins.values()].filter((p) => p.properties.region === "zuhurist-holy-sites");
+    expect(own).toHaveLength(5);
+    for (const p of c.pins.values()) expect(p.properties.region).toBeTruthy();
+    expect(c.regions.get("zuhurism")!.properties.layerGroups).toContainEqual({ name: "Zuhurist holy sites", regions: [{ id: "zuhurist-holy-sites" }], on: true });
+    expect(regionIndex(c, "inara").zuhurism.rp).toEqual(["zuhurist-holy-sites"]);
   });
 });

@@ -81,8 +81,9 @@ describe("indexUsage", () => {
     expect(ix.regions.get("b")?.map((n) => n.title)).toEqual(["Alpha"]);
     expect(ix.regions.get("c")).toBeUndefined();
   });
-  it("lists notes per pin map and per slot", () => {
-    expect(ix.pinMaps.get("holy-sites")?.map((n) => n.title)).toEqual(["Alpha"]);
+  it("lists notes per map picked with ?pins= (with the region: prefix too) and per slot", () => {
+    expect(ix.regions.get("holy-sites")?.map((n) => n.title)).toEqual(["Alpha"]);
+    expect(indexUsage(file([note("Own", "https://editor.garmeley.com/v/inara/?pins=region:x")])).regions.get("x")?.map((n) => n.title)).toEqual(["Own"]);
     expect(ix.slots.get("inara")?.map((n) => n.title)).toEqual(["Alpha", "Beta"]);
     expect(ix.slots.get("second")?.map((n) => n.title)).toEqual(["Other"]);
   });
@@ -92,8 +93,8 @@ describe("indexUsage", () => {
 });
 
 describe("brokenEmbeds", () => {
-  const known = { slots: new Set(["inara"]), regions: new Set(["a"]), pinMaps: new Set(["holy-sites"]), pinKinds: new Set(["city"]) };
-  it("reports a missing slot once, a missing region and a missing pin map", () => {
+  const known = { slots: new Set(["inara"]), regions: new Set(["a", "holy-sites"]), pinKinds: new Set(["city"]) };
+  it("reports a missing slot once, a missing region, and a ?pins= name that is no map or kind", () => {
     const f = file([
       note("Gone slot", "https://editor.garmeley.com/v/old/?region=a"),
       note("Gone region", "https://editor.garmeley.com/v/inara/?regions=a,zz"),
@@ -101,7 +102,7 @@ describe("brokenEmbeds", () => {
       note("Fine", "https://editor.garmeley.com/v/inara/?region=a&pins=1"),
     ]);
     expect(brokenEmbeds(f, known).map((b) => [b.note.title, b.kind, b.id])).toEqual([
-      ["Gone pins", "pin map", "battles"],
+      ["Gone pins", "region", "battles"],
       ["Gone region", "region", "zz"],
       ["Gone slot", "slot", "old"],
     ]);

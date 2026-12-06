@@ -98,7 +98,6 @@ const input = (categories: HealthInput["categories"], slot: Record<string, unkno
   ],
   pins: [],
   categories,
-  pinMaps: { folders: [], maps: [] },
   slots: { slots: { s: { map: "m", ...slot } } },
 });
 const folder = (id: string, regions: string[], parent?: string) => ({ id, name: id, regions, ...(parent ? { parent } : {}) });

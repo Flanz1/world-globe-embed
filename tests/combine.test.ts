@@ -191,15 +191,13 @@ describe("resolveLinked", () => {
     expect(resolveLinked(link(["gone"]), lookup({})).feature).toBeNull();
   });
 
-  it("preserves the linked region's own pinGroups, pinMaps, pinLegends, provinceBorders and nationalBorders", () => {
+  it("preserves the linked region's own pinLegend, provinceBorders and nationalBorders", () => {
     const own = {
-      pinGroups: [{ name: "Holy sites", pinMaps: ["shrines"], on: false }],
-      pinMaps: ["shrines"],
-      pinLegends: { shrines: { title: "Shrines", kinds: { temple: "Sanctuary" } } },
+      pinLegend: { title: "Shrines", kinds: { temple: "Sanctuary" } },
       provinceBorders: [[[0.5, 0.5], [1.5, 1.5]]] as [number, number][][],
       nationalBorders: true,
     };
-    const srcA = region("a", { pinMaps: ["other"], nationalBorders: false, provinceBorders: [[[0, 0], [1, 1]]] }, [square(0, 0)]);
+    const srcA = region("a", { pinLegend: { title: "Other" }, nationalBorders: false, provinceBorders: [[[0, 0], [1, 1]]] }, [square(0, 0)]);
     const linked = region("ab", { linked: ["a", "b"], ...own }, [square(50, 50)]);
     const r = resolveLinked(linked, lookup({ a: srcA, b }));
     expect(r.feature!.properties).toMatchObject(own);

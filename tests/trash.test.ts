@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEntry } from "../src/shared/history.ts";
-import { TRASH_DAYS, timeLeft, trashItems, trashSince } from "../src/shared/trash.ts";
+import { TRASH_DAYS, convertOldPin, timeLeft, trashItems, trashSince } from "../src/shared/trash.ts";
 
 const NOW = Date.parse("2026-11-15T12:00:00Z");
 const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -43,5 +43,25 @@ describe("trash", () => {
     expect(timeLeft(ago(-50), NOW)).toBe("2 days 2 hours");
     expect(timeLeft(ago(-0.5), NOW)).toBe("under an hour");
     expect(timeLeft(ago(1), NOW)).toBe("expired");
+  });
+});
+
+describe("restoring a pin from before pin maps became maps", () => {
+  const old = (props: Record<string, unknown>) => ({ type: "Feature", id: "p", properties: { slot: "inara", name: "P", kind: "temple", ...props }, geometry: { type: "Point", coordinates: [0, 0] } });
+  const exists = (id: string) => id === "holy-sites";
+  it("puts it on the map with the old pin map's id, in the same place in the file", () => {
+    const r = convertOldPin(old({ pinMap: "holy-sites", created: "x" }), exists);
+    expect("file" in r && r.file.properties).toEqual({ slot: "inara", name: "P", kind: "temple", region: "holy-sites", created: "x" });
+    expect("file" in r && Object.keys(r.file.properties as object)).toEqual(["slot", "name", "kind", "region", "created"]);
+  });
+  it("refuses with a clear message when there is no such map", () => {
+    const r = convertOldPin(old({ pinMap: "gone" }), exists);
+    expect("why" in r && r.why).toMatch(/no map with that id.*Make a map called "gone" first/);
+  });
+  it("leaves a current pin alone, and drops a stray pinMap next to a region", () => {
+    const now = old({ region: "north" });
+    expect(convertOldPin(now, exists)).toEqual({ file: now });
+    const both = convertOldPin(old({ region: "north", pinMap: "gone" }), exists);
+    expect("file" in both && both.file.properties).toEqual({ slot: "inara", name: "P", kind: "temple", region: "north" });
   });
 });

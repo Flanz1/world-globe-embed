@@ -11,14 +11,13 @@ const region = (id: string, extra: Partial<RegionFeature["properties"]> = {}, x 
 });
 const pin = (id: string, at: [number, number], extra: Partial<PinFeature["properties"]> = {}): { id: string; feature: PinFeature } => ({
   id,
-  feature: { type: "Feature", id, properties: { slot: "inara", map: "m2", name: id, kind: "city", ...extra }, geometry: { type: "Point", coordinates: at } },
+  feature: { type: "Feature", id, properties: { slot: "inara", map: "m2", name: id, kind: "city", region: "a", ...extra }, geometry: { type: "Point", coordinates: at } },
 });
 type Base = Omit<HealthInput, "regions" | "pins"> & { regions: { id: string; feature: RegionFeature }[]; pins: { id: string; feature: PinFeature }[]; categories: { categories: { id: string; name: string; regions: string[] }[] } };
 const base = (): Base => ({
   regions: [region("a"), region("b", {}, 20)],
   pins: [],
   categories: { categories: [{ id: "k", name: "K", regions: ["a", "b"] }] },
-  pinMaps: { folders: [], maps: [] },
   slots: { slots: { inara: { map: "m2" } } },
 });
 const codes = (i: Base) => checkHealth(i).map((x) => `${x.code}:${x.subject.id}`);
@@ -29,10 +28,8 @@ describe("content health", () => {
     expect(healthMarkdown([])).toContain("No problems");
   });
   it("handles an empty repository with no regions or pins", () => {
-    const empty: Base = { regions: [], pins: [], categories: { categories: [] }, pinMaps: { folders: [], maps: [] }, slots: { slots: {} } };
+    const empty: Base = { regions: [], pins: [], categories: { categories: [] }, slots: { slots: {} } };
     expect(checkHealth(empty)).toEqual([]);
-    empty.pinMaps = { folders: [], maps: [{ id: "orphan", name: "Orphan", slot: "inara" }] };
-    expect(codes(empty)).toEqual(["unused-pin-map:orphan"]);
   });
   it("flags regions and pins drawn on a different map than the slot shows", () => {
     const i = base();
@@ -41,23 +38,31 @@ describe("content health", () => {
     i.pins.push(pin("p", [1, 1], { map: "m1" }));
     expect(codes(i)).toEqual(["older-map:old", "older-map:p"]);
   });
-  it("flags pins outside every region that shows their pin map", () => {
+  it("a pin outside its map's outline is fine (maps hold pins anywhere)", () => {
     const i = base();
-    i.pinMaps = { folders: [], maps: [{ id: "holy", name: "Holy", slot: "inara" }] };
-    i.regions[0].feature.properties.pinMaps = ["holy"];
-    i.pins = [pin("in", [5, 5], { pinMap: "holy" }), pin("out", [50, 50], { pinMap: "holy" }), pin("free", [50, 50])];
-    expect(codes(i)).toEqual(["pin-outside:out"]);
-    // Shown by a second region that contains it: no longer outside.
-    i.regions[1].feature.properties.pinMaps = ["holy"];
-    i.pins[1] = pin("out", [25, 5], { pinMap: "holy" });
+    i.pins = [pin("in", [5, 5]), pin("out", [50, 50])];
     expect(codes(i)).toEqual([]);
   });
-  it("flags missing and unused pin maps", () => {
+  it("flags a pin that belongs to no map, naming an old pin map when the file still has one", () => {
     const i = base();
-    i.pinMaps = { folders: [], maps: [{ id: "empty", name: "Empty", slot: "inara" }] };
-    i.regions[0].feature.properties.pinMaps = ["gone"];
-    i.pins = [pin("p", [1, 1], { pinMap: "nope" })];
-    expect(codes(i)).toEqual(["missing-pin-map:a", "missing-pin-map:p", "unused-pin-map:empty"]);
+    const none = pin("none", [1, 1]);
+    delete (none.feature.properties as { region?: string }).region;
+    const old = pin("old", [1, 1]);
+    delete (old.feature.properties as { region?: string }).region;
+    (old.feature.properties as Record<string, unknown>).pinMap = "holy-sites";
+    i.pins = [none, old, pin("fine", [1, 1])];
+    const found = checkHealth(i);
+    expect(found.map((x) => `${x.code}:${x.subject.id}:${x.severity}`)).toEqual(["no-region:none:problem", "no-region:old:problem"]);
+    expect(found[1].message).toContain('"holy-sites"');
+    expect(healthMarkdown(found)).toContain("Pins in no map");
+  });
+  it("flags a pin whose map is gone or on another slot", () => {
+    const i = base();
+    i.regions.push({ ...region("far", { slot: "other" }, 40) });
+    i.categories.categories[0].regions.push("far");
+    i.slots.slots.other = { map: "m2" };
+    i.pins = [pin("gone", [1, 1], { region: "nope" }), pin("elsewhere", [1, 1], { region: "far" })];
+    expect(codes(i).sort()).toEqual(["missing-region:elsewhere", "missing-region:gone"]);
   });
   it("flags regions in no folder, only when folders exist", () => {
     const i = base();

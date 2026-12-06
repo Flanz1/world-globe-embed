@@ -11,8 +11,9 @@
  *    whole slot; the view lock and a click on the map don't throw.
  * 3. Layers bring pins: the pins of a layer's region show with it, switching the layer off in the legend hides them
  *    (the region's own pins stay), under=0 leaves them out.
- * 4. The build: the pins file carries `region`, the empty region's file and index are what the embed expects, and
- *    an empty region has no facts file.
+ * 4. Stacked regions (?regions=) show each region's own pins; a pin's card names the map it is on.
+ * 5. The build: the pins file carries `region` and the maps' names, the empty region's file and index are what the
+ *    embed expects (a map of layers only is framed on its layers), and an empty region has no facts file.
  *
  * Exits non-zero if any check fails. Screenshots and report.json go to .e2e/map-pins/.
  */
@@ -63,6 +64,7 @@ put("content/regions/landmark-disc.json", disc);
 put("content/regions/pins-only.json", region("pins-only", "Only pins", EMPTY, { pinLegend: { title: "Our places" } }));
 put("content/regions/solo.json", region("solo", "Solo", EMPTY));
 put("content/regions/nothing.json", region("nothing", "Nothing", EMPTY));
+put("content/regions/far.json", region("far", "Far away", EMPTY));
 // A host with parts, and two layer regions with their own pins, each in a group of its own.
 put("content/regions/host.json", region("host", "Host", poly(130, 20, 175, 60), { underClip: false, layerGroups: [{ name: "Layer A", regions: [{ id: "layer-a" }], on: true }, { name: "Layer B", regions: [{ id: "layer-b" }], on: true }] }));
 put("content/regions/layer-a.json", region("layer-a", "Layer A", poly(134, 24, 146, 34), { color: "#ff3b30" }));
@@ -73,7 +75,7 @@ put("content/regions/layers-only.json", region("layers-only", "Layers only", EMP
 const PINS = [
   pin("disc-harbour", "Isle Harbour", "city", [DISC.lon, DISC.lat], "landmark-disc"),
   pin("disc-stones", "Standing Stones", "ruin", [DISC.lon + 3, DISC.lat - 3], "landmark-disc"),
-  pin("elsewhere", "Elsewhere", "landmark", [-120, 30]),
+  pin("elsewhere", "Elsewhere", "landmark", [-120, 30], "far"),
   pin("po-a", "Pins Only A", "city", [-70, 30], "pins-only"),
   pin("po-b", "Pins Only B", "ruin", [-40, 10], "pins-only"),
   pin("po-c", "Pins Only C", "temple", [-60, -10], "pins-only"),
@@ -231,16 +233,37 @@ try {
     });
   }
 
-  /* ═════════════ 4. The build ═════════════ */
+  /* ═════════════ 4. Stacked regions and the card ═════════════ */
+  for (const view of ["flat", "globe"]) {
+    const S = `stacked [${view}]`;
+    await step(S, "own pins of each", async () => {
+      const { ctx, page, log } = await open("regions=landmark-disc,pins-only", view, { pins: 5 });
+      check(S, "?regions= shows each stacked region's own pins (and not the slot's others)", same(await allPins(page), ["Isle Harbour", "Pins Only A", "Pins Only B", "Pins Only C", "Standing Stones"]), (await allPins(page)).join(", "));
+      const none = await open("regions=nothing,far&pins=0", view);
+      check(S, "…?pins=0 still turns them off", (await allPins(none.page)).length === 0);
+      await none.ctx.close();
+      await page.locator('.wpin:not(.wcl)[data-name="Isle Harbour"]').click();
+      const card = page.locator(".wpin-card");
+      check(S, "a pin's card names the map it is on", /Magenta Isle/.test((await card.locator(".kind").textContent()) ?? ""), await card.locator(".kind").textContent());
+      check(S, "…and so does its marker's accessible name", /^Isle Harbour, Magenta Isle, /.test((await page.locator('.wpin:not(.wcl)[data-name="Isle Harbour"]').getAttribute("aria-label")) ?? ""));
+      check(S, "no page errors", log.errors.length === 0, log.errors.join(" | "));
+      await ctx.close();
+    });
+  }
+
+  /* ═════════════ 5. The build ═════════════ */
   await step("build", "files", async () => {
     const pins = JSON.parse(readFileSync(path.join(DIST, "pins", `${SLOT.slug}.json`), "utf8"));
-    check("build", "the pins file carries each pin's region", pins.pins.find((p) => p.id === "a-pin")?.region === "layer-a" && pins.pins.find((p) => p.id === "elsewhere")?.region === undefined);
+    check("build", "the pins file carries each pin's region", pins.pins.find((p) => p.id === "a-pin")?.region === "layer-a" && pins.pins.find((p) => p.id === "elsewhere")?.region === "far");
+    check("build", "…and the names of the maps, for the cards", pins.regions?.some((r) => r.id === "landmark-disc" && r.name === "Magenta Isle"), JSON.stringify(pins.regions));
     const empty = JSON.parse(readFileSync(path.join(DIST, "regions", "pins-only.json"), "utf8"));
     check("build", "an empty region's file has no parts", empty.geometry.type === "MultiPolygon" && empty.geometry.coordinates.length === 0 && !empty.parts);
     check("build", "…and no facts file (nothing to measure)", !existsSync(path.join(DIST, "facts", "pins-only.json")) && existsSync(path.join(DIST, "facts", "host.json")));
     const html = readFileSync(path.join(DIST, "v", SLOT.slug, "index.html"), "utf8");
     const idx = JSON.parse(/<script type="application\/json" id="wge-data">(.*?)<\/script>/s.exec(html)[1]).regions;
     check("build", "the index lists the regions whose own pins show with a region", same(idx.host.rp, ["host", "layer-a", "layer-b"]) && same(idx["landmark-disc"].rp, ["landmark-disc"]) && idx["pins-only"].rp?.[0] === "pins-only", JSON.stringify([idx.host.rp, idx["pins-only"].rp]));
+    const lo = idx["layers-only"].b;
+    check("build", "a map of layers only is framed on its layers, not the whole slot", lo[0] >= 120 && lo[2] <= 160 && lo[1] >= 10 && lo[3] <= 50, JSON.stringify(lo));
     check("build", "a region's pinLegend goes into the index under its own id", idx["landmark-disc"].pl?.["landmark-disc"]?.title === "Isle places", JSON.stringify(idx["landmark-disc"].pl));
   });
 } finally {
