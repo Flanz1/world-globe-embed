@@ -19,12 +19,15 @@
       "id": 45669787,
       "login": "Flanz1"
     },
-    "pinGroups": [
+    "layerGroups": [
       {
         "name": "Zuhurist holy sites",
-        "pinMaps": [
-          "zuhurist-holy-sites"
-        ]
+        "regions": [
+          {
+            "id": "zuhurist-holy-sites"
+          }
+        ],
+        "on": true
       }
     ]
   },
