@@ -11,14 +11,14 @@ are enforced in the API (`src/shared/access.ts`, tested in `tests/admin-api.test
 | Permission | Lets someone |
 |---|---|
 | **Maps & slots** | open the Maps & slots tab: upload or replace map images, add slots, change slot settings |
-| **Create regions** | draw new regions, and edit or delete the regions they created; also add, rename, reorder and delete region categories, and sort any region into one (see below); place pins, and add, rename, move and delete pin maps and their folders (`content/pinmaps.json`, no owner, like region categories) |
+| **Create regions** | draw new regions, and edit or delete the regions they created; also add, rename, reorder and delete region categories, and sort any region into one (see below); place pins on their maps |
 | **Edit others' regions** | change regions other people created |
 | **Delete others' regions** | delete regions other people created |
 | **Manage users** | open the Users tab and add or change people, but only with permissions they hold themselves, and never their own entry or the owner's |
 
 The presets are shortcuts. **Contributor** gives Create regions. **Editor** gives Create regions and Edit others' regions. **Admin** gives everything. The repository owner (`OWNER_ID` in `worker/wrangler.toml`) can always do everything, whatever `access.json` says. Nobody else gets Maps & slots unless it's ticked for them.
 
-Map pins (the Pins tab, `content/pins/<id>.json`) follow the same rules as regions: Create regions places pins and edits or deletes your own, Edit others' regions edits anyone's, Delete others' regions deletes anyone's. A pin records `createdBy` and `updatedBy` just like a region does.
+Map pins (the region editor's Pin tool, `content/pins/<id>.json`) follow the same rules as regions: Create regions places pins and edits or deletes your own, Edit others' regions edits anyone's, Delete others' regions deletes anyone's. A pin records `createdBy` and `updatedBy` just like a region does.
 
 Every region records who created it (`createdBy`), when (`created`) and who saved it last (`updatedBy`).
 The API fills nothing in by itself. It checks those fields instead: a new region must name the person
