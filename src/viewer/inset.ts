@@ -408,7 +408,8 @@ export function setupInset(host: InsetHost): Inset | null {
       const frame = host.frame();
       const union = { type: "MultiPolygon" as const, coordinates: layers.flatMap((l) => polygonsOf(l.geometry)) };
       const names = (r.members && !stacked ? [r.members[r.members.length - 1]] : r.members?.filter((m) => !m.underOf) ?? [r]).map((m) => m.name).filter(Boolean).join(", ");
-      shape = { layers, centre: regionFit(union, frame).centre, names };
+      // A map with no parts (only pins) has nowhere to point at: the disc follows the view, as without a region.
+      if (union.coordinates.length) shape = { layers, centre: regionFit(union, frame).centre, names };
       regionPending = false;
       interactive();
     }

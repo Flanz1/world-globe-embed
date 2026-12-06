@@ -141,6 +141,8 @@ import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
 import { carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { modeButton } from "../theme.ts";
+import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
+import { createSpotBar, drawSpotRing } from "./spot-ui.ts";
 
 export interface EditorOptions {
   gh: GitHub;
@@ -160,6 +162,8 @@ export interface EditorOptions {
   takenIds: Set<string>;
   /** Open with the Comment tool on (the Regions tab's "N comments" link). */
   openComments?: boolean;
+  /** Open centred on a gap or sliver the Health tab found, with a marker and Snap to neighbour (spot.ts). Not with `live`. */
+  spot?: SpotFocus;
   afterCommit: (sha: string) => Promise<void>;
   /**
    * Suggested changes. "propose": the person can't edit this region, so Save sends their version to the people who can
@@ -345,11 +349,25 @@ export function openEditor(o: EditorOptions): void {
     const p = layerBarPart();
     if (p >= 0) moveLayer(p, dir);
   }
+  /** Other regions opens below the Layer order bar (and whatever sits above it at the map's top left), not over it. */
+  function placeOverlayPanel(): void {
+    const pn = overlays.panel;
+    if (pn.hidden || layerBar.el.hidden) {
+      pn.style.removeProperty("top");
+      pn.style.removeProperty("max-height");
+      return;
+    }
+    const tl = layerBar.el.parentElement as HTMLElement;
+    const top = Math.round(tl.offsetTop + layerBar.el.offsetTop + layerBar.el.offsetHeight + 8);
+    pn.style.top = `${top}px`;
+    pn.style.maxHeight = `min(70vh, 520px, calc(100% - ${top + 40}px))`;
+  }
   function syncLayerBar(): void {
     const p = layerBarPart();
     // Shown while Other regions is open too (that panel moves down below it): the part rows have no Forward/Back of their own.
     const show = p >= 0;
     layerBar.el.hidden = !show;
+    placeOverlayPanel();
     if (!show) return;
     const n = parts().length;
     layerBar.label.textContent = `Part ${p + 1} of ${n}`;
@@ -364,6 +382,11 @@ export function openEditor(o: EditorOptions): void {
     sy: (lat) => pinPos.sy(lat),
     changed: () => draw(),
   });
+  /** A spot from the Health tab: the other regions it involves are drawn (and are snap targets) from the start. */
+  const spot = o.spot && !o.live ? o.spot : null;
+  const spotNb = new Set(spot ? neighbours.flatMap((n, i) => (spot.regions.includes(n.id as string) ? [i] : [])) : []);
+  const spotBar = spot ? createSpotBar(spot, { snap: () => snapToSpot(), onHide: () => draw() }) : null;
+  spotBar?.setSnap(spotNb.size ? "" : "The other region isn't on this slot, so there is nothing to snap to.");
   // The layer switches of the Other regions panel (the Comment tool adds its own below).
   const layerRows = h("div", { className: "ed-ov-extra" }, pinsLayer.row);
   const overlays = createOverlayFilter({
@@ -381,7 +404,7 @@ export function openEditor(o: EditorOptions): void {
     })),
     categories: o.neighbourMeta?.categories ?? [],
     meId: o.neighbourMeta?.meId,
-    pinned: review ? new Set([neighbours.length - 1]) : undefined,
+    pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
     onChange: () => {
       ringCache.version = -1;
       draw();
@@ -946,7 +969,10 @@ export function openEditor(o: EditorOptions): void {
     declineBtn,
     closeBtn,
   );
-  const canvasWrap = h("div", { className: "ed-canvas-wrap" }, canvas, pinsLayer.tip, commentTool.markers, pinTool.popover, commentTool.popover, overlays.panel, h("div", { className: "ed-map-tl" }, layerBar.el, optBar, simpPanel, combPanel), ctxMenu, tip, side.minimap, status);
+  // Opening Other regions places it at once (before the next frame), below the Layer order bar.
+  const ovPlace = new MutationObserver(() => placeOverlayPanel());
+  ovPlace.observe(overlays.panel, { attributes: true, attributeFilter: ["hidden"] });
+  const canvasWrap = h("div", { className: "ed-canvas-wrap" }, canvas, pinsLayer.tip, commentTool.markers, pinTool.popover, commentTool.popover, overlays.panel, h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, combPanel), ctxMenu, tip, side.minimap, status);
   const dlg = h(
     "dialog",
     { className: "editor", ariaLabel: "Region editor" },
@@ -1617,6 +1643,7 @@ export function openEditor(o: EditorOptions): void {
       }
     }
     pinsLayer.draw(g, offs);
+    if (spot && spotBar?.shown()) drawSpotRing(g, spot, sx, sy, offs, view.k, ky);
     pinTool.reposition();
     commentTool.reposition();
     if (combine) drawCombine(offs);
@@ -3593,6 +3620,20 @@ export function openEditor(o: EditorOptions): void {
     setMsg(`${name} deleted (undo brings it back).`);
     changed();
   }
+  /** Snap to neighbour (spot.ts): the vertices near the spot onto the border of the other regions it involves, one undo step. */
+  function snapToSpot(): void {
+    if (!spot) return;
+    const others = neighbours.filter((n) => spot.regions.includes(n.id as string));
+    const res = snapToNeighbours(parts(), others.flatMap((n) => polygonsOf(n.geometry)), spot);
+    if (!res) return setMsg("Nothing near the spot is close enough to the neighbouring border to snap. Draw the outline over the border by hand.", "error");
+    if (countVertices(res.parts) > vertexCap) return setMsg(`Snapping would go over the ${vertexCap.toLocaleString()}-vertex limit.`, "error");
+    const prob = ringProblem(res.parts);
+    if (prob && !ringProblem(parts())) return setMsg(`Can't snap: ${prob.message.toLowerCase()} Draw the outline over the border by hand.`, "error");
+    setParts("Snap to neighbour", res.parts);
+    const names = others.map((n) => `"${n.properties.name?.trim() || n.id}"`).join(" and ");
+    setMsg(`Snapped ${res.moved} vertices onto the border of ${names}${res.added ? `, with ${res.added} added along it` : ""}. Undo (Ctrl+Z) puts them back. Save, then Check again on the Health tab.`, "ok");
+    changed();
+  }
   function nudge(dxPx: number, dyPx: number): void {
     const dLon = dxPx / view.k;
     const dLat = -dyPx / (view.k * ky);
@@ -4846,6 +4887,7 @@ export function openEditor(o: EditorOptions): void {
     draftFlush();
     presence.stop();
     ro.disconnect();
+    ovPlace.disconnect();
     frameEl.src = "about:blank";
     dlg.close();
     dlg.remove();
@@ -4867,6 +4909,10 @@ export function openEditor(o: EditorOptions): void {
   fitView();
   if (o.live?.view) {
     view = { ...o.live.view };
+    touched = true;
+  }
+  if (spot) {
+    view = spotView(spot, ky, size().vw, size().h);
     touched = true;
   }
   setTool(parts().length ? "select" : "freehand");

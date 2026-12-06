@@ -123,6 +123,7 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   hidden text). Under 1600 px Undo/Redo/Snap go icon-only; under 1400 px Pin/Comments too. *Other regions* stays
   visible without scrolling at ≥1280 px. Counts on icon buttons are a small pill at the top right.
 - Mode-specific options (e.g. Freehand *Open line*, #175) are chips at the map's top-left, not toolbar buttons.
+- Opened from the Health tab on a gap or sliver, the editor is centred on it with a dashed marker and a bar at the map's top-left (what it is, *Snap to neighbour*, *Hide marker*); the other regions involved are shown as outlines.
 
 ## Admin
 - Shell: a navigation rail on the left (Maps, Regions, Pins, Health, Users; icon in a pill over a short name, the

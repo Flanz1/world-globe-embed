@@ -1,6 +1,6 @@
 /**
- * Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map) fetches
- * pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. A marker
+ * Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map, or a region's
+ * id for that region's own pins; a region embed shows its own pins by itself) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. A marker
  * shows its name on hover or focus; clicking it opens a card with the description and a link (normally to
  * the place's note in the Obsidian vault). Everything from the data is set with textContent or checked
  * first (links must be https), and the markers are plain DOM: no extra canvas, no WebGL.
@@ -8,7 +8,7 @@
 import { lonDelta } from "../shared/geo.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
 import { leftStack } from "./stack.ts";
-import { PIN_ID, PIN_KINDS, kindInfo, cleanLegends, kindLabel, legendTitle, markerSize, resolveLegend, type PinLegends, parsePinsFile, parsePinsParam, pinColor, pinShown, safeLink, type PinData } from "../shared/pins.ts";
+import { PIN_ID, PIN_KINDS, kindInfo, cleanLegends, kindLabel, legendTitle, markerSize, resolveLegend, selectionIds, type PinLegends, parsePinsFile, parsePinsParam, pinColor, pinShown, safeLink, type PinData } from "../shared/pins.ts";
 
 /** Where a pin is on screen, or that it can't be seen (far side of the globe, outside the flat view). */
 export interface PinPoint {
@@ -86,8 +86,11 @@ function cleanGroups(v: unknown): PinGroupsView | undefined {
 }
 
 /** Fetches and draws this slot's pins if the page asked for them (?pins=…); null when it didn't or there is nothing to show. */
-/** `fallback` is what a region embed asks for by itself (the region's pin maps) when the URL has no ?pins=. */
-export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: PinLegends, groups?: PinGroupsView): Promise<PinLayer | null> {
+/**
+ * `fallback` is what a region embed asks for by itself (the region's own pins, its layers' pins and its pin maps) when the URL has no ?pins=.
+ * `regionOff` says whether a region is switched off in the legend (a layer group's switch): the pins that belong to it hide with it.
+ */
+export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: PinLegends, groups?: PinGroupsView, regionOff?: (id: string) => boolean): Promise<PinLayer | null> {
   const sel = parsePinsParam(new URLSearchParams(search).get("pins") ?? fallback);
   // The admin preview page has no pins file of its own: it gets them from the admin page (watchPreviewPins).
   if (!sel || slug === "preview" || !PIN_ID.test(slug)) return null;
@@ -99,7 +102,7 @@ export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: s
     file = null;
   }
   // The legend words belong to the region's pin maps, so they only apply when the embed shows those (not an own ?pins=).
-  return buildPins(stage, canvas, file, sel, zoomTo, new URLSearchParams(search).has("pins") ? undefined : legends, fallback?.split(",") ?? [], new URLSearchParams(search).has("pins") ? undefined : groups);
+  return buildPins(stage, canvas, file, sel, zoomTo, new URLSearchParams(search).has("pins") ? undefined : legends, selectionIds(fallback), new URLSearchParams(search).has("pins") ? undefined : groups, regionOff);
 }
 
 /**
@@ -119,7 +122,7 @@ export function watchPreviewPins(stage: HTMLElement, canvas: HTMLElement, set: (
   if (window.parent !== window) window.parent.postMessage({ type: "wge-pins-wanted" }, location.origin);
 }
 
-function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typeof parsePinsFile>, sel: NonNullable<ReturnType<typeof parsePinsParam>>, zoomTo?: ZoomTo, legends?: PinLegends, order: string[] = [], groups?: PinGroupsView): PinLayer | null {
+function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typeof parsePinsFile>, sel: NonNullable<ReturnType<typeof parsePinsParam>>, zoomTo?: ZoomTo, legends?: PinLegends, order: string[] = [], groups?: PinGroupsView, regionOff?: (id: string) => boolean): PinLayer | null {
   const mapName = new Map((file?.maps ?? []).map((m) => [m.id, m.name]));
   const labelOf = (p: PinData) => (p.pinMap && mapName.get(p.pinMap)) || "";
   const pins = (file?.pins ?? []).filter((p) => pinShown(sel, p));
@@ -387,13 +390,21 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   /** Positions every marker and merges those that would overlap. */
   function cluster(project: (at: [number, number]) => PinPoint): void {
     lastProject = project;
+    // A pin whose region was switched off in the legend (its layer's switch) goes with it, an open card too.
+    const offByLayer = (p: PinData) => !!p.region && !!regionOff?.(p.region);
+    const openPin = open && markers.find((m) => m.b === open);
+    if (open && openPin && offByLayer(openPin.p)) {
+      open.setAttribute("aria-expanded", "false");
+      open = null;
+      card.hidden = true;
+    }
     const cell = gap;
     const grid = new Map<string, { x: number; y: number; members: typeof markers }[]>();
     const groups: { x: number; y: number; members: typeof markers }[] = [];
     const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
     for (const m of markers) {
       const pt = project(m.p.at);
-      m.on = pt.visible && Number.isFinite(pt.x) && Number.isFinite(pt.y) && !off.has(m.p.kind) && !(m.p.pinMap && offMaps.has(m.p.pinMap));
+      m.on = pt.visible && Number.isFinite(pt.x) && Number.isFinite(pt.y) && !off.has(m.p.kind) && !(m.p.pinMap && offMaps.has(m.p.pinMap)) && !offByLayer(m.p);
       m.x = pt.x;
       m.y = pt.y;
       if (!m.on) continue;

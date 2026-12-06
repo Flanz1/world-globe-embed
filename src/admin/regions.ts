@@ -16,6 +16,7 @@ import { $, SITE, copyText, folderIcon, h, inspBtn, inspHead, svg, swatch } from
 import { loadParsed, plural, pool, safeColor, stamp, type Parsed } from "./helpers.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { openEditor, type EditorOptions } from "./editor/editor.ts";
+import type { SpotFocus } from "./editor/spot.ts";
 import { joinNames } from "./editor/presence.ts";
 import { connectEditing } from "./editing.ts";
 import { MAX_LIVE } from "./editor/live.ts";
@@ -28,6 +29,8 @@ import { openTrash, restoredFile } from "./trash.ts";
 import { showSnackbar } from "./snackbar.ts";
 import { Selection, blockedList, bulkDeleteDialog, bulkMoveDialog, cardBox, entriesFor, groupBox, nameOf as nameOfMany, refreshBoxes, saveInBatches, screenOrder, selectionBar } from "./bulk.ts";
 import { alertBox, confirmBox, modal, nameDialog, openDelete, openEmbedDialog, openRegionPreview } from "./region-dialogs.ts";
+import { notLiveBadge } from "./live.ts";
+import { usageLine, usageWarning } from "./usage.ts";
 import { initComments, loadComments, onCommentsChange, openCountFor } from "./comments.ts";
 import { declineSuggestion, initSuggestions, loadSuggestions, markAccepted, pendingFor } from "./suggestions.ts";
 import { OWNER_ID, account, can, canDelete, canEdit, canTransfer, currentUser, ownerOf, refusal } from "./session.ts";
@@ -200,7 +203,7 @@ function card(e: RegionEntry): HTMLElement {
     h(
       "div",
       { className: "rinfo" },
-      h("div", {}, swatch(safeColor(p.color)), h("strong", { className: "rname", textContent: regionTitle(e), title: e.id }), " ", h("span", { className: "badge rcreator", textContent: creatorName(e), title: "Created by" })),
+      h("div", {}, swatch(safeColor(p.color)), h("strong", { className: "rname", textContent: regionTitle(e), title: e.id }), " ", h("span", { className: "badge rcreator", textContent: creatorName(e), title: "Created by" }), notLiveBadge("region", e.id)),
       linked
         ? h(
             "div",
@@ -224,6 +227,7 @@ function card(e: RegionEntry): HTMLElement {
         differs ? h("span", { className: "badge warn", textContent: "drawn on a different map", title: `Drawn on "${p.map}"; the slot now shows "${slot!.map}".` }) : null,
         e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
       ),
+      usageLine("region", e.id),
       h("div", { className: "muted small", dataset: { regionMeta: e.id }, textContent: metaText(e) }),
       renamedNotes.has(e.id) ? h("div", { className: "small warn", role: "status", ariaLive: "polite", dataset: { renamed: e.id }, textContent: renamedNotes.get(e.id) }) : null,
       categorySelect(e),
@@ -494,6 +498,7 @@ function row(e: RegionEntry, k: Category | null): HTMLElement {
       pinnedHere ? h("span", { className: "badge rrow-pin", title: "Pinned to the top of this folder", textContent: "pinned" }) : null,
       e.problem || !e.feature ? h("span", { className: "badge error", textContent: e.feature ? "invalid shape" : "can't be read" }) : null,
       rowSlotBadge(e),
+      notLiveBadge("region", e.id),
       e.feature && canEdit(e.feature) && pendingFor(e.id) ? h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}` }) : null,
       h("span", { className: "rrow-meta", textContent: e.feature ? partsText(e) : "" }),
     ),
@@ -836,11 +841,11 @@ function overlayMeta(): EditorOptions["neighbourMeta"] {
   return { meta, categories: categories().categories.map((k) => ({ id: k.id, name: pathName(categories(), k.id), within: [...withDescendants(categories(), k.id)] })), meId: currentUser()?.id };
 }
 
-/** Opens a region from the Activity tab: in the editor when the person may edit it, else the Regions tab shows it. False if it no longer exists. */
-export function openRegionById(id: string): boolean {
+/** Opens a region from the Activity or Health tab: in the editor when the person may edit it (centred on `spot`, a gap or sliver from the Health tab, if given), else the Regions tab shows it. False if it no longer exists. */
+export function openRegionById(id: string, spot?: SpotFocus): boolean {
   const e = entries.find((x) => x.id === id);
   if (!e) return false;
-  if (e.feature && canEdit(e.feature)) edit(e);
+  if (e.feature && canEdit(e.feature)) edit(e, false, spot);
   else {
     location.hash = "#regions";
     pick({ kind: "region", id });
@@ -863,10 +868,10 @@ function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbourMeta"
   openEditor({ gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), neighbourMeta: overlayMeta(), takenIds: new Set(entries.map((x) => x.id)), afterCommit: deps.afterCommit, ...o });
 }
 
-function edit(e: RegionEntry, comments = false): void {
+function edit(e: RegionEntry, comments = false, spot?: SpotFocus): void {
   if (!e.feature || !canEdit(e.feature)) return;
   if (e.feature.properties.linked) return editLinked(e);
-  openIn({ ...(comments ? { openComments: true } : {}), feature: e.feature, sha: e.sha, isNew: false, neighbours: others(e) });
+  openIn({ ...(comments ? { openComments: true } : {}), ...(spot ? { spot } : {}), feature: e.feature, sha: e.sha, isNew: false, neighbours: others(e) });
 }
 
 /** Someone who can't edit this region changes it in the editor and sends the result to the people who can. */
@@ -973,6 +978,7 @@ function changeId(e: RegionEntry): void {
       " (an iframe in an Obsidian note, a pasted link) shows the plain globe with a “Region not found” note until you change it to the new id.",
     ),
   );
+  const usageNote = usageWarning("region", [e.id], "Change their embeds to the new id after renaming. You can still go ahead.");
   const limit = regionsPerCommit(owner) - 2;
   const tooMany = refs.length > limit ? `${refs.length} other regions refer to it; one save can change at most ${limit}.` : "";
   const refsNote = refs.length
@@ -1044,6 +1050,7 @@ function changeId(e: RegionEntry): void {
     err,
     pathEl,
     callout,
+    ...(usageNote ? [usageNote] : []),
     ...(refsNote ? [refsNote] : []),
     h("label", { className: "check", htmlFor: "rename-ack" }, ack, h("span", { textContent: "I understand the old embed links will break" })),
   );
@@ -1382,7 +1389,7 @@ function del(e: RegionEntry): void {
       render: renderRegions,
       commit: () => deps.gh().commit(`Delete region ${e.id}`, async () => [{ path: e.path, content: "", delete: true }]),
     });
-  });
+  }, usageWarning("region", [e.id], "Their embeds fall back to the plain globe. You can still go ahead."));
 }
 
 /** The saved regions' features (for drawing their outlines elsewhere, e.g. behind the pins). */
@@ -1495,7 +1502,7 @@ const recolour = (ids: string[], color: string): Promise<void> =>
   saveInBatches<RegionFeature, RegionEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Change colour of ${nameOf(part)} to ${color}`, change: (f) => withColour(f, color), verb: "change the colour of" });
 
 function bulkDelete(ids: string[]): void {
-  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: "They fall back to the plain globe with a small “Region not found” note.", run: removeMany });
+  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: "They fall back to the plain globe with a small “Region not found” note.", run: removeMany, extra: usageWarning("region", ids, "Their embeds fall back to the plain globe. You can still go ahead.") });
 }
 
 const removeMany = (ids: string[]): Promise<void> =>
