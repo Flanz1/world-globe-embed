@@ -6,11 +6,14 @@
  */
 import { $, h } from "./dom.ts";
 import { plural } from "./helpers.ts";
-import { HEALTH_CHECKS, checkHealth, groupIssues, type HealthIssue } from "../shared/health.ts";
+import { HEALTH_CHECKS, checkHealth, groupIssues, type HealthInput, type HealthIssue } from "../shared/health.ts";
+import { finish, spotJobs, type SpotJob } from "../shared/health-gaps.ts";
+import { vertexCount } from "../shared/geo.ts";
 import { categories } from "./categories.ts";
 import { pinMaps } from "./pinmaps.ts";
 import { openPinById, pinEntries } from "./pins.ts";
-import { regionEntries } from "./regions.ts";
+import { openRegionById, regionEntries } from "./regions.ts";
+import { canEdit } from "./session.ts";
 import { brokenEmbedsSection } from "./usage-health.ts";
 import type { SlotsFile } from "../shared/types.ts";
 
@@ -25,13 +28,65 @@ export interface HealthDeps {
 let deps: HealthDeps;
 export const initHealth = (d: HealthDeps) => void (deps = d);
 
+/*
+ * Gaps and slivers between regions (shared/health-gaps.ts) take a few hundred milliseconds on a big map, so with
+ * many vertices they are found after the tab has been drawn (one slot and folder at a time, so the page keeps
+ * answering) and only while the tab is open. What was found is kept until the regions, folders or slots change.
+ */
+const SPOTS_NOW_VERTICES = 8000;
+/** How long one slice of the gap and sliver search runs before the page gets a turn (ms). */
+const SLICE_MS = 12;
+let spots: { key: string; issues: HealthIssue[] } | null = null;
+let spotsRunning = "";
+
+/** What the gap and sliver check depends on: the regions as saved (by blob SHA), the folders and the slots. */
+const spotKey = (input: HealthInput, regions: ReturnType<typeof regionEntries>): string =>
+  `${regions.map((r) => `${r.id}:${r.sha}`).join(",")}|${JSON.stringify(input.categories?.categories.map((c) => [c.id, c.parent, c.regions]))}|${JSON.stringify(input.slots)}`;
+
+function findSpots(input: HealthInput, key: string, checked: boolean): void {
+  if (spotsRunning === key) return;
+  spotsRunning = key;
+  const jobs = spotJobs(input);
+  const found: HealthIssue[] = [];
+  let job: SpotJob | null = null;
+  const next = (): void => {
+    if (spotsRunning !== key) return;
+    // A few milliseconds of work, then back to the page.
+    const until = performance.now() + SLICE_MS;
+    while (performance.now() < until) {
+      job ??= jobs.shift()?.() ?? null;
+      if (!job) {
+        spots = { key, issues: found };
+        spotsRunning = "";
+        return renderHealth(checked);
+      }
+      const r = job.next();
+      if (r.done) {
+        found.push(...r.value);
+        job = null;
+      }
+    }
+    window.setTimeout(next, 0);
+  };
+  window.setTimeout(next, 0);
+}
+
 /** Draws the tab's list and the count on the tab button. `checked` shows "Checked just now" after a press of Check again. */
 export function renderHealth(checked = false): void {
   const panel = $("#tab-health");
   const regions = regionEntries();
   const pins = pinEntries();
   const loaded = deps.loaded();
-  const issues = loaded ? checkHealth({ regions, pins, categories: categories(), pinMaps: pinMaps(), slots: deps.slots() }) : [];
+  const input: HealthInput = { regions, pins, categories: categories(), pinMaps: pinMaps(), slots: deps.slots() };
+  const key = loaded ? spotKey(input, regions) : "";
+  if (loaded && spots?.key !== key) {
+    spots = null;
+    const big = regions.reduce((n, r) => n + (r.feature ? vertexCount(r.feature.geometry) : 0), 0) > SPOTS_NOW_VERTICES;
+    if (!big) spots = { key, issues: spotJobs(input).flatMap((j) => finish(j())) };
+    else if (!panel.hidden) findSpots(input, key, checked);
+  }
+  const pending = loaded && !spots;
+  const issues = loaded ? checkHealth(input, { spots: spots?.issues ?? [] }) : [];
   const problems = issues.filter((i) => i.severity === "problem").length;
   const notices = issues.length - problems;
 
@@ -42,7 +97,8 @@ export function renderHealth(checked = false): void {
   const count = problems && notices ? `${plural(problems, "problem")}, ${plural(notices, "notice")}` : problems ? plural(problems, "problem") : plural(notices, "notice");
   btn.setAttribute("aria-label", issues.length ? `Health, ${count}` : "Health");
 
-  const summary = !loaded ? "Loading…" : !issues.length ? "✓ All clear · nothing to fix" : [problems ? `✕ ${plural(problems, "problem")}` : "", notices ? `! ${plural(notices, "notice")}` : ""].filter(Boolean).join(" · ");
+  const counts = [problems ? `✕ ${plural(problems, "problem")}` : "", notices ? `! ${plural(notices, "notice")}` : ""].filter(Boolean);
+  const summary = !loaded ? "Loading…" : pending ? [...counts, "Looking for gaps and slivers…"].join(" · ") : !issues.length ? "✓ All clear · nothing to fix" : counts.join(" · ");
 
   // Groups holding a problem first (open), then notice-only groups (closed).
   const groups = groupIssues(issues);
@@ -59,7 +115,7 @@ export function renderHealth(checked = false): void {
         "div",
         { className: "card-head" },
         h("h2", {}, "Content health", issues.length ? h("span", { className: "rcount-pill", textContent: String(issues.length) }) : null),
-        h("button", { type: "button", className: "ghost", textContent: "Check again", onclick: () => renderHealth(true) }),
+        h("button", { type: "button", className: "ghost", textContent: "Check again", onclick: () => ((spots = null), (spotsRunning = ""), renderHealth(true)) }),
       ),
       h("p", { className: "muted small", textContent: "Things in regions, pins and folders worth a look. Nothing here blocks saving." }),
       h(
@@ -77,13 +133,42 @@ export function renderHealth(checked = false): void {
           h("ul", { className: "hl-list" }, ...g.issues.map(row)),
         ),
       ),
-      loaded && issues.length && clear.length ? h("p", { className: "muted small", textContent: `Also checked: ${clear.join(", ")}.` }) : "",
+      loaded && issues.length && clear.length && !pending ? h("p", { className: "muted small", textContent: `Also checked: ${clear.join(", ")}.` }) : "",
       loaded ? brokenEmbedsSection(deps.slots()) : "",
     ),
   );
 }
 
+/** A gap or sliver: the regions it involves (each opens the editor at the spot), what it is, and Open in editor. */
+function spotRow(i: HealthIssue): HTMLElement {
+  const spot = i.spot!;
+  const focus = { ...spot, text: i.message };
+  const editable = spot.regions.filter((id) => {
+    const f = regionEntries().find((e) => e.id === id)?.feature;
+    return !!f && canEdit(f);
+  });
+  const target = editable[0] ?? spot.regions[0];
+  const open = (id: string) => () => void openRegionById(id, focus);
+  return h(
+    "li",
+    { className: "hl-row hl-spot", dataset: { severity: i.severity, kind: spot.kind } },
+    h("span", { className: "muted small", textContent: `Notice · ${spot.kind}` }),
+    ...spot.regions.map((id) => h("button", { type: "button", className: "link", textContent: id, title: `Open ${id} in the editor at this spot`, onclick: open(id) })),
+    h("span", { className: "muted", textContent: i.message }),
+    h("button", {
+      type: "button",
+      className: "tonal tiny",
+      textContent: "Open in editor",
+      disabled: !editable.length,
+      title: editable.length ? `Open ${target} in the editor, centred on the spot` : "You can't edit these regions",
+      dataset: { act: "open-spot" },
+      onclick: open(target),
+    }),
+  );
+}
+
 function row(i: HealthIssue): HTMLElement {
+  if (i.spot) return spotRow(i);
   const kind = i.subject.kind === "pin-map" ? "pin map" : i.subject.kind;
   const { kind: k, id } = i.subject;
   const open = h("button", {
