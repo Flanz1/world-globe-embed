@@ -98,7 +98,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editing.ts` | A live link to the admin API's "who has a region open" room (worker/src/presence.ts). |
 | `src/admin/folder-dialogs.ts` | What region folders share: reading and optimistically saving their file, the name and move-folder dialogs, the delete confirmation text. |
 | `src/admin/github.ts` | Minimal GitHub REST client for the admin page. |
-| `src/admin/health.ts` | Health tab: lists what the content health check finds, from the regions, pins and folders already loaded (no extra requests); the gap and sliver search runs in slices after the tab is drawn, and each finding has Open in editor. |
+| `src/admin/health.ts` | Health tab: lists what the content health check finds, from the regions, pins and folders already loaded (no extra requests); the gap and sliver search runs in slices after the tab is drawn, and each row names its maps and has one button, Fix in editor. |
 | `src/admin/helpers.ts` | Small helpers with no DOM in them that several admin tabs share: the `updated` stamp, plural counts, the region colour fallback, a bounded-parallel loop and the blob-SHA parse cache regions and pins load through. |
 | `src/admin/images.ts` | Same-origin map images for the admin page's canvases (thumbnails and the region editor), cached. |
 | `src/admin/legend-names.ts` | "Legend names" dialog for a map's own `pinLegend` (the embed legend's title and per-kind labels), opened from the region editor's Pins section. |
@@ -126,7 +126,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/upload-image.ts` | Getting an upload ready in the browser. |
 | `src/admin/usage-health.ts` | Health tab section "Broken embeds": embeds in published notes that point at a slot or region that no longer exists. |
 | `src/admin/usage.ts` | Embed usage on the admin page: reads usage.json, gives cards "Used in N notes" and the delete / change-id dialogs their "These N notes will show a broken embed" warning. |
-| `src/admin/users.ts` | The Users tab: who may use the admin page and what they may do (content/access.json), plus the people who signed in but aren't on the list yet. |
+| `src/admin/users.ts` | The Users tab: who may use the admin page and what they may do (content/access.json), plus the people who signed in but aren't on the list yet (Asked for access); + Add person… is a dialog. |
 | `src/admin/warp.ts` | "Warp regions…" (a slot's More… menu in Maps & slots): match points on the old and new map, preview, and move every region and pin of the slot onto the redrawn map in batched saves. |
 
 ## Region editor (`src/admin/editor/`)

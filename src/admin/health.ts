@@ -1,18 +1,18 @@
 /**
  * Health tab: the content health check (src/shared/health.ts) over what the page has already loaded
  * (regions, pins, folders, slots). Read-only, and it costs no requests.
- * Groups with a problem come first and start open; groups with only notices start closed; checks that
- * found nothing are named in one closing line.
+ * Groups with a problem come first; a group of fewer than ten starts open, a bigger one folded. Each row names the
+ * maps and has one button, Fix in editor. Checks that found nothing are one folded line, each with a tick.
  */
 import { $, h } from "./dom.ts";
 import { plural } from "./helpers.ts";
-import { HEALTH_CHECKS, checkHealth, groupIssues, type HealthInput, type HealthIssue } from "../shared/health.ts";
+import { HEALTH_CHECKS, checkHealth, groupIssues, type HealthInput, type HealthIssue, type HealthSpot } from "../shared/health.ts";
 import { finish, spotJobs, type SpotJob } from "../shared/health-gaps.ts";
 import { vertexCount } from "../shared/geo.ts";
 import { categories } from "./categories.ts";
 import { pinEntries } from "./pins.ts";
 import { routeEntries } from "./routes.ts";
-import { openRegionById, regionEntries } from "./regions.ts";
+import { regionDisplayName, regionEntries } from "./regions.ts";
 import { canEdit } from "./session.ts";
 import { brokenEmbedsSection } from "./usage-health.ts";
 import type { SlotsFile } from "../shared/types.ts";
@@ -21,8 +21,8 @@ export interface HealthDeps {
   slots: () => SlotsFile;
   /** Whether the initial content load (regions, pins, slots) has finished. */
   loaded: () => boolean;
-  /** Opens a region (editor or the Regions tab). Returns false when it no longer exists. */
-  openRegion: (id: string) => boolean;
+  /** Opens a map in the editor (the Maps list when it can't be edited), centred on `spot` when one is given. Returns false when it no longer exists. */
+  openRegion: (id: string, spot?: HealthSpot & { text?: string }) => boolean;
 }
 
 let deps: HealthDeps;
@@ -36,6 +36,8 @@ export const initHealth = (d: HealthDeps) => void (deps = d);
 const SPOTS_NOW_VERTICES = 8000;
 /** How long one slice of the gap and sliver search runs before the page gets a turn (ms). */
 const SLICE_MS = 12;
+/** A group with fewer notices than this starts open; a bigger one starts folded. */
+const OPEN_BELOW = 10;
 let spots: { key: string; issues: HealthIssue[] } | null = null;
 let spotsRunning = "";
 
@@ -107,6 +109,7 @@ export function renderHealth(checked = false): void {
   const found = new Set(groups.map((g) => g.check.code));
   const clear = HEALTH_CHECKS.filter((c) => !found.has(c.code)).map((c) => c.title);
 
+  const passedLine = loaded && clear.length && !pending ? checkedLine(clear, issues.length > 0) : "";
   panel.replaceChildren(
     h(
       "section",
@@ -127,67 +130,79 @@ export function renderHealth(checked = false): void {
       ...ordered.map((g) =>
         h(
           "details",
-          { className: "hl-group", open: hasProblem(g), dataset: { check: g.check.code } },
+          { className: "hl-group", open: g.issues.length < OPEN_BELOW, dataset: { check: g.check.code } },
           h("summary", {}, g.check.title, h("span", { className: "badge", textContent: String(g.issues.length) })),
           h("p", { className: "muted small", textContent: g.check.help }),
           h("ul", { className: "hl-list" }, ...g.issues.map(row)),
         ),
       ),
-      loaded && issues.length && clear.length && !pending ? h("p", { className: "muted small", textContent: `Also checked: ${clear.join(", ")}.` }) : "",
+      passedLine,
       loaded ? brokenEmbedsSection(deps.slots()) : "",
     ),
   );
 }
 
-/** A gap or sliver: the regions it involves (each opens the editor at the spot), what it is, and Open in editor. */
+/** One folded line naming the checks that found nothing, each with a tick. */
+function checkedLine(passed: string[], others: boolean): HTMLElement {
+  return h(
+    "details",
+    { className: "hl-checked", dataset: { checked: String(passed.length) } },
+    h("summary", {}, others ? "Also checked" : "Checked", h("span", { className: "muted small", textContent: ` · ${plural(passed.length, "check")} passed` })),
+    h("ul", { className: "hl-ticks" }, ...passed.map((t) => h("li", {}, h("span", { className: "hl-tick", ariaHidden: "true", textContent: "✓" }), t))),
+  );
+}
+
+/** One row: what kind of finding it is, which map or maps and what is wrong, and one button, Fix in editor. */
+function line(i: HealthIssue, kind: string, names: string, button: HTMLElement | null, extra: Record<string, string> = {}): HTMLElement {
+  return h(
+    "li",
+    { className: `hl-row${i.spot ? " hl-spot" : ""}`, dataset: { severity: i.severity, ...extra } },
+    h("span", { className: "hl-kind small", textContent: `${i.severity === "problem" ? "Problem" : "Notice"} · ${kind}` }),
+    h("span", { className: "hl-what" }, h("strong", { className: "hl-maps", textContent: names }), " ", h("span", { className: "muted", textContent: i.message })),
+    button,
+  );
+}
+
+/** The one button of a row. Disabled, with the reason as its tooltip, when the person may not edit the map. */
+function fixButton(target: string, editable: boolean, open: () => void, extra: Record<string, string>): HTMLElement {
+  return h("button", {
+    type: "button",
+    className: "tonal tiny",
+    textContent: "Fix in editor",
+    disabled: !editable,
+    title: editable ? `Open ${regionDisplayName(target) ?? target} in the editor` : "You can't edit this map",
+    dataset: extra,
+    onclick: open,
+  });
+}
+
+/** "A", "A and B", "A, B and C". */
+const sentence = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+const editableMap = (id: string): boolean => {
+  const f = regionEntries().find((e) => e.id === id)?.feature;
+  return !!f && canEdit(f);
+};
+
+/** A gap or sliver: the maps it involves, what it is, and Fix in editor on the first of them the person may edit, centred on the spot. */
 function spotRow(i: HealthIssue): HTMLElement {
   const spot = i.spot!;
   const focus = { ...spot, text: i.message };
-  const editable = spot.regions.filter((id) => {
-    const f = regionEntries().find((e) => e.id === id)?.feature;
-    return !!f && canEdit(f);
-  });
-  const target = editable[0] ?? spot.regions[0];
-  const open = (id: string) => () => void openRegionById(id, focus);
-  return h(
-    "li",
-    { className: "hl-row hl-spot", dataset: { severity: i.severity, kind: spot.kind } },
-    h("span", { className: "muted small", textContent: `Notice · ${spot.kind}` }),
-    ...spot.regions.map((id) => h("button", { type: "button", className: "link", textContent: id, title: `Open ${id} in the editor at this spot`, onclick: open(id) })),
-    h("span", { className: "muted", textContent: i.message }),
-    h("button", {
-      type: "button",
-      className: "tonal tiny",
-      textContent: "Open in editor",
-      disabled: !editable.length,
-      title: editable.length ? `Open ${target} in the editor, centred on the spot` : "You can't edit these maps",
-      dataset: { act: "open-spot" },
-      onclick: open(target),
-    }),
-  );
+  const target = spot.regions.find(editableMap) ?? spot.regions[0];
+  const names = sentence(spot.regions.map((id) => regionDisplayName(id) ?? id));
+  return line(i, spot.kind, names, fixButton(target, editableMap(target), () => void deps.openRegion(target, focus), { act: "open-spot" }), { kind: spot.kind });
 }
 
 function row(i: HealthIssue): HTMLElement {
   if (i.spot) return spotRow(i);
   const { kind, id } = i.subject;
   // A pin or route opens in the editor of the map it belongs to (when that map is there).
-  const map = kind === "pin" ? pinEntries().find((e) => e.id === id)?.feature?.properties.region : kind === "route" ? routeEntries().find((e) => e.id === id)?.feature?.properties.region : undefined;
-  const target = kind === "region" ? id : map;
-  const open = h("button", {
-    type: "button",
-    className: "link",
-    textContent: id,
-    title: target ? (kind === "region" ? `Open ${id}` : `Open the map ${target}, which holds this ${kind}`) : `content/${kind}s/${id}.json`,
-    onclick: () => {
-      if (target && deps.openRegion(target)) return;
-      location.hash = "#regions";
-    },
-  });
-  return h(
-    "li",
-    { className: "hl-row", dataset: { severity: i.severity } },
-    h("span", { className: "muted small", textContent: `${i.severity === "problem" ? "Problem" : "Notice"} · ${kind === "region" ? "map" : kind}` }),
-    open,
-    h("span", { className: "muted", textContent: i.message }),
-  );
+  const feature = kind === "pin" ? pinEntries().find((e) => e.id === id)?.feature : kind === "route" ? routeEntries().find((e) => e.id === id)?.feature : undefined;
+  const target = kind === "region" ? id : feature?.properties.region;
+  const readable = kind === "region" ? !!regionEntries().find((e) => e.id === id)?.feature : !!target && !!regionEntries().find((e) => e.id === target)?.feature;
+  const names = kind === "region" ? (regionDisplayName(id) ?? id) : `${kind === "pin" ? "Pin" : "Route"} ${feature?.properties.name?.trim() || id}`;
+  const label = kind === "region" ? "map" : kind;
+  // Nothing to open in the editor: an unreadable file, or a pin or route whose map isn't there. Say where the file is.
+  const button = target && readable ? fixButton(target, editableMap(target), () => void deps.openRegion(target), { act: "fix" }) : h("code", { className: "hl-file small", textContent: `content/${kind === "region" ? "region" : kind}s/${id}.json` });
+  return line(i, label, names, button);
 }

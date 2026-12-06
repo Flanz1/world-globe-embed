@@ -1,10 +1,28 @@
-/* ── The Health tab ── */
+/* ── The Health tab: a card head (title, count pill, Check again), one group per check, one row per finding ── */
 .hl-head { align-items: center; margin-top: 10px; }
 .hl-group { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; background: var(--md-sys-color-surface-container-high); }
+.hl-group > summary { cursor: pointer; }
 .hl-group > p { margin: 6px 0 8px; }
-.hl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.hl-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.hl-row .link { overflow-wrap: anywhere; }
-.hl-row[data-severity="problem"] > .small:first-child { color: var(--md-sys-color-error); }
-.hl-row[data-severity="notice"] > .small:first-child { color: var(--app-warn); }
-.hl-spot .tiny { margin-left: auto; }
+.hl-list { list-style: none; margin: 0; padding: 0; display: grid; }
+/* A row reads kind | maps and what is wrong | Fix in editor; the button is the only thing on the right. */
+.hl-row { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 0; }
+.hl-row + .hl-row { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.hl-kind { white-space: nowrap; font-weight: 500; }
+.hl-what { min-width: 0; overflow-wrap: anywhere; }
+.hl-what a { font-weight: 600; }
+.hl-row[data-severity="problem"] > .hl-kind { color: var(--md-sys-color-error); }
+.hl-row[data-severity="notice"] > .hl-kind { color: var(--app-warn); }
+.hl-file { grid-column: 3; justify-self: end; color: var(--md-sys-color-on-surface-variant); overflow-wrap: anywhere; }
+/* Checks that found nothing: one folded line, each check with a tick. */
+.hl-checked { margin-top: 12px; padding: 4px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; }
+.hl-checked > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 6px; }
+.hl-ticks { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.hl-ticks li { display: flex; gap: 8px; align-items: baseline; }
+.hl-tick { color: var(--app-ok); font-weight: 700; }
+@media (max-width: 600px) {
+  .hl-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .hl-kind { grid-column: 1 / -1; }
+  .hl-what { grid-column: 1; }
+  .hl-row > button { grid-column: 1 / -1; justify-self: start; }
+  .hl-file { grid-column: 1 / -1; justify-self: start; }
+}
