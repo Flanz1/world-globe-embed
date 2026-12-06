@@ -15,7 +15,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/globe.ts` | The 3D globe, ported from GlobePanel in Fantasy-World-Visualizer (src/App.jsx) as plain TypeScript with no React. |
 | `src/viewer/overlay-worker.ts` | Paints the globe's region overlay off the main thread (`OffscreenCanvas`), so rasterising fills, hatching and borders never blocks dragging or zooming. |
 | `src/viewer/inset.ts` | The locator inset: a small orthographic globe in the corner of a region embed (or any embed with ?inset=1) showing where the region lies and what the main view shows, drawn on a 2D canvas from the 1024 px texture the embed already has; shared by the globe and flat viewers through one hook each. |
-| `src/viewer/pins.ts` | Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. |
+| `src/viewer/pins.ts` | Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map, or a region's id for that region's own pins; a region embed shows its own pins by itself) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. |
 | `src/viewer/route-load.ts` | Loads the embed's route layer only when ?routes= or ?pins= asks for routes the slot has (the slot page's route summary), so embeds without routes never fetch routes/<slot>.json or the route code. |
 | `src/viewer/routes.ts` | Routes in the embed, shared by the globe and flat viewers: lines drawn on a 2D canvas over the map (great circles, styled by kind, redrawn sharp every frame, wrapped on the flat map), a focusable handle per route, the hover name, the card (kind, length, travel times, description, note link) and the legend's kind switches. |
 | `src/viewer/region-ui.ts` | Region embed UI shared by the globe and flat viewers: the view lock, the region label and the "Region not found" note. |
@@ -45,6 +45,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/inset.ts` | The locator inset's maths: its size for an embed, the orthographic projection, a region's rings on the disc, and the outline of what the globe or flat view shows. |
 | `src/shared/json.ts` | Region files as text: pretty-printed JSON, except that a position stays on one line. |
 | `src/shared/label-place.ts` | Where and how a region label sits: visual centre of each part (with size and long-axis direction for narrow parts) in flat lon/lat, projected by both viewers. |
+| `src/shared/live.ts` | "Not live yet": which saves came after the live commit (version.txt), what they changed (regions, pins, slots), the deploy-time estimate and the re-check delay. |
 | `src/shared/measure.ts` | Real-size maths for the embed's ruler and the editor's area readout. |
 | `src/shared/page.ts` | Renders the static HTML for one slot (/v/<slug>/index.html). |
 | `src/shared/params.ts` | Reads and normalises the embed's query parameters (`grid`, `bg`, `zoom`, pole padding, …) and the slot defaults they override. |
@@ -62,6 +63,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/tiles.ts` | Tile levels above 8192: the map at 16384 (and 32768) px wide, cut into square tiles, so a zoomed-in view loads only the few tiles it shows instead of a whole texture of half a gigabyte or more. |
 | `src/shared/trash.ts` | The trash for deleted regions and map pins. |
 | `src/shared/types.ts` | Shapes shared by the viewer, the build scripts and the admin page. |
+| `src/shared/usage.ts` | Embed usage: parses embed addresses of this site found in Obsidian notes (slot, region, regions, pins, routes, view, other params), the usage.json shape, which notes use what, and which embeds are broken. |
 | `src/shared/warp.ts` | Warping regions and pins from one drawing of a world onto another: a thin-plate spline (or straight affine fit) from matched point pairs, with edges split only where the bend needs it. |
 
 ## Admin page (`src/admin/`)
@@ -83,6 +85,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/helpers.ts` | Small helpers with no DOM in them that several admin tabs share: the `updated` stamp, plural counts, the region colour fallback, a bounded-parallel loop and the blob-SHA parse cache the Regions and Pins tabs load through. |
 | `src/admin/images.ts` | Same-origin map images for the admin page's canvases (thumbnails and the region editor), cached. |
 | `src/admin/legend-names.ts` | "Legend names" dialog for customising a pin map's embed legend title and per-kind labels on a region. |
+| `src/admin/live.ts` | "Not live yet": reads the live site's version.txt and the save log, keeps what is waiting (re-checking version.txt while something waits), and gives the badges and the strip's "N changes waiting to go live · about 4 min". |
 | `src/admin/main.ts` | Admin page: list maps and slots, upload a map, switch a slot's map, draw regions, manage users. |
 | `src/admin/more-menu.ts` | Shared "More…" popover menu used by region, pin map and folder rows (keyboard navigation and viewport flipping). |
 | `src/admin/optimistic.ts` | Optimistic saves for the admin page. |
@@ -103,6 +106,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/theme.ts` | The account's colour theme: an accent colour (a seed the whole palette is made from, src/shared/hct.ts) and light / dark / follow the system. |
 | `src/admin/trash.ts` | "Recently deleted": regions and map pins deleted in the last few days, with a Restore button. |
 | `src/admin/upload-image.ts` | Getting an upload ready in the browser. |
+| `src/admin/usage-health.ts` | Health tab section "Broken embeds": embeds in published notes that point at a slot, region or pin map that no longer exists. |
+| `src/admin/usage.ts` | Embed usage on the admin page: reads usage.json, gives cards "Used in N notes" and the delete / change-id dialogs their "These N notes will show a broken embed" warning. |
 | `src/admin/users.ts` | The Users tab: who may use the admin page and what they may do (content/access.json), plus the people who signed in but aren't on the list yet. |
 | `src/admin/warp.ts` | "Warp regions…" (a slot's More… menu in Maps & slots): match points on the old and new map, preview, and move every region and pin of the slot onto the redrawn map in batched saves. |
 
@@ -146,6 +151,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, pinmaps, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval). |
 | `scripts/coast.ts` | Builds (or rebuilds) the coast file of maps that are already processed, from their textures: npm run coast                 every map npm run coast -- my-map    one map npm run coast -- my-map --mask out/mask.png   also write the… |
 | `scripts/content-health.ts` | CLI: the content health check over content/, as a Markdown report (also to the Actions job summary): npm run health, add --fail to exit 1 when a problem is found. |
+| `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
 | `scripts/generate-pages.ts` | Post-build step: writes dist/v/<slug>/index.html for every slot, plus the landing page. |
 | `scripts/import-map.ts` | Adds a map straight from a local image, for originals too big to upload to GitHub (over 100 MB, or wider than the admin page can take). |
 | `scripts/lib/atlas.ts` | Generates the experimental static atlas page (`v/<slot>/atlas/index.html`) listing every region of a slot by category with inline SVG previews. |
@@ -158,6 +164,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/pages.ts` | Generates the static files for a build: slot pages, the preview page, region and pin JSON. |
 | `scripts/lib/paths.ts` | Repository paths (content, regions, pins, maps) shared by the scripts. |
 | `scripts/lib/process.ts` | Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. |
+| `scripts/lib/usage-scan.ts` | Reads an Obsidian Publish site (its file list and each note) and decides which usage.json to publish; `fetch` is a parameter so tests use a fake site. |
 | `scripts/make-sample.ts` | Generates a procedural equirectangular test world (seamless, sampled on the sphere) and runs it through the same processing as uploads. |
 | `scripts/measure.mjs` | Cold-load measurement in a headless browser, with the embed in a cross-origin iframe. |
 | `scripts/preflight.mjs` | Pre-merge checks for a feature branch: run it before saying a PR is ready, and again after a rebase. |

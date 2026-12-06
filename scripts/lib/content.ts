@@ -333,6 +333,14 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
     if (!m) warnings.push(`content/routes/${route.id}.json: the pin map "${id}" doesn't exist, so the route isn't in one.`);
     else if (m.slot !== route.properties.slot) warnings.push(`content/routes/${route.id}.json: the route is on slot "${route.properties.slot}" but its pin map "${id}" is on slot "${m.slot}".`);
   }
+  // A pin that belongs to a map (region) names one that is gone or on another slot: only a warning, like a pin map (deleting a region leaves such ids behind).
+  for (const pin of pins.values()) {
+    const id = pin.properties.region;
+    if (id === undefined) continue;
+    const r = regions.get(id);
+    if (!r) warnings.push(`content/pins/${pin.id}.json: the map "${id}" doesn't exist, so the pin isn't in one.`);
+    else if (r.properties.slot !== pin.properties.slot) warnings.push(`content/pins/${pin.id}.json: the pin is on slot "${pin.properties.slot}" but its map "${id}" is on slot "${r.properties.slot}".`);
+  }
   for (const [id, region] of regions)
     for (const pm of groupPinMapIds(pinGroups(region.properties)))
       if (mapsById.get(pm)?.slot !== region.properties.slot) warnings.push(`content/regions/${id}.json: the pin map "${pm}" doesn't exist on slot "${region.properties.slot}", so its pins aren't shown.`);

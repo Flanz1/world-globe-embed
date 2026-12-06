@@ -1,160 +1,159 @@
 import { describe, expect, it } from "vitest";
-import { OWN_COLOUR, type RegionFeature } from "../src/shared/region.ts";
-import { addPart, cutParts, OCCUPIED, reorderPart, stateOf, toStyledGeometry, type EditorState } from "../src/admin/editor/model.ts";
-import { combineParts } from "../src/admin/editor/merge.ts";
-import { liveState, ownEntry, previewLegend, removeLiveEntry, splitLive, type LiveSource } from "../src/admin/editor/live.ts";
+import { changedSlots, deployDurations, deployEta, etaText, median, parseVersion, pollDelay, savesAfterLive, waitingFrom, waitingShort, waitingText, type DeployRun } from "../src/shared/live.ts";
+import type { HistoryEntry } from "../src/shared/history.ts";
 
-const box = (w: number, s: number, e: number, n: number) => [[w, s], [e, s], [e, n], [w, n], [w, s]] as [number, number][];
-
-function region(id: string, color: string, polys: [number, number][][], extra: Partial<RegionFeature["properties"]> = {}): RegionFeature {
-  return {
-    type: "Feature",
-    id,
-    properties: { slot: "world", map: "m", color, fillOpacity: 0.4, label: true, ...extra },
-    geometry: polys.length === 1 ? { type: "Polygon", coordinates: [polys[0]] } : { type: "MultiPolygon", coordinates: polys.map((r) => [r]) },
-  } as RegionFeature;
-}
-
-const a = region("alpha", "#ff0000", [box(0, 0, 10, 10), box(20, 0, 30, 10)], {
-  legend: [{ label: "Hills", color: "#00ff00" }],
-  partLegend: [OWN_COLOUR, 0],
-  partLabels: ["A1", "A2"],
-  description: "first",
-  provinceBorders: [
-    [
-      [1, 1],
-      [5, 5],
-    ],
-  ],
+const sha = (n: number) => String(n).repeat(40);
+const save = (n: number, date: string, ...files: string[]): HistoryEntry => ({
+  sha: sha(n),
+  date,
+  author: { login: "x", id: 1 },
+  message: `Save ${n}`,
+  files: files.map((path) => ({ path, status: "modified" as const })),
 });
-const b = region("beta", "#0000ff", [box(40, 0, 50, 10)], { colorLabel: "Beta land", partLabels: ["B1"], partLocked: [false], fillOpacity: 0.7 });
-const c = region("gamma", "#ff0000", [box(60, 0, 70, 10)], { legend: [{ label: "Hills", color: "#00ff00" }], partLegend: [0] });
+/** Newest first, like the save log. */
+const log = [save(4, "2026-12-05T12:04:00Z", "content/regions/c.json"), save(3, "2026-12-05T12:03:00Z", "content/pins/p1.json", "content/slots.json"), save(2, "2026-12-05T12:02:00Z", "content/regions/b.json"), save(1, "2026-12-05T12:01:00Z", "content/regions/a.json")];
 
-const src = (...fs: RegionFeature[]): LiveSource[] => fs.map((f) => ({ id: f.id, state: stateOf(f) }));
-const split = (s: EditorState, sources: LiveSource[]) => Object.fromEntries(splitLive(s, sources).map((x) => [x.id, x]));
-
-describe("liveState", () => {
-  it("puts every region's parts in one state, each part tagged with its region", () => {
-    const s = liveState(src(a, b, c));
-    expect(s.parts).toHaveLength(4);
-    expect(s.owners).toEqual(["alpha", "alpha", "beta", "gamma"]);
-    expect(s.labels).toEqual(["A1", "A2", "B1", ""]);
-    expect(s.locked).toEqual([true, true, false, true]);
-    // alpha's own colour is the editor's own colour; beta's and gamma's own colours are tagged entries.
-    expect(s.props.color).toBe("#ff0000");
-    expect(s.styles[0]).toBe(OWN_COLOUR);
-    expect(s.props.legend[s.styles[1]]).toMatchObject({ label: "Hills", src: "alpha", srcIdx: 0 });
-    expect(s.props.legend[s.styles[2]]).toMatchObject({ label: "Beta land", color: "#0000ff", src: "beta", own: true });
-    expect(s.props.legend[s.styles[3]]).toMatchObject({ label: "Hills", src: "gamma", srcIdx: 0 });
-    expect(s.lines).toEqual([]);
+describe("parseVersion", () => {
+  it("reads a commit, with or without a newline", () => {
+    expect(parseVersion(`${sha(7)}\n`)).toBe(sha(7));
+    expect(parseVersion("ABC1234")).toBe("abc1234");
+  });
+  it("refuses anything else (an error page, an empty file)", () => {
+    expect(parseVersion("")).toBeNull();
+    expect(parseVersion("<!doctype html><title>404</title>")).toBeNull();
+    expect(parseVersion("zzzzzzz")).toBeNull();
   });
 });
 
-describe("splitLive", () => {
-  it("gives back each region unchanged when nothing was edited", () => {
-    const sources = src(a, b, c);
-    const out = split(liveState(sources), sources);
-    for (const x of sources) {
-      const { owners, ...rest } = out[x.id].state;
-      expect(owners).toBeUndefined();
-      expect(rest).toEqual(x.state);
-      expect(out[x.id].problem).toBeNull();
-    }
+describe("savesAfterLive", () => {
+  it("is the saves newer than the live commit, by its place in the log", () => {
+    expect(savesAfterLive(log, { sha: sha(2) })?.map((s) => s.sha)).toEqual([sha(4), sha(3)]);
   });
-
-  it("keeps region-wide settings and province borders, and writes colour edits back where they came from", () => {
-    const sources = src(a, b);
-    const s = liveState(sources);
-    s.props.color = "#111111";
-    const hills = s.styles[1];
-    s.props.legend[hills] = { ...s.props.legend[hills], label: "High hills" };
-    const bOwn = ownEntry(s, "beta");
-    s.props.legend[bOwn] = { ...s.props.legend[bOwn], color: "#222222" };
-    const out = split(s, sources);
-    expect(out.alpha.state.props).toMatchObject({ color: "#111111", description: "first", legend: [{ label: "High hills", color: "#00ff00" }] });
-    expect(out.alpha.state.lines).toHaveLength(1);
-    expect(out.beta.state.props).toMatchObject({ color: "#222222", colorLabel: "Beta land", fillOpacity: 0.7, legend: [] });
+  it("is nothing when the newest save is live", () => {
+    expect(savesAfterLive(log, { sha: sha(4) })).toEqual([]);
   });
-
-  it("moves a part to another region, borrowing its colour into that region's legend", () => {
-    const sources = src(a, b);
-    const s = liveState(sources);
-    s.owners![1] = "beta"; // alpha's "Hills" part goes to beta
-    const out = split(s, sources);
-    expect(out.alpha.state.parts).toHaveLength(1);
-    expect(out.alpha.state.props.legend).toEqual([{ label: "Hills", color: "#00ff00" }]); // kept though unused
-    expect(out.beta.state.parts).toHaveLength(2);
-    expect(out.beta.state.labels).toEqual(["A2", "B1"]);
-    expect(out.beta.state.props.legend).toEqual([{ label: "Hills", color: "#00ff00" }]);
-    expect(out.beta.state.styles).toEqual([0, OWN_COLOUR]);
+  it("accepts an abbreviated live commit", () => {
+    expect(savesAfterLive(log, { sha: sha(3).slice(0, 10) })?.map((s) => s.sha)).toEqual([sha(4)]);
   });
-
-  it("a part in the first region's own colour moved to another region keeps that colour", () => {
-    const sources = src(a, b);
-    const s = liveState(sources);
-    s.owners![0] = "beta";
-    const out = split(s, sources);
-    expect(out.beta.state.props.legend).toEqual([{ label: "Alpha", color: "#ff0000" }]);
-    // gamma has the same own colour as alpha: no entry needed
-    const s2 = liveState(src(a, c));
-    s2.owners![0] = "gamma";
-    expect(split(s2, src(a, c)).gamma.state.styles[0]).toBe(OWN_COLOUR);
+  it("uses the live commit's date when it is a code push the log doesn't list", () => {
+    expect(savesAfterLive(log, { sha: "f".repeat(40), date: "2026-12-05T12:02:30Z" })?.map((s) => s.sha)).toEqual([sha(4), sha(3)]);
+    expect(savesAfterLive(log, { sha: "f".repeat(40), date: "2026-12-06T00:00:00Z" })).toEqual([]);
   });
-
-  it("keeps contested (occupied) areas through liveState and the save split", () => {
-    const occ = region("delta", "#00aa00", [box(0, 20, 10, 30), box(5, 25, 8, 28)], { partOccupied: [false, true] });
-    const legacy = region("epsilon", "#aa00aa", [box(20, 20, 30, 30), box(22, 22, 25, 25)], { partContested: [-1, 0] });
-    const sources = src(b, occ, legacy);
-    const s = liveState(sources);
-    expect(s.contested).toEqual([-1, -1, OCCUPIED, -1, OCCUPIED]);
-    const out = split(s, sources);
-    expect(out.delta.state.contested).toEqual([-1, OCCUPIED]);
-    expect(out.epsilon.state.contested).toEqual([-1, OCCUPIED]);
-    expect(out.beta.state.contested).toEqual([-1]);
-    // What a save writes for each region.
-    const st = out.delta.state;
-    expect(toStyledGeometry(st.parts, st.styles, st.labels, st.contested, st.locked, st.labelHidden).partOccupied).toEqual([false, true]);
+  it("is unknown (null) when the live commit is neither in the log nor dated", () => {
+    expect(savesAfterLive(log, { sha: "f".repeat(40) })).toBeNull();
   });
-  it("refuses a region left with no parts", () => {
-    const sources = src(a, b);
-    const s = liveState(sources);
-    s.owners![2] = "alpha";
-    expect(split(s, sources).beta.problem).toMatch(/no parts left/);
-  });
-
-  it("follows parts through add, cut, reorder and combine", () => {
-    const sources = src(a, b);
-    let s = liveState(sources);
-    s = { ...s, parts: addPart(s.parts, box(80, 0, 90, 10).slice(0, 4)), styles: [...s.styles, OWN_COLOUR], labels: [...s.labels, "new"], labelHidden: [...s.labelHidden, false], contested: [...s.contested, -1], locked: [...s.locked, true], owners: [...s.owners!, "beta"] };
-    s = reorderPart(s, 3, 0);
-    expect(s.owners).toEqual(["beta", "alpha", "alpha", "beta"]);
-    // Split beta's original part (now index 3) in two with a cut across it.
-    s = cutParts(s, [box(44, -5, 46, 15).slice(0, 4)]).state;
-    expect(s.owners!.filter((o) => o === "beta")).toHaveLength(3);
-    const res = combineParts(s, [1, 2], 30, 1);
-    if (typeof res !== "string") s = res.state;
-    expect(s.owners!.length).toBe(s.parts.length);
-    const out = split(s, sources);
-    expect(out.beta.state.labels).toContain("new");
-    expect(out.alpha.state.parts.length + out.beta.state.parts.length).toBe(s.parts.length);
+  it("catches up as the live commit moves forward", () => {
+    expect(savesAfterLive(log, { sha: sha(1) })?.length).toBe(3);
+    expect(savesAfterLive(log, { sha: sha(3) })?.length).toBe(1);
+    expect(savesAfterLive(log, { sha: sha(4) })?.length).toBe(0);
   });
 });
 
-describe("removeLiveEntry", () => {
-  it("sends the removed colour's parts back to their own region's colour", () => {
-    const s = liveState(src(a, b));
-    s.styles[2] = s.styles[1]; // beta's part in alpha's Hills
-    const next = removeLiveEntry(s, s.styles[1]);
-    expect(next.styles[1]).toBe(OWN_COLOUR);
-    expect(next.props.legend[next.styles[2]]).toMatchObject({ src: "beta", own: true });
+describe("waitingFrom", () => {
+  it("collects what the waiting saves changed", () => {
+    const w = waitingFrom(log.slice(0, 3));
+    expect(w.saves).toBe(3);
+    expect([...w.regions].sort()).toEqual(["b", "c"]);
+    expect([...w.pins]).toEqual(["p1"]);
+    expect(w.slotsFile).toBe(true);
+  });
+  it("is empty for no saves, and ignores other files", () => {
+    const w = waitingFrom([save(9, "2026-12-05T12:00:00Z", "content/categories.json", "content/regions/nested/x.json")]);
+    expect(w).toMatchObject({ saves: 1, regions: new Set(), pins: new Set(), slotsFile: false });
+    expect(waitingFrom([]).saves).toBe(0);
+  });
+  it("sees a map's file", () => {
+    expect([...waitingFrom([save(9, "2026-12-05T12:00:00Z", "content/maps/inara-map.json")]).maps]).toEqual(["inara-map"]);
   });
 });
 
-describe("previewLegend", () => {
-  it("shares identical entries and stays within the legend limit", () => {
-    const s = liveState(src(a, b, c));
-    const p = previewLegend(s);
-    expect(p.legend.filter((e) => e.label === "Hills")).toHaveLength(1);
-    expect(p.styles[1]).toBe(p.styles[3]);
+describe("changedSlots", () => {
+  const before = { slots: { inara: { map: "m1" }, second: { map: "m2", view: "flat" }, old: { map: "m1" } } };
+  const after = { slots: { inara: { map: "m1" }, second: { map: "m2" }, fresh: { map: "m3" } } };
+  it("lists slots that were added, changed or removed", () => {
+    expect([...changedSlots(before, after)].sort()).toEqual(["fresh", "old", "second"]);
+  });
+  it("adds the slots that show a changed map", () => {
+    expect([...changedSlots(before, after, new Set(["m1"]))].sort()).toEqual(["fresh", "inara", "old", "second"]);
+  });
+  it("treats a missing earlier file as everything new", () => {
+    expect([...changedSlots(null, after)].sort()).toEqual(["fresh", "inara", "second"]);
+  });
+});
+
+const min = (m: number) => m * 60_000;
+const t0 = Date.parse("2026-12-05T12:00:00Z");
+const at = (ms: number) => new Date(t0 + ms).toISOString();
+const done = (startMin: number, lengthMin: number, conclusion = "success", name = "Deploy"): DeployRun => ({ name, status: "completed", conclusion, created_at: at(min(startMin) - 5000), run_started_at: at(min(startMin)), updated_at: at(min(startMin + lengthMin)) });
+
+describe("deployDurations", () => {
+  it("counts successful deploys, from when they started, newest first", () => {
+    const runs = [done(30, 4), done(20, 2, "failure"), done(10, 3, "success", "Process maps"), done(0, 2)];
+    expect(deployDurations(runs)).toEqual([min(4), min(2)]);
+  });
+  it("skips a run that took absurdly long and keeps at most five", () => {
+    expect(deployDurations([done(0, 600)])).toEqual([]);
+    expect(deployDurations(Array.from({ length: 9 }, (_, i) => done(i, 3))).length).toBe(5);
+  });
+  it("falls back to the creation time when a run has no start time", () => {
+    const r: DeployRun = { name: "Deploy", status: "completed", conclusion: "success", created_at: at(0), updated_at: at(min(3)) };
+    expect(deployDurations([r])).toEqual([min(3)]);
+  });
+});
+
+describe("median", () => {
+  it("takes the middle", () => {
+    expect(median([5, 1, 3])).toBe(3);
+    expect(median([1, 2, 3, 4])).toBe(2.5);
+    expect(median([])).toBeNull();
+  });
+});
+
+describe("deployEta", () => {
+  const history = [done(-30, 3), done(-20, 5), done(-10, 4)];
+  const running = (startMin: number): DeployRun => ({ name: "Deploy", status: "in_progress", conclusion: null, created_at: at(min(startMin)), run_started_at: at(min(startMin)) });
+  const queued: DeployRun = { name: "Deploy", status: "queued", conclusion: null, created_at: at(min(1)) };
+  it("is null without a finished deploy to go by", () => {
+    expect(deployEta([running(0)], t0)).toBeNull();
+  });
+  it("is the usual deploy when nothing is running yet", () => {
+    expect(deployEta(history, t0)).toBe(min(4));
+  });
+  it("is what is left of the running deploy", () => {
+    expect(deployEta([running(0), ...history], t0 + min(1))).toBe(min(3));
+  });
+  it("is at least half a minute for a deploy that is running late", () => {
+    expect(deployEta([running(0), ...history], t0 + min(9))).toBe(30_000);
+  });
+  it("counts a queued deploy behind the running one", () => {
+    expect(deployEta([queued, running(0), ...history], t0 + min(1))).toBe(min(3) + min(4));
+    expect(deployEta([queued, ...history], t0)).toBe(min(4));
+  });
+  it("ignores other workflows' runs", () => {
+    expect(deployEta([{ ...running(0), name: "E2E" }, ...history], t0)).toBe(min(4));
+  });
+});
+
+describe("wording", () => {
+  it("rounds to whole minutes, and says under a minute", () => {
+    expect(etaText(min(4))).toBe("about 4 min");
+    expect(etaText(min(4) + 20_000)).toBe("about 4 min");
+    expect(etaText(50_000)).toBe("about 1 min");
+    expect(etaText(30_000)).toBe("under a minute");
+  });
+  it("makes the strip's sentence", () => {
+    expect(waitingText(3, min(4))).toBe("3 changes waiting to go live · about 4 min");
+    expect(waitingText(1, null)).toBe("1 change waiting to go live");
+    expect(waitingShort(3, min(4))).toBe("3 waiting · ~4 min");
+    expect(waitingShort(1, null)).toBe("1 waiting");
+  });
+});
+
+describe("pollDelay", () => {
+  it("starts at 20 s, backs off and stops at a minute", () => {
+    expect(pollDelay(0)).toBe(20_000);
+    expect(pollDelay(1)).toBe(25_000);
+    expect(pollDelay(2)).toBeGreaterThan(pollDelay(1));
+    expect(pollDelay(50)).toBe(60_000);
   });
 });

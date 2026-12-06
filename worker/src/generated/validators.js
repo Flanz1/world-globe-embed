@@ -8,17 +8,18 @@ const deepEqual = (a, b) => {
   return ka.length === Object.keys(b).length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]));
 };
 export const validateRegion = validate20;
-const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/region.schema.json","title":"Region","description":"One region (a country, province, kingdom…) drawn on a map: a GeoJSON Feature (RFC 7946) stored as content/regions/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME: lon = x / width * 360 - 180 and lat = 90 - y / height * 180, where x/y are pixels in the image as uploaded. They are NOT adjusted for the slot's prime meridian shift or pole padding; the globe applies the same padding and shift to the region as to the texture, so the region stays on the land when those settings change. That's why the numbers can differ from the globe's grid labels on a padded or shifted globe. Longitudes are within [-180, 180] and every edge takes the shorter way round (so [179, 0] → [-179, 0] crosses the antimeridian and is 2° long). A ring may span at most 180° of longitude and may not contain a pole. Rings are closed, have at least 4 positions, outer rings are counter-clockwise and holes clockwise, and they don't cross themselves. At most 70000 vertices in total. The id is permanent (embeds point at it): each part's label is in properties.partLabels. Parts (the polygons of a MultiPolygon) are layers, drawn in order: where parts overlap, a later part covers an earlier one.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name. Embeds use it: v/<slot>/?region=<id>."},"properties":{"type":"object","required":["slot","map","color"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":80,"description":"The region's display name (plain text, capitals kept). The id is generated from it once and is permanent; renaming changes only this. A combined map's legend uses it for the region's colour; the embed shows it as one label when there are no partLabels."},"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose globe shows this region."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the region was drawn on."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Fill and border colour, #rgb or #rrggbb: the colour of parts whose partLegend entry is -1 (the editor's \"Default colour\")."},"colorLabel":{"type":"string","maxLength":60,"description":"Legend label for `color` (plain text). The embed's legend lists the region's own colour first, once it has a label. Leave it out for none."},"fillOpacity":{"type":"number","minimum":0,"maximum":1,"default":0.35},"label":{"type":"boolean","default":true,"description":"Show the part labels (or, for a region without partLabels, its name) in the embed."},"description":{"type":"string","maxLength":500,"description":"Optional short plain-text description."},"legendTitle":{"type":"string","maxLength":40,"description":"Heading of the embed's legend (plain text). Defaults to \"Legend\"."},"legend":{"type":"array","maxItems":96,"description":"Extra colours for the region's parts, each with a plain-text label. The embed lists every colour with a non-empty label as a legend (key=0 hides it).","items":{"type":"object","required":["label","color"],"additionalProperties":false,"properties":{"label":{"type":"string","maxLength":60,"description":"Legend text (plain text)."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"#rgb or #rrggbb."}}}},"partLegend":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry (a Polygon is one part), in order: the index of the legend entry whose colour that part is drawn in, or -1 for the region's own colour. Leave it out to draw every part in the region's colour.","items":{"type":"integer","minimum":-1,"maximum":95}},"partLabels":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: the label the embed shows on that part (plain text), or \"\" for none. Must have one entry per part when present.","items":{"type":"string","maxLength":80}},"partLabelHidden":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true to hide that part's label in the embed and the editor's preview while keeping its text in partLabels, false (or a missing entry) to show it. Leave it out when no label is hidden. Must have one entry per part when present.","items":{"type":"boolean"}},"partContested":{"type":"array","maxItems":1000,"description":"LEGACY, no longer written (see partOccupied). One entry per polygon: -1, or k to mark the part as a \"contested zone\" of part k. When a region with this field loads, a zone whose partLegend entry is -1 takes part k's colour and counts as an occupied part (partOccupied); the editor writes partOccupied instead at the next save.","items":{"type":"integer","minimum":-1,"maximum":999}},"partOccupied":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a contested (occupied) area. Like any overlap of different colours it's drawn as equal stripes of every colour there, with its own border dashed in those colours, but the borders of the parts under it stay solid, as they were. Leave it out when no part is one.","items":{"type":"boolean"}},"linked":{"type":"array","minItems":1,"maxItems":23,"uniqueItems":true,"description":"A linked combined region: the ids of the regions it is made of, in order (the first one's colour leads). The site build and the admin page rebuild the region from those regions as they are now, so editing one of them changes this region too; editing this region in the admin page edits them. The geometry and the rest of the properties stored here are a snapshot from the last save, used only when none of the linked regions exist.","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"linkedNames":{"type":"object","additionalProperties":false,"description":"Only with linked: this region's own names for its legend, so they can differ from the linked regions' (which stay as they are). legendTitle and colorLabel replace the ones taken from the linked regions (an empty text removes them); legend renames the colours: each entry names the colour and the label it has in the linked regions, and the label to show here.","properties":{"legendTitle":{"type":"string","maxLength":40},"colorLabel":{"type":"string","maxLength":60},"legend":{"type":"array","maxItems":192,"items":{"type":"object","required":["color","from","label"],"additionalProperties":false,"properties":{"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},"from":{"type":"string","maxLength":60},"label":{"type":"string","maxLength":60}}}}}},"partLocked":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a part locked in the admin editor, so it can't be dragged or nudged as a whole (its vertices and midpoints still edit). Editor-only; the embed ignores it. Leave it out when no part is locked.","items":{"type":"boolean"}},"nationalBorders":{"type":"boolean","description":"Draw national borders: where two parts of the region share a line exactly (drawn with snapping or tracing), the embed draws a thick dark line on a light casing between parts of different legend colours, and leaves the line off between parts of the same colour. Off unless true: parts that touch just touch. Leave it out for off."},"layerGroups":{"type":"array","maxItems":8,"description":"Hand-picked groups of regions of the same slot shown under this one in its embed (a Religion group holding several religion maps). Each group is one section of the legend with one switch, its members' colours merged, duplicate names shown once. Replaces under + underTitle (which still load: one underlay becomes a group named after the old heading). Regions that don't exist on the slot are ignored.","items":{"type":"object","required":["name","regions"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":40,"description":"The group's heading and switch name in the legend."},"regions":{"type":"array","maxItems":8,"description":"Its regions, bottom first.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity for this region alone, overriding the group's."}}}},"on":{"type":"boolean","description":"Whether the group starts shown. Missing: the first group does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity every region of the group is painted with, so it can look more pronounced. Leave it out to use each region's own fill."}}}},"pinGroups":{"type":"array","maxItems":8,"description":"Groups of pin maps (content/pinmaps.json) of the same slot whose pins show on this region's embed: each group is one switch in the pin legend (Holy sites, Battles). A ?pins= in the embed code overrides this. Replaces pinMaps (which still loads as one group per pin map).","items":{"type":"object","required":["name","pinMaps"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":40},"pinMaps":{"type":"array","maxItems":8,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"on":{"type":"boolean","description":"Whether the group starts shown. Missing: yes."}}}},"under":{"type":"array","maxItems":8,"description":"Older form of layerGroups (still loads). Regions of the same slot shown under this one in its embed (a religion map, culture, trade goods…), bottom first. Each gets a toggle in the embed's legend. Regions that don't exist on the slot are ignored.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60,"description":"Name of its toggle in the legend (plain text). Defaults to the region's name, else its id."},"on":{"type":"boolean","description":"Whether it starts shown. Missing: the first underlay does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity this underlay is painted with, overriding its own, so it can look more pronounced. Leave it out to use the underlay region's own fill."}}}},"pinMaps":{"type":"array","maxItems":8,"uniqueItems":true,"description":"Older form of pinGroups (still loads). Ids of pin maps (content/pinmaps.json) of the same slot whose pins show on this region's embed (a ?pins= in the embed code overrides this). Pin maps that don't exist are ignored.","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"pinLegends":{"type":"object","maxProperties":8,"description":"Per pin map id: the words the pin legend uses on this region's embed instead of the defaults. Only labels change: kinds keep their icon, colour and id in ?pins=.","propertyNames":{"pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"additionalProperties":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}}},"underClip":{"type":"boolean","description":"With layerGroups: false to show the underlays outside this region's outline too. Leave it out to cut them to the outline."},"underTitle":{"type":"string","maxLength":40,"description":"Older form (still loads): heading of the toggle list; layerGroups name their groups instead."},"ownToggle":{"type":"boolean","description":"With layerGroups: true to give this region a toggle of its own in the legend, so readers can switch it off too. Leave it out for no toggle: the region is always shown."},"layerLabel":{"type":"string","maxLength":60,"description":"With ownToggle: this region's toggle name in the legend. Defaults to its name, else its id."},"provinceBorders":{"type":"array","maxItems":500,"description":"Province borders drawn inside the region with the editor's Province border tool: open lines of [lon, lat] positions (at least 2 each, in the map image's frame like the geometry; each step takes the shorter way round). The embed draws them as fine dotted dark lines, only where they lie inside the region's (non-contested) parts. They don't change the parts. At most 5000 positions in all. Leave it out when there are none.","items":{"type":"array","minItems":2,"maxItems":5000,"items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}]}}},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$","description":"When the region was first saved."},"createdBy":{"$ref":"#/$defs/account","description":"Who created the region: they (and anyone allowed to edit others' regions) can change it. Set by the admin page and checked by the admin API. Missing on regions from before owners existed, which belong to the repository owner."},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"enum":["Polygon","MultiPolygon"]},"coordinates":{"type":"array"}},"if":{"properties":{"type":{"const":"Polygon"}}},"then":{"properties":{"coordinates":{"$ref":"#/$defs/polygon"}}},"else":{"properties":{"coordinates":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/polygon"}}}}}},"$defs":{"polygon":{"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}},"ring":{"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}},"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
-const schema32 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
+const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/region.schema.json","title":"Region","description":"One region (a country, province, kingdom…) drawn on a map: a GeoJSON Feature (RFC 7946) stored as content/regions/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME: lon = x / width * 360 - 180 and lat = 90 - y / height * 180, where x/y are pixels in the image as uploaded. They are NOT adjusted for the slot's prime meridian shift or pole padding; the globe applies the same padding and shift to the region as to the texture, so the region stays on the land when those settings change. That's why the numbers can differ from the globe's grid labels on a padded or shifted globe. Longitudes are within [-180, 180] and every edge takes the shorter way round (so [179, 0] → [-179, 0] crosses the antimeridian and is 2° long). A ring may span at most 180° of longitude and may not contain a pole. Rings are closed, have at least 4 positions, outer rings are counter-clockwise and holes clockwise, and they don't cross themselves. At most 70000 vertices in total. The id is permanent (embeds point at it): each part's label is in properties.partLabels. Parts (the polygons of a MultiPolygon) are layers, drawn in order: where parts overlap, a later part covers an earlier one. A map that holds only pins (its own pins are the pins whose properties.region is this id) has no parts: its geometry is {\"type\":\"MultiPolygon\",\"coordinates\":[]}.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name. Embeds use it: v/<slot>/?region=<id>."},"properties":{"type":"object","required":["slot","map","color"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":80,"description":"The region's display name (plain text, capitals kept). The id is generated from it once and is permanent; renaming changes only this. A combined map's legend uses it for the region's colour; the embed shows it as one label when there are no partLabels."},"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose globe shows this region."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the region was drawn on."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Fill and border colour, #rgb or #rrggbb: the colour of parts whose partLegend entry is -1 (the editor's \"Default colour\")."},"colorLabel":{"type":"string","maxLength":60,"description":"Legend label for `color` (plain text). The embed's legend lists the region's own colour first, once it has a label. Leave it out for none."},"fillOpacity":{"type":"number","minimum":0,"maximum":1,"default":0.35},"label":{"type":"boolean","default":true,"description":"Show the part labels (or, for a region without partLabels, its name) in the embed."},"description":{"type":"string","maxLength":500,"description":"Optional short plain-text description."},"legendTitle":{"type":"string","maxLength":40,"description":"Heading of the embed's legend (plain text). Defaults to \"Legend\"."},"legend":{"type":"array","maxItems":96,"description":"Extra colours for the region's parts, each with a plain-text label. The embed lists every colour with a non-empty label as a legend (key=0 hides it).","items":{"type":"object","required":["label","color"],"additionalProperties":false,"properties":{"label":{"type":"string","maxLength":60,"description":"Legend text (plain text)."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"#rgb or #rrggbb."}}}},"partLegend":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry (a Polygon is one part), in order: the index of the legend entry whose colour that part is drawn in, or -1 for the region's own colour. Leave it out to draw every part in the region's colour.","items":{"type":"integer","minimum":-1,"maximum":95}},"partLabels":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: the label the embed shows on that part (plain text), or \"\" for none. Must have one entry per part when present.","items":{"type":"string","maxLength":80}},"partLabelHidden":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true to hide that part's label in the embed and the editor's preview while keeping its text in partLabels, false (or a missing entry) to show it. Leave it out when no label is hidden. Must have one entry per part when present.","items":{"type":"boolean"}},"partContested":{"type":"array","maxItems":1000,"description":"LEGACY, no longer written (see partOccupied). One entry per polygon: -1, or k to mark the part as a \"contested zone\" of part k. When a region with this field loads, a zone whose partLegend entry is -1 takes part k's colour and counts as an occupied part (partOccupied); the editor writes partOccupied instead at the next save.","items":{"type":"integer","minimum":-1,"maximum":999}},"partOccupied":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a contested (occupied) area. Like any overlap of different colours it's drawn as equal stripes of every colour there, with its own border dashed in those colours, but the borders of the parts under it stay solid, as they were. Leave it out when no part is one.","items":{"type":"boolean"}},"linked":{"type":"array","minItems":1,"maxItems":23,"uniqueItems":true,"description":"A linked combined region: the ids of the regions it is made of, in order (the first one's colour leads). The site build and the admin page rebuild the region from those regions as they are now, so editing one of them changes this region too; editing this region in the admin page edits them. The geometry and the rest of the properties stored here are a snapshot from the last save, used only when none of the linked regions exist.","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"linkedNames":{"type":"object","additionalProperties":false,"description":"Only with linked: this region's own names for its legend, so they can differ from the linked regions' (which stay as they are). legendTitle and colorLabel replace the ones taken from the linked regions (an empty text removes them); legend renames the colours: each entry names the colour and the label it has in the linked regions, and the label to show here.","properties":{"legendTitle":{"type":"string","maxLength":40},"colorLabel":{"type":"string","maxLength":60},"legend":{"type":"array","maxItems":192,"items":{"type":"object","required":["color","from","label"],"additionalProperties":false,"properties":{"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},"from":{"type":"string","maxLength":60},"label":{"type":"string","maxLength":60}}}}}},"partLocked":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a part locked in the admin editor, so it can't be dragged or nudged as a whole (its vertices and midpoints still edit). Editor-only; the embed ignores it. Leave it out when no part is locked.","items":{"type":"boolean"}},"nationalBorders":{"type":"boolean","description":"Draw national borders: where two parts of the region share a line exactly (drawn with snapping or tracing), the embed draws a thick dark line on a light casing between parts of different legend colours, and leaves the line off between parts of the same colour. Off unless true: parts that touch just touch. Leave it out for off."},"layerGroups":{"type":"array","maxItems":8,"description":"Hand-picked groups of regions of the same slot shown under this one in its embed (a Religion group holding several religion maps). Each group is one section of the legend with one switch, its members' colours merged, duplicate names shown once. Replaces under + underTitle (which still load: one underlay becomes a group named after the old heading). Regions that don't exist on the slot are ignored.","items":{"type":"object","required":["name","regions"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":40,"description":"The group's heading and switch name in the legend."},"regions":{"type":"array","maxItems":8,"description":"Its regions, bottom first.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity for this region alone, overriding the group's."}}}},"on":{"type":"boolean","description":"Whether the group starts shown. Missing: the first group does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity every region of the group is painted with, so it can look more pronounced. Leave it out to use each region's own fill."}}}},"pinGroups":{"type":"array","maxItems":8,"description":"Groups of pin maps (content/pinmaps.json) of the same slot whose pins show on this region's embed: each group is one switch in the pin legend (Holy sites, Battles). A ?pins= in the embed code overrides this. Replaces pinMaps (which still loads as one group per pin map).","items":{"type":"object","required":["name","pinMaps"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":40},"pinMaps":{"type":"array","maxItems":8,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"on":{"type":"boolean","description":"Whether the group starts shown. Missing: yes."}}}},"under":{"type":"array","maxItems":8,"description":"Older form of layerGroups (still loads). Regions of the same slot shown under this one in its embed (a religion map, culture, trade goods…), bottom first. Each gets a toggle in the embed's legend. Regions that don't exist on the slot are ignored.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60,"description":"Name of its toggle in the legend (plain text). Defaults to the region's name, else its id."},"on":{"type":"boolean","description":"Whether it starts shown. Missing: the first underlay does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity this underlay is painted with, overriding its own, so it can look more pronounced. Leave it out to use the underlay region's own fill."}}}},"pinMaps":{"type":"array","maxItems":8,"uniqueItems":true,"description":"Older form of pinGroups (still loads). Ids of pin maps (content/pinmaps.json) of the same slot whose pins show on this region's embed (a ?pins= in the embed code overrides this). Pin maps that don't exist are ignored.","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"pinLegends":{"type":"object","maxProperties":8,"description":"Per pin map id: the words the pin legend uses on this region's embed instead of the defaults. Only labels change: kinds keep their icon, colour and id in ?pins=.","propertyNames":{"pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"additionalProperties":{"$ref":"#/$defs/pinLegend"}},"pinLegend":{"$ref":"#/$defs/pinLegend","description":"The words the pin legend uses for this region's own pins (pins whose region is this region) instead of the defaults. Only labels change: kinds keep their icon, colour and id in ?pins=."},"underClip":{"type":"boolean","description":"With layerGroups: false to show the underlays outside this region's outline too. Leave it out to cut them to the outline."},"underTitle":{"type":"string","maxLength":40,"description":"Older form (still loads): heading of the toggle list; layerGroups name their groups instead."},"ownToggle":{"type":"boolean","description":"With layerGroups: true to give this region a toggle of its own in the legend, so readers can switch it off too. Leave it out for no toggle: the region is always shown."},"layerLabel":{"type":"string","maxLength":60,"description":"With ownToggle: this region's toggle name in the legend. Defaults to its name, else its id."},"provinceBorders":{"type":"array","maxItems":500,"description":"Province borders drawn inside the region with the editor's Province border tool: open lines of [lon, lat] positions (at least 2 each, in the map image's frame like the geometry; each step takes the shorter way round). The embed draws them as fine dotted dark lines, only where they lie inside the region's (non-contested) parts. They don't change the parts. At most 5000 positions in all. Leave it out when there are none.","items":{"type":"array","minItems":2,"maxItems":5000,"items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}]}}},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$","description":"When the region was first saved."},"createdBy":{"$ref":"#/$defs/account","description":"Who created the region: they (and anyone allowed to edit others' regions) can change it. Set by the admin page and checked by the admin API. Missing on regions from before owners existed, which belong to the repository owner."},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"enum":["Polygon","MultiPolygon"]},"coordinates":{"type":"array"}},"if":{"properties":{"type":{"const":"Polygon"}}},"then":{"properties":{"coordinates":{"$ref":"#/$defs/polygon"}}},"else":{"properties":{"coordinates":{"type":"array","items":{"$ref":"#/$defs/polygon"}}}}}},"$defs":{"pinLegend":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}},"polygon":{"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}},"ring":{"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}},"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema32 = {"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}};
+const schema34 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
 const pattern4 = new RegExp("^[a-z0-9][a-z0-9-]{0,63}$", "u");
 const pattern7 = new RegExp("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "u");
 const pattern16 = new RegExp("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$", "u");
 const pattern18 = new RegExp("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", "u");
 const func1 = Object.prototype.hasOwnProperty;
 const func2 = ucs2length;
-const schema34 = {"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}};
-const schema35 = {"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}};
-const schema36 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false};
+const schema36 = {"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}};
+const schema37 = {"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}};
+const schema38 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false};
 
 function validate22(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -1761,323 +1762,345 @@ if(valid27){
 for(const key10 in data64){
 let data65 = data64[key10];
 const _errs141 = errors;
-if(errors === _errs141){
+const _errs142 = errors;
+if(errors === _errs142){
 if(data65 && typeof data65 == "object" && !Array.isArray(data65)){
-const _errs143 = errors;
+const _errs144 = errors;
 for(const key11 in data65){
 if(!((key11 === "title") || (key11 === "kinds"))){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key11},message:"must NOT have additional properties"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/$defs/pinLegend/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key11},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs143 === errors){
+if(_errs144 === errors){
 if(data65.title !== undefined){
 let data66 = data65.title;
-const _errs144 = errors;
-if(errors === _errs144){
+const _errs145 = errors;
+if(errors === _errs145){
 if(typeof data66 === "string"){
 if(func2(data66) > 30){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/title",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/title/maxLength",keyword:"maxLength",params:{limit: 30},message:"must NOT have more than 30 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/title",schemaPath:"#/$defs/pinLegend/properties/title/maxLength",keyword:"maxLength",params:{limit: 30},message:"must NOT have more than 30 characters"}];
 return false;
 }
 else {
 if(func2(data66) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/title",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/title/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/title",schemaPath:"#/$defs/pinLegend/properties/title/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/title",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/title/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/title",schemaPath:"#/$defs/pinLegend/properties/title/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid29 = _errs144 === errors;
+var valid30 = _errs145 === errors;
 }
 else {
-var valid29 = true;
+var valid30 = true;
 }
-if(valid29){
+if(valid30){
 if(data65.kinds !== undefined){
 let data67 = data65.kinds;
-const _errs146 = errors;
-if(errors === _errs146){
+const _errs147 = errors;
+if(errors === _errs147){
 if(data67 && typeof data67 == "object" && !Array.isArray(data67)){
-const _errs148 = errors;
+const _errs149 = errors;
 for(const key12 in data67){
-if(!(func1.call(schema31.properties.properties.properties.pinLegends.additionalProperties.properties.kinds.properties, key12))){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key12},message:"must NOT have additional properties"}];
+if(!(func1.call(schema32.properties.kinds.properties, key12))){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key12},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs148 === errors){
+if(_errs149 === errors){
 if(data67.city !== undefined){
 let data68 = data67.city;
-const _errs149 = errors;
-if(errors === _errs149){
+const _errs150 = errors;
+if(errors === _errs150){
 if(typeof data68 === "string"){
 if(func2(data68) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/city",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/city/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data68) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/city",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/city/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/city",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/city/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs149 === errors;
+var valid31 = _errs150 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.town !== undefined){
 let data69 = data67.town;
-const _errs151 = errors;
-if(errors === _errs151){
+const _errs152 = errors;
+if(errors === _errs152){
 if(typeof data69 === "string"){
 if(func2(data69) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/town",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/town/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data69) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/town",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/town/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/town",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/town/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs151 === errors;
+var valid31 = _errs152 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.fortress !== undefined){
 let data70 = data67.fortress;
-const _errs153 = errors;
-if(errors === _errs153){
+const _errs154 = errors;
+if(errors === _errs154){
 if(typeof data70 === "string"){
 if(func2(data70) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/fortress",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/fortress/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data70) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/fortress",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/fortress/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/fortress",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/fortress/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs153 === errors;
+var valid31 = _errs154 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.port !== undefined){
 let data71 = data67.port;
-const _errs155 = errors;
-if(errors === _errs155){
+const _errs156 = errors;
+if(errors === _errs156){
 if(typeof data71 === "string"){
 if(func2(data71) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/port",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/port/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data71) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/port",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/port/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/port",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/port/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs155 === errors;
+var valid31 = _errs156 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.temple !== undefined){
 let data72 = data67.temple;
-const _errs157 = errors;
-if(errors === _errs157){
+const _errs158 = errors;
+if(errors === _errs158){
 if(typeof data72 === "string"){
 if(func2(data72) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/temple",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/temple/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data72) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/temple",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/temple/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/temple",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/temple/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs157 === errors;
+var valid31 = _errs158 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.ruin !== undefined){
 let data73 = data67.ruin;
-const _errs159 = errors;
-if(errors === _errs159){
+const _errs160 = errors;
+if(errors === _errs160){
 if(typeof data73 === "string"){
 if(func2(data73) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/ruin",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/ruin/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data73) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/ruin",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/ruin/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/ruin",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/ruin/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs159 === errors;
+var valid31 = _errs160 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.battle !== undefined){
 let data74 = data67.battle;
-const _errs161 = errors;
-if(errors === _errs161){
+const _errs162 = errors;
+if(errors === _errs162){
 if(typeof data74 === "string"){
 if(func2(data74) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/battle",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/battle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data74) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/battle",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/battle/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/battle",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/battle/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs161 === errors;
+var valid31 = _errs162 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.landmark !== undefined){
 let data75 = data67.landmark;
-const _errs163 = errors;
-if(errors === _errs163){
+const _errs164 = errors;
+if(errors === _errs164){
 if(typeof data75 === "string"){
 if(func2(data75) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/landmark",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/landmark/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data75) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/landmark",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/landmark/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/landmark",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/landmark/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs163 === errors;
+var valid31 = _errs164 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.mountain !== undefined){
 let data76 = data67.mountain;
-const _errs165 = errors;
-if(errors === _errs165){
+const _errs166 = errors;
+if(errors === _errs166){
 if(typeof data76 === "string"){
 if(func2(data76) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/mountain",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/mountain/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data76) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/mountain",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/mountain/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/mountain",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/mountain/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs165 === errors;
+var valid31 = _errs166 === errors;
 }
 else {
-var valid30 = true;
+var valid31 = true;
 }
-if(valid30){
+if(valid31){
 if(data67.other !== undefined){
 let data77 = data67.other;
-const _errs167 = errors;
-if(errors === _errs167){
+const _errs168 = errors;
+if(errors === _errs168){
 if(typeof data77 === "string"){
 if(func2(data77) > 40){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/other",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/other/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data77) < 1){
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/other",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/other/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/other",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/properties/other/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-var valid30 = _errs167 === errors;
+var valid31 = _errs168 === errors;
+}
+else {
+var valid31 = true;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+var valid30 = _errs147 === errors;
 }
 else {
 var valid30 = true;
@@ -2085,29 +2108,8 @@ var valid30 = true;
 }
 }
 }
-}
-}
-}
-}
-}
-}
-}
-}
 else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1")+"/kinds",schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/properties/kinds/type",keyword:"type",params:{type: "object"},message:"must be object"}];
-return false;
-}
-}
-var valid29 = _errs146 === errors;
-}
-else {
-var valid29 = true;
-}
-}
-}
-}
-else {
-validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/properties/properties/properties/pinLegends/additionalProperties/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegends/" + key10.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/$defs/pinLegend/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
@@ -2130,24 +2132,384 @@ else {
 var valid1 = true;
 }
 if(valid1){
+if(data3.pinLegend !== undefined){
+let data78 = data3.pinLegend;
+const _errs170 = errors;
+const _errs171 = errors;
+if(errors === _errs171){
+if(data78 && typeof data78 == "object" && !Array.isArray(data78)){
+const _errs173 = errors;
+for(const key13 in data78){
+if(!((key13 === "title") || (key13 === "kinds"))){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend",schemaPath:"#/$defs/pinLegend/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key13},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs173 === errors){
+if(data78.title !== undefined){
+let data79 = data78.title;
+const _errs174 = errors;
+if(errors === _errs174){
+if(typeof data79 === "string"){
+if(func2(data79) > 30){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/maxLength",keyword:"maxLength",params:{limit: 30},message:"must NOT have more than 30 characters"}];
+return false;
+}
+else {
+if(func2(data79) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid33 = _errs174 === errors;
+}
+else {
+var valid33 = true;
+}
+if(valid33){
+if(data78.kinds !== undefined){
+let data80 = data78.kinds;
+const _errs176 = errors;
+if(errors === _errs176){
+if(data80 && typeof data80 == "object" && !Array.isArray(data80)){
+const _errs178 = errors;
+for(const key14 in data80){
+if(!(func1.call(schema32.properties.kinds.properties, key14))){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key14},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs178 === errors){
+if(data80.city !== undefined){
+let data81 = data80.city;
+const _errs179 = errors;
+if(errors === _errs179){
+if(typeof data81 === "string"){
+if(func2(data81) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data81) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs179 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.town !== undefined){
+let data82 = data80.town;
+const _errs181 = errors;
+if(errors === _errs181){
+if(typeof data82 === "string"){
+if(func2(data82) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data82) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs181 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.fortress !== undefined){
+let data83 = data80.fortress;
+const _errs183 = errors;
+if(errors === _errs183){
+if(typeof data83 === "string"){
+if(func2(data83) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data83) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs183 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.port !== undefined){
+let data84 = data80.port;
+const _errs185 = errors;
+if(errors === _errs185){
+if(typeof data84 === "string"){
+if(func2(data84) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data84) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs185 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.temple !== undefined){
+let data85 = data80.temple;
+const _errs187 = errors;
+if(errors === _errs187){
+if(typeof data85 === "string"){
+if(func2(data85) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data85) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs187 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.ruin !== undefined){
+let data86 = data80.ruin;
+const _errs189 = errors;
+if(errors === _errs189){
+if(typeof data86 === "string"){
+if(func2(data86) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data86) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs189 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.battle !== undefined){
+let data87 = data80.battle;
+const _errs191 = errors;
+if(errors === _errs191){
+if(typeof data87 === "string"){
+if(func2(data87) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data87) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs191 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.landmark !== undefined){
+let data88 = data80.landmark;
+const _errs193 = errors;
+if(errors === _errs193){
+if(typeof data88 === "string"){
+if(func2(data88) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data88) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs193 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.mountain !== undefined){
+let data89 = data80.mountain;
+const _errs195 = errors;
+if(errors === _errs195){
+if(typeof data89 === "string"){
+if(func2(data89) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data89) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs195 === errors;
+}
+else {
+var valid34 = true;
+}
+if(valid34){
+if(data80.other !== undefined){
+let data90 = data80.other;
+const _errs197 = errors;
+if(errors === _errs197){
+if(typeof data90 === "string"){
+if(func2(data90) > 40){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data90) < 1){
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid34 = _errs197 === errors;
+}
+else {
+var valid34 = true;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+var valid33 = _errs176 === errors;
+}
+else {
+var valid33 = true;
+}
+}
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/pinLegend",schemaPath:"#/$defs/pinLegend/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+var valid1 = _errs170 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
 if(data3.underClip !== undefined){
-const _errs169 = errors;
+const _errs199 = errors;
 if(typeof data3.underClip !== "boolean"){
 validate20.errors = [{instancePath:instancePath+"/properties/underClip",schemaPath:"#/properties/properties/properties/underClip/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
-var valid1 = _errs169 === errors;
+var valid1 = _errs199 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.underTitle !== undefined){
-let data79 = data3.underTitle;
-const _errs171 = errors;
-if(errors === _errs171){
-if(typeof data79 === "string"){
-if(func2(data79) > 40){
+let data92 = data3.underTitle;
+const _errs201 = errors;
+if(errors === _errs201){
+if(typeof data92 === "string"){
+if(func2(data92) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/underTitle",schemaPath:"#/properties/properties/properties/underTitle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
@@ -2157,30 +2519,30 @@ validate20.errors = [{instancePath:instancePath+"/properties/underTitle",schemaP
 return false;
 }
 }
-var valid1 = _errs171 === errors;
+var valid1 = _errs201 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.ownToggle !== undefined){
-const _errs173 = errors;
+const _errs203 = errors;
 if(typeof data3.ownToggle !== "boolean"){
 validate20.errors = [{instancePath:instancePath+"/properties/ownToggle",schemaPath:"#/properties/properties/properties/ownToggle/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
-var valid1 = _errs173 === errors;
+var valid1 = _errs203 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.layerLabel !== undefined){
-let data81 = data3.layerLabel;
-const _errs175 = errors;
-if(errors === _errs175){
-if(typeof data81 === "string"){
-if(func2(data81) > 60){
+let data94 = data3.layerLabel;
+const _errs205 = errors;
+if(errors === _errs205){
+if(typeof data94 === "string"){
+if(func2(data94) > 60){
 validate20.errors = [{instancePath:instancePath+"/properties/layerLabel",schemaPath:"#/properties/properties/properties/layerLabel/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"}];
 return false;
 }
@@ -2190,68 +2552,68 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerLabel",schemaP
 return false;
 }
 }
-var valid1 = _errs175 === errors;
+var valid1 = _errs205 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.provinceBorders !== undefined){
-let data82 = data3.provinceBorders;
-const _errs177 = errors;
-if(errors === _errs177){
-if(Array.isArray(data82)){
-if(data82.length > 500){
+let data95 = data3.provinceBorders;
+const _errs207 = errors;
+if(errors === _errs207){
+if(Array.isArray(data95)){
+if(data95.length > 500){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders",schemaPath:"#/properties/properties/properties/provinceBorders/maxItems",keyword:"maxItems",params:{limit: 500},message:"must NOT have more than 500 items"}];
 return false;
 }
 else {
-var valid31 = true;
-const len15 = data82.length;
+var valid35 = true;
+const len15 = data95.length;
 for(let i18=0; i18<len15; i18++){
-let data83 = data82[i18];
-const _errs179 = errors;
-if(errors === _errs179){
-if(Array.isArray(data83)){
-if(data83.length > 5000){
+let data96 = data95[i18];
+const _errs209 = errors;
+if(errors === _errs209){
+if(Array.isArray(data96)){
+if(data96.length > 5000){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i18,schemaPath:"#/properties/properties/properties/provinceBorders/items/maxItems",keyword:"maxItems",params:{limit: 5000},message:"must NOT have more than 5000 items"}];
 return false;
 }
 else {
-if(data83.length < 2){
+if(data96.length < 2){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i18,schemaPath:"#/properties/properties/properties/provinceBorders/items/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"}];
 return false;
 }
 else {
-var valid32 = true;
-const len16 = data83.length;
+var valid36 = true;
+const len16 = data96.length;
 for(let i19=0; i19<len16; i19++){
-let data84 = data83[i19];
-const _errs181 = errors;
-if(errors === _errs181){
-if(Array.isArray(data84)){
-if(data84.length > 2){
+let data97 = data96[i19];
+const _errs211 = errors;
+if(errors === _errs211){
+if(Array.isArray(data97)){
+if(data97.length > 2){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i18+"/" + i19,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"}];
 return false;
 }
 else {
-if(data84.length < 2){
+if(data97.length < 2){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i18+"/" + i19,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"}];
 return false;
 }
 else {
-const len17 = data84.length;
+const len17 = data97.length;
 if(len17 > 0){
-let data85 = data84[0];
-const _errs183 = errors;
-if(errors === _errs183){
-if((typeof data85 == "number") && (isFinite(data85))){
-if(data85 > 180 || isNaN(data85)){
+let data98 = data97[0];
+const _errs213 = errors;
+if(errors === _errs213){
+if((typeof data98 == "number") && (isFinite(data98))){
+if(data98 > 180 || isNaN(data98)){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i18+"/" + i19+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"}];
 return false;
 }
 else {
-if(data85 < -180 || isNaN(data85)){
+if(data98 < -180 || isNaN(data98)){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i18+"/" + i19+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"}];
 return false;
 }
@@ -2262,20 +2624,20 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" +
 return false;
 }
 }
-var valid33 = _errs183 === errors;
+var valid37 = _errs213 === errors;
 }
-if(valid33){
+if(valid37){
 if(len17 > 1){
-let data86 = data84[1];
-const _errs185 = errors;
-if(errors === _errs185){
-if((typeof data86 == "number") && (isFinite(data86))){
-if(data86 > 90 || isNaN(data86)){
+let data99 = data97[1];
+const _errs215 = errors;
+if(errors === _errs215){
+if((typeof data99 == "number") && (isFinite(data99))){
+if(data99 > 90 || isNaN(data99)){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i18+"/" + i19+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"}];
 return false;
 }
 else {
-if(data86 < -90 || isNaN(data86)){
+if(data99 < -90 || isNaN(data99)){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i18+"/" + i19+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"}];
 return false;
 }
@@ -2286,7 +2648,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" +
 return false;
 }
 }
-var valid33 = _errs185 === errors;
+var valid37 = _errs215 === errors;
 }
 }
 }
@@ -2297,8 +2659,8 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" +
 return false;
 }
 }
-var valid32 = _errs181 === errors;
-if(!valid32){
+var valid36 = _errs211 === errors;
+if(!valid36){
 break;
 }
 }
@@ -2310,8 +2672,8 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" +
 return false;
 }
 }
-var valid31 = _errs179 === errors;
-if(!valid31){
+var valid35 = _errs209 === errors;
+if(!valid35){
 break;
 }
 }
@@ -2322,23 +2684,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders",sc
 return false;
 }
 }
-var valid1 = _errs177 === errors;
+var valid1 = _errs207 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.updated !== undefined){
-let data87 = data3.updated;
-const _errs187 = errors;
-if(errors === _errs187){
-if(typeof data87 === "string"){
-if(func2(data87) > 40){
+let data100 = data3.updated;
+const _errs217 = errors;
+if(errors === _errs217){
+if(typeof data100 === "string"){
+if(func2(data100) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(!pattern16.test(data87)){
+if(!pattern16.test(data100)){
 validate20.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -2349,23 +2711,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/updated",schemaPath
 return false;
 }
 }
-var valid1 = _errs187 === errors;
+var valid1 = _errs217 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.created !== undefined){
-let data88 = data3.created;
-const _errs189 = errors;
-if(errors === _errs189){
-if(typeof data88 === "string"){
-if(func2(data88) > 40){
+let data101 = data3.created;
+const _errs219 = errors;
+if(errors === _errs219){
+if(typeof data101 === "string"){
+if(func2(data101) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(!pattern16.test(data88)){
+if(!pattern16.test(data101)){
 validate20.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -2376,60 +2738,60 @@ validate20.errors = [{instancePath:instancePath+"/properties/created",schemaPath
 return false;
 }
 }
-var valid1 = _errs189 === errors;
+var valid1 = _errs219 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.createdBy !== undefined){
-let data89 = data3.createdBy;
-const _errs191 = errors;
-const _errs192 = errors;
-if(errors === _errs192){
-if(data89 && typeof data89 == "object" && !Array.isArray(data89)){
+let data102 = data3.createdBy;
+const _errs221 = errors;
+const _errs222 = errors;
+if(errors === _errs222){
+if(data102 && typeof data102 == "object" && !Array.isArray(data102)){
 let missing8;
-if(((data89.id === undefined) && (missing8 = "id")) || ((data89.login === undefined) && (missing8 = "login"))){
+if(((data102.id === undefined) && (missing8 = "id")) || ((data102.login === undefined) && (missing8 = "login"))){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing8},message:"must have required property '"+missing8+"'"}];
 return false;
 }
 else {
-const _errs194 = errors;
-for(const key13 in data89){
-if(!((key13 === "id") || (key13 === "login"))){
-validate20.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key13},message:"must NOT have additional properties"}];
+const _errs224 = errors;
+for(const key15 in data102){
+if(!((key15 === "id") || (key15 === "login"))){
+validate20.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key15},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs194 === errors){
-if(data89.id !== undefined){
-let data90 = data89.id;
-const _errs195 = errors;
-if(!(((typeof data90 == "number") && (!(data90 % 1) && !isNaN(data90))) && (isFinite(data90)))){
+if(_errs224 === errors){
+if(data102.id !== undefined){
+let data103 = data102.id;
+const _errs225 = errors;
+if(!(((typeof data103 == "number") && (!(data103 % 1) && !isNaN(data103))) && (isFinite(data103)))){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs195){
-if((typeof data90 == "number") && (isFinite(data90))){
-if(data90 < 1 || isNaN(data90)){
+if(errors === _errs225){
+if((typeof data103 == "number") && (isFinite(data103))){
+if(data103 < 1 || isNaN(data103)){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid35 = _errs195 === errors;
+var valid39 = _errs225 === errors;
 }
 else {
-var valid35 = true;
+var valid39 = true;
 }
-if(valid35){
-if(data89.login !== undefined){
-let data91 = data89.login;
-const _errs197 = errors;
-if(errors === _errs197){
-if(typeof data91 === "string"){
-if(!pattern18.test(data91)){
+if(valid39){
+if(data102.login !== undefined){
+let data104 = data102.login;
+const _errs227 = errors;
+if(errors === _errs227){
+if(typeof data104 === "string"){
+if(!pattern18.test(data104)){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -2439,10 +2801,10 @@ validate20.errors = [{instancePath:instancePath+"/properties/createdBy/login",sc
 return false;
 }
 }
-var valid35 = _errs197 === errors;
+var valid39 = _errs227 === errors;
 }
 else {
-var valid35 = true;
+var valid39 = true;
 }
 }
 }
@@ -2453,60 +2815,60 @@ validate20.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPa
 return false;
 }
 }
-var valid1 = _errs191 === errors;
+var valid1 = _errs221 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.updatedBy !== undefined){
-let data92 = data3.updatedBy;
-const _errs199 = errors;
-const _errs200 = errors;
-if(errors === _errs200){
-if(data92 && typeof data92 == "object" && !Array.isArray(data92)){
+let data105 = data3.updatedBy;
+const _errs229 = errors;
+const _errs230 = errors;
+if(errors === _errs230){
+if(data105 && typeof data105 == "object" && !Array.isArray(data105)){
 let missing9;
-if(((data92.id === undefined) && (missing9 = "id")) || ((data92.login === undefined) && (missing9 = "login"))){
+if(((data105.id === undefined) && (missing9 = "id")) || ((data105.login === undefined) && (missing9 = "login"))){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing9},message:"must have required property '"+missing9+"'"}];
 return false;
 }
 else {
-const _errs202 = errors;
-for(const key14 in data92){
-if(!((key14 === "id") || (key14 === "login"))){
-validate20.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key14},message:"must NOT have additional properties"}];
+const _errs232 = errors;
+for(const key16 in data105){
+if(!((key16 === "id") || (key16 === "login"))){
+validate20.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key16},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs202 === errors){
-if(data92.id !== undefined){
-let data93 = data92.id;
-const _errs203 = errors;
-if(!(((typeof data93 == "number") && (!(data93 % 1) && !isNaN(data93))) && (isFinite(data93)))){
+if(_errs232 === errors){
+if(data105.id !== undefined){
+let data106 = data105.id;
+const _errs233 = errors;
+if(!(((typeof data106 == "number") && (!(data106 % 1) && !isNaN(data106))) && (isFinite(data106)))){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs203){
-if((typeof data93 == "number") && (isFinite(data93))){
-if(data93 < 1 || isNaN(data93)){
+if(errors === _errs233){
+if((typeof data106 == "number") && (isFinite(data106))){
+if(data106 < 1 || isNaN(data106)){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid37 = _errs203 === errors;
+var valid41 = _errs233 === errors;
 }
 else {
-var valid37 = true;
+var valid41 = true;
 }
-if(valid37){
-if(data92.login !== undefined){
-let data94 = data92.login;
-const _errs205 = errors;
-if(errors === _errs205){
-if(typeof data94 === "string"){
-if(!pattern18.test(data94)){
+if(valid41){
+if(data105.login !== undefined){
+let data107 = data105.login;
+const _errs235 = errors;
+if(errors === _errs235){
+if(typeof data107 === "string"){
+if(!pattern18.test(data107)){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -2516,10 +2878,10 @@ validate20.errors = [{instancePath:instancePath+"/properties/updatedBy/login",sc
 return false;
 }
 }
-var valid37 = _errs205 === errors;
+var valid41 = _errs235 === errors;
 }
 else {
-var valid37 = true;
+var valid41 = true;
 }
 }
 }
@@ -2530,10 +2892,11 @@ validate20.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPa
 return false;
 }
 }
-var valid1 = _errs199 === errors;
+var valid1 = _errs229 === errors;
 }
 else {
 var valid1 = true;
+}
 }
 }
 }
@@ -2582,14 +2945,14 @@ var valid0 = true;
 }
 if(valid0){
 if(data.geometry !== undefined){
-let data95 = data.geometry;
-const _errs207 = errors;
-const _errs209 = errors;
-let valid38 = true;
-const _errs210 = errors;
-if(data95 && typeof data95 == "object" && !Array.isArray(data95)){
-if(data95.type !== undefined){
-if("Polygon" !== data95.type){
+let data108 = data.geometry;
+const _errs237 = errors;
+const _errs239 = errors;
+let valid42 = true;
+const _errs240 = errors;
+if(data108 && typeof data108 == "object" && !Array.isArray(data108)){
+if(data108.type !== undefined){
+if("Polygon" !== data108.type){
 const err2 = {};
 if(vErrors === null){
 vErrors = [err2];
@@ -2601,11 +2964,11 @@ errors++;
 }
 }
 }
-var _valid0 = _errs210 === errors;
-errors = _errs209;
+var _valid0 = _errs240 === errors;
+errors = _errs239;
 if(vErrors !== null){
-if(_errs209){
-vErrors.length = _errs209;
+if(_errs239){
+vErrors.length = _errs239;
 }
 else {
 vErrors = null;
@@ -2613,18 +2976,18 @@ vErrors = null;
 }
 let ifClause0;
 if(_valid0){
-const _errs212 = errors;
-if(data95 && typeof data95 == "object" && !Array.isArray(data95)){
-if(data95.coordinates !== undefined){
-if(!(validate21(data95.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data95,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
+const _errs242 = errors;
+if(data108 && typeof data108 == "object" && !Array.isArray(data108)){
+if(data108.coordinates !== undefined){
+if(!(validate21(data108.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data108,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
 vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
 errors = vErrors.length;
 }
 }
 }
-var _valid0 = _errs212 === errors;
-valid38 = _valid0;
-if(valid38){
+var _valid0 = _errs242 === errors;
+valid42 = _valid0;
+if(valid42){
 var props0 = {};
 props0.coordinates = true;
 props0.type = true;
@@ -2632,30 +2995,24 @@ props0.type = true;
 ifClause0 = "then";
 }
 else {
-const _errs214 = errors;
-if(data95 && typeof data95 == "object" && !Array.isArray(data95)){
-if(data95.coordinates !== undefined){
-let data98 = data95.coordinates;
-const _errs215 = errors;
-if(errors === _errs215){
-if(Array.isArray(data98)){
-if(data98.length < 1){
-validate20.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/else/properties/coordinates/minItems",keyword:"minItems",params:{limit: 1},message:"must NOT have fewer than 1 items"}];
-return false;
-}
-else {
-var valid42 = true;
-const len18 = data98.length;
+const _errs244 = errors;
+if(data108 && typeof data108 == "object" && !Array.isArray(data108)){
+if(data108.coordinates !== undefined){
+let data111 = data108.coordinates;
+const _errs245 = errors;
+if(errors === _errs245){
+if(Array.isArray(data111)){
+var valid46 = true;
+const len18 = data111.length;
 for(let i20=0; i20<len18; i20++){
-const _errs217 = errors;
-if(!(validate21(data98[i20], {instancePath:instancePath+"/geometry/coordinates/" + i20,parentData:data98,parentDataProperty:i20,rootData,dynamicAnchors}))){
+const _errs247 = errors;
+if(!(validate21(data111[i20], {instancePath:instancePath+"/geometry/coordinates/" + i20,parentData:data111,parentDataProperty:i20,rootData,dynamicAnchors}))){
 vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
 errors = vErrors.length;
 }
-var valid42 = _errs217 === errors;
-if(!valid42){
+var valid46 = _errs247 === errors;
+if(!valid46){
 break;
-}
 }
 }
 }
@@ -2666,9 +3023,9 @@ return false;
 }
 }
 }
-var _valid0 = _errs214 === errors;
-valid38 = _valid0;
-if(valid38){
+var _valid0 = _errs244 === errors;
+valid42 = _valid0;
+if(valid42){
 if(props0 !== true){
 props0 = props0 || {};
 props0.coordinates = true;
@@ -2676,7 +3033,7 @@ props0.coordinates = true;
 }
 ifClause0 = "else";
 }
-if(!valid38){
+if(!valid42){
 const err3 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/if",keyword:"if",params:{failingKeyword: ifClause0},message:"must match \""+ifClause0+"\" schema"};
 if(vErrors === null){
 vErrors = [err3];
@@ -2688,46 +3045,46 @@ errors++;
 validate20.errors = vErrors;
 return false;
 }
-if(errors === _errs207){
-if(data95 && typeof data95 == "object" && !Array.isArray(data95)){
+if(errors === _errs237){
+if(data108 && typeof data108 == "object" && !Array.isArray(data108)){
 let missing10;
-if(((data95.type === undefined) && (missing10 = "type")) || ((data95.coordinates === undefined) && (missing10 = "coordinates"))){
+if(((data108.type === undefined) && (missing10 = "type")) || ((data108.coordinates === undefined) && (missing10 = "coordinates"))){
 validate20.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: missing10},message:"must have required property '"+missing10+"'"}];
 return false;
 }
 else {
-const _errs218 = errors;
-for(const key15 in data95){
-if(!((key15 === "type") || (key15 === "coordinates"))){
-validate20.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key15},message:"must NOT have additional properties"}];
+const _errs248 = errors;
+for(const key17 in data108){
+if(!((key17 === "type") || (key17 === "coordinates"))){
+validate20.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key17},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs218 === errors){
-if(data95.type !== undefined){
-let data100 = data95.type;
-const _errs219 = errors;
-if(!((data100 === "Polygon") || (data100 === "MultiPolygon"))){
+if(_errs248 === errors){
+if(data108.type !== undefined){
+let data113 = data108.type;
+const _errs249 = errors;
+if(!((data113 === "Polygon") || (data113 === "MultiPolygon"))){
 validate20.errors = [{instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/properties/type/enum",keyword:"enum",params:{allowedValues: schema31.properties.geometry.properties.type.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
-var valid43 = _errs219 === errors;
+var valid47 = _errs249 === errors;
 }
 else {
-var valid43 = true;
+var valid47 = true;
 }
-if(valid43){
-if(data95.coordinates !== undefined){
-const _errs220 = errors;
-if(!(Array.isArray(data95.coordinates))){
+if(valid47){
+if(data108.coordinates !== undefined){
+const _errs250 = errors;
+if(!(Array.isArray(data108.coordinates))){
 validate20.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"}];
 return false;
 }
-var valid43 = _errs220 === errors;
+var valid47 = _errs250 === errors;
 }
 else {
-var valid43 = true;
+var valid47 = true;
 }
 }
 }
@@ -2738,7 +3095,7 @@ validate20.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/proper
 return false;
 }
 }
-var valid0 = _errs207 === errors;
+var valid0 = _errs237 === errors;
 }
 else {
 var valid0 = true;
@@ -2761,7 +3118,7 @@ return errors === 0;
 validate20.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validateAccess = validate26;
-const schema37 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/access.schema.json","title":"Admin access","description":"Who can sign in to the admin page and what each person may do. Edited from the admin page's Users tab; the admin API checks every change against it. The repository owner always has every permission, whether or not they are listed. Each person is identified by their GitHub account id, which survives a username change.","type":"object","required":["users"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"users":{"type":"array","maxItems":500,"items":{"type":"object","required":["id","login","permissions"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when added (informational; the id is what counts)."},"permissions":{"type":"array","uniqueItems":true,"items":{"enum":["maps","regions","editOthers","deleteOthers","renameIds","users"]},"description":"maps: the Maps & slots tab. regions: create regions and change your own. editOthers / deleteOthers: change / delete other people's regions. renameIds: change a region's id. users: the Users tab."},"added":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"addedBy":{"type":"string","maxLength":39}}}}}};
+const schema39 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/access.schema.json","title":"Admin access","description":"Who can sign in to the admin page and what each person may do. Edited from the admin page's Users tab; the admin API checks every change against it. The repository owner always has every permission, whether or not they are listed. Each person is identified by their GitHub account id, which survives a username change.","type":"object","required":["users"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"users":{"type":"array","maxItems":500,"items":{"type":"object","required":["id","login","permissions"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when added (informational; the id is what counts)."},"permissions":{"type":"array","uniqueItems":true,"items":{"enum":["maps","regions","editOthers","deleteOthers","renameIds","users"]},"description":"maps: the Maps & slots tab. regions: create regions and change your own. editOthers / deleteOthers: change / delete other people's regions. renameIds: change a region's id. users: the Users tab."},"added":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"addedBy":{"type":"string","maxLength":39}}}}}};
 const func0 = deepEqual;
 
 function validate26(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
@@ -2889,7 +3246,7 @@ for(let i1=0; i1<len1; i1++){
 let data6 = data5[i1];
 const _errs15 = errors;
 if(!((((((data6 === "maps") || (data6 === "regions")) || (data6 === "editOthers")) || (data6 === "deleteOthers")) || (data6 === "renameIds")) || (data6 === "users"))){
-validate26.errors = [{instancePath:instancePath+"/users/" + i0+"/permissions/" + i1,schemaPath:"#/properties/users/items/properties/permissions/items/enum",keyword:"enum",params:{allowedValues: schema37.properties.users.items.properties.permissions.items.enum},message:"must be equal to one of the allowed values"}];
+validate26.errors = [{instancePath:instancePath+"/users/" + i0+"/permissions/" + i1,schemaPath:"#/properties/users/items/properties/permissions/items/enum",keyword:"enum",params:{allowedValues: schema39.properties.users.items.properties.permissions.items.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid3 = _errs15 === errors;
@@ -3016,7 +3373,7 @@ return errors === 0;
 validate26.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validateCategories = validate27;
-const schema38 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/categories.schema.json","title":"Region categories","description":"Folders the admin page's Regions tab sorts regions into. A category lists the ids of its regions; a region is in at most one category, and regions in none show under \"Uncategorized\". The order of this list is the order of the folders. Edited from the admin page; the public embed doesn't use it.","type":"object","required":["categories"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"categories":{"type":"array","maxItems":200,"items":{"type":"object","required":["id","name","regions"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent identifier (a slug made from the name when the category was created)."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"What the folder is called; can be renamed."},"parent":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The id of the folder this one sits in. Absent at the top level."},"createdBy":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"login":{"type":"string","maxLength":39}},"description":"Who created the category. Without it, the category belongs to the repository owner."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"pinned":{"type":"array","maxItems":5000,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Regions of this category pinned to the top of the folder, in order. Each must also be listed in regions."},"regions":{"type":"array","maxItems":5000,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Ids of the regions in this category (file names in content/regions/ without .json)."}}}}}};
+const schema40 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/categories.schema.json","title":"Region categories","description":"Folders the admin page's Regions tab sorts regions into. A category lists the ids of its regions; a region is in at most one category, and regions in none show under \"Uncategorized\". The order of this list is the order of the folders. Edited from the admin page; the public embed doesn't use it.","type":"object","required":["categories"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"categories":{"type":"array","maxItems":200,"items":{"type":"object","required":["id","name","regions"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent identifier (a slug made from the name when the category was created)."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"What the folder is called; can be renamed."},"parent":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The id of the folder this one sits in. Absent at the top level."},"createdBy":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"login":{"type":"string","maxLength":39}},"description":"Who created the category. Without it, the category belongs to the repository owner."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"pinned":{"type":"array","maxItems":5000,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Regions of this category pinned to the top of the folder, in order. Each must also be listed in regions."},"regions":{"type":"array","maxItems":5000,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Ids of the regions in this category (file names in content/regions/ without .json)."}}}}}};
 
 function validate27(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/categories.schema.json" */;
@@ -3437,8 +3794,8 @@ return errors === 0;
 validate27.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validateSlots = validate28;
-const schema39 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/slots.schema.json","title":"Globe embed slots","description":"Which map each embed (slot) shows, plus its view defaults.","type":"object","required":["slots"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"slots":{"type":"object","propertyNames":{"pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"additionalProperties":{"$ref":"#/$defs/slot"}}},"$defs":{"slot":{"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}}}};
-const schema40 = {"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}};
+const schema41 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/slots.schema.json","title":"Globe embed slots","description":"Which map each embed (slot) shows, plus its view defaults.","type":"object","required":["slots"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"slots":{"type":"object","propertyNames":{"pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"additionalProperties":{"$ref":"#/$defs/slot"}}},"$defs":{"slot":{"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}}}};
+const schema42 = {"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}};
 const pattern29 = new RegExp("^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$", "u");
 const pattern30 = new RegExp("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "u");
 
@@ -3531,7 +3888,7 @@ return false;
 else {
 const _errs11 = errors;
 for(const key3 in data2){
-if(!(func1.call(schema40.properties, key3))){
+if(!(func1.call(schema42.properties, key3))){
 validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/$defs/slot/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -3584,7 +3941,7 @@ if(data2.view !== undefined){
 let data5 = data2.view;
 const _errs16 = errors;
 if(!((data5 === "globe") || (data5 === "flat"))){
-validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/view",schemaPath:"#/$defs/slot/properties/view/enum",keyword:"enum",params:{allowedValues: schema40.properties.view.enum},message:"must be equal to one of the allowed values"}];
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/view",schemaPath:"#/$defs/slot/properties/view/enum",keyword:"enum",params:{allowedValues: schema42.properties.view.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid4 = _errs16 === errors;
@@ -4039,9 +4396,9 @@ return errors === 0;
 validate28.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validateMap = validate29;
-const schema41 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/map.schema.json","title":"Processed map metadata","description":"Written by process-maps.yml. Edit only 'name' by hand.","type":"object","required":["id","name","uploadedBy","date","aspect","width","height","hash","sizes","lqip"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":120},"uploadedBy":{"type":"string"},"date":{"type":"string","format":"date-time"},"aspect":{"type":"number","minimum":1,"maximum":4},"width":{"type":"integer","minimum":1024},"height":{"type":"integer","minimum":256},"hash":{"type":"string","pattern":"^[0-9a-f]{12}$"},"sizes":{"type":"object","required":["1024"],"additionalProperties":false,"properties":{"1024":{"$ref":"#/$defs/path"},"2048":{"$ref":"#/$defs/path"},"4096":{"$ref":"#/$defs/path"},"8192":{"$ref":"#/$defs/path"}}},"tiles":{"type":"object","additionalProperties":false,"properties":{"16384":{"$ref":"#/$defs/tiles"},"32768":{"$ref":"#/$defs/tiles"}}},"coast":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},"lqip":{"type":"string","pattern":"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$","maxLength":2800}},"$defs":{"path":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},"tiles":{"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}}}};
-const schema42 = {"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"};
-const schema46 = {"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}};
+const schema43 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/map.schema.json","title":"Processed map metadata","description":"Written by process-maps.yml. Edit only 'name' by hand.","type":"object","required":["id","name","uploadedBy","date","aspect","width","height","hash","sizes","lqip"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":120},"uploadedBy":{"type":"string"},"date":{"type":"string","format":"date-time"},"aspect":{"type":"number","minimum":1,"maximum":4},"width":{"type":"integer","minimum":1024},"height":{"type":"integer","minimum":256},"hash":{"type":"string","pattern":"^[0-9a-f]{12}$"},"sizes":{"type":"object","required":["1024"],"additionalProperties":false,"properties":{"1024":{"$ref":"#/$defs/path"},"2048":{"$ref":"#/$defs/path"},"4096":{"$ref":"#/$defs/path"},"8192":{"$ref":"#/$defs/path"}}},"tiles":{"type":"object","additionalProperties":false,"properties":{"16384":{"$ref":"#/$defs/tiles"},"32768":{"$ref":"#/$defs/tiles"}}},"coast":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},"lqip":{"type":"string","pattern":"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$","maxLength":2800}},"$defs":{"path":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},"tiles":{"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}}}};
+const schema44 = {"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"};
+const schema48 = {"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}};
 const pattern32 = new RegExp("^[0-9a-f]{12}$", "u");
 const pattern33 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$", "u");
 const pattern37 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$", "u");
@@ -4069,7 +4426,7 @@ return false;
 else {
 const _errs1 = errors;
 for(const key0 in data){
-if(!(func1.call(schema41.properties, key0))){
+if(!(func1.call(schema43.properties, key0))){
 validate29.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -4417,7 +4774,7 @@ if(data15.w !== undefined){
 let data16 = data15.w;
 const _errs42 = errors;
 if(!((data16 === 16384) || (data16 === 32768))){
-validate29.errors = [{instancePath:instancePath+"/tiles/16384/w",schemaPath:"#/$defs/tiles/properties/w/enum",keyword:"enum",params:{allowedValues: schema46.properties.w.enum},message:"must be equal to one of the allowed values"}];
+validate29.errors = [{instancePath:instancePath+"/tiles/16384/w",schemaPath:"#/$defs/tiles/properties/w/enum",keyword:"enum",params:{allowedValues: schema48.properties.w.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid8 = _errs42 === errors;
@@ -4577,7 +4934,7 @@ if(data22.w !== undefined){
 let data23 = data22.w;
 const _errs56 = errors;
 if(!((data23 === 16384) || (data23 === 32768))){
-validate29.errors = [{instancePath:instancePath+"/tiles/32768/w",schemaPath:"#/$defs/tiles/properties/w/enum",keyword:"enum",params:{allowedValues: schema46.properties.w.enum},message:"must be equal to one of the allowed values"}];
+validate29.errors = [{instancePath:instancePath+"/tiles/32768/w",schemaPath:"#/$defs/tiles/properties/w/enum",keyword:"enum",params:{allowedValues: schema48.properties.w.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid10 = _errs56 === errors;
@@ -4798,9 +5155,9 @@ return errors === 0;
 validate29.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validatePin = validate30;
-const schema48 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pin.schema.json","title":"Map pin","description":"One place (a city, ruin, battle site…) marked on a map: a GeoJSON Point Feature (RFC 7946) stored as content/pins/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The id is permanent (embeds can point at it). Embeds draw pins on top of regions when asked with ?pins=1 (all pins of the slot) or ?pins=holy-sites (only that pin map's pins).","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this pin."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the pin was placed on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["city","town","fortress","port","temple","ruin","battle","landmark","mountain","other"],"description":"What sort of place it is; decides the icon."},"pinMap":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Optional id of the pin map (content/pinmaps.json) this pin belongs to. Embeds can show one pin map with ?pins=<id>."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional marker colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown when the marker is opened."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the place's note in the Obsidian vault. Opens in a new tab."},"createdBy":{"$ref":"#/$defs/account","description":"Who placed the pin: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"Point"},"coordinates":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
-const schema49 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
-const pattern46 = new RegExp("^https://[^\\s\"'<>]+$", "u");
+const schema50 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pin.schema.json","title":"Map pin","description":"One place (a city, ruin, battle site…) marked on a map: a GeoJSON Point Feature (RFC 7946) stored as content/pins/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The id is permanent (embeds can point at it). Embeds draw pins on top of regions when asked with ?pins=1 (all pins of the slot) or ?pins=holy-sites (only that pin map's pins or the pins of the map with that id). A region (map) embed shows its own pins (`region`) by default.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind"],"additionalProperties":false,"not":{"required":["pinMap","region"],"properties":{"pinMap":{},"region":{}}},"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this pin."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the pin was placed on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["city","town","fortress","port","temple","ruin","battle","landmark","mountain","other"],"description":"What sort of place it is; decides the icon."},"pinMap":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Optional id of the pin map (content/pinmaps.json) this pin belongs to. Embeds can show one pin map with ?pins=<id>. A pin has a pinMap or a region, never both."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Optional id of the map (a region file, content/regions/<id>.json, on the same slot) this pin belongs to: that map's embed shows it by default, and ?pins=<id> selects it. A pin has a pinMap or a region, never both."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional marker colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown when the marker is opened."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the place's note in the Obsidian vault. Opens in a new tab."},"createdBy":{"$ref":"#/$defs/account","description":"Who placed the pin: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"Point"},"coordinates":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema51 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
+const pattern47 = new RegExp("^https://[^\\s\"'<>]+$", "u");
 
 function validate30(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/pin.schema.json" */;
@@ -4878,27 +5235,58 @@ if(valid0){
 if(data.properties !== undefined){
 let data3 = data.properties;
 const _errs7 = errors;
-if(errors === _errs7){
+const _errs9 = errors;
+const _errs10 = errors;
 if(data3 && typeof data3 == "object" && !Array.isArray(data3)){
 let missing1;
-if(((((data3.slot === undefined) && (missing1 = "slot")) || ((data3.map === undefined) && (missing1 = "map"))) || ((data3.name === undefined) && (missing1 = "name"))) || ((data3.kind === undefined) && (missing1 = "kind"))){
-validate30.errors = [{instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/required",keyword:"required",params:{missingProperty: missing1},message:"must have required property '"+missing1+"'"}];
+if(((data3.pinMap === undefined) && (missing1 = "pinMap")) || ((data3.region === undefined) && (missing1 = "region"))){
+const err0 = {};
+if(vErrors === null){
+vErrors = [err0];
+}
+else {
+vErrors.push(err0);
+}
+errors++;
+}
+}
+var valid1 = _errs10 === errors;
+if(valid1){
+validate30.errors = [{instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/not",keyword:"not",params:{},message:"must NOT be valid"}];
 return false;
 }
 else {
-const _errs9 = errors;
+errors = _errs9;
+if(vErrors !== null){
+if(_errs9){
+vErrors.length = _errs9;
+}
+else {
+vErrors = null;
+}
+}
+}
+if(errors === _errs7){
+if(data3 && typeof data3 == "object" && !Array.isArray(data3)){
+let missing2;
+if(((((data3.slot === undefined) && (missing2 = "slot")) || ((data3.map === undefined) && (missing2 = "map"))) || ((data3.name === undefined) && (missing2 = "name"))) || ((data3.kind === undefined) && (missing2 = "kind"))){
+validate30.errors = [{instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"}];
+return false;
+}
+else {
+const _errs11 = errors;
 for(const key1 in data3){
-if(!(func1.call(schema48.properties.properties.properties, key1))){
+if(!(func1.call(schema50.properties.properties.properties, key1))){
 validate30.errors = [{instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs9 === errors){
+if(_errs11 === errors){
 if(data3.slot !== undefined){
 let data4 = data3.slot;
-const _errs10 = errors;
-if(errors === _errs10){
+const _errs12 = errors;
+if(errors === _errs12){
 if(typeof data4 === "string"){
 if(!pattern4.test(data4)){
 validate30.errors = [{instancePath:instancePath+"/properties/slot",schemaPath:"#/properties/properties/properties/slot/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
@@ -4910,16 +5298,16 @@ validate30.errors = [{instancePath:instancePath+"/properties/slot",schemaPath:"#
 return false;
 }
 }
-var valid1 = _errs10 === errors;
+var valid2 = _errs12 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.map !== undefined){
 let data5 = data3.map;
-const _errs12 = errors;
-if(errors === _errs12){
+const _errs14 = errors;
+if(errors === _errs14){
 if(typeof data5 === "string"){
 if(!pattern4.test(data5)){
 validate30.errors = [{instancePath:instancePath+"/properties/map",schemaPath:"#/properties/properties/properties/map/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
@@ -4931,16 +5319,16 @@ validate30.errors = [{instancePath:instancePath+"/properties/map",schemaPath:"#/
 return false;
 }
 }
-var valid1 = _errs12 === errors;
+var valid2 = _errs14 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.name !== undefined){
 let data6 = data3.name;
-const _errs14 = errors;
-if(errors === _errs14){
+const _errs16 = errors;
+if(errors === _errs16){
 if(typeof data6 === "string"){
 if(func2(data6) > 80){
 validate30.errors = [{instancePath:instancePath+"/properties/name",schemaPath:"#/properties/properties/properties/name/maxLength",keyword:"maxLength",params:{limit: 80},message:"must NOT have more than 80 characters"}];
@@ -4958,29 +5346,29 @@ validate30.errors = [{instancePath:instancePath+"/properties/name",schemaPath:"#
 return false;
 }
 }
-var valid1 = _errs14 === errors;
+var valid2 = _errs16 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.kind !== undefined){
 let data7 = data3.kind;
-const _errs16 = errors;
+const _errs18 = errors;
 if(!((((((((((data7 === "city") || (data7 === "town")) || (data7 === "fortress")) || (data7 === "port")) || (data7 === "temple")) || (data7 === "ruin")) || (data7 === "battle")) || (data7 === "landmark")) || (data7 === "mountain")) || (data7 === "other"))){
-validate30.errors = [{instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema48.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate30.errors = [{instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema50.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
-var valid1 = _errs16 === errors;
+var valid2 = _errs18 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.pinMap !== undefined){
 let data8 = data3.pinMap;
-const _errs17 = errors;
-if(errors === _errs17){
+const _errs19 = errors;
+if(errors === _errs19){
 if(typeof data8 === "string"){
 if(!pattern4.test(data8)){
 validate30.errors = [{instancePath:instancePath+"/properties/pinMap",schemaPath:"#/properties/properties/properties/pinMap/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
@@ -4992,18 +5380,39 @@ validate30.errors = [{instancePath:instancePath+"/properties/pinMap",schemaPath:
 return false;
 }
 }
-var valid1 = _errs17 === errors;
+var valid2 = _errs19 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
-if(data3.color !== undefined){
-let data9 = data3.color;
-const _errs19 = errors;
-if(errors === _errs19){
+if(valid2){
+if(data3.region !== undefined){
+let data9 = data3.region;
+const _errs21 = errors;
+if(errors === _errs21){
 if(typeof data9 === "string"){
-if(!pattern7.test(data9)){
+if(!pattern4.test(data9)){
+validate30.errors = [{instancePath:instancePath+"/properties/region",schemaPath:"#/properties/properties/properties/region/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
+return false;
+}
+}
+else {
+validate30.errors = [{instancePath:instancePath+"/properties/region",schemaPath:"#/properties/properties/properties/region/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid2 = _errs21 === errors;
+}
+else {
+var valid2 = true;
+}
+if(valid2){
+if(data3.color !== undefined){
+let data10 = data3.color;
+const _errs23 = errors;
+if(errors === _errs23){
+if(typeof data10 === "string"){
+if(!pattern7.test(data10)){
 validate30.errors = [{instancePath:instancePath+"/properties/color",schemaPath:"#/properties/properties/properties/color/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"+"\""}];
 return false;
 }
@@ -5013,18 +5422,18 @@ validate30.errors = [{instancePath:instancePath+"/properties/color",schemaPath:"
 return false;
 }
 }
-var valid1 = _errs19 === errors;
+var valid2 = _errs23 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.description !== undefined){
-let data10 = data3.description;
-const _errs21 = errors;
-if(errors === _errs21){
-if(typeof data10 === "string"){
-if(func2(data10) > 300){
+let data11 = data3.description;
+const _errs25 = errors;
+if(errors === _errs25){
+if(typeof data11 === "string"){
+if(func2(data11) > 300){
 validate30.errors = [{instancePath:instancePath+"/properties/description",schemaPath:"#/properties/properties/properties/description/maxLength",keyword:"maxLength",params:{limit: 300},message:"must NOT have more than 300 characters"}];
 return false;
 }
@@ -5034,23 +5443,23 @@ validate30.errors = [{instancePath:instancePath+"/properties/description",schema
 return false;
 }
 }
-var valid1 = _errs21 === errors;
+var valid2 = _errs25 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.link !== undefined){
-let data11 = data3.link;
-const _errs23 = errors;
-if(errors === _errs23){
-if(typeof data11 === "string"){
-if(func2(data11) > 400){
+let data12 = data3.link;
+const _errs27 = errors;
+if(errors === _errs27){
+if(typeof data12 === "string"){
+if(func2(data12) > 400){
 validate30.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/maxLength",keyword:"maxLength",params:{limit: 400},message:"must NOT have more than 400 characters"}];
 return false;
 }
 else {
-if(!pattern46.test(data11)){
+if(!pattern47.test(data12)){
 validate30.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/pattern",keyword:"pattern",params:{pattern: "^https://[^\\s\"'<>]+$"},message:"must match pattern \""+"^https://[^\\s\"'<>]+$"+"\""}];
 return false;
 }
@@ -5061,60 +5470,60 @@ validate30.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#
 return false;
 }
 }
-var valid1 = _errs23 === errors;
+var valid2 = _errs27 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.createdBy !== undefined){
-let data12 = data3.createdBy;
-const _errs25 = errors;
-const _errs26 = errors;
-if(errors === _errs26){
-if(data12 && typeof data12 == "object" && !Array.isArray(data12)){
-let missing2;
-if(((data12.id === undefined) && (missing2 = "id")) || ((data12.login === undefined) && (missing2 = "login"))){
-validate30.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"}];
+let data13 = data3.createdBy;
+const _errs29 = errors;
+const _errs30 = errors;
+if(errors === _errs30){
+if(data13 && typeof data13 == "object" && !Array.isArray(data13)){
+let missing3;
+if(((data13.id === undefined) && (missing3 = "id")) || ((data13.login === undefined) && (missing3 = "login"))){
+validate30.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing3},message:"must have required property '"+missing3+"'"}];
 return false;
 }
 else {
-const _errs28 = errors;
-for(const key2 in data12){
+const _errs32 = errors;
+for(const key2 in data13){
 if(!((key2 === "id") || (key2 === "login"))){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs28 === errors){
-if(data12.id !== undefined){
-let data13 = data12.id;
-const _errs29 = errors;
-if(!(((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13))) && (isFinite(data13)))){
+if(_errs32 === errors){
+if(data13.id !== undefined){
+let data14 = data13.id;
+const _errs33 = errors;
+if(!(((typeof data14 == "number") && (!(data14 % 1) && !isNaN(data14))) && (isFinite(data14)))){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs29){
-if((typeof data13 == "number") && (isFinite(data13))){
-if(data13 < 1 || isNaN(data13)){
+if(errors === _errs33){
+if((typeof data14 == "number") && (isFinite(data14))){
+if(data14 < 1 || isNaN(data14)){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid3 = _errs29 === errors;
+var valid4 = _errs33 === errors;
 }
 else {
-var valid3 = true;
+var valid4 = true;
 }
-if(valid3){
-if(data12.login !== undefined){
-let data14 = data12.login;
-const _errs31 = errors;
-if(errors === _errs31){
-if(typeof data14 === "string"){
-if(!pattern18.test(data14)){
+if(valid4){
+if(data13.login !== undefined){
+let data15 = data13.login;
+const _errs35 = errors;
+if(errors === _errs35){
+if(typeof data15 === "string"){
+if(!pattern18.test(data15)){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -5124,10 +5533,10 @@ validate30.errors = [{instancePath:instancePath+"/properties/createdBy/login",sc
 return false;
 }
 }
-var valid3 = _errs31 === errors;
+var valid4 = _errs35 === errors;
 }
 else {
-var valid3 = true;
+var valid4 = true;
 }
 }
 }
@@ -5138,23 +5547,23 @@ validate30.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPa
 return false;
 }
 }
-var valid1 = _errs25 === errors;
+var valid2 = _errs29 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.created !== undefined){
-let data15 = data3.created;
-const _errs33 = errors;
-if(errors === _errs33){
-if(typeof data15 === "string"){
-if(func2(data15) > 40){
+let data16 = data3.created;
+const _errs37 = errors;
+if(errors === _errs37){
+if(typeof data16 === "string"){
+if(func2(data16) > 40){
 validate30.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(!pattern16.test(data15)){
+if(!pattern16.test(data16)){
 validate30.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -5165,60 +5574,60 @@ validate30.errors = [{instancePath:instancePath+"/properties/created",schemaPath
 return false;
 }
 }
-var valid1 = _errs33 === errors;
+var valid2 = _errs37 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.updatedBy !== undefined){
-let data16 = data3.updatedBy;
-const _errs35 = errors;
-const _errs36 = errors;
-if(errors === _errs36){
-if(data16 && typeof data16 == "object" && !Array.isArray(data16)){
-let missing3;
-if(((data16.id === undefined) && (missing3 = "id")) || ((data16.login === undefined) && (missing3 = "login"))){
-validate30.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing3},message:"must have required property '"+missing3+"'"}];
+let data17 = data3.updatedBy;
+const _errs39 = errors;
+const _errs40 = errors;
+if(errors === _errs40){
+if(data17 && typeof data17 == "object" && !Array.isArray(data17)){
+let missing4;
+if(((data17.id === undefined) && (missing4 = "id")) || ((data17.login === undefined) && (missing4 = "login"))){
+validate30.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing4},message:"must have required property '"+missing4+"'"}];
 return false;
 }
 else {
-const _errs38 = errors;
-for(const key3 in data16){
+const _errs42 = errors;
+for(const key3 in data17){
 if(!((key3 === "id") || (key3 === "login"))){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs38 === errors){
-if(data16.id !== undefined){
-let data17 = data16.id;
-const _errs39 = errors;
-if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
+if(_errs42 === errors){
+if(data17.id !== undefined){
+let data18 = data17.id;
+const _errs43 = errors;
+if(!(((typeof data18 == "number") && (!(data18 % 1) && !isNaN(data18))) && (isFinite(data18)))){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs39){
-if((typeof data17 == "number") && (isFinite(data17))){
-if(data17 < 1 || isNaN(data17)){
+if(errors === _errs43){
+if((typeof data18 == "number") && (isFinite(data18))){
+if(data18 < 1 || isNaN(data18)){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid5 = _errs39 === errors;
+var valid6 = _errs43 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
-if(valid5){
-if(data16.login !== undefined){
-let data18 = data16.login;
-const _errs41 = errors;
-if(errors === _errs41){
-if(typeof data18 === "string"){
-if(!pattern18.test(data18)){
+if(valid6){
+if(data17.login !== undefined){
+let data19 = data17.login;
+const _errs45 = errors;
+if(errors === _errs45){
+if(typeof data19 === "string"){
+if(!pattern18.test(data19)){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -5228,10 +5637,10 @@ validate30.errors = [{instancePath:instancePath+"/properties/updatedBy/login",sc
 return false;
 }
 }
-var valid5 = _errs41 === errors;
+var valid6 = _errs45 === errors;
 }
 else {
-var valid5 = true;
+var valid6 = true;
 }
 }
 }
@@ -5242,23 +5651,23 @@ validate30.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPa
 return false;
 }
 }
-var valid1 = _errs35 === errors;
+var valid2 = _errs39 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
 }
-if(valid1){
+if(valid2){
 if(data3.updated !== undefined){
-let data19 = data3.updated;
-const _errs43 = errors;
-if(errors === _errs43){
-if(typeof data19 === "string"){
-if(func2(data19) > 40){
+let data20 = data3.updated;
+const _errs47 = errors;
+if(errors === _errs47){
+if(typeof data20 === "string"){
+if(func2(data20) > 40){
 validate30.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(!pattern16.test(data19)){
+if(!pattern16.test(data20)){
 validate30.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -5269,10 +5678,11 @@ validate30.errors = [{instancePath:instancePath+"/properties/updated",schemaPath
 return false;
 }
 }
-var valid1 = _errs43 === errors;
+var valid2 = _errs47 === errors;
 }
 else {
-var valid1 = true;
+var valid2 = true;
+}
 }
 }
 }
@@ -5300,64 +5710,64 @@ var valid0 = true;
 }
 if(valid0){
 if(data.geometry !== undefined){
-let data20 = data.geometry;
-const _errs45 = errors;
-if(errors === _errs45){
-if(data20 && typeof data20 == "object" && !Array.isArray(data20)){
-let missing4;
-if(((data20.type === undefined) && (missing4 = "type")) || ((data20.coordinates === undefined) && (missing4 = "coordinates"))){
-validate30.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: missing4},message:"must have required property '"+missing4+"'"}];
+let data21 = data.geometry;
+const _errs49 = errors;
+if(errors === _errs49){
+if(data21 && typeof data21 == "object" && !Array.isArray(data21)){
+let missing5;
+if(((data21.type === undefined) && (missing5 = "type")) || ((data21.coordinates === undefined) && (missing5 = "coordinates"))){
+validate30.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: missing5},message:"must have required property '"+missing5+"'"}];
 return false;
 }
 else {
-const _errs47 = errors;
-for(const key4 in data20){
+const _errs51 = errors;
+for(const key4 in data21){
 if(!((key4 === "type") || (key4 === "coordinates"))){
 validate30.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs47 === errors){
-if(data20.type !== undefined){
-const _errs48 = errors;
-if("Point" !== data20.type){
+if(_errs51 === errors){
+if(data21.type !== undefined){
+const _errs52 = errors;
+if("Point" !== data21.type){
 validate30.errors = [{instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/properties/type/const",keyword:"const",params:{allowedValue: "Point"},message:"must be equal to constant"}];
 return false;
 }
-var valid6 = _errs48 === errors;
+var valid7 = _errs52 === errors;
 }
 else {
-var valid6 = true;
+var valid7 = true;
 }
-if(valid6){
-if(data20.coordinates !== undefined){
-let data22 = data20.coordinates;
-const _errs49 = errors;
-if(errors === _errs49){
-if(Array.isArray(data22)){
-if(data22.length > 2){
+if(valid7){
+if(data21.coordinates !== undefined){
+let data23 = data21.coordinates;
+const _errs53 = errors;
+if(errors === _errs53){
+if(Array.isArray(data23)){
+if(data23.length > 2){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"}];
 return false;
 }
 else {
-if(data22.length < 2){
+if(data23.length < 2){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"}];
 return false;
 }
 else {
-const len0 = data22.length;
+const len0 = data23.length;
 if(len0 > 0){
-let data23 = data22[0];
-const _errs51 = errors;
-if(errors === _errs51){
-if((typeof data23 == "number") && (isFinite(data23))){
-if(data23 > 180 || isNaN(data23)){
+let data24 = data23[0];
+const _errs55 = errors;
+if(errors === _errs55){
+if((typeof data24 == "number") && (isFinite(data24))){
+if(data24 > 180 || isNaN(data24)){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"}];
 return false;
 }
 else {
-if(data23 < -180 || isNaN(data23)){
+if(data24 < -180 || isNaN(data24)){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"}];
 return false;
 }
@@ -5368,20 +5778,20 @@ validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/0",schema
 return false;
 }
 }
-var valid7 = _errs51 === errors;
+var valid8 = _errs55 === errors;
 }
-if(valid7){
+if(valid8){
 if(len0 > 1){
-let data24 = data22[1];
-const _errs53 = errors;
-if(errors === _errs53){
-if((typeof data24 == "number") && (isFinite(data24))){
-if(data24 > 90 || isNaN(data24)){
+let data25 = data23[1];
+const _errs57 = errors;
+if(errors === _errs57){
+if((typeof data25 == "number") && (isFinite(data25))){
+if(data25 > 90 || isNaN(data25)){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"}];
 return false;
 }
 else {
-if(data24 < -90 || isNaN(data24)){
+if(data25 < -90 || isNaN(data25)){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"}];
 return false;
 }
@@ -5392,7 +5802,7 @@ validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/1",schema
 return false;
 }
 }
-var valid7 = _errs53 === errors;
+var valid8 = _errs57 === errors;
 }
 }
 }
@@ -5403,10 +5813,10 @@ validate30.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPa
 return false;
 }
 }
-var valid6 = _errs49 === errors;
+var valid7 = _errs53 === errors;
 }
 else {
-var valid6 = true;
+var valid7 = true;
 }
 }
 }
@@ -5417,7 +5827,7 @@ validate30.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/proper
 return false;
 }
 }
-var valid0 = _errs45 === errors;
+var valid0 = _errs49 === errors;
 }
 else {
 var valid0 = true;
@@ -5440,10 +5850,10 @@ return errors === 0;
 validate30.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validateRoute = validate31;
-const schema51 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/route.schema.json","title":"Route","description":"One line drawn on a map (a road, trade route, river, sea lane, army march or pilgrim path): a GeoJSON LineString or MultiLineString Feature (RFC 7946) stored as content/routes/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like pins and regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a route stays on the same land when the slot's pole padding or prime meridian shift change. Each edge takes the shorter way round, so a line may cross the ±180° edge; embeds draw every edge as a great circle on the globe. At most 2,000 positions in all (the admin API and npm run validate both count them). The id is permanent. Embeds draw routes when asked with ?routes=1 (every route), ?routes=river,road (those kinds) or ?pins=<pin map> (that pin map's routes too).","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this route."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the route was drawn on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["road","trade","river","sea","march","pilgrimage","other"],"description":"What sort of line it is; decides how it is drawn (road solid, trade dashed, river blue and thicker, sea dotted, march with arrowheads, pilgrimage dash-dot)."},"pinMap":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Optional id of the pin map (content/pinmaps.json) this route belongs to. ?pins=<id> shows its routes with its pins."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional line colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown in the route's card."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the route's note in the Obsidian vault. Opens in a new tab."},"createdBy":{"$ref":"#/$defs/account","description":"Who drew the route: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"oneOf":[{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"LineString"},"coordinates":{"$ref":"#/$defs/line"}}},{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"MultiLineString"},"coordinates":{"type":"array","minItems":1,"maxItems":50,"items":{"$ref":"#/$defs/line"},"description":"Separate sections of one route (for example a road broken by a ferry crossing)."}}}]}},"$defs":{"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."},"line":{"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
-const schema52 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
-const schema54 = {"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}};
-const schema55 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."};
+const schema53 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/route.schema.json","title":"Route","description":"One line drawn on a map (a road, trade route, river, sea lane, army march or pilgrim path): a GeoJSON LineString or MultiLineString Feature (RFC 7946) stored as content/routes/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like pins and regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a route stays on the same land when the slot's pole padding or prime meridian shift change. Each edge takes the shorter way round, so a line may cross the ±180° edge; embeds draw every edge as a great circle on the globe. At most 2,000 positions in all (the admin API and npm run validate both count them). The id is permanent. Embeds draw routes when asked with ?routes=1 (every route), ?routes=river,road (those kinds) or ?pins=<pin map> (that pin map's routes too).","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this route."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the route was drawn on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["road","trade","river","sea","march","pilgrimage","other"],"description":"What sort of line it is; decides how it is drawn (road solid, trade dashed, river blue and thicker, sea dotted, march with arrowheads, pilgrimage dash-dot)."},"pinMap":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Optional id of the pin map (content/pinmaps.json) this route belongs to. ?pins=<id> shows its routes with its pins."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional line colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown in the route's card."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the route's note in the Obsidian vault. Opens in a new tab."},"createdBy":{"$ref":"#/$defs/account","description":"Who drew the route: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"oneOf":[{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"LineString"},"coordinates":{"$ref":"#/$defs/line"}}},{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"MultiLineString"},"coordinates":{"type":"array","minItems":1,"maxItems":50,"items":{"$ref":"#/$defs/line"},"description":"Separate sections of one route (for example a road broken by a ferry crossing)."}}}]}},"$defs":{"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."},"line":{"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema54 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
+const schema56 = {"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}};
+const schema57 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."};
 
 function validate32(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -5647,7 +6057,7 @@ return false;
 else {
 const _errs9 = errors;
 for(const key1 in data3){
-if(!(func1.call(schema51.properties.properties.properties, key1))){
+if(!(func1.call(schema53.properties.properties.properties, key1))){
 validate31.errors = [{instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"}];
 return false;
 break;
@@ -5727,7 +6137,7 @@ if(data3.kind !== undefined){
 let data7 = data3.kind;
 const _errs16 = errors;
 if(!(((((((data7 === "road") || (data7 === "trade")) || (data7 === "river")) || (data7 === "sea")) || (data7 === "march")) || (data7 === "pilgrimage")) || (data7 === "other"))){
-validate31.errors = [{instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema51.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate31.errors = [{instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema53.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs16 === errors;
@@ -5809,7 +6219,7 @@ validate31.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#
 return false;
 }
 else {
-if(!pattern46.test(data11)){
+if(!pattern47.test(data11)){
 validate31.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/pattern",keyword:"pattern",params:{pattern: "^https://[^\\s\"'<>]+$"},message:"must match pattern \""+"^https://[^\\s\"'<>]+$"+"\""}];
 return false;
 }
@@ -6326,8 +6736,8 @@ return errors === 0;
 validate31.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validatePinMaps = validate35;
-const schema56 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pinmaps.schema.json","title":"Pin maps and their folders","description":"Pin maps are named sets of map pins on one slot (\"Holy sites\", \"Battles\"); a pin joins one by naming its id in properties.pinMap. An embed shows one with ?pins=<id>, and a region can include some (properties.pinMaps) so their pins show on its embed. Folders sort the pin maps in the admin page's Pins tab and nest like the Regions tab's folders: a folder lists the ids of its pin maps in `regions`, and a pin map is in at most one folder. Edited from the admin page; the public embed only reads the names (bundled into pins/<slot>.json).","type":"object","required":["folders","maps"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"folders":{"type":"array","maxItems":200,"items":{"type":"object","required":["id","name","regions"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":60},"parent":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The id of the folder this one sits in. Absent at the top level."},"createdBy":{"$ref":"#/$defs/account"},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"regions":{"type":"array","maxItems":300,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Ids of the pin maps in this folder (named `regions` so the folder code is shared with the Regions tab)."}}}},"maps":{"type":"array","maxItems":300,"items":{"type":"object","required":["id","name","slot"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id (a slug made from the name when it was created); what ?pins= uses."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"What it is called; can be renamed."},"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The slot whose map its pins are on."}}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"login":{"type":"string","maxLength":39}}}}};
-const schema57 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"login":{"type":"string","maxLength":39}}};
+const schema58 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pinmaps.schema.json","title":"Pin maps and their folders","description":"Pin maps are named sets of map pins on one slot (\"Holy sites\", \"Battles\"); a pin joins one by naming its id in properties.pinMap. An embed shows one with ?pins=<id>, and a region can include some (properties.pinMaps) so their pins show on its embed. Folders sort the pin maps in the admin page's Pins tab and nest like the Regions tab's folders: a folder lists the ids of its pin maps in `regions`, and a pin map is in at most one folder. Edited from the admin page; the public embed only reads the names (bundled into pins/<slot>.json).","type":"object","required":["folders","maps"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"folders":{"type":"array","maxItems":200,"items":{"type":"object","required":["id","name","regions"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":60},"parent":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The id of the folder this one sits in. Absent at the top level."},"createdBy":{"$ref":"#/$defs/account"},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"regions":{"type":"array","maxItems":300,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Ids of the pin maps in this folder (named `regions` so the folder code is shared with the Regions tab)."}}}},"maps":{"type":"array","maxItems":300,"items":{"type":"object","required":["id","name","slot"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id (a slug made from the name when it was created); what ?pins= uses."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"What it is called; can be renamed."},"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The slot whose map its pins are on."}}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"login":{"type":"string","maxLength":39}}}}};
+const schema59 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"login":{"type":"string","maxLength":39}}};
 
 function validate35(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/pinmaps.schema.json" */;
@@ -6812,8 +7222,8 @@ return errors === 0;
 validate35.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validatePrefs = validate36;
-const schema58 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json","title":"Admin page preferences","description":"One account's colour theme for the admin page: the accent colour's seed and light, dark or the system's setting. Kept by the admin API, not in the repository.","type":"object","required":["seed","mode"],"additionalProperties":false,"properties":{"seed":{"type":"string","pattern":"^#[0-9a-f]{6}$"},"mode":{"enum":["light","dark","system"]}}};
-const pattern67 = new RegExp("^#[0-9a-f]{6}$", "u");
+const schema60 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json","title":"Admin page preferences","description":"One account's colour theme for the admin page: the accent colour's seed and light, dark or the system's setting. Kept by the admin API, not in the repository.","type":"object","required":["seed","mode"],"additionalProperties":false,"properties":{"seed":{"type":"string","pattern":"^#[0-9a-f]{6}$"},"mode":{"enum":["light","dark","system"]}}};
+const pattern68 = new RegExp("^#[0-9a-f]{6}$", "u");
 
 function validate36(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json" */;
@@ -6848,7 +7258,7 @@ let data0 = data.seed;
 const _errs2 = errors;
 if(errors === _errs2){
 if(typeof data0 === "string"){
-if(!pattern67.test(data0)){
+if(!pattern68.test(data0)){
 validate36.errors = [{instancePath:instancePath+"/seed",schemaPath:"#/properties/seed/pattern",keyword:"pattern",params:{pattern: "^#[0-9a-f]{6}$"},message:"must match pattern \""+"^#[0-9a-f]{6}$"+"\""}];
 return false;
 }
@@ -6868,7 +7278,7 @@ if(data.mode !== undefined){
 let data1 = data.mode;
 const _errs4 = errors;
 if(!(((data1 === "light") || (data1 === "dark")) || (data1 === "system"))){
-validate36.errors = [{instancePath:instancePath+"/mode",schemaPath:"#/properties/mode/enum",keyword:"enum",params:{allowedValues: schema58.properties.mode.enum},message:"must be equal to one of the allowed values"}];
+validate36.errors = [{instancePath:instancePath+"/mode",schemaPath:"#/properties/mode/enum",keyword:"enum",params:{allowedValues: schema60.properties.mode.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
