@@ -8,7 +8,7 @@ Canonical instructions for `Flanz1/world-globe-embed` in vanilla T3 Code (Claude
   - `schema/`, `src/shared/` wire/data types, `scripts/build-worker-validators.ts`, `worker/src/validators.*` → `.claude/agents/schema.md`
   - `worker/` Cloudflare Worker API, auth/crypto/session tokens, presence, proposals, comments, rate limiting → `.claude/agents/worker.md`
   - `src/viewer/`, `src/editor/`, `src/admin/`, `admin/`, `src/shared/` app logic, Three.js globe, map editor, live editing, `tests/` → `.claude/agents/frontend.md`
-  - Stylesheets, themes/HCT tokens, layout, presentational markup, icons/assets, UI copy, UX flows, accessibility → `.claude/agents/ui-ux.md`
+  - Stylesheets, themes/HCT tokens, layout, presentational markup, icons/assets, UI copy, UX flows, accessibility → `.claude/agents/ui-ux.md` (sequence with `frontend` when touching the same app files)
   - `.github/workflows/`, `scripts/`, `worker/wrangler.toml`, builds, deploys, dependencies/lockfiles, e2e harness → `.claude/agents/devops.md`
 - For cross-layer features, implement and verify in order: `schema` → `worker` → `frontend` / `ui-ux`.
 
@@ -19,7 +19,7 @@ Canonical instructions for `Flanz1/world-globe-embed` in vanilla T3 Code (Claude
 - Never log, commit, or print auth tokens, session tokens, API keys, Cloudflare secrets, or GitHub tokens.
 
 ## Subagents & Code Review
-- **Subagents:** Use native subagents for same-provider default subtasks (Claude `Agent` with `run_in_background: false`; Codex `spawn_agent`), or `delegate_task` for cross-provider/custom options (call `orchestrator_capabilities` once per thread first). Prefer cheap models for lookups/smoke tests: `antigravity` / `gemini-3.8-flash` (`medium`) → `claudeAgent` / `claude-haiku-5-5` (`medium`) → `codex` / `gpt-6.1-sol` (`low`). Subagents never spawn nested subagents, create worktrees, or push commits.
+- **Subagents:** Use native subagents for same-provider default subtasks (Claude `Agent` with `run_in_background: false`; Codex `spawn_agent`; Antigravity `invoke_subagent`), or `delegate_task` for cross-provider/custom options (call `orchestrator_capabilities` once per thread first). Prefer cheap models for lookups/smoke tests: `antigravity` / `gemini-3.8-flash` (`medium`) → `claudeAgent` / `claude-haiku-5-5` (`medium`) → `codex` / `gpt-6.1-sol` (`low`). Subagents never spawn nested subagents, create worktrees, or push commits.
 - **Pre-PR code review:** For non-trivial changes (skip fast-track JSON, trivial CSS/copy tweaks, docs-only, or tiny <30-line diffs), launch **1** fresh read-only `delegate_task` (`role: "review"`, following `.claude/agents/reviewer.md`):
   - Fallback chain on quota limits: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`medium`).
   - Cap at **1 review + max 1 re-check** (fresh `delegate_task`, never `t3_thread_send`; skip re-check for trivial nits/test-only fixes).
