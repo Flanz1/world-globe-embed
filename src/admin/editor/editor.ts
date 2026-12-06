@@ -342,7 +342,8 @@ export function openEditor(o: EditorOptions): void {
   }
   function syncLayerBar(): void {
     const p = layerBarPart();
-    const show = p >= 0 && overlays.panel.hidden;
+    // Shown while Other regions is open too (that panel moves down below it): the part rows have no Forward/Back of their own.
+    const show = p >= 0;
     layerBar.el.hidden = !show;
     if (!show) return;
     const n = parts().length;
@@ -647,10 +648,11 @@ export function openEditor(o: EditorOptions): void {
         title: "Region",
         icon: "region",
         children: [
-          h("div", { className: "row" }, btn("Centre on region", "Turn the globe preview to face the region", () => sendPreview(true), "centre"), btn("Embed code…", "Copy the iframe code for this region", () => embed(), "embed")),
+          h("div", { className: "row" }, btn("Centre on region", "Turn the globe preview to face the region", () => sendPreview(true), "centre")),
           h("label", {}, "Name", nameIn),
           idLine,
-          h("p", { className: "muted small", textContent: `Slot: ${slotName} · map: ${slot.map}` }),
+          // The title bar's subtitle says the same on wide screens; this line stands in for it where that hides.
+          h("p", { className: "muted small ed-slot-line", textContent: `Slot: ${slotName} · map: ${slot.map}` }),
           h("label", {}, "Description (plain text)", descIn),
           h("h4", { className: "ed-sub", textContent: "Appearance" }),
           h("label", { className: "inline grow ed-fill" }, "Fill", opacityIn, opacityOut),
@@ -670,7 +672,7 @@ export function openEditor(o: EditorOptions): void {
           h("p", {
             className: "muted small",
             textContent:
-              "Each colour is a folder of parts. Give a colour a label and the embed lists it in the legend. Move a part to another colour with its colour menu. Where parts overlap, the higher-numbered part is drawn on top: use Forward and Back to change that.",
+              "Each colour is a folder of parts. Give a colour a label and the embed lists it in the legend. Move a part to another colour with its colour menu. Where parts overlap, the higher-numbered part is drawn on top: change that with Forward and Back on the map's Layer order bar, or ] and [.",
           }),
           h("label", {}, "Legend title", keyTitleIn),
           foldAllBtn,
@@ -679,7 +681,7 @@ export function openEditor(o: EditorOptions): void {
         ),
         h(
           "fieldset",
-          { className: "ed-overlaps" },
+          { className: "ed-overlaps", hidden: true },
           h("legend", { textContent: "Overlaps" }),
           h("p", {
             className: "muted small",
@@ -693,7 +695,8 @@ export function openEditor(o: EditorOptions): void {
       },
       { id: "underlays", title: "Layers", icon: "layers", children: [underBox, ownBox, pinMapBox] },
     ],
-    embed: () => embed(),
+    // Editing together there is no one region to embed, so no Embed code button anywhere (head, folded strip).
+    embed: live ? undefined : () => embed(),
     start: o.isNew ? "region" : "parts",
     // Folding the inspector (or crossing into the bottom sheet) changes the visible map: re-centre in it.
     onLayout: () => {
@@ -881,7 +884,7 @@ export function openEditor(o: EditorOptions): void {
     }
     pinMapBox.hidden = true;
     for (const e of dlg.querySelectorAll<HTMLElement>(".ed-sub")) e.hidden = true;
-    for (const act of ["province-border", "embed"]) (dlg.querySelector(`button[data-act="${act}"]`) as HTMLElement).hidden = true;
+    (dlg.querySelector('button[data-act="province-border"]') as HTMLElement).hidden = true;
     const ownerIn = h(
       "select",
       { name: "new-owner", ariaLabel: "Region new parts go to" },
@@ -1149,7 +1152,6 @@ export function openEditor(o: EditorOptions): void {
       const on = Number(row.dataset.row) === selPart;
       row.classList.toggle("sel", on);
       row.classList.toggle("pick", picked.includes(Number(row.dataset.row)));
-      row.querySelector<HTMLButtonElement>("button[data-act=part-select]")?.setAttribute("aria-pressed", String(on));
     });
     draw();
   }
@@ -1279,6 +1281,8 @@ export function openEditor(o: EditorOptions): void {
         ),
       );
     }
+    // The Overlaps section only shows when there is something in it.
+    (clashList.closest(".ed-overlaps") as HTMLElement).hidden = !rows.length;
     if (!rows.length) rows.push(h("li", { className: "muted", textContent: "No overlaps." }));
     clashList.replaceChildren(...rows);
   }
@@ -2453,14 +2457,11 @@ export function openEditor(o: EditorOptions): void {
     const tiny = (text: string, title: string, act: string, onclick: (ev: MouseEvent) => void, extra = "") =>
       h("button", { type: "button", className: `ghost tiny${extra}`, textContent: text, title, dataset: { act }, onclick: (ev: MouseEvent) => (ev.stopPropagation(), onclick(ev)) });
     const partLabelRow = switchRow("Show this part's label", h("input", { type: "checkbox", dataset: { act: "part-label" }, onchange: () => togglePartLabel(p) }), { className: "ed-switch-line" });
-    const n = s.parts.length;
+    // No Select (a click on the row selects; Shift or Ctrl+click picks several) and no Forward/Back (the map's Layer order bar, ] and [).
     const acts = h(
       "span",
       { className: "ed-part-acts" },
-      tiny("Select", `Select part ${p + 1} (Shift or Ctrl+click: pick several)`, "part-select", (ev) => rowClick(p, ev)),
       tiny("Centre", `Show part ${p + 1} on the map and the globe`, "part-centre", () => centrePart(p)),
-      Object.assign(tiny("Forward", `Bring part ${p + 1} forward: on top of the next part it overlaps (])`, "part-forward", () => moveLayer(p, 1)), { disabled: p >= n - 1 }),
-      Object.assign(tiny("Back", `Send part ${p + 1} backward: under the next part it overlaps ([)`, "part-backward", () => moveLayer(p, -1)), { disabled: p <= 0 }),
       tiny("Contested", "", "part-occupied", () => togglePartOccupied(p)),
       tiny("Lock", "", "part-lock", () => togglePartLock(p), " ed-lock"),
       tiny("Delete", `Delete part ${p + 1} (asks first)`, "part-delete", () => void askDeletePart(p), " danger"),
@@ -2676,7 +2677,6 @@ export function openEditor(o: EditorOptions): void {
       row.classList.toggle("sel-seen", p === selPart);
       row.querySelector("button[data-act=part-more]")?.setAttribute("aria-expanded", String(p === selPart || row.classList.contains("open")));
       row.classList.toggle("pick", picks.includes(p));
-      row.querySelector("button[data-act=part-select]")?.setAttribute("aria-pressed", String(p === selPart));
       const lblOff = s.labelHidden[p] === true;
       row.classList.toggle("label-off", lblOff);
       const lblBox = row.querySelector<HTMLInputElement>("input[data-act=part-label]");

@@ -129,6 +129,7 @@ await step(E, "open together", async () => {
   check(E, "opens every part of both regions, tagged with its region", s.parts.length === 3 && JSON.stringify(s.owners) === JSON.stringify(["live-a", "live-a", "live-b"]), JSON.stringify(s.owners));
   check(E, "the title names both regions", /Edit together: live-a, live-b/.test(await page.textContent("dialog.editor h2")));
   check(E, "region-wide settings are hidden", await page.locator('dialog.editor input[name="id"]').isHidden());
+  check(E, "no Embed code button anywhere (there is no one region to embed)", (await page.locator('dialog.editor [data-act="embed"], dialog.editor [data-act="inspector-embed"], dialog.editor [data-act="inspector-embed-strip"]').count()) === 0);
   check(E, "nothing to save before an edit", (await saveAndWait()).length === 0 && /Nothing to save/.test(await ed.msg()), await ed.msg());
 });
 

@@ -35,7 +35,7 @@ import { geometryBounds } from "../../src/shared/geo.ts";
 import { flatFit } from "../../src/shared/region.ts";
 
 import { port } from "./ports.mjs";
-import { pickRegion, partAct, openFolderMore, openPartRow } from "./regions-ui.mjs";
+import { pickRegion, partAct, openFolderMore, openPartRow, selectPartRow } from "./regions-ui.mjs";
 import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
@@ -557,8 +557,9 @@ if (want("editor")) {
     check(A, "editor: a border through the contested overlap is dashed in both colours", dashed(aUnder) && aUnderB.on > 0.15, `A ${fmt(aUnder)}; B ${fmt(aUnderB)}`);
     check(A, "editor: …the other part's border too", dashed(bOver), fmt(bOver));
     await page.screenshot({ path: path.join(OUT, "editor-layers-b-on-top.png") });
-    // Back on part 2: it goes under part 1 (and becomes part 1).
-    await partAct(page, 1, "part-backward");
+    // Back on part 2 (its row selects it, the map's Layer order bar sends it back): it goes under part 1 (and becomes part 1).
+    await selectPartRow(page, 1);
+    await page.click('dialog.editor .ed-layer-bar [data-act="layer-backward"]');
     s = await ed.state();
     check(A, "Back sends part 2 under part 1: they swap numbers, colours and labels go along", JSON.stringify(s.styles) === "[0,-1]" && JSON.stringify(s.labels) === JSON.stringify(["", HOSTILE]) && JSON.stringify(partBox(s, 1)) === JSON.stringify(ED.A), JSON.stringify([s.styles, s.labels]));
     check(A, "…says so, and the moved part stays selected", /Part 2 is now part 1, under part 2/.test(await ed.msg()) && (await ed.sel()) === 0, `${await ed.msg()} / ${await ed.sel()}`);
@@ -571,12 +572,12 @@ if (want("editor")) {
     await page.screenshot({ path: path.join(OUT, "editor-layers-a-on-top.png") });
     await page.waitForTimeout(500);
     // ] brings the selected part forward again.
-    await partAct(page, 0, "part-select");
+    await selectPartRow(page, 0);
     await page.focus("dialog.editor canvas.ed-canvas");
     await page.keyboard.press("]");
     s = await ed.state();
     check(A, "] brings the selected part forward", JSON.stringify(s.styles) === "[-1,0]" && (await ed.sel()) === 1, JSON.stringify(s.styles));
-    check(A, "Forward is off for the top layer, Back for the bottom", (await page.isDisabled('dialog.editor .ed-part-row[data-row="1"] [data-act="part-forward"]')) && (await page.isDisabled('dialog.editor .ed-part-row[data-row="0"] [data-act="part-backward"]')));
+    check(A, "the part rows have no Select, Forward or Back of their own (the row click and the Layer order bar do it)", (await page.locator('dialog.editor .ed-part-row [data-act="part-select"], dialog.editor .ed-part-row [data-act="part-forward"], dialog.editor .ed-part-row [data-act="part-backward"]').count()) === 0);
     await page.keyboard.press("[");
     await page.keyboard.press("]");
     check(A, "[ then ] ends where it started", JSON.stringify((await ed.state()).styles) === "[-1,0]");
@@ -596,6 +597,18 @@ if (want("editor")) {
     check(A, "its Back sends the part under the other", JSON.stringify((await ed.state()).styles) === "[0,-1]" && (await ed.sel()) === 0 && lb.text === "Part 1 of 2" && !lb.fwd && lb.back, JSON.stringify(lb));
     await page.click('dialog.editor .ed-layer-bar [data-act="layer-forward"]');
     check(A, "…and Forward brings it back on top", JSON.stringify((await ed.state()).styles) === "[-1,0]" && (await ed.sel()) === 1);
+    // Other regions open: the bar stays (the rows have no Forward/Back), and the panel opens below it, not over it.
+    await page.click("dialog.editor .ed-ov-btn");
+    await page.waitForSelector("dialog.editor .ed-ov-panel:not([hidden])");
+    const both = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const b = document.querySelector("dialog.editor .ed-layer-bar");
+      const a = b.getBoundingClientRect();
+      const c = document.querySelector("dialog.editor .ed-ov-panel").getBoundingClientRect();
+      return { shown: !b.hidden && a.width > 0, apart: a.right <= c.left || c.right <= a.left || a.bottom <= c.top || c.bottom <= a.top };
+    });
+    check(A, "with Other regions open the layer bar still shows, clear of the panel", both.shown && both.apart, JSON.stringify(both));
+    await page.click("dialog.editor .ed-ov-btn");
     await unselect();
     check(A, "nothing selected: no layer bar", !(await bar()).shown);
     await page.screenshot({ path: path.join(OUT, "editor-overlap.png") });
@@ -745,7 +758,7 @@ if (want("editor")) {
     const s1 = await ed.state();
     check(A, "'Delete part' removes the whole part", s1.parts.length === 2 && JSON.stringify(s1.parts) === JSON.stringify(s0.parts.slice(0, 2)) && JSON.stringify(s1.styles) === "[-1,0]", JSON.stringify(s1.styles));
     // Delete key on a selected part also asks; Esc keeps it.
-    await partAct(page, 0, "part-select");
+    await selectPartRow(page, 0);
     await page.focus("dialog.editor canvas.ed-canvas");
     await page.keyboard.press("Delete");
     await page.waitForSelector(warn);

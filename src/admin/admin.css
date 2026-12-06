@@ -535,6 +535,12 @@ dialog.editor .ed-mini > .ed-ib { position: absolute; right: -2px; top: -2px; wi
 .ed-ov-panel[hidden] { display: none; }
 .ed-layer-bar { position: absolute; right: 8px; top: 8px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); border: 0; box-shadow: var(--app-shadow); }
 .ed-layer-bar[hidden] { display: none; }
+/* Other regions and the Layer order bar both sit at the top of the map: while the bar shows, the panel opens below it. */
+.ed-canvas-wrap:has(.ed-layer-bar:not([hidden])) > .ed-ov-panel { top: calc(var(--ed-bar-top, 12px) + var(--ed-bar-h, 48px) + 8px); max-height: min(70vh, 520px, calc(100% - var(--ed-bar-top, 12px) - var(--ed-bar-h, 48px) - 48px)); }
+@media (max-width: 860px) { .ed-canvas-wrap { --ed-bar-top: 8px; } }
+@media (pointer: coarse) { .ed-canvas-wrap { --ed-bar-h: 56px; } }
+/* The Region tab's "Slot · map" line: only where the title bar's subtitle (the same words) is hidden. */
+@media (min-width: 1101px) { .ed-slot-line { display: none; } }
 .ed-opt-bar { position: absolute; left: 8px; top: 8px; z-index: 3; display: flex; padding: 4px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
 .ed-opt-bar[hidden] { display: none; }
 .ed-opt-bar label.sw-row { padding: 0 8px; gap: 12px; }
