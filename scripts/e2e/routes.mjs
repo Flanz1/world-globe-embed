@@ -24,7 +24,7 @@ import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT, DISC, edTab } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { port } from "./ports.mjs";
-import { pickRegion } from "./regions-ui.mjs";
+import { newMap, openRecentlyDeleted, pickRegion } from "./regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { adminPages, branchReader, commitWaiter, launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
 
@@ -516,8 +516,7 @@ await step(A, "routes of other maps are drawn dimmed behind the open map's own, 
 
 await step(A, "a never-saved map asks to be saved before a route goes on it", async () => {
   const { ctx, page, errors } = await adminPage("Flanz1");
-  await page.selectOption("#r-new-slot", SLOT.slug);
-  await page.locator(".r-new-row .r-new").click();
+  await newMap(page, SLOT.slug);
   await page.waitForSelector("dialog.editor[open]", { timeout: 10000 });
   await page.waitForTimeout(400);
   await tool(page).click();
@@ -572,7 +571,7 @@ await step(A, "a map's card counts its routes; changing its id, deleting and res
   await page.click('dialog.danger[open] button:has-text("Delete map")');
   await waitCommit(page, n1);
   check(A, "one commit deletes the map and its routes", !onBranch("content/regions/trade-two.json") && ids.every((id) => !onBranch(`content/routes/${id}.json`)) && mock.log[n1]?.changes.length === 4, JSON.stringify(mock.log[n1]?.changes.map((x) => x.path)));
-  await page.click("#r-trash");
+  await openRecentlyDeleted(page);
   await page.waitForSelector("dialog .hist-list li", { timeout: 15000 });
   const row = page.locator("dialog .hist-list li", { hasText: "trade-two" });
   check(A, "Recently deleted lists the map with its routes", (await row.count()) === 1 && /with its 3 routes/.test(await row.textContent()) && (await page.locator("dialog .hist-list li", { hasText: "Route silk-way" }).count()) === 0, await row.textContent());

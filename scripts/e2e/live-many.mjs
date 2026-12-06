@@ -17,7 +17,7 @@ import { SLOT, MAP, makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
-import { pickRegion } from "./regions-ui.mjs";
+import { pickRegion, selectionAct } from "./regions-ui.mjs";
 import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/live-many");
@@ -75,16 +75,13 @@ async function saveAll(commits) {
 async function openTogether(picked, link) {
   await page.goto(`${SITE}/admin/#regions`);
   await page.waitForSelector(`#regions .rrow[data-region="${ids[0]}"]`, { timeout: 20000 });
-  await page.click("#r-combine");
-  await page.waitForSelector("dialog.combine-dlg[open]");
-  for (const id of picked) await page.check(`dialog.combine-dlg input[value="${id}"]`);
+  // Tick the maps in the list, then Combine… (linked) or Edit together on the selection bar.
+  await selectionAct(page, picked, link ? "bulk-combine" : "bulk-together");
   if (link) {
+    await page.waitForSelector("dialog.combine-dlg[open]");
     await page.check('dialog.combine-dlg input[name="keep-linked"]');
     await page.fill("dialog.combine-dlg input[type=text]", link);
     await page.click('dialog.combine-dlg [data-action="combine"]');
-  } else {
-    await page.uncheck('dialog.combine-dlg input[name="keep-linked"]').catch(() => {});
-    await page.click('dialog.combine-dlg [data-action="edit-together"]');
   }
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(1200);

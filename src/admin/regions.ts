@@ -1,7 +1,9 @@
 /**
- * The Regions tab: every saved region as a card with a thumbnail, and the actions on it (edit, rename,
- * duplicate, delete, preview, copy embed code), and combining several regions into a new one. Each
- * action that writes is one commit.
+ * The Maps tab (`#regions`): every saved map in a folder tree (or the Grid view's tiles) beside a detail pane with the
+ * picked map's or folder's actions, or an overview when nothing is picked; the actions on a map (edit, rename,
+ * duplicate, delete, preview, embed code), and the selection bar's actions on several (move, recolour, combine, edit
+ * together, delete). Each action that writes is one commit. The toolbar, thumbnails, badges, overview, address and
+ * keys live in their own maps-*.ts / map-*.ts modules.
  */
 import { flatUnder, regionGroups } from "../shared/groups.ts";
 import { serialize } from "../shared/json.ts";
@@ -44,6 +46,15 @@ import type { AccessFile, Account } from "../shared/access.ts";
 import { newIdProblem, renameInCategories, renameInPin, renameInRegion } from "../shared/rename.ts";
 import { CATEGORIES_PATH, childrenOf, moveTargets, pathName, pinFirst, placements, regionsPerCommit, serializeCategories, withDescendants, type Category, type CategoriesFile } from "../shared/categories.ts";
 import { moreMenu, type MoreItem } from "./more-menu.ts";
+import type { HealthIssue } from "../shared/health.ts";
+import { mapThumb } from "./map-thumb.ts";
+import { addLooks, healthByMap, lookBadges, lookOf, needsLook, noLook } from "./map-badges.ts";
+import { recentSaves } from "./map-saves.ts";
+import { overviewPane } from "./maps-overview.ts";
+import { initToolbar, isNarrow, noticesOnly, renderMoreMenu, renderNewMap, showFilterCount, viewMode } from "./maps-toolbar.ts";
+import { addressLoaded, followAddress, pickedChanged } from "./maps-address.ts";
+import { endsLongPress, listKeys } from "./maps-keys.ts";
+import { currentRoute, navigate, routeHash } from "./router.ts";
 
 export interface RegionEntry {
   id: string;
@@ -117,7 +128,10 @@ export async function loadRegions(): Promise<void> {
   await categoriesDone;
   // A change is still being saved: this read may predate it. The save reloads when it's done.
   if (hasPendingSaves()) return;
+  loadedOnce = true;
   renderRegions();
+  // An address that names a map (#regions/<id>) picks it now that it's loaded.
+  addressLoaded();
   // Who saved a region last and when is in the file (the admin API requires it). Only older files without it need a commit lookup.
   const old = entries.filter((e) => !e.feature?.properties.updated).slice(0, MAX_COMMIT_LOOKUPS);
   void pool(old, 4, async (e) => {
@@ -133,12 +147,12 @@ export async function loadRegions(): Promise<void> {
 
 const fmtDate = (s: string | undefined) => (s ? new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 
+/** The Updated fact: who saved it last and when ("" when unknown). */
 function metaText(e: RegionEntry): string {
   const p = e.feature?.properties;
   const date = e.commit?.date || p?.updated;
   const by = p?.updatedBy?.login ?? e.commit?.author;
-  const made = `Created by ${creatorName(e)}${p?.created ? ` on ${fmtDate(p.created)}` : ""}`;
-  return [made, date ? `updated ${fmtDate(date)}${by ? ` by ${by}` : ""}` : ""].filter(Boolean).join(" · ");
+  return [by, date ? fmtDate(date) : ""].filter(Boolean).join(" · ") || "Not known";
 }
 
 /** The creator's login; regions from before owners existed belong to the repository owner. */
@@ -151,8 +165,8 @@ function creatorName(e: RegionEntry): string {
 
 /** Region outline and its own pins and routes over its slot's 1024 map, cropped to the region (a map with no parts: to its pins and routes) with a margin. */
 function thumbnail(f: RegionFeature, map: MapMeta | undefined, pins: PinFeature[] = [], routes: RouteFeature[] = []): HTMLCanvasElement {
-  const W = 168;
-  const H = 96;
+  const W = 336;
+  const H = 192;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const c = h("canvas", { className: "rthumb", width: W * dpr, height: H * dpr, ariaHidden: "true" });
   let spec: ReturnType<typeof paintSpecOf> | undefined;
@@ -239,17 +253,28 @@ function card(e: RegionEntry): HTMLElement {
   const slot = slots[p.slot];
   const map = maps.find((m) => m.id === (slot?.map ?? p.map));
   const differs = !!slot && slot.map !== p.map;
-  const btn = regionBtn;
   const linked = p.linked ?? null;
   const { noEdit, noDelete } = regionWhy(e, f);
+  const look = lookOf(e.id, healthNow, canEdit(f));
+  const n = vertexCount(f.geometry);
+  const fact = (k: string, ...v: (Node | string | null)[]) => [h("dt", { textContent: k }), h("dd", {}, ...v)];
+  const slotName = slot?.title && slot.title !== p.slot ? `${slot.title} (${p.slot})` : p.slot;
   return h(
     "div",
     { className: "rcard", dataset: { region: e.id }, title: "" },
     thumbnail(f, map, pinsOf(e.id), routesOf(e.id)),
     h(
       "div",
+      { className: "actions" },
+      ...editButtons(e, f, noEdit, regionBtn),
+      h("button", { type: "button", className: "ghost", textContent: "Embed code…", title: "Choose what to show and copy the embed code", dataset: { action: "embed" }, onclick: () => openEmbedDialog({ region: { id: e.id, name: regionTitle(e), label: p.label, hasLegend: !!p.legend?.length, hasParts: polygonsOf(f.geometry).length > 0 }, slot: p.slot, slotTitle: slot?.title ?? map?.name ?? p.slot }) }),
+      regionBtn("Preview", () => slot && openRegionPreview(regionData(f), slot, slot.title ?? map?.name ?? p.slot, ...previewPins(e.id, p))),
+      regionMore(e, f, map, noEdit, noDelete),
+    ),
+    h(
+      "div",
       { className: "rinfo" },
-      h("div", {}, swatch(safeColor(p.color)), h("strong", { className: "rname", textContent: regionTitle(e), title: e.id }), " ", h("span", { className: "badge rcreator", textContent: creatorName(e), title: "Created by" }), notLiveBadge("region", e.id)),
+      h("div", { className: "rname-line" }, swatch(safeColor(p.color)), h("strong", { className: "rname", textContent: regionTitle(e), title: e.id }), notLiveBadge("region", e.id), ...lookBadges(look, healthNow.get(e.id))),
       linked
         ? h(
             "div",
@@ -265,31 +290,31 @@ function card(e: RegionEntry): HTMLElement {
         setEditingBadge(b, e.id);
         return b;
       })(),
-      labelsText(p) ? h("div", { className: "muted small rlabels", textContent: labelsText(p) }) : null,
       h(
-        "div",
-        { className: "muted small" },
-        `Slot ${p.slot} · ${countsText(e)}${vertexCount(f.geometry) ? ` · ${vertexCount(f.geometry)} vertices` : ""}${p.legend?.length ? ` · ${p.legend.length + 1} colours` : ""}`,
-        datesBadge(e),
-        !slot ? h("span", { className: "badge error", textContent: "slot missing" }) : null,
-        differs ? h("span", { className: "badge warn", textContent: "drawn on a different base map", title: `Drawn on base map "${p.map}"; the slot now shows "${slot!.map}".` }) : null,
-        e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
+        "dl",
+        { className: "r-facts" },
+        ...fact("Folder", categorySelect(e) ?? h("span", { className: "muted", textContent: "No folders yet" })),
+        ...fact("Shows", countsText(e)),
+        ...fact("Slot", slotName, !slot ? h("span", { className: "badge error", textContent: "slot missing" }) : null, differs ? h("span", { className: "badge warn", textContent: "drawn on a different base map", title: `Drawn on base map "${p.map}"; the slot now shows "${slot!.map}".` }) : null),
+        ...fact("Id", h("code", { className: "r-id", textContent: e.id })),
+        ...fact("Created", h("span", { className: "rcreator", textContent: creatorName(e), title: "Created by" }), p.created ? ` · ${fmtDate(p.created)}` : ""),
+        ...fact("Updated", h("span", { dataset: { regionMeta: e.id }, textContent: metaText(e) })),
       ),
+      labelsText(p) ? h("div", { className: "muted small rlabels", title: "Part labels", textContent: labelsText(p) }) : null,
+      n || p.legend?.length || datesBadge(e) || e.problem
+        ? h(
+            "div",
+            { className: "muted small" },
+            [n ? `${n} ${n === 1 ? "vertex" : "vertices"}` : "", p.legend?.length ? `${p.legend.length + 1} colours` : ""].filter(Boolean).join(" · "),
+            datesBadge(e),
+            e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
+          )
+        : null,
       usageLine("region", e.id),
-      h("div", { className: "muted small", dataset: { regionMeta: e.id }, textContent: metaText(e) }),
       renamedNotes.has(e.id) ? h("div", { className: "small warn", role: "status", ariaLive: "polite", dataset: { renamed: e.id }, textContent: renamedNotes.get(e.id) }) : null,
-      categorySelect(e),
+      !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small r-comments", textContent: `${openCountFor(e.id)} open comment${openCountFor(e.id) > 1 ? "s" : ""}…`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
     ),
-    h(
-      "div",
-      { className: "actions" },
-      ...editButtons(e, f, noEdit, btn),
-      !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small", textContent: `${openCountFor(e.id)} comment${openCountFor(e.id) > 1 ? "s" : ""}`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
-      !canEdit(f) || !pendingFor(e.id) ? null : h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}`, title: "Waiting in the list above the maps" }),
-      btn("Preview", () => slot && openRegionPreview(regionData(f), slot, slot.title ?? map?.name ?? p.slot, ...previewPins(e.id, p))),
-      h("button", { type: "button", className: "ghost", textContent: "Embed code…", title: "Choose what to show and copy the embed code", dataset: { action: "embed" }, onclick: () => openEmbedDialog({ region: { id: e.id, name: regionTitle(e), label: p.label, hasLegend: !!p.legend?.length, hasParts: polygonsOf(f.geometry).length > 0 }, slot: p.slot, slotTitle: slot?.title ?? map?.name ?? p.slot }) }),
-      regionMore(e, f, map, noEdit, noDelete),
-    ),
+    linked ? null : recentSaves(deps.gh(), e.path, e.sha, () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act })),
   );
 }
 
@@ -299,10 +324,13 @@ type Btn = (text: string, onclick: () => void, cls?: string, why?: string) => HT
 function editButtons(e: RegionEntry, f: RegionFeature, noEdit: string, btn: Btn): (HTMLElement | null)[] {
   const linked = !!f.properties.linked;
   return [
-    canEdit(f) || !can("regions") || linked ? btn("Edit", () => edit(e), "tonal", noEdit) : null,
+    canEdit(f) || !can("regions") || linked ? editBtn(btn("Edit map", () => edit(e), "tonal", noEdit)) : null,
     !canEdit(f) && !linked && can("regions") ? btn("Suggest changes", () => suggest(e), "tonal", "") : null,
   ];
 }
+
+/** Edit keeps its old data-action ("edit") under its new label. */
+const editBtn = (b: HTMLButtonElement): HTMLButtonElement => ((b.dataset.action = "edit"), b);
 
 /** Why someone may not edit / delete this region ("" when they may). */
 function regionWhy(e: RegionEntry, f: RegionFeature): { noEdit: string; noDelete: string } {
@@ -348,7 +376,7 @@ function categorySelect(e: RegionEntry): HTMLElement | null {
     ...cats.map((k) => h("option", { value: k.id, textContent: pathName(categories(), k.id), selected: k.id === now })),
   );
   sel.addEventListener("change", () => void moveRegions([e.id], sel.value || null));
-  return h("label", { className: "small rcat" }, "Folder ", sel);
+  return h("span", { className: "rcat" }, sel);
 }
 
 const COLLAPSED_KEY = "globe-admin-collapsed-folders";
@@ -390,7 +418,8 @@ function toggleFolder(id: string, el: HTMLElement): void {
 
 function setFolderOpen(el: HTMLElement, open: boolean): void {
   el.classList.toggle("closed", !open);
-  el.querySelector(".rfolder-toggle")?.setAttribute("aria-expanded", String(open));
+  el.querySelector(":scope > .rfolder-head .rfolder-toggle")?.setAttribute("aria-expanded", String(open));
+  el.querySelector(":scope > .rfolder-head .rfolder-pick")?.setAttribute("aria-expanded", String(open));
   el.querySelector<HTMLElement>(".rfolder-body")!.hidden = !open;
 }
 
@@ -501,21 +530,70 @@ function pinnable(el: HTMLElement, e: RegionEntry, k: Category, ordered: readonl
   return el;
 }
 
-/* ── The list (a tree of folders and region rows) and the inspector beside it ── */
+/* ── The list (a tree of folders and map rows, or the Grid view's tiles) and the detail pane beside it ── */
 
-/** What the inspector shows: a region, a folder (UNCATEGORIZED for regions in no folder), or nothing. */
+/** What the detail pane shows: a region, a folder (UNCATEGORIZED for regions in no folder), or nothing (the overview). */
 let picked: { kind: "region" | "folder"; id: string } | null = null;
-/** Per folder on screen: what its inspector needs (rebuilt with the list). */
+/** Per folder on screen: what its pane needs (rebuilt with the list). */
 const folderInfo = new Map<string, { k: Category | null; title: string; members: RegionEntry[]; subs: number; total: number; pos: { first: boolean; last: boolean } }>();
+/** The health findings per map, worked out once per draw of the list (map-badges.ts caches them). */
+let healthNow = new Map<string, HealthIssue[]>();
+/** The maps the list shows now (after search and filters), for the folders' roll-up badges. */
+let shownNow: RegionEntry[] = [];
 
-/** Shows a region or folder in the inspector (null closes it; on phones that closes the sheet). */
+/**
+ * Shows a region or folder in the detail pane (null: the overview; on phones that closes the sheet). Only the pane and
+ * the rows' "picked" marks change: the list itself isn't drawn again. `focus` moves focus into the pane on phones and
+ * tablets (where it is a sheet over the list).
+ */
 export function pick(next: typeof picked, focus = false): void {
   picked = next;
-  renderRegions();
-  // On phones and tablets the inspector is a sheet over the list: move focus into it. On desktop it sits beside the list.
+  markPicked();
+  renderInspector();
+  pickedChanged(picked?.kind === "region" ? picked.id : null);
   if (focus && window.matchMedia("(max-width: 860px)").matches) $("#r-inspector").querySelector<HTMLElement>(".r-insp-title")?.focus();
 }
 
+/** The rows and tiles show which map or folder is picked. */
+function markPicked(): void {
+  for (const el of document.querySelectorAll<HTMLElement>("#regions .picked")) el.classList.remove("picked");
+  for (const b of document.querySelectorAll<HTMLElement>('#regions [aria-pressed="true"][data-pick], #regions [aria-pressed="true"][data-pick-folder]')) b.setAttribute("aria-pressed", "false");
+  if (!picked) return;
+  const q = picked.kind === "region" ? `[data-pick="${CSS.escape(picked.id)}"]` : `[data-pick-folder="${CSS.escape(picked.id)}"]`;
+  for (const b of document.querySelectorAll<HTMLElement>(`#regions ${q}`)) {
+    b.setAttribute("aria-pressed", "true");
+    (b.closest(".rrow, .r-tile, .rfolder-head") as HTMLElement | null)?.classList.add("picked");
+  }
+}
+
+/** Picks map `id` from the address (main.ts, Back, a reload) and brings its row into view. False if it isn't loaded. */
+function pickFromAddress(id: string | null, reveal: boolean): boolean {
+  if (id === null) {
+    pick(null);
+    return true;
+  }
+  if (!entries.some((e) => e.id === id)) return false;
+  if (reveal) openFoldersOf(id);
+  pick({ kind: "region", id });
+  if (reveal) requestAnimationFrame(() => document.querySelector(`#regions [data-region="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" }));
+  return true;
+}
+
+/** Opens the folders a map sits in (remembered like the arrows), so its row can be seen. */
+function openFoldersOf(id: string): void {
+  const cats = categories();
+  let at = placements(cats).get(id) ?? null;
+  let changed = false;
+  while (at) {
+    if (collapsed.delete(at)) changed = true;
+    at = cats.categories.find((k) => k.id === at)?.parent ?? null;
+  }
+  if (!placements(cats).has(id) && collapsed.delete(UNCATEGORIZED)) changed = true;
+  if (changed) {
+    saveCollapsed();
+    renderRegions();
+  }
+}
 
 /** The pins that belong to the region (its own pins), on its slot. */
 const pinsOf = (id: string): PinFeature[] => ownPins(id).map((x) => x.feature);
@@ -537,37 +615,82 @@ const countsText = (e: RegionEntry): string => {
   return [n ? plural(n, "part") : "", k ? plural(k, "pin") : "", r ? plural(r, "route") : ""].filter(Boolean).join(" · ") || "no parts or pins";
 };
 
-/** A region's colour chip, or an invisible one when its file can't be read. */
-const swatchOf = (e: RegionEntry) => swatch(e.feature ? safeColor(e.feature.properties.color) : "transparent");
+/** The map's outline (or pins) in its own colour. */
+const thumbOf = (e: RegionEntry, cls = ""): SVGSVGElement => mapThumb({ id: e.id, sha: e.sha, feature: e.feature, pins: pinsOf(e.id), cls });
 
-/** One region in the list: swatch, name, parts. Picking it shows its card in the inspector; while selecting it ticks it. */
+/** What needs a look on this map (badges). */
+const lookFor = (e: RegionEntry) => lookOf(e.id, healthNow, !!e.feature && canEdit(e.feature));
+
+/** Edit and More… on a row, shown on hover or keyboard focus. They take no Tab stop: Enter on the row edits, and the pane has both. */
+function rowActs(e: RegionEntry): HTMLElement | null {
+  const f = e.feature;
+  if (!f) return null;
+  const { noEdit, noDelete } = regionWhy(e, f);
+  const more = h("button", { type: "button", className: "text tiny rrow-more", textContent: "More…", tabIndex: -1, ariaLabel: `More actions for ${regionTitle(e)}`, dataset: { action: "row-more" } });
+  // The menu is built when it's first opened: 115 rows don't need 115 menus.
+  more.addEventListener("click", () => {
+    const slot = deps.slots().slots[f.properties.slot];
+    const menu = regionMore(e, f, deps.maps().find((m) => m.id === (slot?.map ?? f.properties.map)), noEdit, noDelete);
+    more.replaceWith(menu);
+    const b = menu.querySelector<HTMLButtonElement>("button[data-action=more]")!;
+    b.tabIndex = -1;
+    b.classList.add("tiny", "rrow-more");
+    b.click();
+  });
+  return h(
+    "span",
+    { className: "rrow-acts" },
+    canEdit(f) && !noEdit ? h("button", { type: "button", className: "tonal tiny rrow-edit", textContent: "Edit", tabIndex: -1, title: "Edit this map (Enter, or double-click the row)", dataset: { action: "row-edit" }, onclick: () => edit(e) }) : null,
+    more,
+  );
+}
+
+/** One region in the list: checkbox, outline, name, badges, counts; Edit and More… on hover. Picking it shows it in the pane. */
 function row(e: RegionEntry, k: Category | null): HTMLElement {
   const on = picked?.kind === "region" && picked.id === e.id;
   const pinnedHere = !!k?.pinned?.includes(e.id);
   const el = h(
     "div",
     {
-      className: `rrow${e.feature ? "" : " broken"}${sel.on && sel.has(e.id) ? " selected" : ""}${on ? " picked" : ""}`,
+      className: `rrow${e.feature ? "" : " broken"}${sel.has(e.id) ? " selected" : ""}${on ? " picked" : ""}`,
       dataset: { region: e.id, creator: creatorName(e) },
       draggable: !sel.on && !!e.feature && can("regions") && !!categories().categories.length,
     },
-    sel.on && e.feature ? cardBox(sel, e.id, domOrder, refreshSelection, "rrow-sel") : null,
+    e.feature ? cardBox(sel, e.id, domOrder, selChanged, "rrow-sel") : h("span", { className: "rrow-sel" }),
     h(
       "button",
-      { type: "button", className: "rrow-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: sel.on ? "Tick or untick this map" : "Show this map's details and actions" },
-      swatchOf(e),
+      { type: "button", className: "rrow-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: e.feature && canEdit(e.feature) ? "Show this map's details (Enter or double-click edits it)" : "Show this map's details and actions" },
+      thumbOf(e),
       h("span", { className: "rrow-name", textContent: regionTitle(e), title: regionTitle(e) === e.id ? "" : `${regionTitle(e)} (${e.id})` }),
       pinnedHere ? h("span", { className: "badge rrow-pin", title: "Pinned to the top of this folder", textContent: "pinned" }) : null,
       e.problem || !e.feature ? h("span", { className: "badge error", textContent: e.feature ? "invalid shape" : "can't be read" }) : null,
       rowSlotBadge(e),
       datesBadge(e),
       notLiveBadge("region", e.id),
-      e.feature && canEdit(e.feature) && pendingFor(e.id) ? h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}` }) : null,
+      ...lookBadges(lookFor(e), healthNow.get(e.id)),
       h("span", { className: "rrow-meta", textContent: e.feature ? countsText(e) : "" }),
     ),
+    rowActs(e),
   );
   markEra(el, e, entries);
   return el;
+}
+
+/** A map as a tile (the Grid view): checkbox, a big outline, name, counts and badges. */
+function tile(e: RegionEntry): HTMLElement {
+  const on = picked?.kind === "region" && picked.id === e.id;
+  return h(
+    "div",
+    { className: `r-tile${e.feature ? "" : " broken"}${sel.has(e.id) ? " selected" : ""}${on ? " picked" : ""}`, dataset: { region: e.id } },
+    e.feature ? cardBox(sel, e.id, domOrder, selChanged, "r-tile-sel") : null,
+    h(
+      "button",
+      { type: "button", className: "r-tile-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: "Show this map's details (Enter or double-click edits it)" },
+      h("span", { className: "r-tile-view" }, thumbOf(e, "big")),
+      h("span", { className: "r-tile-name", textContent: regionTitle(e) }),
+      h("span", { className: "r-tile-meta" }, h("span", { className: "muted small", textContent: countsText(e) }), ...lookBadges(lookFor(e), healthNow.get(e.id))),
+    ),
+  );
 }
 
 /** A row's short warning when the slot's map changed under the region or the slot is gone (the card says more). */
@@ -580,22 +703,35 @@ function rowSlotBadge(e: RegionEntry): HTMLElement | null {
   return h("span", { className: "badge warn", textContent: "different base map", title: `Drawn on base map "${p.map}"; the slot now shows "${slot.map}".` });
 }
 
-/** A folder in the list: open/close arrow, then its name (picking it shows its actions in the inspector) and count. */
+/** The maps shown in folder `k` and every folder inside it (null: the maps in no folder). */
+function shownInside(k: Category | null): RegionEntry[] {
+  const home = homeOf();
+  if (!k) {
+    const known = new Set(categories().categories.map((c) => c.id));
+    return shownNow.filter((e) => !known.has(home(e.id) ?? ""));
+  }
+  const ids = withDescendants(categories(), k.id);
+  return shownNow.filter((e) => ids.has(home(e.id) ?? ""));
+}
+
+/** A folder in the list: open/close arrow, then its name (picking it shows its actions in the pane), what needs a look in it and its count. */
 function folder(id: string, title: string, members: RegionEntry[], k: Category | null, pos: { first: boolean; last: boolean }, forceOpen: boolean, inner: HTMLElement[] = [], total = members.length): HTMLElement {
   const el = h("section", { className: "rfolder", dataset: { category: id } });
   const edit = !!k && canAddCategory();
   const on = picked?.kind === "folder" && picked.id === id;
   folderInfo.set(id, { k, title, members, subs: inner.length, total, pos });
+  const look = shownInside(k).reduce((l, e) => addLooks(l, lookFor(e)), noLook());
   const head = h(
     "div",
     { className: `rfolder-head${on ? " picked" : ""}`, draggable: edit && !sel.on },
-    sel.on ? groupBox(sel, members.filter((m) => m.feature).map((m) => m.id), `Select all maps in ${title}`, refreshSelection) : null,
-    h("button", { type: "button", className: "rfolder-toggle", onclick: () => toggleFolder(id, el), ariaExpanded: "true", ariaLabel: `Open or close ${title}`, title: "Open or close this folder" }, h("span", { className: "rfolder-arrow", ariaHidden: "true", textContent: "▾" })),
+    sel.on ? groupBox(sel, shownInside(k).filter((m) => m.feature).map((m) => m.id), `Select all maps in ${title}`, selChanged) : null,
+    h("button", { type: "button", className: "rfolder-toggle", onclick: () => toggleFolder(id, el), ariaExpanded: "true", ariaLabel: `Open or close ${title}`, title: "Open or close this folder", tabIndex: -1 }, h("span", { className: "rfolder-arrow", ariaHidden: "true" })),
     h(
       "button",
-      { type: "button", className: "rfolder-pick", ariaPressed: String(on), dataset: { pickFolder: id }, title: "Show this folder's actions", onclick: () => pick(on ? null : { kind: "folder", id }, !on) },
+      { type: "button", className: "rfolder-pick", ariaPressed: String(on), ariaExpanded: "true", dataset: { pickFolder: id }, title: "Show this folder's actions (← → close and open it)", onclick: () => pick({ kind: "folder", id }, true) },
       folderIcon(),
       h("span", { className: "rfolder-name", textContent: title }),
+      ...lookBadges(look),
       h("span", { className: "rcount", textContent: String(total), title: `${total} map${total === 1 ? "" : "s"}` }),
     ),
   );
@@ -615,7 +751,17 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
   return el;
 }
 
-/** A folder's actions and the regions directly in it. */
+/** A map as a small tile in a folder's pane: picking it shows the map. */
+const miniTile = (e: RegionEntry): HTMLElement =>
+  h(
+    "button",
+    { type: "button", className: "r-mini", dataset: { mini: e.id, action: "pick-map" }, title: `Show ${regionTitle(e)}`, onclick: () => pick({ kind: "region", id: e.id }, true) },
+    thumbOf(e, "big"),
+    h("span", { className: "r-mini-name", textContent: regionTitle(e) }),
+    h("span", { className: "muted small", textContent: countsText(e) }),
+  );
+
+/** A folder's actions (two columns, Delete last) and the maps directly in it, as tiles. */
 function folderInspector(id: string): HTMLElement | null {
   const f = folderInfo.get(id);
   if (!f) return null;
@@ -624,17 +770,7 @@ function folderInspector(id: string): HTMLElement | null {
   const noOrder = canAddCategory() ? "" : "You don't have permission to reorder folders.";
   const path = k ? pathName(categories(), k.id) : title;
   const summary = `${path === title ? "" : `${path.replace(/ › [^›]*$/, "")} › ${title} · `}${total} map${total === 1 ? "" : "s"}${subs ? `, ${subs} subfolder${subs === 1 ? "" : "s"}` : k ? ", no subfolders" : ""}`;
-  const rows = (k ? pinFirst(k, members) : members).map((e) => {
-    const slot = e.feature ? deps.slots().slots[e.feature.properties.slot] : undefined;
-    const map = e.feature ? deps.maps().find((m) => m.id === (slot?.map ?? e.feature!.properties.map)) : undefined;
-    const why = e.feature ? regionWhy(e, e.feature) : null;
-    return h(
-      "div",
-      { className: "r-mini", dataset: { mini: e.id } },
-      h("button", { type: "button", className: "r-mini-name", title: "Show this map's details", onclick: () => pick({ kind: "region", id: e.id }, true) }, swatchOf(e), h("span", { textContent: regionTitle(e) })),
-      ...(e.feature && why ? [...editButtons(e, e.feature, why.noEdit, regionBtn), regionMore(e, e.feature, map, why.noEdit, why.noDelete)] : [h("span", { className: "badge error", textContent: "can't be read" })]),
-    );
-  });
+  const noNew = can("regions") ? "" : "You don't have permission to create maps.";
   return h(
     "div",
     { className: "r-insp-body", dataset: { inspFolder: id } },
@@ -644,20 +780,21 @@ function folderInspector(id: string): HTMLElement | null {
       ? h(
           "div",
           { className: "r-insp-actions" },
-          inspBtn("+ Subfolder", "subfolder", () => newCategory(k.id), canAddCategory() ? "" : "You don't have permission to create folders.", "tonal"),
-          inspBtn("Rename", "rename", () => renameCategory(k), noEdit),
+          inspBtn("New map here", "new-here", () => $<HTMLButtonElement>("#r-new")?.click(), noNew, "tonal"),
+          inspBtn("+ Subfolder", "subfolder", () => newCategory(k.id), canAddCategory() ? "" : "You don't have permission to create folders."),
+          inspBtn("Rename…", "rename", () => renameCategory(k), noEdit),
+          inspBtn("Move to…", "move", () => moveFolder(k), noEdit),
           inspBtn("↑ Move up", "up", () => void shiftCategory(k, -1), pos.first ? "Already first" : noOrder),
           inspBtn("↓ Move down", "down", () => void shiftCategory(k, 1), pos.last ? "Already last" : noOrder),
-          inspBtn("Move to…", "move", () => moveFolder(k), noEdit),
-          inspBtn("Delete", "delete", () => void removeCategory(k), noEdit, "ghost danger"),
+          inspBtn("Delete folder…", "delete", () => void removeCategory(k), noEdit, "ghost danger"),
         )
-      : h("p", { className: "muted small", textContent: "Maps that aren't in a folder. Move them into one with a map's Folder menu, or by dragging." }),
+      : h("p", { className: "muted small", textContent: "Maps that aren't in a folder. Move them into one with a map's Folder menu, by ticking them and Move to…, or by dragging." }),
     members.length ? h("h4", { className: "r-insp-h", textContent: k ? "Maps in this folder" : "Maps" }) : null,
-    ...rows,
+    members.length ? h("div", { className: "r-tiles" }, ...(k ? pinFirst(k, members) : members).map(miniTile)) : null,
   );
 }
 
-/** A region's card (thumbnail, details and every action) in the inspector. */
+/** A map's pane: a large thumbnail, its name, Edit map first, then its facts, the rest of its details and its recent saves. */
 function regionInspector(id: string): HTMLElement | null {
   const e = entries.find((x) => x.id === id);
   if (!e) return null;
@@ -668,19 +805,15 @@ function regionInspector(id: string): HTMLElement | null {
     const members = entries.filter((x) => placements(categories()).get(x.id) === k.id);
     pinnable(c, e, k, pinFirst(k, members));
   }
-  // Actions first, right under the title: the thumbnail and the long details come after them. The pin/move buttons
-  // stay on the thumbnail's corner.
+  // The thumbnail leads, with the pin buttons on its corner; then the name, then the card (actions first).
   const thumb = c.querySelector<HTMLElement>(":scope > .rthumb");
-  if (thumb) {
-    const wrap = h("div", { className: "r-insp-thumb" });
-    thumb.replaceWith(wrap);
+  const wrap = thumb ? h("div", { className: "r-insp-thumb" }) : null;
+  if (thumb && wrap) {
     wrap.append(thumb);
     const bar = c.querySelector(":scope > .rpin-bar");
     if (bar) wrap.append(bar);
   }
-  const acts = c.querySelector(":scope > .actions");
-  if (acts) c.prepend(acts);
-  return h("div", { className: "r-insp-body", dataset: { inspRegion: id } }, inspHead(swatchOf(e), regionTitle(e), null, () => pick(null)), h("p", { className: "muted small r-insp-sub", textContent: `Id: ${e.id} · ${k ? `${pathName(categories(), k.id)} · ` : ""}${countsText(e)}` }), c);
+  return h("div", { className: "r-insp-body", dataset: { inspRegion: id } }, wrap, inspHead(thumbOf(e), regionTitle(e), null, () => pick(null)), c);
 }
 
 function renderInspector(): void {
@@ -690,9 +823,31 @@ function renderInspector(): void {
   // A region whose id just changed stays picked until the reload brings it under its new id (the pins or routes may load
   // first and redraw before the regions do). That hold ends as soon as the region is shown, loaded or deleted.
   if (picked?.kind === "region" && body) keepPicked.delete(picked.id);
-  if (picked && !body && !(picked.kind === "region" && keepPicked.has(picked.id))) picked = null;
-  box.replaceChildren(body ?? h("p", { className: "muted r-insp-empty", textContent: entries.length ? "Pick a folder or map to see its actions." : "" }));
+  if (picked && !body && !(picked.kind === "region" && keepPicked.has(picked.id))) {
+    picked = null;
+    pickedChanged(null);
+  }
+  const keepScroll = body && box.firstElementChild?.getAttribute("data-insp-region") === picked?.id ? box.scrollTop : 0;
+  box.replaceChildren(body ?? (loadedOnce ? overview() : h("p", { className: "muted r-insp-empty", textContent: "Loading…" })));
+  box.scrollTop = keepScroll;
   box.classList.toggle("open", !!body);
+}
+
+/** The pane when nothing is picked. */
+function overview(): HTMLElement {
+  const me = currentUser();
+  return overviewPane({
+    entries,
+    slot: ui.slot().value,
+    slots: deps.slots(),
+    folders: categories().categories.length,
+    health: healthNow,
+    suggestions: entries.reduce((n, e) => n + (e.feature && canEdit(e.feature) && me ? pendingFor(e.id) : 0), 0),
+    pins: pinsOf,
+    routes: (id) => routesOf(id).length,
+    title: regionTitle,
+    pick: (id) => pickFromAddress(id, true),
+  });
 }
 
 const ui = {
@@ -763,6 +918,13 @@ interface FolderNode {
   pos: { first: boolean; last: boolean };
 }
 
+/** Which folder a region sits in: its own, or (an era that isn't in a folder of its own) its base's. */
+function homeOf(): (id: string) => string | undefined {
+  const placed = placements(categories());
+  const baseOf = new Map(entries.flatMap((x) => (x.feature?.properties.eraOf ? [[x.id, x.feature.properties.eraOf] as const] : [])));
+  return (id) => placed.get(id) ?? placed.get(baseOf.get(id) ?? "");
+}
+
 /**
  * `shown` sorted into the folder tree: folders in their saved order (each with the folders inside it), then whatever isn't in
  * one (regions whose folder is gone count as uncategorized). `make` builds one folder. While filtering, folders with nothing to
@@ -770,16 +932,13 @@ interface FolderNode {
  */
 function folderNodes(shown: RegionEntry[], filtering: boolean, make: (n: FolderNode) => HTMLElement): HTMLElement[] {
   const cats = categories();
-  const placed = placements(cats);
-  // An era that isn't in a folder of its own sits in its base's, right under it.
-  const baseOf = new Map(entries.flatMap((x) => (x.feature?.properties.eraOf ? [[x.id, x.feature.properties.eraOf] as const] : [])));
-  const home = { get: (id: string) => placed.get(id) ?? placed.get(baseOf.get(id) ?? "") };
+  const home = homeOf();
   const known = new Set(cats.categories.map((k) => k.id));
   const tree = (parent: string | null): { el: HTMLElement; total: number }[] => {
     const sibs = childrenOf(cats, parent);
     return sibs
       .map((k, i) => {
-        const members = shown.filter((e) => home.get(e.id) === k.id);
+        const members = shown.filter((e) => home(e.id) === k.id);
         const kids = tree(k.id);
         const total = members.length + kids.reduce((n, x) => n + x.total, 0);
         return { k, i, members, kids, total };
@@ -788,85 +947,145 @@ function folderNodes(shown: RegionEntry[], filtering: boolean, make: (n: FolderN
       .map(({ k, i, members, kids, total }) => ({ el: make({ id: k.id, title: k.name, k, members, kids: kids.map((x) => x.el), total, pos: { first: i === 0, last: i === sibs.length - 1 } }), total }));
   };
   const out = tree(null).map((x) => x.el);
-  const rest = shown.filter((e) => !known.has(home.get(e.id) ?? ""));
+  const rest = shown.filter((e) => !known.has(home(e.id) ?? ""));
   if (rest.length) out.push(make({ id: UNCATEGORIZED, title: "Uncategorized", k: null, members: rest, kids: [], total: rest.length, pos: { first: true, last: true } }));
   return out;
 }
 
+/** The Grid view: one group per folder that has maps to show (its full path as the heading), in tree order. */
+function gridGroups(shown: RegionEntry[]): HTMLElement[] {
+  const cats = categories();
+  const home = homeOf();
+  const known = new Set(cats.categories.map((k) => k.id));
+  const group = (id: string, title: string, members: RegionEntry[]) =>
+    h("section", { className: "r-grid-group", dataset: { category: id } }, title ? h("h3", { className: "r-grid-h", textContent: title }, h("span", { className: "rcount", textContent: String(members.length) })) : null, h("div", { className: "r-grid-tiles" }, ...eraOrder(members).map(tile)));
+  if (!cats.categories.length) return [group("", "", shown)];
+  const out: HTMLElement[] = [];
+  const walk = (parent: string | null) => {
+    for (const k of childrenOf(cats, parent)) {
+      const members = shown.filter((e) => home(e.id) === k.id);
+      if (members.length) out.push(group(k.id, pathName(cats, k.id), pinFirst(k, members)));
+      walk(k.id);
+    }
+  };
+  walk(null);
+  const rest = shown.filter((e) => !known.has(home(e.id) ?? ""));
+  if (rest.length) out.push(group(UNCATEGORIZED, "Uncategorized", rest));
+  return out;
+}
+
+/** Whether the maps have been read at least once (until then the pane says Loading…). */
+let loadedOnce = false;
+
+/** The slug and title of every slot, for New map and the Slot filter. */
+const slotChoices = (): [string, string][] => Object.entries(deps.slots().slots).map(([slug, s]) => [slug, s.title ?? slug]);
+
 export function renderRegions(): void {
   const slotSel = ui.slot();
-  const newSel = $<HTMLSelectElement>("#r-new-slot");
-  const slugs = Object.keys(deps.slots().slots);
+  const slots = slotChoices();
   const keep = slotSel.value;
-  slotSel.replaceChildren(h("option", { value: "", textContent: "All slots" }), ...slugs.map((s) => h("option", { value: s, textContent: s, selected: s === keep })));
-  const keepNew = newSel.value;
-  newSel.replaceChildren(...slugs.map((s) => h("option", { value: s, textContent: s, selected: s === keepNew })));
-
+  slotSel.replaceChildren(h("option", { value: "", textContent: "All slots" }), ...slots.map(([s, t]) => h("option", { value: s, textContent: t === s ? s : `${t} (${s})`, selected: s === keep })));
+  // The Slot filter joins the row only when there is more than one slot.
+  $("#r-slot-l").hidden = slots.length < 2;
+  if (slots.length < 2) slotSel.value = "";
   creatorOptions();
-  for (const b of document.querySelectorAll<HTMLButtonElement>(".r-new")) {
-    b.disabled = !can("regions");
-    b.title = can("regions") ? "" : "You don't have permission to create maps.";
+  const noNew = can("regions") ? "" : "You don't have permission to create maps.";
+  renderNewMap(slots, noNew, (slug) => newRegion(slug, folderForNew()));
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#regions-empty .r-new")) {
+    b.disabled = !!noNew;
+    b.title = noNew;
   }
-  $<HTMLButtonElement>("#r-combine").disabled = !can("regions");
 
   const q = ui.search().value.trim().toLowerCase();
   const slot = slotSel.value;
   const sort = ui.sort().value;
   const who = ui.creator().value;
   const whoId = creatorId(who, currentUser()?.id);
+  const notices = noticesOnly();
+  healthNow = healthByMap(entries, categories(), deps.slots());
   const shown = entries
     .filter((e) => !slot || e.feature?.properties.slot === slot)
     .filter((e) => whoId == null || (!!e.feature && ownerOf(e.feature) === whoId))
     .filter((e) => matchesQuery(q, filterable(e)))
+    .filter((e) => !notices || needsLook(lookFor(e)))
     .sort((a, b) => compareBy(sort, filterable(a), filterable(b)));
-  $("#regions-empty").hidden = entries.length > 0;
+  shownNow = shown;
+  showFilterCount((whoId != null ? 1 : 0) + (notices ? 1 : 0));
+  $("#regions-empty").hidden = !loadedOnce || entries.length > 0;
   sel.keepOnly(new Set(entries.map((e) => e.id)));
-  $("#r-select").hidden = !entries.length;
-  $("#regions-tools").hidden = entries.length === 0;
-  $("#regions-search").hidden = entries.length === 0;
+  sel.on = sel.ids.size > 0;
   const cats = categories().categories;
   if (collapseOnFirstVisit && cats.length) {
+    // A phone's first visit: every folder starts shut except the first one and the first folder inside it, so the
+    // screen opens on a dozen maps rather than on one long list or two closed folders.
     collapseOnFirstVisit = false;
-    for (const k of cats) collapsed.add(k.id);
+    const open = new Set<string>();
+    for (let k = childrenOf(categories(), null)[0]; k && open.size < 2; k = childrenOf(categories(), k.id)[0]) open.add(k.id);
+    for (const k of cats) if (!open.has(k.id)) collapsed.add(k.id);
     collapsed.add(UNCATEGORIZED);
     saveCollapsed();
   }
-  $<HTMLButtonElement>("#r-new-category").hidden = !entries.length;
-  $<HTMLButtonElement>("#r-combine").hidden = !entries.length;
   $<HTMLButtonElement>("#r-new-category").disabled = !canAddCategory();
   $<HTMLButtonElement>("#r-new-category").title = canAddCategory() ? "Add a folder to sort maps into" : "You don't have permission to create folders.";
-  const filtering = !!(q || slot || whoId != null);
+  const filtering = !!(q || slot || whoId != null || notices);
+  const grid = viewMode() === "grid";
   folderInfo.clear();
   let out: HTMLElement[];
-  if (entries.length && !shown.length) out = [h("p", { className: "muted", textContent: "No maps match." })];
+  if (entries.length && !shown.length) out = [h("p", { className: "muted r-none", textContent: "No maps match." }, " ", h("button", { type: "button", className: "text", textContent: "Clear search and filters", dataset: { action: "clear-filters" }, onclick: clearFilters }))];
   else if (!cats.length) out = eraOrder(shown).map((e) => row(e, null));
   else out = folderNodes(shown, filtering, ({ id, title, k, members, kids, total, pos }) => folder(id, title, members, k, pos, filtering, kids, total));
+  // The tree is built in both views (the folder pane reads what it found); only one is shown.
   $("#r-tree").replaceChildren(...out);
-  const nFolders = folderInfo.size - (folderInfo.has(UNCATEGORIZED) ? 1 : 0);
+  $("#r-tree").hidden = grid || !entries.length;
+  $("#r-grid").hidden = !grid || !entries.length;
+  $("#r-grid").replaceChildren(...(grid && shown.length ? gridGroups(shown) : grid ? out : []));
+  $("#r-tree").classList.toggle("selecting", sel.on);
+  $("#r-grid").classList.toggle("selecting", sel.on);
   $("#r-summary").textContent = !entries.length
     ? ""
-    : `${shown.length === entries.length ? "" : `${shown.length} of `}${entries.length} map${entries.length === 1 ? "" : "s"}${cats.length ? ` in ${cats.length} folder${cats.length === 1 ? "" : "s"}` : ""} · pick ${nFolders ? "a folder or map" : "a map"} to see its actions`;
+    : `${shown.length === entries.length ? "" : `${shown.length} of `}${plural(entries.length, "map")}${cats.length ? ` in ${plural(cats.length, "folder")}` : ""}`;
   const coll = $<HTMLButtonElement>("#r-collapse");
-  coll.hidden = !cats.length;
-  coll.textContent = cats.length && cats.every((k) => collapsed.has(k.id)) ? "Expand all" : "Collapse all";
-  $("#r-split").hidden = !entries.length;
-  // Phones: the toolbar keeps New region and + Folder; the rest go in More….
-  const click = (sel: string) => () => $<HTMLButtonElement>(sel).click();
-  $("#r-more").replaceChildren(
-    moreMenu("More map actions", [
-      item($("#r-select").getAttribute("aria-pressed") === "true" ? "Stop selecting" : "Select maps", click("#r-select"), entries.length ? "" : "There are no maps yet."),
-      item("Combine maps…", click("#r-combine"), $<HTMLButtonElement>("#r-combine").disabled ? "You don't have permission to create maps." : entries.length ? "" : "There are no maps yet."),
-      item("Recently deleted…", click("#r-trash")),
-    ]),
-  );
+  coll.hidden = !cats.length || grid;
+  coll.textContent = allClosed() ? "Expand all" : "Collapse all";
+  if (entries.length || loadedOnce) $("#r-split").hidden = false;
+  $(".r-listhead").hidden = !entries.length;
+  renderMoreMenu([
+    isNarrow() ? { text: "+ Folder", action: "new-folder", onclick: () => newCategory(), why: canAddCategory() ? "" : "You don't have permission to create folders." } : null,
+    { text: "Recently deleted…", action: "trash", onclick: () => openTrash({ gh: deps.gh(), act: deps.act }), hint: "Maps, pins and routes deleted in the last 3 days, with a Restore button" },
+    cats.length ? { text: allClosed() ? "Expand all" : "Collapse all", action: "collapse-all", onclick: collapseAll } : null,
+    { text: "Combine: tick two or more maps", action: "combine-hint", onclick: () => {}, why: "Tick two or more maps (the box at the start of each row), then press Combine… in the bar that opens." },
+  ]);
   renderInspector();
+  markPicked();
   bar?.update();
+  document.body.classList.toggle("r-selecting", sel.on);
 }
+
+/** Search, filters and sort as they were when the page opened. */
+function clearFilters(): void {
+  ui.search().value = "";
+  ui.creator().value = "";
+  ui.slot().value = "";
+  $<HTMLInputElement>("#r-notices").checked = false;
+  renderRegions();
+}
+
+/** The folder a new map goes in: the picked folder, else the picked map's folder, else none. */
+function folderForNew(): string | null {
+  if (picked?.kind === "folder") return picked.id === UNCATEGORIZED ? null : picked.id;
+  if (picked?.kind === "region") return placements(categories()).get(picked.id) ?? null;
+  return null;
+}
+
+const allClosed = (): boolean => {
+  const cats = categories().categories;
+  return !!cats.length && cats.every((k) => collapsed.has(k.id));
+};
 
 /** Collapse all / Expand all (remembered like the folders' own arrows). */
 function collapseAll(): void {
   const cats = categories().categories;
-  const shut = !cats.every((k) => collapsed.has(k.id));
+  const shut = !allClosed();
   for (const k of cats) {
     if (shut) collapsed.add(k.id);
     else collapsed.delete(k.id);
@@ -882,6 +1101,7 @@ export function filterable(e: RegionEntry): Filterable {
   const p = e.feature?.properties;
   return {
     id: e.id,
+    name: regionTitle(e),
     labels: [p?.name, labelsText(p)].filter(Boolean).join(" · "),
     creator: creatorName(e),
     creatorId: e.feature ? ownerOf(e.feature) : OWNER_ID,
@@ -917,9 +1137,9 @@ export function openRegionById(id: string, spot?: SpotFocus): boolean {
   if (!e) return false;
   if (e.feature && canEdit(e.feature)) edit(e, false, spot);
   else {
-    location.hash = "#regions";
-    pick({ kind: "region", id });
-    document.querySelector(`#r-tree [data-region="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
+    // The Maps tab with the map picked (its address shows the tab), scrolled into view.
+    if (currentRoute().tab !== "regions" || currentRoute().parts[0] !== id) navigate(routeHash("regions", id));
+    pickFromAddress(id, true);
   }
   return true;
 }
@@ -948,7 +1168,7 @@ function previewPins(id: string, p: RegionFeature["properties"]): [show: string,
 const regionTitle = (e: RegionEntry): string => e.feature?.properties.name?.trim() || e.id;
 
 /** Opens the editor with what every way in passes: the services, the creator info of the other regions and the ids already in use (unless `takenIds` says otherwise). */
-function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbourMeta" | "takenIds" | "afterCommit"> & { takenIds?: Set<string> }): void {
+function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbourMeta" | "takenIds" | "afterCommit"> & { takenIds?: Set<string>; afterCommit?: EditorOptions["afterCommit"] }): void {
   openEditor({ gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), neighbourMeta: overlayMeta(), takenIds: new Set(entries.map((x) => x.id)), afterCommit: deps.afterCommit, ...o });
 }
 
@@ -1009,9 +1229,26 @@ async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
   });
 }
 
-export function newRegion(slot: string): void {
+/** A new map on `slot`, opened in the editor. Once it is saved it goes into `folder` (the folder picked when it was started). */
+export function newRegion(slot: string, folder: string | null = null): void {
   if (!deps.slots().slots[slot] || !can("regions")) return;
-  openIn({ slot, sha: null, isNew: true, neighbours: others() });
+  const before = new Set(entries.map((e) => e.id));
+  let filed = !folder;
+  openIn({
+    slot,
+    sha: null,
+    isNew: true,
+    neighbours: others(),
+    afterCommit: async (sha) => {
+      await deps.afterCommit(sha);
+      if (filed) return;
+      const made = entries.find((e) => !before.has(e.id) && e.feature && ownerOf(e.feature) === currentUser()?.id);
+      if (!made || !categories().categories.some((k) => k.id === folder)) return;
+      filed = true;
+      await moveRegions([made.id], folder);
+      pick({ kind: "region", id: made.id });
+    },
+  });
 }
 
 /* ── Change a region's id ── */
@@ -1186,20 +1423,23 @@ function duplicate(e: RegionEntry): void {
 }
 
 /**
- * "Combine regions": pick two or more regions; their areas, labels, colours and legends are
- * copied into one new region, opened in the editor unsaved. The originals stay as they are.
+ * Combine… (the selection bar): the ticked maps' areas, labels, colours and legends are copied into one new map,
+ * opened in the editor unsaved. The originals stay as they are. The dialog lists the ticked maps by name, already
+ * ticked (untick one to leave it out); the first one ticked sets the main colour.
  */
-export function openCombine(): void {
+export function openCombine(ids: readonly string[]): void {
   // A map with no parts (it only holds pins) has nothing to combine.
-  const usable = entries.filter((e) => e.feature && !e.problem && polygonsOf(e.feature.geometry).length).sort((a, b) => a.id.localeCompare(b.id));
+  const ticked = ids.map((id) => entries.find((e) => e.id === id)).filter((e): e is RegionEntry => !!e);
+  const usable = ticked.filter((e) => e.feature && !e.problem && polygonsOf(e.feature.geometry).length);
+  const left = ticked.filter((e) => !usable.includes(e));
   const m = modal("Combine maps", "combine-dlg");
   if (usable.length < 2) {
-    m.body.append(h("p", { textContent: "You need at least two maps to combine." }));
+    m.body.append(h("p", { textContent: "Tick at least two maps that have parts to combine them." }));
     m.foot.append(h("button", { type: "button", textContent: "OK", onclick: m.close }));
     return;
   }
   /** Ticked regions in the order they were ticked: the first one's colour and settings lead. */
-  const picked: RegionEntry[] = [];
+  const picked: RegionEntry[] = [...usable];
   const taken = new Set(entries.map((x) => x.id));
   let nameTouched = false;
   let base: RegionBase | null = null;
@@ -1214,18 +1454,6 @@ export function openCombine(): void {
   const togetherWhy = h("p", { className: "muted small combine-together" });
   const keepLinked = h("input", { type: "checkbox", checked: true, name: "keep-linked" });
   keepLinked.addEventListener("change", () => update());
-  // Search, creator filter and sorting work like the Regions list; regions sit in their folders.
-  const qIn = h("input", { type: "search", placeholder: "Name, id or creator", autocomplete: "off", ariaLabel: "Search maps", dataset: { role: "combine-search" } });
-  const whoSel = h("select", { ariaLabel: "Created by", dataset: { role: "combine-creator" } });
-  whoSel.append(
-    h("option", { value: "", textContent: "Anyone" }),
-    h("option", { value: "me", textContent: "Me" }),
-    ...creatorChoices(usable.map(filterable), currentUser()?.id).map(([id, name]) => h("option", { value: String(id), textContent: name })),
-  );
-  const sortSel = h("select", { ariaLabel: "Sort maps", dataset: { role: "combine-sort" } });
-  sortSel.append(...[["name", "Id"], ["updated", "Last updated"], ["created", "Newest first"], ["creator", "Creator"]].map(([v, t]) => h("option", { value: v, textContent: t })));
-  const closed = new Set<string>();
-  const list = h("div", { className: "combine-list" });
 
   const row = (e: RegionEntry): HTMLElement => {
     const p = e.feature!.properties;
@@ -1236,39 +1464,9 @@ export function openCombine(): void {
       if (!box.checked && i >= 0) picked.splice(i, 1);
       update();
     });
-    return h("label", { className: "check" }, box, swatch(safeColor(p.color)), h("span", { textContent: e.id }), h("span", { className: "muted small", textContent: ` slot ${p.slot} · base map ${p.map}` }));
+    return h("label", { className: "check" }, box, thumbOf(e), h("span", { textContent: regionTitle(e) }), h("span", { className: "muted small", textContent: ` ${e.id} · slot ${p.slot} · base map ${p.map}` }));
   };
-
-  function renderList(): void {
-    const q = qIn.value.trim().toLowerCase();
-    const whoId = creatorId(whoSel.value, currentUser()?.id);
-    const shown = usable
-      .filter((e) => whoId == null || ownerOf(e.feature!) === whoId)
-      .filter((e) => matchesQuery(q, filterable(e)))
-      .sort((a, b) => compareBy(sortSel.value, filterable(a), filterable(b)));
-    const filtering = !!(q || whoId != null);
-    const group = (id: string, title: string, members: HTMLElement[], kids: HTMLElement[], total: number): HTMLElement => {
-      const d = h("details", { className: "combine-folder", dataset: { category: id } });
-      d.open = filtering || !closed.has(id);
-      d.addEventListener("toggle", () => {
-        if (filtering) return;
-        if (d.open) closed.delete(id);
-        else closed.add(id);
-      });
-      d.append(h("summary", {}, `${title} `, h("span", { className: "muted small", textContent: `(${total})` })), ...kids, ...members);
-      return d;
-    };
-    let out: HTMLElement[];
-    if (!shown.length) out = [h("p", { className: "muted small", textContent: "No maps match." })];
-    else if (!categories().categories.length) out = shown.map(row);
-    else out = folderNodes(shown, filtering, ({ id, title, members, kids, total }) => group(id, title, members.map(row), kids, total));
-    list.replaceChildren(...out);
-  }
-  qIn.addEventListener("input", renderList);
-  whoSel.addEventListener("change", renderList);
-  sortSel.addEventListener("change", renderList);
-  const filterRow = h("div", { className: "row combine-tools" }, h("label", { className: "grow" }, "Search ", qIn), h("label", {}, "Created by ", whoSel), h("label", {}, "Sort ", sortSel));
-  renderList();
+  const list = h("div", { className: "combine-list" }, ...usable.map(row));
 
   function update(): void {
     const sources = picked.map((e) => e.feature!);
@@ -1347,10 +1545,10 @@ export function openCombine(): void {
     h("p", {
       className: "small",
       textContent:
-        "Tick the maps to combine. Combine makes one new map from them, which opens in the editor for you to check and save. Kept linked, it stays made of the originals: editing it edits them and editing them changes it. Unlinked, it's a separate copy. Edit together just opens the maps in one editor without making anything new. The first map you tick sets the main colour.",
+        "Combine makes one new map from these, which opens in the editor for you to check and save. Kept linked, it stays made of the originals: editing it edits them and editing them changes it. Unlinked, it's a separate copy. Edit together just opens the maps in one editor without making anything new. The first map sets the main colour.",
     }),
-    filterRow,
     list,
+    ...(left.length ? [h("p", { className: "muted small", textContent: `Left out: ${left.map(regionTitle).join(", ")} (no parts to combine).` })] : []),
     h("label", {}, "New map name ", nameIn),
     idNote,
     h(
@@ -1554,24 +1752,30 @@ export const regionFeatures = (): RegionFeature[] => entries.flatMap((e) => (e.f
 
 /* ── Bulk actions: tick several region cards, then move, recolour or delete them together ── */
 
+/*
+ * One way to select: every row has a checkbox (shown on hover, keyboard focus, or a long press on touch). Ticking one
+ * opens the selection bar; Done (or Esc, or unticking the last one) closes it. While maps are ticked a click on a row
+ * ticks it too, and the folders get a box that ticks everything in them.
+ */
 const sel = new Selection();
 let bar: ReturnType<typeof selectionBar> | undefined;
-const refreshSelection = (): void => {
+/** After a tick: the boxes and the bar follow. Starting or ending a selection draws the list again (folder boxes, row clicks). */
+const selChanged = (): void => {
+  const was = sel.on;
+  sel.on = sel.ids.size > 0;
+  if (was !== sel.on) return renderRegions();
   refreshBoxes($("#regions"), sel);
   bar?.update();
 };
-/** The ids of the region cards on screen, top to bottom (for "select all shown" and shift+click ranges). */
-const domOrder = screenOrder(() => document, "#r-tree .rrow[data-region]:not(.broken)", "region");
+const clearSelection = (): void => {
+  sel.setMode(false);
+  renderRegions();
+};
+/** The ids of the maps on screen, top to bottom, in the view that is showing (for "select all shown" and shift+click ranges). */
+const domOrder = (): string[] => screenOrder(() => document, viewMode() === "grid" ? "#r-grid .r-tile[data-region]:not(.broken)" : "#r-tree .rrow[data-region]:not(.broken)", "region")();
 const byIds = (ids: string[]): RegionEntry[] => entriesFor(ids, (id) => entries.find((x) => x.id === id));
 const perCommit = (): number => regionsPerCommit(!!currentUser()?.owner);
 const nameOf = (part: RegionEntry[]) => nameOfMany(part, "map", (e) => e.id);
-
-function setSelecting(on: boolean): void {
-  sel.setMode(on);
-  const b = $("#r-select");
-  b.setAttribute("aria-pressed", String(on));
-  renderRegions();
-}
 
 const hex6 = (c: string) => (/^#[0-9a-f]{3}$/i.test(c) ? `#${[...c.slice(1)].map((x) => x + x).join("")}` : c).toLowerCase();
 /** `f` saved now by the person (updatedBy, updated). `fillCreator`: the repository owner saving a region from before owners existed becomes its creator. */
@@ -1624,6 +1828,8 @@ async function saveName(e: RegionEntry, name: string): Promise<void> {
 }
 
 const bulkWhy = {
+  combine: (ids: string[]) => (!can("regions") ? "You don't have permission to create maps." : byIds(ids).filter((e) => !e.problem && polygonsOf(e.feature!.geometry).length).length < 2 ? "Tick at least two maps that have parts." : ""),
+  together: (ids: string[]) => togetherProblem(byIds(ids)),
   move: () => (!can("regions") ? "You don't have permission to create maps." : categories().categories.length ? "" : "There are no folders yet: add one with + Folder first."),
   colour: (ids: string[]) =>
     blockedList("map", "change the colour of", ids.filter((id) => { const f = byIds([id])[0]?.feature; return !f || !!f.properties.linked || !canEdit(f); })),
@@ -1707,36 +1913,47 @@ export function initRegions(d: RegionsDeps): void {
     sel,
     "map",
     [
-      { text: "Move to folder…", action: "bulk-move", why: bulkWhy.move, run: bulkMove },
-      { text: "Change colour…", action: "bulk-colour", why: bulkWhy.colour, run: bulkColour },
+      { text: "Move to…", action: "bulk-move", why: bulkWhy.move, run: bulkMove },
+      { text: "Recolour…", action: "bulk-colour", why: bulkWhy.colour, run: bulkColour },
+      // Both open something of their own (the Combine dialog, the editor), so the ticks are let go.
+      { text: "Combine…", action: "bulk-combine", why: bulkWhy.combine, run: (ids) => (clearSelection(), openCombine(ids)) },
+      { text: "Edit together", action: "bulk-together", why: bulkWhy.together, run: (ids) => (clearSelection(), editTogether(byIds(ids))) },
       { text: "Delete…", action: "bulk-delete", why: bulkWhy.delete, run: bulkDelete, danger: true },
     ],
     domOrder,
-    refreshSelection,
-    () => setSelecting(false),
+    selChanged,
+    clearSelection,
   );
   document.body.append(bar.el);
-  $("#r-select").addEventListener("click", () => setSelecting(!sel.on));
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && sel.on && !document.querySelector("dialog[open]") && !ev.defaultPrevented) setSelecting(false);
+    if (ev.key === "Escape" && sel.on && !document.querySelector("dialog[open], [popover]:popover-open") && !ev.defaultPrevented) clearSelection();
   });
-  // A region row: while selecting, a click ticks it; otherwise it shows the region in the inspector (a second click closes it).
-  $("#r-tree").addEventListener("click", (ev) => {
+  const editById = (id: string) => {
+    const e = entries.find((x) => x.id === id);
+    if (e?.feature && canEdit(e.feature) && !regionWhy(e, e.feature).noEdit) edit(e);
+    else pickFromAddress(id, false);
+  };
+  // A map's row or tile: while maps are ticked a click ticks it; otherwise it shows the map in the pane, and a double click edits it.
+  const onClick = (ev: MouseEvent) => {
     const t = ev.target as HTMLElement;
-    const c = t.closest<HTMLElement>(".rrow[data-region]");
-    if (!c || t.closest("input, select, label, a, [popover]")) return;
+    const c = t.closest<HTMLElement>(".rrow[data-region], .r-tile[data-region]");
+    if (endsLongPress() || !c || t.closest("input, select, label, a, [popover], .rrow-acts")) return;
     const id = c.dataset.region ?? "";
     if (sel.on) {
       if (c.classList.contains("broken")) return;
       sel.toggle(id);
-      refreshSelection();
-      return;
+      return selChanged();
     }
-    const on = picked?.kind === "region" && picked.id === id;
-    pick(on ? null : { kind: "region", id }, !on);
-  });
+    if (ev.detail >= 2) return editById(id);
+    pick({ kind: "region", id }, true);
+  };
+  const keys = { edit: editById, fold: (el: HTMLElement, open: boolean) => el.classList.contains("closed") === open && toggleFolder(el.dataset.category ?? "", el), tick: (id: string) => (sel.toggle(id, true), selChanged()) };
+  for (const root of [$("#r-tree"), $("#r-grid")]) {
+    root.addEventListener("click", onClick);
+    listKeys(root, keys);
+  }
   $("#r-collapse").addEventListener("click", collapseAll);
-  // Escape closes the inspector sheet (phones and tablets) when nothing else is open.
+  // Escape closes the pane's sheet (phones and tablets) when nothing else is open.
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape" || ev.defaultPrevented || sel.on || !picked || document.querySelector("dialog[open], [popover]:popover-open") || $("#tab-regions").hidden) return;
     if (window.matchMedia("(max-width: 860px)").matches) pick(null);
@@ -1746,9 +1963,9 @@ export function initRegions(d: RegionsDeps): void {
   ui.slot().addEventListener("change", renderRegions);
   ui.sort().addEventListener("change", renderRegions);
   ui.creator().addEventListener("change", renderRegions);
-  $("#r-combine").addEventListener("click", openCombine);
+  initToolbar(renderRegions);
   $("#r-new-category").addEventListener("click", () => newCategory());
-  $("#r-trash").addEventListener("click", () => openTrash({ gh: d.gh(), act: d.act }));
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#regions-empty .r-new")) b.addEventListener("click", () => $<HTMLButtonElement>("#r-new")?.click());
   // Region rows can be dragged onto a folder (one listener for all rows: the list is rebuilt on every change).
   const list = $("#r-tree");
   list.addEventListener("dragstart", (ev) => {
@@ -1758,6 +1975,6 @@ export function initRegions(d: RegionsDeps): void {
     ev.dataTransfer?.setData("text/plain", `region:${card.dataset.region}`);
   });
   list.addEventListener("dragend", () => void (dragging = null));
+  followAddress({ pick: pickFromAddress, picked: () => (picked?.kind === "region" ? picked.id : null) });
   initCategories({ gh: d.gh, render: renderRegions, regionOwner: (id) => { const e = entries.find((x) => x.id === id); return e ? (e.feature ? ownerOf(e.feature) : OWNER_ID) : null; }, regionIds: () => new Set(entries.map((e) => e.id)) });
-  for (const b of document.querySelectorAll<HTMLButtonElement>(".r-new")) b.addEventListener("click", () => newRegion($<HTMLSelectElement>("#r-new-slot").value));
 }
