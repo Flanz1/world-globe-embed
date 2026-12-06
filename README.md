@@ -38,6 +38,7 @@ Query parameters override the slot's defaults:
 | `theme` | `auto` / `dark` / `light` | Colours of the buttons, legend and cards. `auto` (the default) follows the reader's light/dark setting, or the Obsidian theme itself with the publish.js snippet in [docs/obsidian-theme.md](docs/obsidian-theme.md) |
 | `accent`, `panel`, `text` | hex colour like `%23c9a94e` | Override the UI's accent, panel and text colours |
 | `inset` | `0` / `1` | The locator inset: a small globe in the top-right corner showing where the view is on the planet. On by default for region embeds (`region=`, `regions=`), off for plain slot embeds; `1` turns it on for any embed (it then shows once the view is zoomed in), `0` off. See [Locator inset](#locator-inset) |
+| `routes` | `1` / `0` / kinds like `road,river` | Draw the slot's routes: all of them, none, or only those kinds (see [Routes](#routes)). `pins=<pin map>` also draws that pin map's routes |
 | `year` | a whole year, e.g. `1250` or `-40` | The year shown at load (the slot's timeline year otherwise); see [Dates, eras and the year slider](#dates-eras-and-the-year-slider) |
 | `timeline` | `0` / `1` | `0` hides the year slider (the year still applies); `1` shows it even when nothing shown is dated |
 
@@ -199,6 +200,18 @@ A pin marks one place (a city, a ruin, a battle site, a port…) on a slot's map
 **Pin maps and folders.** A pin map is a named set of pins on one slot, such as “Holy sites” or “Battles”, that an embed can show by itself. In the Pins tab press **+ Pin map**, name it, then choose it in a pin's form. Pin maps sit in **folders** that nest like the Regions tab's (**+ Folder**, **+ Subfolder**, Move, Rename, ↑ ↓, Delete); a pin map's own buttons are Embed code…, Move (into a folder), Rename and Delete (its pins stay, they just stop being in it). Pins in no pin map are listed under “Not in a pin map”. Folders and pin maps have no owner: *Create regions* is enough to add, rename, move and delete any of them. They are saved in `content/pinmaps.json` (checked against `schema/pinmaps.schema.json`). To show pin maps on a region, open it in the editor and tick them under **Show pin maps on this region**; the same pin map can be on several regions.
 
 **How pins are stored.** Each pin is a GeoJSON Point Feature in `content/pins/<id>.json`, checked against `schema/pin.schema.json` by `npm run validate` and in CI. Coordinates are `[longitude, latitude]` in the map image's own frame, exactly like regions, so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The build bundles each slot's pins into `pins/<slot>.json` (without who placed them), which embeds fetch only when `?pins=` is given. At most 2,000 pins per slot; links must be `https://`. `properties.from` and `properties.to` are optional years, as for regions.
+
+## Routes
+
+A route is a line on a slot's map: a road, a trade route, a river, a sea lane, an army's march or a pilgrim path. Embeds draw routes above the regions and below the pins, on the globe and on the flat map, each leg as a great circle (so long routes bend on the flat map the way they run on the globe) and redrawn sharp at every zoom. Each kind has its own look: roads solid, trade routes dashed, rivers blue and thicker, sea lanes dotted, army marches with arrowheads in the direction of the march, pilgrim paths dash-dot; a route can have its own colour instead. Hover a route (or Tab to it) for its name; click it (or press Enter) for a card with its kind, its length in km and miles (from the slot's world radius), how long it takes at the slot's travel speeds, a short description and an **Open note** button. A **Routes** panel in the legend switches kinds on and off.
+
+**Showing routes.** Routes are off unless the embed asks: `?routes=1` draws every route of the slot, `?routes=road,river` only those kinds (`road`, `trade`, `river`, `sea`, `march`, `pilgrimage`, `other`), `?routes=0` none. Routes are sorted into the same **pin maps** as pins, so `?pins=trade-routes` shows that pin map's routes along with its pins, and a region that includes pin maps shows their routes too. `?pins=1` alone doesn't draw routes. Embeds that don't ask for routes (or whose slot has none) never download the route file or the route code.
+
+**Drawing routes.** In the **Pins** tab, press **Draw a route** and click the map to add points; double-click or press Enter to finish, Backspace removes the last point, Esc cancels. Points clicked next to a pin land exactly on it (**Snap to pins**, on by default). Then drag a point to move it, drag the small dot halfway along a leg to add a point there, and Alt+click or right-click a point to delete it; **+ Section** draws another separate line into the same route (a road broken by a ferry). Give it a name, a kind, an optional pin map, colour, description (up to 300 characters) and https link, then **Save route**: one commit that changes only `content/routes/<id>.json`. Routes are listed in the Pins tab under their pin map; open one to edit it, copy its **Embed code…** or **Delete route** (it goes to Recently deleted like regions and pins). Permissions are the pins': *Create regions* draws routes and edits or deletes your own; *Edit others' regions* edits anyone's; *Delete others' regions* deletes anyone's.
+
+**Dates.** A route can have **From** and **Until** years in its form, like pins and regions (see [Dates, eras and the year slider](#dates-eras-and-the-year-slider)): in a slot with a timeline it shows only in those years, and the year slider moves it in and out.
+
+**How routes are stored.** Each route is a GeoJSON LineString (or MultiLineString, one line per section) Feature in `content/routes/<id>.json`, checked against `schema/route.schema.json` by `npm run validate`, in CI and by the admin API. Coordinates are `[longitude, latitude]` in the map image's frame like pins and regions; a leg takes the short way round, so a route can cross the ±180° edge. At most 2,000 points per route and 500 routes per slot. The build bundles each slot's routes into `routes/<slot>.json` (without who drew them).
 
 ## How to change the map (no coding needed)
 
@@ -378,13 +391,14 @@ content/
   maps/<map-id>.json    map metadata (written by process-maps)
   regions/<id>.json     region outlines (GeoJSON Features, written by the admin editor)
   pins/<id>.json        map pins (one GeoJSON Point per file, written by the Pins tab)
-  pinmaps.json          pin maps and their folders
+  routes/<id>.json      routes (one GeoJSON LineString or MultiLineString per file, drawn in the Pins tab)
+  pinmaps.json          pin maps and their folders (of pins and routes)
   categories.json       region folders (admin only)
   access.json           who may use the admin page and what they may do
   incoming/             drop new images here
 public/maps/<map-id>/   processed WebPs: <hash>-1024.webp, -2048, -4096, -8192, tiles <hash>-16384-<col>-<row>.webp, -32768-…, and the coast file (written by process-maps)
 schema/                 JSON schemas for every content file
-src/viewer/             the embed: boot.ts (tiny inline script), globe.ts (Three.js, loaded with import()), flat.ts (2D, no Three.js), pins, ruler
+src/viewer/             the embed: boot.ts (tiny inline script), globe.ts (Three.js, loaded with import()), flat.ts (2D, no Three.js), pins, routes, ruler
 src/shared/             code used by the viewer, admin page, Worker and build: geometry, region painting, access rules, page template
 src/admin/              the admin page (admin/index.html is the page); editor/ is the region editor
 worker/                 the admin API (Cloudflare Worker): sign-in, permission checks, the only writer to the repo
