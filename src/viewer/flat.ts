@@ -454,6 +454,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   }, zoomToPins, (id) => visible.hidden.has(id));
   const labels = R ? makeLabels(stage) : null;
   const regionKey = R ? makeLegend(stage) : null;
+  regionKey?.onLayout(schedule);
   // The legend opening, collapsing or resizing changes what labels must stay clear of: lay them out again.
   const keyBox = stage.querySelector(".rstack");
   if (keyBox) new ResizeObserver(() => schedule()).observe(keyBox);

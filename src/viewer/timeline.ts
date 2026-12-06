@@ -1,6 +1,6 @@
 /**
  * The embed's year, shared by the globe and flat viewers: what is shown is filtered to the items that exist in it
- * (shared/timeline.ts activeAt), a region with eras shows the era of that year, and a slider in the left stack lets
+ * (shared/timeline.ts activeAt), a region with eras shows the era of that year, and a slider at the bottom centre lets
  * readers change it. The boot script picks the start year (?year=, else the slot timeline's; null: no filtering).
  *
  * The region painters (region-ui.ts makeVisibility, common.ts layerSwitches) and the pins (pins.ts) read `currentYear()`
@@ -12,7 +12,6 @@ import { changeYears, formatYear, hasDates, nextChange, prevChange, type Dated, 
 import { eraAt } from "../shared/eras.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import type { RegionContext } from "./contract.ts";
-import { leftStack } from "./stack.ts";
 
 type Listener = (year: number) => void;
 
@@ -139,7 +138,7 @@ function paint(): void {
 }
 
 const CSS = `
-.wtl{order:-1;box-sizing:border-box;width:min(240px,100%);padding:6px 10px 8px;border-radius:10px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);color:var(--wge-on);font:12px/1.3 system-ui,sans-serif}
+.wtl{position:absolute;left:50%;bottom:8px;z-index:2;transform:translateX(-50%);box-sizing:border-box;width:min(240px,calc(100% - 136px));padding:6px 10px 8px;border-radius:10px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);color:var(--wge-on);font:12px/1.3 system-ui,sans-serif}
 .wtl[hidden]{display:none}
 .wtl-row{display:flex;align-items:center;gap:4px}
 .wtl-year{flex:1;min-width:0;text-align:center;font:600 15px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -212,6 +211,9 @@ function build(stage: HTMLElement, t: SlotTimeline): NonNullable<typeof ui> {
   for (const ev of ["pointerdown", "focusin"] as const) box.addEventListener(ev, touch);
   // Drags and the wheel on the slider shouldn't reach the map under it.
   for (const ev of ["pointerdown", "wheel"] as const) box.addEventListener(ev, (e) => e.stopPropagation());
-  leftStack(stage).append(box);
+  // Bottom centre, clear of the corner buttons' column on both sides (and the hint and part card rise above it: --wge-tl).
+  stage.append(box);
+  const root = document.documentElement.style;
+  new ResizeObserver(() => (box.hidden ? root.removeProperty("--wge-tl") : root.setProperty("--wge-tl", `${box.offsetHeight + 8}px`))).observe(box);
   return { box, input, out, prev, next, ticks: tickBox };
 }
