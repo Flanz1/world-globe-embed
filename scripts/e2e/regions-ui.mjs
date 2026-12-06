@@ -82,6 +82,11 @@ export async function openPartRow(page, row) {
   await r.locator('[data-act="part-more"]').click();
 }
 
+/** Selects part `row` the way a person does: a click on its row in the Parts list (on the number badge, not the label field). */
+export async function selectPartRow(page, row) {
+  await page.click(`dialog.editor .ed-part-row[data-row="${row}"] .ed-badge`);
+}
+
 /** Clicks part `row`'s action button `act` (opens its second line first). */
 export async function partAct(page, row, act) {
   await openPartRow(page, row);
