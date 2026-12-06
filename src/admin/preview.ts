@@ -5,6 +5,8 @@
 import type { PreviewMessage } from "../viewer/contract.ts";
 import type { MapMeta, Slot, TravelSpeed, ViewMode } from "../shared/types.ts";
 import { DEFAULT_VIEW } from "../shared/types.ts";
+import type { SlotTimeline } from "../shared/timeline.ts";
+import { timelineFields } from "./dates.ts";
 import { EARTH_RADIUS_KM, KM_PER_MI, MAX_KM_PER_DAY, MAX_RADIUS_KM, MIN_KM_PER_DAY, MIN_RADIUS_KM, TRAVEL_PRESETS, cleanTravel, formatLength, validKmPerDay, validRadius, type DistUnit } from "../shared/measure.ts";
 
 export interface PreviewOptions {
@@ -15,7 +17,7 @@ export interface PreviewOptions {
   /** Map to show first (defaults to the slot's map). */
   mapId: string;
   /** Called with the fields to write into the slot. */
-  onSave?: (patch: { map: string; view: ViewMode; north: number; south: number; pole: string; shift: number; radius: number; travel: TravelSpeed[] }) => void;
+  onSave?: (patch: { map: string; view: ViewMode; north: number; south: number; pole: string; shift: number; radius: number; travel: TravelSpeed[]; timeline: SlotTimeline | null }) => void;
 }
 
 const SITE = new URL("../", location.href);
@@ -70,6 +72,8 @@ export function radiusKm(text: string, unit: DistUnit): number {
 
 const travelBox = $<HTMLFieldSetElement>("pv-travel");
 const travelHint = $<HTMLSpanElement>("pv-travel-hint");
+// The year slider (src/admin/dates.ts): built here, after the travel speeds.
+const timelineUi = timelineFields(travelBox, () => describeRadius());
 const TRAVEL_ROWS = [
   ...TRAVEL_PRESETS.map((t) => ({ ...t, on: $<HTMLInputElement>(`pv-tr-${t.id}`), km: $<HTMLInputElement>(`pv-tr-${t.id}-km`), name: null as HTMLInputElement | null })),
   { id: "custom", label: "Custom", kmPerDay: 50, on: $<HTMLInputElement>("pv-tr-custom"), km: $<HTMLInputElement>("pv-tr-custom-km"), name: $<HTMLInputElement>("pv-tr-custom-name") },
@@ -128,7 +132,7 @@ function describeRadius(): void {
     : badTravel
       ? `Give each ticked speed a name and between ${MIN_KM_PER_DAY} and ${MAX_KM_PER_DAY.toLocaleString()} km per day.`
       : "Readers pick one on the ruler and see the travel time for the distance they measure.";
-  save.disabled = Number.isNaN(r) || badTravel;
+  save.disabled = Number.isNaN(r) || badTravel || !!timelineUi.value().problem;
 }
 
 function describe(): void {
@@ -225,7 +229,7 @@ fit.addEventListener("click", () => {
 save.addEventListener("click", () => {
   if (!current?.onSave) return;
   const v = values();
-  current.onSave({ map: mapSel.value, view, north: v.north, south: v.south, pole: v.pole, shift: v.shift, radius: v.radius, travel: v.travel });
+  current.onSave({ map: mapSel.value, view, north: v.north, south: v.south, pole: v.pole, shift: v.shift, radius: v.radius, travel: v.travel, timeline: timelineUi.value().timeline });
   dialog.close();
 });
 
@@ -242,13 +246,14 @@ export function openPreview(opts: PreviewOptions): void {
   radiusUnit.value = "km";
   radius.value = s.radius ? String(s.radius) : "";
   setTravel(s.travel);
+  timelineUi.set(s.timeline);
   grid.checked = s.grid ?? false;
   view = s.view === "flat" ? "flat" : "globe";
   showView();
   $("pv-title").textContent = opts.slug ? `Preview: ${opts.slug}` : "Preview";
   save.hidden = !opts.slug;
   note.textContent = opts.slug
-    ? "Saving commits the map, default view, padding, prime meridian and world size to this slot. Drag and zoom here don't change the embed's starting view."
+    ? "Saving commits the map, default view, padding, prime meridian, world size and timeline to this slot. Drag and zoom here don't change the embed's starting view."
     : "Maps show up here once they're deployed.";
   load();
   dialog.showModal();

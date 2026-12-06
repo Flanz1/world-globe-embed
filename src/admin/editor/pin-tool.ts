@@ -1,10 +1,11 @@
 /**
  * The region editor's Pin tool: a toggle in the toolbar. While it is on, click the map to drop a pin, click a pin to
  * edit it, drag a pin to move it, drag empty map to pan. A small popover (a bottom sheet on phones) holds the pin's
- * form: name, kind, pin map (or a new one), description and link. Pins save on their own, one commit each, through the
- * Pins tab's save code; they are not part of the region's Save or its undo history.
+ * form: name, kind, what it belongs to (this map by default, else a pin map, a new pin map or just the slot), colour,
+ * description and link. Pins save on their own, one commit each, through the Pins tab's save code; they are not part of
+ * the region's Save or its undo history. A map that has never been saved has no id yet, so pins can't be placed on it.
  */
-import { h } from "../dom.ts";
+import { h, switchRow } from "../dom.ts";
 import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
 import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, isPinKind, kindInfo, type PinFeature, type PinKind } from "../../shared/pins.ts";
@@ -21,6 +22,12 @@ export interface PinToolOptions {
   slot: string;
   /** The slot's map id (saved in each pin). */
   mapId: string;
+  /** The open map (region) new pins belong to, or why pins can't be placed on it yet (it was never saved). */
+  home: () => { id: string; name: string } | { why: string };
+  /** Shows why a pin can't be placed (the editor's message line). */
+  refuse: (why: string) => void;
+  /** A pin was saved or deleted from here. */
+  onSaved?: () => void;
   /** Canvas CSS pixels of a pointer event. */
   local: (e: PointerEvent) => { x: number; y: number };
   /** Longitude and latitude at canvas CSS pixels. */
@@ -48,11 +55,18 @@ export interface PinTool {
   escape: () => boolean;
   /** Puts the popover beside its pin (call after the view changed). */
   reposition: () => void;
+  /** Turns the tool on and opens a saved pin's form (the Pins list in the side panel). */
+  edit: (f: PinFeature) => Promise<void>;
 }
 
-/** The kind and pin map of the last pin, so placing several in a row doesn't mean choosing them each time. */
+/** "Belongs to" values that aren't a pin map's id: this map, another map (`region:<id>`), a new pin map; "" is the slot only. */
+const THIS = "__this";
+const OTHER = "region:";
+const NEW = "__new";
+
+/** The kind and "Belongs to" of the last pin, so placing several in a row doesn't mean choosing them each time. */
 let lastKind: PinKind = "city";
-let lastPinMap = "";
+let lastBelongs = THIS;
 
 export function createPinTool(o: PinToolOptions): PinTool {
   let on = false;
@@ -96,9 +110,13 @@ export function createPinTool(o: PinToolOptions): PinTool {
     if (draft && draft.id === f?.id && !isNew && f) return;
     if (!(await okToLeave())) return;
     isNew = !f;
+    const home = o.home();
+    const belongs = lastBelongs === THIS
+      ? "id" in home ? { region: home.id } : {}
+      : lastBelongs && mapsOfSlot(pinMaps(), o.slot).some((m) => m.id === lastBelongs) ? { pinMap: lastBelongs } : {};
     draft = f
       ? structuredClone(f)
-      : { $schema: "../../schema/pin.schema.json", type: "Feature", id: "", properties: { slot: o.slot, map: o.mapId, name: "", kind: lastKind, ...(lastPinMap && mapsOfSlot(pinMaps(), o.slot).some((m) => m.id === lastPinMap) ? { pinMap: lastPinMap } : {}) }, geometry: { type: "Point", coordinates: at! } };
+      : { $schema: "../../schema/pin.schema.json", type: "Feature", id: "", properties: { slot: o.slot, map: o.mapId, name: "", kind: lastKind, ...belongs }, geometry: { type: "Point", coordinates: at! } };
     snapshot = state(draft);
     o.pins.setDraft(draft);
     render();
@@ -163,14 +181,22 @@ export function createPinTool(o: PinToolOptions): PinTool {
       }),
     );
     const maps = mapsOfSlot(pinMaps(), o.slot);
-    const NEW = "__new";
+    const home = o.home();
+    const homeId = "id" in home ? home.id : null;
+    /** What the select shows for the pin as it is now. */
+    const current = (): string => (p.region ? (p.region === homeId ? THIS : OTHER + p.region) : p.pinMap ?? "");
     const pinMap = h(
       "select",
-      { disabled: !ok, ariaLabel: "Pin map", name: "pin-map" },
-      h("option", { value: "", textContent: "No pin map" }),
-      ...maps.map((m) => h("option", { value: m.id, textContent: m.name, selected: m.id === p.pinMap })),
+      { disabled: !ok, ariaLabel: "Belongs to", name: "pin-map" },
+      h("option", { value: THIS, textContent: "This map", disabled: !homeId, title: homeId ? `${("name" in home && home.name) || homeId}: its embed shows this pin` : "Save the map first" }),
+      p.region && p.region !== homeId ? h("option", { value: OTHER + p.region, textContent: `Another map: ${p.region}` }) : null,
+      ...maps.map((m) => h("option", { value: m.id, textContent: `Pin map: ${m.name}` })),
+      h("option", { value: "", textContent: "None (slot only)" }),
       ...(ok && can("regions") ? [h("option", { value: NEW, textContent: "New pin map…" })] : []),
     );
+    pinMap.value = current();
+    const useColor = h("input", { type: "checkbox", checked: !!p.color, disabled: !ok, name: "pin-use-color", ariaLabel: "Use a custom colour" });
+    const color = h("input", { type: "color", value: p.color && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : kindInfo(p.kind).color, disabled: !ok || !p.color, name: "pin-color", ariaLabel: "Colour" });
     const desc = h("textarea", { rows: 2, maxLength: PIN_DESCRIPTION_MAX, value: p.description ?? "", disabled: !ok, ariaLabel: "Description", name: "pin-description" });
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the place's note)", autocomplete: "off", ariaLabel: "Link", name: "pin-link" });
     const err = h("p", { className: "error small", role: "alert" });
@@ -178,6 +204,9 @@ export function createPinTool(o: PinToolOptions): PinTool {
     const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete pin", dataset: { act: "pin-delete" } });
     const sync = () => {
       p.name = name.value;
+      color.disabled = !ok || !useColor.checked;
+      if (useColor.checked) p.color = color.value;
+      else delete p.color;
       const d = desc.value.trim();
       if (d) p.description = d;
       else delete p.description;
@@ -188,20 +217,26 @@ export function createPinTool(o: PinToolOptions): PinTool {
       save.disabled = !dirty();
       o.pins.setDraft(f);
     };
-    for (const c of [name, desc, link]) c.addEventListener("input", sync);
+    for (const c of [name, desc, link, useColor, color]) c.addEventListener("input", sync);
     pinMap.addEventListener("change", () => {
-      if (pinMap.value === NEW) {
-        pinMap.value = p.pinMap ?? "";
+      const v = pinMap.value;
+      if (v === NEW) {
+        pinMap.value = current();
         newMap(o.slot, null, (id) => {
           if (draft !== f) return;
+          delete p.region;
           p.pinMap = id;
           render();
           sync();
         });
         return;
       }
-      if (pinMap.value) p.pinMap = pinMap.value;
-      else delete p.pinMap;
+      // A pin belongs to a map or is in a pin map, never both.
+      delete p.region;
+      delete p.pinMap;
+      if (v === THIS && homeId) p.region = homeId;
+      else if (v.startsWith(OTHER)) p.region = v.slice(OTHER.length);
+      else if (v) p.pinMap = v;
       sync();
     });
     const cancel = h("button", { type: "button", className: "ghost", textContent: "Cancel", dataset: { act: "pin-close" } });
@@ -217,7 +252,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
         { className: "ed-pin-body" },
         h("label", {}, "Name", name),
         h("div", { className: "ed-pin-kindfield" }, kindLabel, kinds),
-        h("label", {}, "Pin map", pinMap),
+        h("label", {}, "Belongs to", pinMap),
+        h("div", { className: "ed-pin-color" }, switchRow("Custom colour", useColor), color),
         h("label", {}, `Description (optional)`, desc),
         h("label", {}, "Link to the note (optional)", link),
         coords,
@@ -252,9 +288,13 @@ export function createPinTool(o: PinToolOptions): PinTool {
     busy = false;
     if (why) return void (err.textContent = why);
     lastKind = isPinKind(f.properties.kind) ? f.properties.kind : lastKind;
-    lastPinMap = f.properties.pinMap ?? "";
+    const home = o.home();
+    if (f.properties.pinMap) lastBelongs = f.properties.pinMap;
+    else if (!f.properties.region) lastBelongs = "";
+    else if ("id" in home && f.properties.region === home.id) lastBelongs = THIS;
     closePopover();
     o.pins.refresh();
+    o.onSaved?.();
   }
 
   async function remove(err: HTMLElement): Promise<void> {
@@ -265,6 +305,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     if (why) return void (err.textContent = why);
     closePopover();
     o.pins.refresh();
+    o.onSaved?.();
   }
 
   /* ── The map ── */
@@ -365,6 +406,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
     gesture = null;
     if (g?.kind === "pin" && g.moved && draft && draft.id === g.id) reposition();
     if (g?.kind === "map" && !g.moved && e.type === "pointerup" && can("regions")) {
+      const home = o.home();
+      if ("why" in home) return o.refuse(home.why);
       let [lon, lat] = o.lonLat(g.x, g.y);
       lon = wrapLonHalfOpen(lon);
       lat = Math.max(-90, Math.min(90, lat));
@@ -397,6 +440,10 @@ export function createPinTool(o: PinToolOptions): PinTool {
     toggle,
     okToLeave,
     reposition,
+    edit: async (f) => {
+      if (!(await toggle(true))) return;
+      await open(f);
+    },
     escape: () => {
       if (!on) return false;
       if (draft) void okToLeave().then((go) => go && closePopover());
