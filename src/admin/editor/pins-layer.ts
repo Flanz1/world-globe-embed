@@ -3,7 +3,7 @@
  * region can be drawn with its places in view. The open map's own pins (those whose `region` is this region) are always
  * drawn at full strength; the slot's other pins are a dimmed backdrop behind a "Show other pins" switch in the "Other
  * regions" panel, remembered in this browser. Hovering a pin shows its name and kind; pins can be placed, edited, or
- * dragged here with the Pin tool (or changed in the Pins tab).
+ * dragged here with the Pin tool.
  */
 import { h, switchRow } from "../dom.ts";
 import { PIN_ICON_PATHS, inkFor } from "../../shared/pin-icons.ts";
@@ -75,7 +75,7 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
   const box = h("input", { type: "checkbox", checked: on, name: "ed-pins-show" });
   const info = h("span", { className: "muted small" });
   const row = switchRow(h("span", {}, "Show other pins", info), box, { className: "ed-ov-pins" });
-  row.title = "Show the pins of this slot's other maps, dimmed, on the editor map (this map's own pins always show; use the Pin tool or the Pins tab to edit them)";
+  row.title = "Show the pins of this slot's other maps, dimmed, on the editor map (this map's own pins always show; open their map and use the Pin tool to edit them)";
 
   let ready = false;
   function refresh(): void {

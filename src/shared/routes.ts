@@ -2,8 +2,9 @@
  * Routes: lines on a slot's map (roads, trade routes, rivers, sea lanes, army marches, pilgrim paths). One file per
  * route in content/routes/<id>.json, a GeoJSON LineString or MultiLineString Feature in the map image's own lon/lat
  * frame, like pins and regions. Each edge takes the shorter way round (so a line can cross the ±180° edge) and is
- * drawn as a great circle on the globe. The build bundles each slot's routes into routes/<slot>.json, which embeds
- * fetch only when asked (?routes=1, ?routes=river, or ?pins=<pin map> for that pin map's routes).
+ * drawn as a great circle on the globe. Every route belongs to one map (a region file, `region`), like a pin: that map's
+ * embed shows it, and so do the embeds that have the map in a layer group. The build bundles each slot's routes into
+ * routes/<slot>.json, which embeds fetch only when they show some (a map's own, ?pins=<map id>, ?routes=1, ?routes=river).
  *
  * No DOM here: the admin API checks a route's size with `routeShapeProblem` (via access.ts), the build bundles them,
  * and the embed and the admin page both draw them with `lineStyle`.
@@ -82,8 +83,8 @@ export interface RouteFeature {
     map: string;
     name: string;
     kind: RouteKind;
-    /** The pin map (content/pinmaps.json) this route belongs to, if any: ?pins=<pin map> shows it with the pins. */
-    pinMap?: string;
+    /** The map (a region file, content/regions/<id>.json, which may have no parts) this route belongs to: that map's embed shows it by default. Every route has one. */
+    region: string;
     color?: string;
     description?: string;
     link?: string;
@@ -137,7 +138,7 @@ export function checkRoute(f: RouteFeature, where = `route "${f.id}"`): string[]
   const out: string[] = [];
   const p = f.properties;
   if (!text(p.name, ROUTE_NAME_MAX) || !p.name.trim()) out.push(`${where}: the name must be 1–${ROUTE_NAME_MAX} characters of plain text`);
-  if (p.pinMap !== undefined && !ROUTE_ID.test(p.pinMap)) out.push(`${where}: the pin map must be an id of lowercase letters, digits and dashes`);
+  if (typeof p.region !== "string" || !ROUTE_ID.test(p.region)) out.push(`${where}: the route must belong to a map (\`region\`: an id of lowercase letters, digits and dashes)`);
   if (p.description !== undefined && !(typeof p.description === "string" && p.description.length <= ROUTE_DESCRIPTION_MAX)) out.push(`${where}: the description is too long`);
   if (p.link !== undefined && safeLink(p.link) === null) out.push(`${where}: the link must be a full https:// address`);
   out.push(...checkDates(p, where));
@@ -153,7 +154,8 @@ export interface RouteData {
   kind: RouteKind;
   /** Its sections, [lon, lat] in the map image's frame. */
   lines: Position[][];
-  pinMap?: string;
+  /** The map it belongs to. */
+  region?: string;
   color?: string;
   description?: string;
   link?: string;
@@ -168,7 +170,7 @@ export function routeData(f: RouteFeature): RouteData {
     name: p.name,
     kind: p.kind,
     lines: linesOf(f.geometry).map((l) => l.map(([x, y]) => [round(x), round(y)] as Position)),
-    ...(p.pinMap ? { pinMap: p.pinMap } : {}),
+    ...(p.region ? { region: p.region } : {}),
     ...(p.color ? { color: p.color } : {}),
     ...(p.description ? { description: p.description } : {}),
     ...(p.link ? { link: p.link } : {}),
@@ -177,31 +179,35 @@ export function routeData(f: RouteFeature): RouteData {
   };
 }
 
-/** What an embed reads from routes/<slot>.json. */
+/** What an embed reads from routes/<slot>.json: the routes and the names of the maps they belong to. */
 export interface RoutesFile {
   routes: RouteData[];
-  maps: { id: string; name: string }[];
+  regions: { id: string; name: string }[];
 }
 
-/** The body of routes/<slot>.json, minified and without who drew what. Stable order (by id). */
-export function routesJson(routes: readonly RouteFeature[], maps: readonly { id: string; name: string }[] = []): string {
+/** The body of routes/<slot>.json, minified and without who drew what. Stable order (by id). `names`: a map's name, for the cards. */
+export function routesJson(routes: readonly RouteFeature[], names: (id: string) => string | undefined = () => undefined): string {
   const sorted = [...routes].sort((a, b) => a.id.localeCompare(b.id));
   if (sorted.length > MAX_ROUTES_PER_SLOT) throw new Error(`a slot can show at most ${MAX_ROUTES_PER_SLOT} routes`);
-  const used = new Set(sorted.map((r) => r.properties.pinMap));
-  return JSON.stringify({ routes: sorted.map(routeData), maps: maps.filter((m) => used.has(m.id)).map((m) => ({ id: m.id, name: m.name })) });
+  const used = [...new Set(sorted.map((r) => r.properties.region).filter((x): x is string => !!x))].sort();
+  const regions = used.flatMap((id) => {
+    const name = names(id)?.trim().slice(0, 60);
+    return name ? [{ id, name }] : [];
+  });
+  return JSON.stringify({ routes: sorted.map(routeData), regions });
 }
 
 /** What the slot page inlines about its routes, so an embed knows whether ?routes= / ?pins= could show any before fetching. */
 export interface RouteSummary {
   /** Kinds present. */
   k: string[];
-  /** Pin maps that have routes. */
+  /** Maps (region ids) that have routes. */
   m: string[];
 }
 export function routeSummary(routes: readonly RouteFeature[]): RouteSummary | undefined {
   if (!routes.length) return undefined;
   const k = KIND_IDS.filter((id) => routes.some((r) => r.properties.kind === id));
-  const m = [...new Set(routes.map((r) => r.properties.pinMap).filter((x): x is string => !!x))].sort();
+  const m = [...new Set(routes.map((r) => r.properties.region).filter((x): x is string => !!x))].sort();
   return { k, m };
 }
 
@@ -221,7 +227,7 @@ export function parseRoutesFile(j: unknown): RoutesFile | null {
       name: r.name,
       kind: r.kind,
       lines: (r.lines as Position[][]).map((l) => l.map(([x, y]) => [x, y] as Position)),
-      ...(typeof r.pinMap === "string" && ROUTE_ID.test(r.pinMap) ? { pinMap: r.pinMap } : {}),
+      ...(typeof r.region === "string" && ROUTE_ID.test(r.region) ? { region: r.region } : {}),
       ...(typeof r.color === "string" && PIN_COLOR.test(r.color) ? { color: r.color } : {}),
       ...(typeof r.description === "string" && r.description.length <= ROUTE_DESCRIPTION_MAX ? { description: r.description } : {}),
       ...(link ? { link } : {}),
@@ -229,11 +235,11 @@ export function parseRoutesFile(j: unknown): RoutesFile | null {
       ...(isYear(r.to) ? { to: r.to } : {}),
     });
   }
-  const rawMaps = (j as { maps?: unknown }).maps;
-  const maps = (Array.isArray(rawMaps) ? rawMaps : [])
+  const rawMaps = (j as { regions?: unknown }).regions;
+  const regions = (Array.isArray(rawMaps) ? rawMaps : [])
     .map((m) => m as { id?: unknown; name?: unknown })
     .filter((m): m is { id: string; name: string } => !!m && typeof m.id === "string" && ROUTE_ID.test(m.id) && text(m.name, 60) && !!(m.name as string).trim());
-  return { routes: out, maps };
+  return { routes: out, regions };
 }
 
 /* ── Geometry for drawing and measuring ── */

@@ -1,6 +1,6 @@
 /** Region types and helpers shared by the build, the viewer and the admin page. */
-import type { PinLegend, PinLegends } from "./pins.ts";
-import type { LayerGroup, LegendGroup, PinGroup } from "./groups.ts";
+import type { PinLegend, LegendsByMap } from "./pins.ts";
+import type { LayerGroup, LegendGroup } from "./groups.ts";
 import { BASE_DISTANCE, FOV_DEG, ZOOM_MAX, ZOOM_MIN, clamp } from "./params.ts";
 import { largestPart, partPlacements, type LabelPlacement } from "./label-place.ts";
 import {
@@ -134,13 +134,7 @@ export interface RegionProperties {
    * section and one switch per group. Replaces `under` + `underTitle`, which still load as groups.
    */
   layerGroups?: LayerGroup[];
-  /** Groups of pin maps ("Holy sites", "Battles"): one switch each in the embed's pin legend. Replaces `pinMaps`, which still loads as one group per pin map. */
-  pinGroups?: PinGroup[];
-  /** Ids of pin maps (content/pinmaps.json) of this slot whose pins show on this region's embed. Older form of pinGroups. */
-  pinMaps?: string[];
-  /** Per pin map (ids in pinMaps): the words its pins' legend uses on this region's embed instead of the defaults (title and a label per kind). Set in the editor's Underlays section. */
-  pinLegends?: PinLegends;
-  /** The words the embed's pin legend uses for this region's own pins (pins whose `region` is this region): a title and a label per kind. Own region first when legends are resolved, ahead of `pinLegends`. */
+  /** The words the embed's pin legend uses for this region's own pins (pins whose `region` is this region): a title and a label per kind. Own region first when legends are resolved, ahead of its layers'. */
   pinLegend?: PinLegend;
   /** With under: false to show the underlays outside this region's outline too. Missing: cut to the outline. */
   underClip?: boolean;
@@ -244,20 +238,16 @@ export interface RegionIndexEntry {
   b: [number, number, number, number];
   /** The region's underlays (RegionProperties.under), only those that exist on this slot. */
   u?: UnderEntry[];
-  /** Ids of the pin maps (RegionProperties.pinMaps) that exist on this slot: their pins show unless the embed says otherwise. */
-  pm?: string[];
   /**
    * Ids of regions that have own pins (pins whose `region` is that id) and show with this one: this region's own id (when it has pins),
    * then the members of its layer groups that have pins. Their pins show unless the embed says otherwise (?pins=…); a layer
    * member's pins go with its layer switch. The embed turns the ones in use into `region:<id>` entries of its default ?pins=.
    */
   rp?: string[];
-  /** RegionProperties.pinLegends, only for the pin maps in pm; the region's own `pinLegend` is in here too, under the region's own id. */
-  pl?: PinLegends;
+  /** The `pinLegend` of the maps in rp that have one, by map id (this region's own first). */
+  pl?: LegendsByMap;
   /** The legend's sections: the layer groups (n = name, ids = member regions, all in u). */
   lg?: LegendGroup[];
-  /** The pin groups (ids in pm); `off` ones start hidden. */
-  pg?: (LegendGroup & { off?: true })[];
   /** underClip, when false. */
   uc?: false;
   /** underTitle and layerLabel, when set. */
@@ -650,7 +640,9 @@ export function pinsFit(pins: readonly Position[], frame: GlobeFrame): { lon: nu
   const sum = vs.reduce<[number, number, number]>((a, v) => [a[0] + v[0], a[1] + v[1], a[2] + v[2]], [0, 0, 0]);
   // Pins that cancel out (opposite sides of the globe): face the first one and zoom all the way out.
   const centre = Math.hypot(...sum) > 1e-9 ? toLonLat(sum) : toLonLat(vs[0]);
-  const radius = Math.max(PINS_FIT_MIN_RADIUS, ...vs.map((v) => angleBetween(centre, toLonLat(v))));
+  // A loop, not Math.max(...): a map framed on its layers' outlines can bring tens of thousands of points.
+  let radius = PINS_FIT_MIN_RADIUS;
+  for (const v of vs) radius = Math.max(radius, angleBetween(centre, toLonLat(v)));
   return { lon: r2(centre[0]), lat: r2(centre[1]), zoom: Math.round(zoomForCap(radius) * 1000) / 1000 };
 }
 
@@ -658,8 +650,12 @@ export function pinsFit(pins: readonly Position[], frame: GlobeFrame): { lon: nu
 export function pinsBounds(pins: readonly Position[]): [number, number, number, number] {
   if (!pins.length) return [-180, -90, 180, 90];
   let [west, east] = lonBounds(pins.map((p) => p[0]));
-  let south = Math.min(...pins.map((p) => p[1]));
-  let north = Math.max(...pins.map((p) => p[1]));
+  let south = Infinity;
+  let north = -Infinity;
+  for (const p of pins) {
+    south = Math.min(south, p[1]);
+    north = Math.max(north, p[1]);
+  }
   const padLon = Math.max(0, PINS_FIT_MIN_SPAN - (east - west)) / 2;
   const padLat = Math.max(0, PINS_FIT_MIN_SPAN - (north - south)) / 2;
   west -= padLon;
@@ -670,8 +666,9 @@ export function pinsBounds(pins: readonly Position[]): [number, number, number, 
 }
 
 /**
- * The inline index entry of a region. A region without parts is framed on `ownPins` (its own pins, [lon, lat] in the
- * map image's frame), and with no pins either on `whole` (the slot's own view; the whole map when not given).
+ * The inline index entry of a region. A region without parts is framed on `ownPins` ([lon, lat] in the map image's
+ * frame: its own pins, and the outlines and pins of its layers when it has some), and with none of those on `whole`
+ * (the slot's own view; the whole map when not given).
  */
 export function regionIndexEntry(g: RegionGeometry, frame: GlobeFrame, ownPins: readonly Position[] = [], whole?: { lon: number; lat: number; zoom: number }): RegionIndexEntry {
   if (!polygonsOf(g).length) {

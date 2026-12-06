@@ -45,7 +45,7 @@ const pinFile = (id, name, kind, at) => ({
   $schema: "../../schema/pin.schema.json",
   type: "Feature",
   id,
-  properties: { slot: SLOT.slug, map: "landmarks", name, kind, createdBy: OWNER, created: "2026-11-18T09:00:00Z" },
+  properties: { slot: SLOT.slug, map: "landmarks", name, kind, region: "east-reach", createdBy: OWNER, created: "2026-11-18T09:00:00Z" },
   geometry: { type: "Point", coordinates: at },
 });
 await mkdir(path.join(dir, "content/pins"), { recursive: true });

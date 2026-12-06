@@ -127,18 +127,20 @@ import {
   type RingProblem,
   type VRef,
 } from "./model.ts";
-import { GROUPS_MAX, GROUP_NAME_MAX, GROUP_REGIONS_MAX, flatUnder, groupPinMapIds, groupRegionIds, regionGroups, type LayerGroup, type PinGroup } from "../../shared/groups.ts";
-import { pinMaps as allPinMaps } from "../pinmaps.ts";
+import { GROUPS_MAX, GROUP_NAME_MAX, GROUP_REGIONS_MAX, flatUnder, groupRegionIds, regionGroups, type LayerGroup } from "../../shared/groups.ts";
 import { legendDialog } from "../legend-names.ts";
-import { cleanLegends, kindInfo, pinColor, type PinFeature, type PinLegend } from "../../shared/pins.ts";
+import { cleanLegend, kindInfo, pinColor, type PinFeature, type PinLegend, type LegendsByMap } from "../../shared/pins.ts";
 import { pinIcon, inkFor } from "../../shared/pin-icons.ts";
 import { deletePins, movePinsToRegion, onPinsChange, ownPins, pinEntries, pinsWhy } from "../pins.ts";
 import { Selection, bulkDeleteDialog, bulkMoveDialog } from "../bulk.ts";
 import { createPinsLayer } from "./pins-layer.ts";
 import { createPinTool } from "./pin-tool.ts";
+import { createRouteTool } from "./route-tool.ts";
+import { deleteRoutes, moveRoutesToRegion, onRoutesChange, ownRoutes, routeEntries, routesWhy } from "../routes.ts";
+import { linesOf, routeColor, routeKindInfo, type RouteFeature } from "../../shared/routes.ts";
+import { lineSample } from "../../shared/route-draw.ts";
 import { createCommentTool } from "./comments.ts";
 import { keepPinsSent, regionPinShow, sendPins } from "../preview-pins.ts";
-import { REGION_PINMAPS_MAX, mapsOfSlot, type PinMap } from "../../shared/pinmaps.ts";
 import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
 import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
@@ -260,6 +262,7 @@ export const SHORTCUT_GROUPS: { title: string; rows: [string, string][] }[] = [
       ["F", "Freehand tool"],
       ["B", "Fill tool: click inside an area to trace it out to the coast and to other parts' borders"],
       ["I", "Pin tool: place, edit, or drag pins on the map"],
+      ["R", "Route tool: draw a route (click to add points, double-click or Enter to finish, Backspace removes the last point), or click a route to edit it"],
       ["S", "Snapping on or off (hold Ctrl to place one point freely)"],
       ["O", "Coast snapping on or off"],
       ["G", "Show or hide the grid"],
@@ -327,7 +330,6 @@ export const SHORTCUT_NOTES: [string, string][] = [
   ["Layers", "Where parts overlap, the part drawn last (the higher number) is on top. The Layer order bar at the map's top left, or ] and [, moves the selected part past the next part it overlaps."],
   ["Contested areas", "Where parts of different colours overlap, the overlap is contested: equal stripes of every colour, with the borders through it dashed in each. A contested area (a colour's + Contested, or a part's Contested button) is an occupied area: striped and dash-bordered the same way, but the borders of the parts under it stay solid, as they were. The Parts tab's footer counts the overlaps; click the count to list them."],
   ["Region groups", "In the Legend tab: other regions of this slot drawn under this one. Each group is one section of the embed's legend with one switch, its colours merged; its switch says whether it is shown when the embed opens. Clip groups to this region shows only what lies inside this region's outline."],
-  ["Pin map groups", "In the Legend tab: each group is one switch in the embed's pin legend. Pin maps are made in the Pins tab. A ?pins= in the embed code overrides the groups."],
   ["Locking", "A locked part can't be moved; its vertices and midpoints can still be edited."],
   ["Deleting", "Deleting a part always asks first."],
 ];
@@ -446,10 +448,9 @@ export function openEditor(o: EditorOptions): void {
   };
   /** The state as it splits back into the regions: a linked region's own names stay out of them. */
   const splitNow = () => splitLive(link ? revertLinkedNames(hist.state, liveSources) : hist.state, liveSources);
-  /** What a region or pin map is called, for the names of groups made from an older flat list. */
+  /** What a region is called, for the names of groups made from an older flat list. */
   const regionName = (rid: string): string => neighbours.find((n) => n.id === rid)?.properties.name?.trim() || rid;
-  const pinMapName = (mid: string): string => mapsOfSlot(allPinMaps(), slotName).find((m) => m.id === mid)?.name || mid;
-  const hist = new History(live ? withNames(liveState(o.live!.sources.map((x, i) => (x.current ? { id: x.id, state: x.current, name: x.feature.properties.name } : liveSources[i])))) : stateOf(o.feature, undefined, { region: regionName, pinMap: pinMapName }));
+  const hist = new History(live ? withNames(liveState(o.live!.sources.map((x, i) => (x.current ? { id: x.id, state: x.current, name: x.feature.properties.name } : liveSources[i])))) : stateOf(o.feature, undefined, { region: regionName }));
   /** A new region's id comes from its name (slugified, made free); with no name, this random one. It is final once saved. */
   const autoId = o.feature ? "" : randomId("region", o.takenIds);
   const idFor = (name: string): string => (slugify(name) ? uniqueId(name, o.takenIds) : autoId);
@@ -602,7 +603,7 @@ export function openEditor(o: EditorOptions): void {
   const opacityOut = h("output", {});
   const labelIn = h("input", { type: "checkbox", checked: hist.state.props.label, name: "label" });
   const borderIn = h("input", { type: "checkbox", checked: hist.state.props.nationalBorders === true, name: "national-borders" });
-  /* Layer groups: hand-picked sets of other regions of the slot drawn below this one, each one legend section with one switch; pin map groups likewise for the pin legend. */
+  /* Layer groups: hand-picked sets of other regions of the slot drawn below this one, each one legend section with one switch. */
   const lgList = h("div", { className: "ed-groups-list", dataset: { groups: "region" } });
   /** A "+ Group" button in a Legend section's header: opens the section and adds a group. */
   const groupNewBtn = (what: string, title: string, act: string, add: () => void, sec: () => LegendSection) => {
@@ -658,17 +659,7 @@ export function openEditor(o: EditorOptions): void {
   );
   const ownBox = ownSec.el;
   ownBox.classList.add("ed-own");
-  const pgList = h("div", { className: "ed-groups-list", dataset: { groups: "pins" } });
-  const pinSec: LegendSection = legendSection(
-    "pins",
-    "Pin map groups",
-    groupNewBtn("pin map", "Make a group of pin maps (holy sites, battles…) that readers switch on and off together", "pin-group-new", () => addPinGroup(), () => pinSec),
-    [h("p", { className: "muted small", textContent: "Each group is one switch in the pin legend (pin maps are made in the Pins tab)." }), pgList],
-    () => (hist.state.props.pinGroups ?? []).length > 0,
-  );
-  const pinMapBox = pinSec.el;
-  pinMapBox.classList.add("ed-pinmaps");
-  for (const x of [underSec, ownSec, pinSec]) x.sync();
+  for (const x of [underSec, ownSec]) x.sync();
   const descIn = h("textarea", { maxLength: 500, rows: 3, value: hist.state.props.description, name: "description", placeholder: "Plain text" });
   const labelRow = switchRow("Part labels", labelIn);
   labelRow.title = "Show the parts' labels in the embed";
@@ -824,14 +815,49 @@ export function openEditor(o: EditorOptions): void {
   const pinsDeleteBtn = h("button", { type: "button", className: "ghost danger", textContent: "Delete…", dataset: { act: "pins-delete" }, onclick: () => deletePinsDialog() });
   const pinsBulk = h("div", { className: "ed-pins-bulk", hidden: true }, pinsCount, h("div", { className: "row" }, pinsMoveBtn, pinsDeleteBtn));
   const pinsRows = h("div", { className: "ed-pins-list", dataset: { role: "own-pins" } });
+  // This map's own words for its pin legend (`pinLegend`): part of the map, so they save with Save and undo like its other settings.
+  const legendBtn = h("button", { type: "button", className: "text tiny lg-open", dataset: { action: "legend-names" } });
+  legendBtn.addEventListener("click", () =>
+    legendDialog(hist.state.props.pinLegend, "For this map's pins, on its embed and on the embeds that show it as a layer. Saved with the map (Save).", (legend) => {
+      setProp("pinLegend", legend, "Legend names");
+      changed();
+    }),
+  );
+  const syncLegendBtn = (): void => {
+    const set = !!hist.state.props.pinLegend;
+    legendBtn.textContent = set ? "Legend names ✓" : "Legend names…";
+    legendBtn.title = "Change what this map's pin legend calls the panel and each kind of pin";
+    legendBtn.ariaLabel = set ? "Legend names, custom names set" : "Legend names";
+    // Editing several regions together: each keeps its own words.
+    legendBtn.hidden = !!live;
+  };
+  syncLegendBtn();
   const pinsBox = h(
     "fieldset",
     { className: "ed-pins", hidden: true },
     h("legend", { textContent: "Pins on this map" }),
     h("p", { className: "muted small", textContent: "The pins that belong to this map: its embed shows them. Place more with the Pin tool. Pins save on their own, not with Save." }),
-    h("div", { className: "row ed-pins-tools" }, pinsSearch, pinsSelectBtn),
+    h("div", { className: "row ed-pins-tools" }, pinsSearch, pinsSelectBtn, legendBtn),
     pinsBulk,
     pinsRows,
+  );
+  /* The Routes section: this map's own routes (hidden while it has none). Clicking one opens it in the Route tool; Select ticks several to move or delete. */
+  const routesSearch = h("input", { type: "search", placeholder: "Name or kind", autocomplete: "off", ariaLabel: "Search this map's routes", name: "ed-routes-search" });
+  const routesSelectBtn = btn("Select", "Tick routes to move or delete several at once", () => setRoutesSelecting(!routeSel.on), "routes-select");
+  routesSelectBtn.setAttribute("aria-pressed", "false");
+  const routesCount = h("span", { className: "small", role: "status", ariaLive: "polite" });
+  const routesMoveBtn = btn("Move to another map…", "", () => moveRoutesDialog(), "routes-move");
+  const routesDeleteBtn = h("button", { type: "button", className: "ghost danger", textContent: "Delete…", dataset: { act: "routes-delete" }, onclick: () => deleteRoutesDialog() });
+  const routesBulk = h("div", { className: "ed-pins-bulk", hidden: true }, routesCount, h("div", { className: "row" }, routesMoveBtn, routesDeleteBtn));
+  const routesRows = h("div", { className: "ed-pins-list", dataset: { role: "own-routes" } });
+  const routesBox = h(
+    "fieldset",
+    { className: "ed-pins ed-routes", hidden: true },
+    h("legend", { textContent: "Routes on this map" }),
+    h("p", { className: "muted small", textContent: "The routes that belong to this map: its embed shows them. Draw more with the Route tool. Routes save on their own, not with Save." }),
+    h("div", { className: "row ed-pins-tools" }, routesSearch, routesSelectBtn),
+    routesBulk,
+    routesRows,
   );
 
   /* The side panel: tabbed sections (Region, Parts, Pins, Layers) in a floating foldable card (wide) or a bottom sheet (phones, tablets). */
@@ -863,8 +889,9 @@ export function openEditor(o: EditorOptions): void {
         children: [h("fieldset", { className: "ed-colours" }, h("legend", { textContent: "Colours and parts" }), folders)],
       },
       { id: "pins", title: "Pins", icon: "pin", children: [pinsBox] },
+      { id: "routes", title: "Routes", icon: "route", children: [routesBox] },
       // Everything that changes the embed's legend. ("Layers" keeps one meaning in the editor: the stacking order of parts.)
-      { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, pinMapBox, ownBox] },
+      { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, ownBox] },
     ],
     // Editing together there is no one region to embed, so no Embed code button anywhere (head, folded strip).
     embed: live ? undefined : () => embed(),
@@ -912,7 +939,7 @@ export function openEditor(o: EditorOptions): void {
         draw();
       },
     },
-    beforeOn: () => (commentTool.active() ? commentTool.toggle(false) : Promise.resolve(true)),
+    beforeOn: async () => (!commentTool.active() || (await commentTool.toggle(false))) && (!routeTool.active() || (await routeTool.toggle(false))),
     onToggle: (on) => {
       if (on) {
         drawing = null;
@@ -941,7 +968,7 @@ export function openEditor(o: EditorOptions): void {
         draw();
       },
     },
-    beforeOn: () => (pinTool.active() ? pinTool.toggle(false) : Promise.resolve(true)),
+    beforeOn: async () => (!pinTool.active() || (await pinTool.toggle(false))) && (!routeTool.active() || (await routeTool.toggle(false))),
     onToggle: (on) => {
       if (on) {
         drawing = null;
@@ -952,6 +979,53 @@ export function openEditor(o: EditorOptions): void {
     },
   });
   layerRows.append(commentTool.row);
+  // The Route tool: draw and edit this map's routes (they save on their own, apart from the region, like pins).
+  const routeTool = createRouteTool({
+    canvas,
+    slot: slotName,
+    mapId: map?.id ?? "",
+    frame,
+    radius: validRadius(slot.radius) ? slot.radius! : 0,
+    routes: () => routeEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : [])),
+    own: (r) => ownSet.has(r.properties.region),
+    // Other maps' routes go with their pins: the "Show other pins" switch.
+    others: () => pinsLayer.on(),
+    pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName && (pinsLayer.on() || pinsLayer.isOwn(e.feature)) ? [e.feature] : [])),
+    home: () =>
+      live
+        ? { id: newOwner, name: regionName(newOwner) }
+        : isNew
+          ? { why: "Save the map first: a route belongs to a saved map, and this one gets its id when you save it (it can be saved with just a name)." }
+          : { id, name: hist.state.props.name?.trim() || id },
+    refuse: (why) => setMsg(why, "error"),
+    onSaved: () => renderRoutesList(),
+    local: (e) => local(e),
+    lonLat: (x, y) => [wx(x), wy(y)],
+    sx: (lon) => sx(lon),
+    sy: (lat) => sy(lat),
+    centreLon: () => wx(size().vw / 2),
+    zoom: () => view.k,
+    size: () => size(),
+    view: {
+      zoom: (f, x, y) => zoomAt(f, x, y),
+      pan: (dx, dy) => {
+        view.cx -= dx / view.k;
+        view.cy = Math.max(-90, Math.min(90, view.cy + dy / (view.k * ky)));
+        touched = true;
+        draw();
+      },
+    },
+    beforeOn: async () => (!pinTool.active() || (await pinTool.toggle(false))) && (!commentTool.active() || (await commentTool.toggle(false))),
+    onToggle: (on) => {
+      if (on) {
+        drawing = null;
+        closeCombine(true);
+      }
+      canvas.style.cursor = on ? "crosshair" : tool === "select" ? "default" : "crosshair";
+      changed();
+    },
+    changed: () => draw(),
+  });
 
   /* ── The Pins section: this map's own pins ── */
   const pinSel = new Selection();
@@ -1058,6 +1132,103 @@ export function openEditor(o: EditorOptions): void {
     renderPinsList();
     sendPinsPreview();
   });
+
+  /* ── The Routes section: this map's own routes ── */
+  const routeSel = new Selection();
+  const ownRoutesNow = (): RouteFeature[] =>
+    [...ownSet]
+      .flatMap((rid) => ownRoutes(rid).map((e) => e.feature))
+      .filter((f) => f.properties.slot === slotName)
+      .sort((a, b) => a.properties.name.localeCompare(b.properties.name) || a.id.localeCompare(b.id));
+  let routesShown = false;
+  function renderRoutesList(): void {
+    const all = ownRoutesNow();
+    routeSel.keepOnly(new Set(all.map((f) => f.id)));
+    if (!all.length && routeSel.on) setRoutesSelecting(false, false);
+    const q = routesSearch.value.trim().toLowerCase();
+    const rows = all.filter((f) => !q || f.properties.name.toLowerCase().includes(q) || f.id.includes(q) || f.properties.kind.includes(q) || routeKindInfo(f.properties.kind).label.toLowerCase().includes(q));
+    routesRows.replaceChildren(
+      ...rows.map((f) => {
+        const p = f.properties;
+        const row = h(
+          "button",
+          { type: "button", className: "pn-row rt-row", dataset: { ownRoute: f.id }, title: routeSel.on ? "Tick or untick this route" : "Show this route on the map and open its form" },
+          h("span", { className: "rt-sw" }, lineSample(p.kind, routeColor(p))),
+          h("span", { className: "pn-name", textContent: p.name }),
+          h("span", { className: "muted small", textContent: routeKindInfo(p.kind).label }),
+        );
+        row.addEventListener("click", () => {
+          if (!routeSel.on) return void showRoute(f);
+          routeSel.toggle(f.id);
+          renderRoutesList();
+        });
+        if (!routeSel.on) return row;
+        const box = h("input", { type: "checkbox", className: "bulk-box", checked: routeSel.has(f.id), ariaLabel: `Select ${p.name}`, dataset: { action: "select", id: f.id } });
+        box.addEventListener("change", () => {
+          routeSel.toggle(f.id, box.checked);
+          renderRoutesList();
+        });
+        return h("div", { className: `pn-item${routeSel.has(f.id) ? " selected" : ""}`, dataset: { route: f.id } }, h("label", { className: "pn-sel", title: `Select ${p.name}` }, box), row);
+      }),
+      rows.length ? "" : h("p", { className: "muted small", textContent: "No route matches." }),
+    );
+    const ids = [...routeSel.ids];
+    routesBulk.hidden = !routeSel.on;
+    routesCount.textContent = ids.length ? `${ids.length} selected` : "Tick routes to act on them";
+    const none = "Select at least one route first.";
+    const moveWhy = ids.length ? routesWhy.move(ids) : none;
+    const delWhy = ids.length ? routesWhy.delete(ids) : none;
+    routesMoveBtn.disabled = !!moveWhy;
+    routesMoveBtn.title = moveWhy || "Move the ticked routes to another map of this slot";
+    routesDeleteBtn.disabled = !!delWhy;
+    routesDeleteBtn.title = delWhy || "Delete the ticked routes";
+    side.badge("routes", all.length ? String(all.length) : "");
+    routesBox.hidden = !all.length;
+    if (!!all.length !== routesShown) {
+      routesShown = !!all.length;
+      side.refresh();
+    }
+  }
+  function setRoutesSelecting(on: boolean, render = true): void {
+    routeSel.setMode(on);
+    routesSelectBtn.setAttribute("aria-pressed", String(on));
+    routesSelectBtn.textContent = on ? "Done" : "Select";
+    routesSelectBtn.title = on ? "Stop selecting" : "Tick routes to move or delete several at once";
+    if (render) renderRoutesList();
+  }
+  /** Centres the map on a route and opens it in the Route tool. */
+  async function showRoute(f: RouteFeature): Promise<void> {
+    const pts = linesOf(f.geometry).flat();
+    if (pts.length) {
+      const [w, s_, e, n] = pinsBounds(pts);
+      view.cx = nearest((w + e) / 2, view.cx);
+      view.cy = (s_ + n) / 2;
+      touched = true;
+      draw();
+    }
+    await routeTool.edit(f);
+  }
+  function moveRoutesDialog(): void {
+    const ids = [...routeSel.ids];
+    if (!ids.length || routesWhy.move(ids)) return;
+    const options = moveTargets();
+    if (!options.length) return setMsg("This slot has no other map to move the routes to.", "error");
+    bulkMoveDialog({ title: "Move to another map", ids, noun: "route", where: "map", field: "bulk-region", options, perSave: 16, run: (rid) => void (rid && moveRoutesToRegion(ids, rid).then(() => setRoutesSelecting(false))) });
+  }
+  function deleteRoutesDialog(): void {
+    const ids = [...routeSel.ids];
+    if (!ids.length || routesWhy.delete(ids)) return;
+    bulkDeleteDialog({ ids, noun: "route", perSave: 16, effect: "They disappear once the site has rebuilt.", run: (x) => void deleteRoutes(x).then(() => setRoutesSelecting(false)) });
+  }
+  routesSearch.addEventListener("input", () => renderRoutesList());
+  /** Bumped whenever the routes in memory change, so the preview sends them again. */
+  let routesVersion = 0;
+  const stopRoutesWatch = onRoutesChange(() => {
+    routesVersion++;
+    renderRoutesList();
+    draw();
+    sendPinsPreview();
+  });
   /** A tool on the left rail: icon over a short name (the full name stays the accessible name and the tooltip). */
   const onRail = <T extends HTMLButtonElement>(b: T, name: IconName, short?: string): T => {
     if (!b.dataset.icon) iconify(b, name, !short);
@@ -1103,6 +1274,7 @@ export function openEditor(o: EditorOptions): void {
     onRail(smoothBtn, "smooth", "Smooth"),
     sep(),
     onRail(iconify(pinTool.button, "pin", true), "pin"),
+    onRail(iconify(routeTool.button, "route", true), "route"),
     onRail(withIcon(commentTool.button, "comment"), "comment"),
   );
   rail.setAttribute("aria-orientation", "vertical");
@@ -1134,7 +1306,7 @@ export function openEditor(o: EditorOptions): void {
   // Opening Other regions places it at once (before the next frame), below the Layer order bar.
   const ovPlace = new MutationObserver(() => placeOverlayPanel());
   ovPlace.observe(overlays.panel, { attributes: true, attributeFilter: ["hidden"] });
-  const canvasWrap = h("div", { className: "ed-canvas-wrap" }, canvas, pinsLayer.tip, commentTool.markers, pinTool.popover, commentTool.popover, overlays.panel, h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, combPanel), ctxMenu, tip, side.minimap, status);
+  const canvasWrap = h("div", { className: "ed-canvas-wrap" }, canvas, pinsLayer.tip, commentTool.markers, pinTool.popover, routeTool.popover, commentTool.popover, overlays.panel, h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, combPanel), ctxMenu, tip, side.minimap, status);
   const dlg = h(
     "dialog",
     { className: "editor", ariaLabel: "Region editor" },
@@ -1173,7 +1345,6 @@ export function openEditor(o: EditorOptions): void {
       (underBox.querySelector("p.muted") as HTMLElement).textContent = "Drawn under every region in this combination. The toggle-list heading and clipping come from each region.";
       underSec.title.textContent = "Show under all its regions";
     }
-    pinMapBox.hidden = true;
     // Hidden before the first refresh, so a Legend tab with nothing in it (editing unlinked regions together) hides itself.
     ownBox.hidden = true;
     (dlg.querySelector('button[data-act="province-border"]') as HTMLElement).hidden = true;
@@ -1220,8 +1391,8 @@ export function openEditor(o: EditorOptions): void {
   };
   function fitView(): void {
     const { vw, h: hh } = size();
-    // A map with no parts is framed on its own pins, or shows the whole map when it has none either.
-    const own = hist.state.parts.length ? [] : ownPinsNow().map((f) => f.geometry.coordinates);
+    // A map with no parts is framed on its own pins and routes, or shows the whole map when it has none either.
+    const own = hist.state.parts.length ? [] : [...ownPinsNow().map((f) => f.geometry.coordinates), ...ownRoutesNow().flatMap((f) => linesOf(f.geometry).flat())];
     const b: [number, number, number, number] = hist.state.parts.length ? geometryBounds(toGeometry(hist.state.parts)) : own.length ? pinsBounds(own) : [-180, -90, 180, 90];
     const v = flatFit(b, aspect, vw, hh);
     view = { cx: v.cx, cy: v.cy, k: v.k };
@@ -1807,8 +1978,10 @@ export function openEditor(o: EditorOptions): void {
       }
     }
     pinsLayer.draw(g, offs);
+    routeTool.draw(g);
     if (spot && spotBar?.shown()) drawSpotRing(g, spot, sx, sy, offs, view.k, ky);
     pinTool.reposition();
+    routeTool.reposition();
     commentTool.reposition();
     if (combine) drawCombine(offs);
     if (tool === "select" && !simplifyPreview && !combine) {
@@ -2151,11 +2324,12 @@ export function openEditor(o: EditorOptions): void {
     }
     if (commentTool.active()) line = `Comment · click the map to leave a comment, click a marker to read it${cursor ? line.slice(line.indexOf(" · lon ")) : ""}`;
     if (pinTool.active()) line = `Pin · click the map to place a pin, click a pin to edit it${cursor ? line.slice(line.indexOf(" · lon ")) : ""}`;
+    if (routeTool.active()) line = `Route · click the map to draw a route, click a route to edit it${cursor ? line.slice(line.indexOf(" · lon ")) : ""}`;
     status.textContent = line;
     undoBtn.disabled = !hist.canUndo;
     redoBtn.disabled = !hist.canRedo;
     histTitles();
-    for (const b of dlg.querySelectorAll<HTMLButtonElement>("button.tool")) b.setAttribute("aria-pressed", String(b.dataset.tool === tool && !pinTool.active() && !commentTool.active()));
+    for (const b of dlg.querySelectorAll<HTMLButtonElement>("button.tool")) b.setAttribute("aria-pressed", String(b.dataset.tool === tool && !pinTool.active() && !routeTool.active() && !commentTool.active()));
     // When the rail runs across (phones, tablets) and scrolls, keep the active tool in view.
     const railEl = canvas.closest("dialog")?.querySelector<HTMLElement>(".ed-rail");
     if (railEl && railEl.scrollWidth > railEl.clientWidth) railEl.querySelector<HTMLElement>('button[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -2270,24 +2444,30 @@ export function openEditor(o: EditorOptions): void {
     // At most one update per animation frame.
     if (!previewRaf) previewRaf = requestAnimationFrame(send);
   }
-  /** The pins the embed will show by default, in the preview: this map's own, its layer groups' regions' own, and its pin map groups. */
+  /** The pins the embed will show by default, in the preview: this map's own and its layer groups' regions' own (a layer that is switched off hides its pins there). */
   let pinsSig = "";
   function sendPinsPreview(force = false): void {
     const show = pinShow();
-    const sig = `${show}|${pinEntries().length}|${pinsVersion}|${JSON.stringify(pinLegendsNow() ?? null)}|${JSON.stringify(pinGroupsNow())}`;
+    const sig = `${show}|${pinEntries().length}|${pinsVersion}|${routesVersion}|${JSON.stringify(legendsNow() ?? null)}`;
     if (!force && sig === pinsSig) return;
     pinsSig = sig;
-    sendPins(frameEl, slotName, show, pinLegendsNow(), pinGroupsView());
+    sendPins(frameEl, slotName, show, legendsNow());
   }
-  /** The pin groups as the embed gets them (RegionContext pinGroups). */
-  const pinGroupsView = () => pinGroupsNow().filter((g) => g.pinMaps.length && g.name.trim()).map((g) => ({ n: g.name.trim(), ids: g.pinMaps, ...(g.on === false ? { off: true as const } : {}) }));
-  const pinShow = (): string => regionPinShow(slotName, [...ownSet], groupRegionIds(groupsNow()), groupPinMapIds(pinGroupsNow()));
-  /** The legend words: the pin maps' own, and this map's own (`pinLegend`, kept from the saved file) under its id. */
-  const pinLegendsNow = () => {
-    const own = keptPinLegend(id);
-    return own ? { ...hist.state.props.pinLegends, [id]: own } : hist.state.props.pinLegends;
+  const pinShow = (): string => regionPinShow(slotName, [...ownSet], groupRegionIds(groupsNow()));
+  /** The legend words by map id: this map's own (`pinLegend`; each region's own when editing together), then its layers' own. */
+  const legendsNow = (): LegendsByMap | undefined => {
+    const out: LegendsByMap = {};
+    for (const rid of ownSet) {
+      const l = live ? keptPinLegend(rid) : hist.state.props.pinLegend;
+      if (l) out[rid] = l;
+    }
+    for (const rid of groupRegionIds(groupsNow())) {
+      const l = neighbours.find((n) => n.id === rid)?.properties.pinLegend;
+      if (l && !out[rid]) out[rid] = l;
+    }
+    return Object.keys(out).length ? out : undefined;
   };
-  const stopPinsSent = keepPinsSent(frameEl, slotName, pinShow, pinLegendsNow, pinGroupsView);
+  const stopPinsSent = keepPinsSent(frameEl, slotName, pinShow, legendsNow);
   frameEl.addEventListener("load", () => {
     lastSent = -1;
     sendRegion(frameEl, regionNow(), true, undefined, underFor(true));
@@ -2305,6 +2485,7 @@ export function openEditor(o: EditorOptions): void {
     borderIn.checked = s.nationalBorders === true;
     eraUi.sync(s);
     renderGroups();
+    syncLegendBtn();
     if (document.activeElement !== descIn) descIn.value = s.description;
     if (document.activeElement !== keyTitleIn) keyTitleIn.value = s.legendTitle;
     if (document.activeElement !== colorLabelIn) colorLabelIn.value = s.colorLabel;
@@ -2338,15 +2519,8 @@ export function openEditor(o: EditorOptions): void {
   let underKey = "";
   let underStruct = "";
   const groupsNow = (): LayerGroup[] => hist.state.props.layerGroups ?? [];
-  const pinGroupsNow = (): PinGroup[] => hist.state.props.pinGroups ?? [];
   const setGroups = (list: LayerGroup[], label: string) => setProp("layerGroups", list.length ? list : undefined, label);
-  /** Words for a pin map that is in no group any more go with it. */
-  const setPinGroups = (list: PinGroup[], label: string) => {
-    const kept = new Set(groupPinMapIds(list));
-    const legends = Object.fromEntries(Object.entries(hist.state.props.pinLegends ?? {}).filter(([k]) => kept.has(k)));
-    hist.apply(label, { ...hist.state, props: { ...hist.state.props, pinGroups: list.length ? list : undefined, pinLegends: Object.keys(legends).length ? legends : undefined } }, "prop:pinGroups");
-  };
-  /** Folded state per group ("r0", "p1"…); undefined: the first of each kind starts open. */
+  /** Folded state per group ("r0", "r1"…); undefined: the first starts open. */
   const groupOpen = new Map<string, boolean>();
   const isOpen = (key: string): boolean => groupOpen.get(key) ?? key.endsWith("0");
   const uniqueGroupName = (base: string, names: string[]): string => {
@@ -2360,13 +2534,6 @@ export function openEditor(o: EditorOptions): void {
     if (gs.length >= GROUPS_MAX) return setMsg(`A region can have at most ${GROUPS_MAX} groups.`, "error");
     groupOpen.set(`r${gs.length}`, true);
     setGroups([...gs, { name: uniqueGroupName("New group", gs.map((g) => g.name)), regions: [] }], "New region group");
-    changed();
-  }
-  function addPinGroup(): void {
-    const gs = pinGroupsNow();
-    if (gs.length >= GROUPS_MAX) return setMsg(`A region can have at most ${GROUPS_MAX} pin map groups.`, "error");
-    groupOpen.set(`p${gs.length}`, true);
-    setPinGroups([...gs, { name: uniqueGroupName("New group", gs.map((g) => g.name)), pinMaps: [] }], "New pin map group");
     changed();
   }
   /**
@@ -2396,7 +2563,7 @@ export function openEditor(o: EditorOptions): void {
     const m = moreMenu(`More for ${label}`, [
       { text: "Move up", action: `${act}-up`, onclick: () => move(-1), hint: hints[0], why: gi <= 0 ? "Already the first group" : "" },
       { text: "Move down", action: `${act}-down`, onclick: () => move(1), hint: hints[1], why: gi >= len - 1 ? "Already the last group" : "" },
-      { text: "Delete group", action: `${act}-delete`, onclick: del, hint: `Delete this group (its ${act === "group" ? "regions" : "pin maps"} are not deleted)`, danger: true },
+      { text: "Delete group", action: `${act}-delete`, onclick: del, hint: "Delete this group (its regions are not deleted)", danger: true },
     ], { wrap: "rmore ed-group-menu" });
     const b = m.querySelector<HTMLButtonElement>("button[data-action=more]")!;
     b.textContent = "⋯";
@@ -2422,19 +2589,15 @@ export function openEditor(o: EditorOptions): void {
   function renderGroups(): void {
     const p = hist.state.props;
     const lg = p.layerGroups ?? [];
-    const pg = p.pinGroups ?? [];
-    const pinFile = allPinMaps();
-    const slotMaps = mapsOfSlot(pinFile, slotName);
-    const key = JSON.stringify([lg, pg, p.pinLegends ?? null, slotMaps.map((m) => [m.id, m.name]), pinEntries().length, [...groupOpen]]);
-    const struct = JSON.stringify([lg.map((g) => g.regions.map((e) => e.id)), pg.map((g) => g.pinMaps), slotMaps.length]);
+    const key = JSON.stringify([lg, pinEntries().length, [...groupOpen]]);
+    const struct = JSON.stringify([lg.map((g) => g.regions.map((e) => e.id))]);
     // Undo/redo rebuilds the cards, but never while the user is typing in a name.
     const active = document.activeElement;
-    const typing = active instanceof HTMLInputElement && active.type === "text" && (lgList.contains(active) || pgList.contains(active));
+    const typing = active instanceof HTMLInputElement && active.type === "text" && lgList.contains(active);
     if (key !== underKey && (struct !== underStruct || !typing)) {
       underKey = key;
       underStruct = struct;
       renderRegionGroups(lg);
-      renderPinGroups(pg, slotMaps);
     }
     underClipIn.checked = p.underClip !== false;
     if (document.activeElement !== layerLabelIn) layerLabelIn.value = p.layerLabel ?? "";
@@ -2447,7 +2610,6 @@ export function openEditor(o: EditorOptions): void {
     (layerLabelIn.closest("label") as HTMLElement).hidden = p.ownToggle !== true;
     // Each section's header says how much is in it while it is folded.
     underSec.count.textContent = lg.length ? String(lg.length) : "";
-    pinSec.count.textContent = pg.length ? String(pg.length) : "";
     ownSec.count.textContent = p.ownToggle === true ? "On" : "Off";
   }
   function renderRegionGroups(lg: LayerGroup[]): void {
@@ -2542,88 +2704,6 @@ export function openEditor(o: EditorOptions): void {
           ...(rows.length ? [h("div", { className: "ed-group-rows" }, ...rows)] : [h("p", { className: "muted small", textContent: "No regions yet." })]),
           add,
           fillLine,
-        ]);
-      }),
-    );
-  }
-  function renderPinGroups(pg: PinGroup[], slotMaps: PinMap[]): void {
-    const used = new Set(groupPinMapIds(pg));
-    const free = slotMaps.filter((m) => !used.has(m.id));
-    const pinCount = (mid: string) => pinEntries().filter((e) => e.feature?.properties.slot === slotName && e.feature.properties.pinMap === mid).length;
-    const nameOfMap = (mid: string) => slotMaps.find((m) => m.id === mid)?.name ?? mid;
-    pgList.replaceChildren(
-      ...(!slotMaps.length ? [h("p", { className: "muted small", textContent: "This slot has no pin maps yet. Add one in the Pins tab." })] : []),
-      ...pg.map((g, gi) => {
-        const update = (fn: (x: PinGroup) => PinGroup, label: string) => setPinGroups(pinGroupsNow().map((x, j) => (j === gi ? fn(x) : x)), label);
-        const rows = g.pinMaps.map((mid, i) => {
-          const own = hist.state.props.pinLegends?.[mid];
-          const move = (d: -1 | 1) => {
-            const cur = [...pinGroupsNow()[gi].pinMaps];
-            [cur[i], cur[i + d]] = [cur[i + d], cur[i]];
-            update((x) => ({ ...x, pinMaps: cur }), "Pin map order");
-            changed();
-          };
-          const names = h("button", { type: "button", className: "text tiny lg-open", textContent: own ? "Legend names ✓" : "Legend names…", dataset: { action: "legend-names", pinmap: mid }, title: `Change what the pin legend calls the panel and each kind of pin for "${nameOfMap(mid)}" on this region's embed`, ariaLabel: own ? `Legend names for ${nameOfMap(mid)}, custom names set` : `Legend names for ${nameOfMap(mid)}` });
-          names.addEventListener("click", () =>
-            legendDialog(own, `For pin map "${nameOfMap(mid)}" on this region's embed.`, (legend) => {
-              const rest = { ...(hist.state.props.pinLegends ?? {}) };
-              if (legend) rest[mid] = legend;
-              else delete rest[mid];
-              setProp("pinLegends", Object.keys(rest).length ? rest : undefined, "Legend names");
-              changed();
-            }),
-          );
-          return memberRow(
-            { pinmap: mid },
-            [h("span", { className: "ed-group-name", textContent: nameOfMap(mid), title: `Pin map ${mid}` }), h("span", { className: "muted small", textContent: plural(pinCount(mid), "pin") })],
-            [
-              ...arrowBtns(i, g.pinMaps.length, ["Move up the list", "Move down the list"], move).map((b, k) => Object.assign(b, { textContent: k ? "Move down" : "Move up" })),
-              names,
-              btn("Remove", `Take ${nameOfMap(mid)} out of this group`, () => {
-                update((x) => ({ ...x, pinMaps: x.pinMaps.filter((_, j) => j !== i) }), "Remove from group");
-                changed();
-              }),
-            ],
-            nameOfMap(mid),
-          );
-        });
-        const add = h("select", { name: "pin-group-add", ariaLabel: `Add a pin map to ${g.name || "this group"}` });
-        add.append(
-          h("option", { value: "", textContent: used.size >= REGION_PINMAPS_MAX ? "(most reached)" : free.length ? "+ Add a pin map…" : "(no more pin maps on this slot)" }),
-          ...free.map((m) => h("option", { value: m.id, textContent: m.name })),
-        );
-        add.disabled = used.size >= REGION_PINMAPS_MAX || !free.length;
-        add.addEventListener("change", () => {
-          if (!add.value) return;
-          update((x) => ({ ...x, pinMaps: [...x.pinMaps, add.value] }), "Add to group");
-          changed();
-        });
-        const onIn = h("input", { type: "checkbox", checked: g.on !== false, name: "pin-group-on", ariaLabel: `Show ${g.name || "this group"} when the embed opens` });
-        onIn.addEventListener("change", () => {
-          update((x) => ({ ...x, on: onIn.checked ? undefined : false }), "Group starts shown");
-          changed();
-        });
-        const menu = groupMenu(
-          g.name || "this group",
-          gi,
-          pg.length,
-          ["Move this group up the list", "Move this group down the list"],
-          (d) => {
-            const cur = [...pinGroupsNow()];
-            [cur[gi], cur[gi + d]] = [cur[gi + d], cur[gi]];
-            groupOpen.clear();
-            setPinGroups(cur, "Pin group order");
-            changed();
-          },
-          () => {
-            setPinGroups(pinGroupsNow().filter((_, j) => j !== gi), "Delete group");
-            changed();
-          },
-          "pin-group",
-        );
-        return groupCard(`p${gi}`, g.name, plural(g.pinMaps.length, "pin map"), (v) => (update((x) => ({ ...x, name: v.slice(0, GROUP_NAME_MAX) }), "Group name"), typed()), onIn, menu, [
-          ...(rows.length ? [h("div", { className: "ed-group-rows" }, ...rows)] : [h("p", { className: "muted small", textContent: "No pin maps yet." })]),
-          add,
         ]);
       }),
     );
@@ -3095,9 +3175,10 @@ export function openEditor(o: EditorOptions): void {
   /** The drawing tool Add part, Cut and Split use: freehand until the polygon tool is picked. */
   let drawTool: "polygon" | "freehand" = "freehand";
   const afterPlaceTools = (fn: () => void): void => {
-    if (!pinTool.active() && !commentTool.active()) return fn();
+    if (!pinTool.active() && !routeTool.active() && !commentTool.active()) return fn();
     void (async () => {
       if (pinTool.active() && !(await pinTool.toggle(false))) return;
+      if (routeTool.active() && !(await routeTool.toggle(false))) return;
       if (commentTool.active() && !(await commentTool.toggle(false))) return;
       fn();
     })();
@@ -4453,13 +4534,22 @@ export function openEditor(o: EditorOptions): void {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !(t instanceof HTMLInputElement && ["range", "checkbox", "color"].includes(t.type));
     const mod = e.ctrlKey || e.metaKey;
     if (typing) return; // native editing and undo inside text fields
-    if (e.key === "Escape" && (pinTool.escape() || commentTool.escape())) {
+    if (e.key === "Escape" && (pinTool.escape() || routeTool.escape() || commentTool.escape())) {
+      e.preventDefault();
+      return e.stopPropagation();
+    }
+    if (!mod && !e.altKey && routeTool.key(e)) {
       e.preventDefault();
       return e.stopPropagation();
     }
     if ((e.key === "i" || e.key === "I") && !mod && !e.altKey) {
       e.preventDefault();
       void pinTool.toggle();
+      return;
+    }
+    if ((e.key === "r" || e.key === "R") && !mod && !e.altKey) {
+      e.preventDefault();
+      void routeTool.toggle();
       return;
     }
     if (mod && e.key.toLowerCase() === "z") {
@@ -4600,9 +4690,8 @@ export function openEditor(o: EditorOptions): void {
   }
 
   /* ── Save ── */
-  /** The legend words of a region's own pins (`pinLegend`): the editor has no control for them yet, so a save keeps them as they were. */
-  let ownPinLegend = o.feature?.properties.pinLegend;
-  const keptPinLegend = (fid: string): PinLegend | undefined => (live ? live.find((x) => x.id === fid)?.feature.properties.pinLegend : fid === id ? ownPinLegend : undefined);
+  /** Editing together: the legend words of each region's own pins (`pinLegend`) are its own, kept as they were (the Legend names… dialog is for one map). */
+  const keptPinLegend = (fid: string): PinLegend | undefined => live?.find((x) => x.id === fid)?.feature.properties.pinLegend;
   /** Who created the region and when: kept from the saved region; the saver's own for a new one (also a duplicate or a combination). */
   let creator: Pick<RegionFeature["properties"], "created" | "createdBy"> | null = isNew
     ? null
@@ -4637,11 +4726,6 @@ export function openEditor(o: EditorOptions): void {
     if (errs.length) return errs[0];
     const props = s.props;
     const keptGroups = cleanLayerGroups(props.layerGroups ?? []);
-    const keptPinGroups = (props.pinGroups ?? [])
-      .filter((g) => g.pinMaps.length)
-      .slice(0, GROUPS_MAX)
-      .map((g) => ({ name: (g.name.trim() || pinMapName(g.pinMaps[0])).slice(0, GROUP_NAME_MAX), pinMaps: g.pinMaps.slice(0, REGION_PINMAPS_MAX), ...(g.on === false ? { on: false } : {}) }));
-    const pinIds = keptPinGroups.flatMap((g) => g.pinMaps);
     return {
       $schema: "../../schema/region.schema.json",
       type: "Feature",
@@ -4668,9 +4752,7 @@ export function openEditor(o: EditorOptions): void {
         ...(isYear(props.from) ? { from: props.from } : {}),
         ...(isYear(props.to) ? { to: props.to } : {}),
         ...(props.eraOf ? { eraOf: props.eraOf } : {}),
-        ...(keptPinGroups.length ? { pinGroups: keptPinGroups } : {}),
-        ...(keptPinLegend(fid) ? { pinLegend: keptPinLegend(fid) } : {}),
-        ...(keptPinGroups.length && cleanLegends(Object.fromEntries(Object.entries(props.pinLegends ?? {}).filter(([id]) => pinIds.includes(id)))) ? { pinLegends: cleanLegends(Object.fromEntries(Object.entries(props.pinLegends ?? {}).filter(([id]) => pinIds.includes(id)))) } : {}),
+        ...((live ? keptPinLegend(fid) : cleanLegend(props.pinLegend)) ? { pinLegend: live ? keptPinLegend(fid) : cleanLegend(props.pinLegend) } : {}),
         ...(keptGroups.length
           ? {
               layerGroups: keptGroups,
@@ -4686,7 +4768,7 @@ export function openEditor(o: EditorOptions): void {
   let saving = false;
   async function save(): Promise<void> {
     if (saving) return;
-    if (!(await pinTool.okToLeave())) return;
+    if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave())) return;
     if (live) return saveLive();
     const s = hist.state;
     const snap = JSON.stringify(s);
@@ -4764,7 +4846,7 @@ export function openEditor(o: EditorOptions): void {
    */
   async function newEra(): Promise<void> {
     if (saving || isNew || live || link || propose || review) return;
-    if (!(await pinTool.okToLeave())) return;
+    if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave())) return;
     if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
     if (!hist.state.parts.length) return setMsg("Draw the region first.", "error");
     const built = featureOf(hist.state, id);
@@ -5069,8 +5151,7 @@ export function openEditor(o: EditorOptions): void {
       const fresh = JSON.parse(f.text) as RegionFeature;
       sha = f.sha;
       creator = { ...(fresh.properties.created ? { created: fresh.properties.created } : {}), ...(fresh.properties.createdBy ? { createdBy: fresh.properties.createdBy } : {}) };
-      ownPinLegend = fresh.properties.pinLegend;
-      hist.apply("Reload from GitHub", stateOf(fresh, hist.state.props.color, { region: regionName, pinMap: pinMapName }));
+      hist.apply("Reload from GitHub", stateOf(fresh, hist.state.props.color, { region: regionName }));
       saved = JSON.stringify(hist.state);
       draftSync(true);
       setMsg("Reloaded the latest version from GitHub.", "ok");
@@ -5098,7 +5179,7 @@ export function openEditor(o: EditorOptions): void {
   };
   window.addEventListener("beforeunload", beforeUnload);
   async function tryClose(): Promise<void> {
-    if (!(await pinTool.okToLeave()) || !(await commentTool.okToLeave())) return;
+    if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave()) || !(await commentTool.okToLeave())) return;
     if (dirty() && !(await confirmBox("Unsaved changes", "Close the editor and lose the changes you haven't saved?", "Discard changes", "Keep editing"))) return;
     // Closed on purpose (saved, or discarded): nothing to recover. (A crash or a closed tab never gets here, so the draft stays.)
     draftHold = true;
@@ -5115,6 +5196,7 @@ export function openEditor(o: EditorOptions): void {
     side.dispose();
     stopPinsSent();
     stopPinsWatch();
+    stopRoutesWatch();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     if (previewRaf) cancelAnimationFrame(previewRaf);
@@ -5161,6 +5243,7 @@ export function openEditor(o: EditorOptions): void {
   syncPanel();
   pinsLayer.refresh();
   renderPinsList();
+  renderRoutesList();
   if (review) {
     setMsg(`${review.by}: ${review.note ? `“${review.note}”` : "no note"}${review.warning ? ` ${review.warning}` : ""}`);
     msg.title = "The grey outline is the region as it is now. Accept saves this version in its place.";

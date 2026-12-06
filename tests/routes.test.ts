@@ -37,25 +37,31 @@ const FLAT = { north: 0, south: 0, shift: 0 };
 const route = (id = "kings-road", over: Partial<RouteFeature["properties"]> = {}, coords: Position[] | Position[][] = [[0, 0], [10, 0], [10, 10]]): RouteFeature => ({
   type: "Feature",
   id,
-  properties: { slot: "inara", map: "terra", name: "The King's Road", kind: "road", createdBy: ME, updatedBy: ME, ...over },
+  properties: { slot: "inara", map: "terra", name: "The King's Road", kind: "road", region: "home", createdBy: ME, updatedBy: ME, ...over } as RouteFeature["properties"],
   geometry: Array.isArray(coords[0][0]) ? { type: "MultiLineString", coordinates: coords as Position[][] } : { type: "LineString", coordinates: coords as Position[] },
 });
 
 describe("route files: schema and checks", () => {
   it("the schema (the Worker's validator) and checkRoute agree on a good route", () => {
-    for (const f of [route(), route("b", { kind: "march", color: "#aa3300", description: "North.", link: "https://example.org/x", pinMap: "battles" }), route("c", {}, [[[0, 0], [1, 1]], [[5, 5], [6, 6]]])]) {
+    for (const f of [route(), route("b", { kind: "march", color: "#aa3300", description: "North.", link: "https://example.org/x", region: "battles" }), route("c", {}, [[[0, 0], [1, 1]], [[5, 5], [6, 6]]])]) {
       expect(validateRoute(f)).toBe(true);
       expect(checkRoute(f)).toEqual([]);
     }
   });
-  it("rejects bad kinds, names, colours, links, descriptions and pin maps", () => {
+  it("rejects bad kinds, names, colours, links, descriptions and maps; a route always belongs to a map", () => {
     expect(validateRoute(route("a", { kind: "canal" as never }))).toBe(false);
     expect(validateRoute(route("a", { name: "" }))).toBe(false);
     expect(validateRoute(route("a", { name: "x".repeat(81) }))).toBe(false);
     expect(validateRoute(route("a", { color: "red" }))).toBe(false);
     expect(validateRoute(route("a", { link: "http://example.org" }))).toBe(false);
     expect(validateRoute(route("a", { description: "x".repeat(301) }))).toBe(false);
-    expect(validateRoute(route("a", { pinMap: "Bad Id" }))).toBe(false);
+    expect(validateRoute(route("a", { region: "Bad Id" }))).toBe(false);
+    const noMap: Record<string, unknown> = { ...route("a").properties };
+    delete noMap.region;
+    expect(validateRoute({ ...route("a"), properties: noMap })).toBe(false);
+    expect(checkRoute({ ...route("a"), properties: noMap as RouteFeature["properties"] })).not.toEqual([]);
+    // The old pin map field is gone from the schema.
+    expect(validateRoute({ ...route("a"), properties: { ...route("a").properties, pinMap: "battles" } })).toBe(false);
     expect(validateRoute(route("Bad Id"))).toBe(false);
     expect(checkRoute(route("a", { link: "javascript:alert(1)" }))).toHaveLength(1);
     expect(checkRoute(route("a", { name: "  " }))).toHaveLength(1);
@@ -97,11 +103,14 @@ describe("route files: schema and checks", () => {
 });
 
 describe("the embed's routes file", () => {
-  it("keeps what an embed needs, nothing about people, and only the pin maps in use", () => {
-    const j = JSON.parse(routesJson([route("b", { pinMap: "trade" }), route("a")], [{ id: "trade", name: "Trade" }, { id: "unused", name: "Unused" }]));
+  it("keeps what an embed needs, nothing about people, and the names of the maps the routes belong to", () => {
+    const names: Record<string, string> = { trade: "Trade", unused: "Unused" };
+    const j = JSON.parse(routesJson([route("b", { region: "trade" }), route("a")], (id) => names[id]));
     expect(j.routes.map((r: { id: string }) => r.id)).toEqual(["a", "b"]);
+    expect(j.routes.map((r: { region: string }) => r.region)).toEqual(["home", "trade"]);
     expect(JSON.stringify(j)).not.toMatch(/createdBy|updatedBy|ann/);
-    expect(j.maps).toEqual([{ id: "trade", name: "Trade" }]);
+    // A map without a name (or not found) is left out of the names; unused maps never get in.
+    expect(j.regions).toEqual([{ id: "trade", name: "Trade" }]);
     expect(j.routes[0].lines).toEqual([[[0, 0], [10, 0], [10, 10]]]);
   });
   it("refuses more routes than an embed draws", () => {
@@ -117,19 +126,20 @@ describe("the embed's routes file", () => {
       { ...good.routes[0], id: "m", lines: [[[0, 0], [500, 0]]] },
       { ...good.routes[0], id: "n", name: "" },
     ];
-    const f = parseRoutesFile({ routes: [...good.routes, ...bad, { ...good.routes[0], id: "o", link: "javascript:x", color: "nope", pinMap: "X Y" }], maps: [{ id: "ok", name: "Ok" }, { id: "Bad", name: "x" }] })!;
+    const f = parseRoutesFile({ routes: [...good.routes, ...bad, { ...good.routes[0], id: "o", link: "javascript:x", color: "nope", region: "X Y" }], regions: [{ id: "ok", name: "Ok" }, { id: "Bad", name: "x" }] })!;
     expect(f.routes.map((r) => r.id)).toEqual(["a", "o"]);
     expect(f.routes[0].link).toBe("https://x.org/a");
     expect(f.routes[1]).not.toHaveProperty("link");
     expect(f.routes[1]).not.toHaveProperty("color");
-    expect(f.routes[1]).not.toHaveProperty("pinMap");
-    expect(f.maps).toEqual([{ id: "ok", name: "Ok" }]);
+    expect(f.routes[1]).not.toHaveProperty("region");
+    expect(f.routes[0].region).toBe("home");
+    expect(f.regions).toEqual([{ id: "ok", name: "Ok" }]);
     expect(parseRoutesFile({ nope: 1 })).toBeNull();
     expect(parseRoutesFile(null)).toBeNull();
   });
-  it("the page's summary lists the kinds and pin maps present", () => {
+  it("the page's summary lists the kinds and the maps with routes", () => {
     expect(routeSummary([])).toBeUndefined();
-    expect(routeSummary([route("a", { kind: "sea", pinMap: "b" }), route("b", { kind: "road" }), route("c", { kind: "sea", pinMap: "a" })])).toEqual({ k: ["road", "sea"], m: ["a", "b"] });
+    expect(routeSummary([route("a", { kind: "sea", region: "b" }), route("b", { kind: "road", region: "b" }), route("c", { kind: "sea", region: "a" })])).toEqual({ k: ["road", "sea"], m: ["a", "b"] });
   });
 });
 
@@ -167,17 +177,28 @@ describe("?routes= and ?pins=", () => {
     expect(routeShown(s, { kind: "sea" })).toBe(true);
     expect(routeShown(s, { kind: "road" })).toBe(false);
   });
-  it("pins=<pin map> also shows that pin map's routes; pins=1 doesn't turn routes on", () => {
-    const s = routeSelection("?pins=holy-sites")!;
-    expect(routeShown(s, { kind: "road", pinMap: "holy-sites" })).toBe(true);
-    expect(routeShown(s, { kind: "road" })).toBe(false);
-    expect(routeShown(s, { kind: "road", pinMap: "battles" })).toBe(false);
+  it("pins=<map> and pins=region:<map> also show that map's routes; pins=1 doesn't turn routes on", () => {
+    for (const q of ["?pins=holy-sites", "?pins=region:holy-sites", "?pins=region:holy-sites,region:other"]) {
+      const s = routeSelection(q)!;
+      expect(routeShown(s, { kind: "road", region: "holy-sites" })).toBe(true);
+      expect(routeShown(s, { kind: "road" })).toBe(false);
+      expect(routeShown(s, { kind: "road", region: "battles" })).toBe(false);
+    }
     expect(routeSelection("?pins=1")).toBeNull();
     expect(routeSelection("?pins=0")).toBeNull();
   });
-  it("a region's own pin maps count like ?pins=, unless the URL says otherwise", () => {
-    expect(routeShown(routeSelection("", "holy-sites")!, { kind: "road", pinMap: "holy-sites" })).toBe(true);
-    expect(routeSelection("?pins=0", "holy-sites")).toBeNull();
+  it("a map's embed shows its own routes and its layers' (as region:<id>), unless the URL says otherwise", () => {
+    const s = routeSelection("", "region:holy-sites,region:battles")!;
+    expect(routeShown(s, { kind: "road", region: "holy-sites" })).toBe(true);
+    expect(routeShown(s, { kind: "road", region: "battles" })).toBe(true);
+    expect(routeShown(s, { kind: "road", region: "misc" })).toBe(false);
+    expect(routeSelection("?pins=0", "region:holy-sites")).toBeNull();
+    expect(routeSelection("?routes=0", "region:holy-sites")).toBeNull();
+    // ?pins= in the URL replaces the map's own; ?routes= adds kinds to it.
+    expect(routeShown(routeSelection("?pins=battles", "region:holy-sites")!, { kind: "road", region: "holy-sites" })).toBe(false);
+    const both = routeSelection("?routes=sea", "region:holy-sites")!;
+    expect(routeShown(both, { kind: "sea", region: "misc" })).toBe(true);
+    expect(routeShown(both, { kind: "road", region: "holy-sites" })).toBe(true);
   });
   it("routes are fetched only when the slot has some the selection shows", () => {
     expect(routesWanted(routeSelection("?routes=1"), sum)).toBe(true);
@@ -186,6 +207,8 @@ describe("?routes= and ?pins=", () => {
     expect(routesWanted(routeSelection("?routes=river"), sum)).toBe(true);
     expect(routesWanted(routeSelection("?pins=holy-sites"), sum)).toBe(true);
     expect(routesWanted(routeSelection("?pins=battles"), sum)).toBe(false);
+    expect(routesWanted(routeSelection("", "region:holy-sites"), sum)).toBe(true);
+    expect(routesWanted(routeSelection("", "region:battles"), sum)).toBe(false);
     expect(routesWanted(null, sum)).toBe(false);
   });
 });
@@ -233,29 +256,35 @@ describe("route geometry", () => {
 
 describe("routes in content", () => {
   const LQIP = "data:image/webp;base64,UklGRg==";
-  const project = (routes: Record<string, unknown>, pinMaps?: unknown) => {
+  /** The map "home" (no parts) on slot inara, and "far" on slot empty. */
+  const homeMap = (id: string, slot: string) => ({ type: "Feature", id, properties: { slot, map: "terra", name: id === "home" ? "Home" : id, color: "#336699", createdBy: ME, updatedBy: ME }, geometry: { type: "MultiPolygon", coordinates: [] } });
+  const project = (routes: Record<string, unknown>) => {
     const paths = contentPaths(tempDir("wge-rt-"));
     mkdirSync(paths.mapsDir, { recursive: true });
+    mkdirSync(paths.regionsDir, { recursive: true });
     mkdirSync(paths.routesDir!, { recursive: true });
+    writeFileSync(path.join(paths.regionsDir, "home.json"), JSON.stringify(homeMap("home", "inara")));
+    writeFileSync(path.join(paths.regionsDir, "far.json"), JSON.stringify(homeMap("far", "empty")));
     mkdirSync(path.join(paths.publicDir, "maps/terra"), { recursive: true });
     writeFileSync(path.join(paths.publicDir, "maps/terra/abcdef012345-1024.webp"), "x");
     writeFileSync(paths.slotsFile, JSON.stringify({ slots: { inara: { map: "terra" }, empty: { map: "terra" } } }));
     writeFileSync(path.join(paths.mapsDir, "terra.json"), JSON.stringify({ id: "terra", name: "t", uploadedBy: "t", date: "2026-01-01T00:00:00.000Z", aspect: 2, width: 2048, height: 1024, hash: "abcdef012345", sizes: { "1024": "maps/terra/abcdef012345-1024.webp" }, lqip: LQIP }));
-    if (pinMaps) writeFileSync(path.join(paths.content, "pinmaps.json"), JSON.stringify(pinMaps));
     for (const [file, data] of Object.entries(routes)) writeFileSync(path.join(paths.routesDir!, file), typeof data === "string" ? data : JSON.stringify(data));
     return paths;
   };
   it("loads routes and bundles them per slot; the slot page says what it has", () => {
     const r = loadContent(project({ "kings-road.json": route(), "b.json": route("b", { kind: "sea" }) }));
     expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
     expect(r.content!.routes!.size).toBe(2);
     const files = generateRouteFiles(r.content!);
     expect(files.map((f) => f.path)).toEqual(["routes/inara.json"]);
     expect(JSON.parse(files[0].json).routes).toHaveLength(2);
+    expect(JSON.parse(files[0].json).regions).toEqual([{ id: "home", name: "Home" }]);
     const pages = generateSlotPages(r.content!, "", "g.js");
     const inara = pages.find((p) => p.path === "v/inara/index.html")!.html;
     const empty = pages.find((p) => p.path === "v/empty/index.html")!.html;
-    expect(inara).toContain('"routes":{"k":["road","sea"],"m":[]}');
+    expect(inara).toContain('"routes":{"k":["road","sea"],"m":["home"]}');
     expect(empty).not.toContain('"routes"');
   });
   it("rejects a route on an unknown slot, a mismatched id, an http link, too many points and broken JSON", () => {
@@ -273,12 +302,24 @@ describe("routes in content", () => {
     const files = Object.fromEntries(Array.from({ length: MAX_ROUTES_PER_SLOT + 1 }, (_, i) => [`r${i}.json`, route(`r${i}`)]));
     expect(loadContent(project(files)).errors.join("\n")).toMatch(/has 501 routes/);
   });
-  it("a route in a pin map that's gone is a warning; the embed file names the pin maps it uses", () => {
-    const pm = { folders: [], maps: [{ id: "trade", name: "Trade", slot: "inara" }] };
-    const r = loadContent(project({ "a.json": route("a", { pinMap: "trade" }), "b.json": route("b", { pinMap: "gone" }) }, pm));
+  it("a route whose map is gone or on another slot is a warning; one that belongs to no map is an error", () => {
+    const r = loadContent(project({ "a.json": route("a"), "b.json": route("b", { region: "gone" }), "c.json": route("c", { region: "far" }) }));
     expect(r.errors).toEqual([]);
-    expect(r.warnings.join("\n")).toMatch(/b\.json: the pin map "gone" doesn't exist/);
-    expect(JSON.parse(generateRouteFiles(r.content!)[0].json).maps).toEqual([{ id: "trade", name: "Trade" }]);
+    expect(r.warnings.join("\n")).toMatch(/b\.json: the map "gone" doesn't exist/);
+    expect(r.warnings.join("\n")).toMatch(/c\.json: the route is on slot "inara" but its map "far" is on slot "empty"/);
+    const none = route("d");
+    delete (none.properties as { region?: string }).region;
+    expect(loadContent(project({ "d.json": none })).errors.join("\n")).toMatch(/d\.json/);
+  });
+  it("a map with routes but no pins shows them on its embed (rp), and a map without parts is framed on its routes", () => {
+    const r = loadContent(project({ "a.json": route("a", {}, [[40, 10], [60, 20]]) }));
+    expect(r.errors).toEqual([]);
+    const html = generateSlotPages(r.content!, "", "g.js").find((p) => p.path === "v/inara/index.html")!.html;
+    expect(html).toMatch(/"home":\{[^}]*"rp":\["home"\]/);
+    const c = html.match(/"home":\{"c":\[([-\d.]+),([-\d.]+)\]/);
+    expect(c).not.toBeNull();
+    expect(Number(c![1])).toBeGreaterThan(40);
+    expect(Number(c![1])).toBeLessThan(60);
   });
   it("a slot with no routes gets no file", () => {
     expect(generateRouteFiles(loadContent(project({})).content!)).toEqual([]);

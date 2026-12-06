@@ -56,17 +56,15 @@ the design review checks plans and PRs against them.
   Both names are allowed, by that rule.
 
 ## Names (use exactly these)
-Region, part, colour folder, pin, pin map, folder / subfolder, slot, map, embed code, *Suggest changes*,
+Region, part, colour folder, pin, folder / subfolder, slot, map, embed code, *Suggest changes*,
 *Recently deleted*, *Save to slot*, *Collapse all* / *Expand all*.
 
 ## Folder trees
 Collapsible folders with an arrow and a count, *Collapse all* above the tree (#121, #123, #124). Regions: a list +
 inspector. Rows are compact (swatch, name, badges, part count); picking a folder or a region shows its actions (and the
 region card) in the inspector beside the list, a bottom sheet at 860 px and below (Close and Esc close it). Folder
-actions sit in the inspector as a two-column grid, Delete last. Pins: the same tree (folders, pin maps, pins) under the
-map, and an inspector beside it for a pin's form (title and Save/Delete/Close on top), a pin map or a folder. Under
-1024 px it's one column: a pin's form sits right under the map (keep the map in view while placing), a pin map or folder
-opens as the sheet.
+actions sit in the inspector as a two-column grid, Delete last. Pins have no tree of their own: they belong to a map
+and are listed in the region editor's Pins section.
 
 ## Touch
 On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed). The editor toolbar uses 40 px.
@@ -98,7 +96,7 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   - One header row: the tabs (icon and name) share it with Embed code and Fold. No visible "Inspector" title; the
     panel keeps it as its accessible name. The sheet shows the same row without Fold. Editing regions together there is
     no Embed code button at all.
-  - With four tabs (the Pins tab shows when the map has pins) only the open tab shows its name; the others are
+  - With five tabs (the Pins and Routes tabs show when the map has pins or routes) only the open tab shows its name; the others are
     icon-only, keeping the name as hidden text and tooltip.
   - Tabs: **Region** (a plain form: Name, Id as one quiet line, Description, Dates and eras, then *Appearance* as one grouped block of
     rows: Fill, Part labels, National borders, label left and control right, at most one short help line; the
@@ -117,8 +115,8 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   - **Pins** (between Parts and Legend): the map's own pins (icon, name, kind) with a search field and a Select mode
     (bulk Move / Delete); the tab hides itself when the map has no pins. Other pins of the slot draw dimmed (45%) under
     the *Show other pins* switch.
-  - Legend: Legend title, then foldable sections with a count and their own *+ Group* button (Region groups, Pin map
-    groups, This region's own switch). A group card's header holds its name, count, a *Shown when the embed opens*
+  - Legend: Legend title, then foldable sections with a count and their own *+ Group* button (Region groups, This
+    region's own switch). A group card's header holds its name, count, a *Shown when the embed opens*
     switch (named, with the full wording as its tooltip) and a ⋯ menu (Move up, Move down, Delete group).
   - Help text: one short hint or a *?* button; the detail lives in Help → How it works.
 - The minimap (bottom left of the map): the globe preview with *Centre on region* and *Bigger globe* buttons.

@@ -1,6 +1,6 @@
 /**
  * A "More…" button with a popover menu of the less used actions of a row (styled by .rmenu). The one menu used by the region
- * cards, the pin map rows and the folder rows, so they look and behave the same (arrow keys, Home/End, Escape, flips above the
+ * cards and the folder rows, so they look and behave the same (arrow keys, Home/End, Escape, flips above the
  * button when there's no room below).
  */
 import { h } from "./dom.ts";

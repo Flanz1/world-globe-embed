@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://flanz1.github.io/world-globe-embed/schema/route.schema.json",
   "title": "Route",
-  "description": "One line drawn on a map (a road, trade route, river, sea lane, army march or pilgrim path): a GeoJSON LineString or MultiLineString Feature (RFC 7946) stored as content/routes/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like pins and regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a route stays on the same land when the slot's pole padding or prime meridian shift change. Each edge takes the shorter way round, so a line may cross the ±180° edge; embeds draw every edge as a great circle on the globe. At most 2,000 positions in all (the admin API and npm run validate both count them). The id is permanent. Embeds draw routes when asked with ?routes=1 (every route), ?routes=river,road (those kinds) or ?pins=<pin map> (that pin map's routes too).",
+  "description": "One line drawn on a map (a road, trade route, river, sea lane, army march or pilgrim path): a GeoJSON LineString or MultiLineString Feature (RFC 7946) stored as content/routes/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like pins and regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a route stays on the same land when the slot's pole padding or prime meridian shift change. Each edge takes the shorter way round, so a line may cross the ±180° edge; embeds draw every edge as a great circle on the globe. At most 2,000 positions in all (the admin API and npm run validate both count them). The id is permanent. Every route belongs to one map (a region file, `region`), like a pin: a map's embed draws its own routes and those of the maps in its layer groups, ?pins=<map id> draws that map's routes with its pins, and ?routes=1 (every route) or ?routes=river,road (those kinds) draw more.",
   "type": "object",
   "required": ["type", "id", "properties", "geometry"],
   "additionalProperties": false,
@@ -12,7 +12,7 @@
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Permanent id; must match the file name." },
     "properties": {
       "type": "object",
-      "required": ["slot", "map", "name", "kind"],
+      "required": ["slot", "map", "name", "kind", "region"],
       "additionalProperties": false,
       "properties": {
         "slot": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Slot (in content/slots.json) whose embeds show this route." },
@@ -22,7 +22,7 @@
           "enum": ["road", "trade", "river", "sea", "march", "pilgrimage", "other"],
           "description": "What sort of line it is; decides how it is drawn (road solid, trade dashed, river blue and thicker, sea dotted, march with arrowheads, pilgrimage dash-dot)."
         },
-        "pinMap": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Optional id of the pin map (content/pinmaps.json) this route belongs to. ?pins=<id> shows its routes with its pins." },
+        "region": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "The map (a region in content/regions/, on the same slot) this route belongs to. Its embed shows the route; ?pins=<id> shows it with that map's pins." },
         "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "description": "Optional line colour, #rgb or #rrggbb. Leave it out for the kind's own colour." },
         "description": { "type": "string", "maxLength": 300, "description": "Optional short plain-text description, shown in the route's card." },
         "from": { "type": "integer", "minimum": -1000000, "maximum": 1000000, "description": "The first year the route exists (inclusive). Leave it out for always. Must be before \"to\"." },

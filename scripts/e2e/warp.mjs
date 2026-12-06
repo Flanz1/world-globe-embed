@@ -43,7 +43,7 @@ writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
 // One pin on the slot, on the old map.
 writeFileSync(
   path.join(dir, "content/pins/warp-pin.json"),
-  JSON.stringify({ $schema: "../../schema/pin.schema.json", type: "Feature", id: "warp-pin", properties: { slot: SLOT.slug, map: MAP.id, name: "Warp Pin", kind: "city" }, geometry: { type: "Point", coordinates: [30, 20] } }, null, 2) + "\n",
+  JSON.stringify({ $schema: "../../schema/pin.schema.json", type: "Feature", id: "warp-pin", properties: { slot: SLOT.slug, map: MAP.id, name: "Warp Pin", kind: "city", region: "landmark-disc" }, geometry: { type: "Point", coordinates: [30, 20] } }, null, 2) + "\n",
 );
 // Someone who may change maps but not other people's regions.
 const accessFile = path.join(dir, "content/access.json");

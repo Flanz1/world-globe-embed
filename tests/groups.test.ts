@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flatUnder, migrateGroups, pinGroups, regionGroups } from "../src/shared/groups.ts";
+import { flatUnder, migrateGroups, regionGroups } from "../src/shared/groups.ts";
 import { mergeRows } from "../src/viewer/region-ui.ts";
 
 describe("regionGroups (older flat underlays)", () => {
@@ -25,19 +25,25 @@ describe("regionGroups (older flat underlays)", () => {
   });
 });
 
-describe("pinGroups (older flat pin maps)", () => {
-  it("makes one group per pin map, named after it", () => {
-    expect(pinGroups({ pinMaps: ["a", "b"] }, (id) => id.toUpperCase())).toEqual([{ name: "A", pinMaps: ["a"] }, { name: "B", pinMaps: ["b"] }]);
-  });
-});
-
 describe("migrateGroups", () => {
   it("swaps the older fields for groups and leaves everything else alone", () => {
-    const next = migrateGroups({ name: "v", under: [{ id: "g", on: true }], underTitle: "Religion", pinMaps: ["h"] } as Parameters<typeof migrateGroups>[0]);
-    expect(next).toEqual({ name: "v", layerGroups: [{ name: "Religion", regions: [{ id: "g" }], on: true }], pinGroups: [{ name: "h", pinMaps: ["h"] }] });
+    const next = migrateGroups({ name: "v", under: [{ id: "g", on: true }], underTitle: "Religion" } as Parameters<typeof migrateGroups>[0]);
+    expect(next).toEqual({ name: "v", layerGroups: [{ name: "Religion", regions: [{ id: "g" }], on: true }] });
   });
   it("changes nothing for a region without either", () => {
     expect(migrateGroups({ name: "v" } as Parameters<typeof migrateGroups>[0])).toEqual({ name: "v" });
+  });
+});
+
+describe("layered regions limit", () => {
+  it("is 16 regions in all of a region's groups, in the schema too (per group)", async () => {
+    const { GROUP_REGIONS_MAX, GROUPS_MAX } = await import("../src/shared/groups.ts");
+    expect(GROUP_REGIONS_MAX).toBe(16);
+    expect(GROUPS_MAX).toBe(8);
+    const { validateRegion } = await import("../worker/src/generated/validators.js");
+    const f = (n: number) => ({ type: "Feature", id: "host", properties: { slot: "s", map: "m", color: "#fff", layerGroups: [{ name: "G", regions: Array.from({ length: n }, (_, i) => ({ id: `r${i}` })) }] }, geometry: { type: "MultiPolygon", coordinates: [] } });
+    expect(validateRegion(f(16))).toBe(true);
+    expect(validateRegion(f(17))).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * Small helpers with no DOM in them that several admin tabs repeated: the timestamp written into saved files,
  * singular/plural counts, the region colour fallback, a bounded-parallel loop, and the cache of parsed files
- * (by blob SHA) that the Regions and Pins tabs both read their content through.
+ * (by blob SHA) that regions and pins are both read through.
  */
 import { REGION_COLOR } from "../shared/region.ts";
 import type { GitHub } from "./github.ts";

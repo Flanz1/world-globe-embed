@@ -1,7 +1,7 @@
-/* Routes on the Pins tab (see routes.ts): drawing and editing lines on the pin map pane. */
-.pn-pane[data-routing="draw"]{cursor:crosshair}
-/* While drawing, clicks on pins add (snapped) points instead of opening the pin. */
-.pn-pane[data-routing="draw"] .pn-marker{pointer-events:none}
+/* The region editor's Route tool (editor/route-tool.ts): its form, and the Routes list in the side panel. */
+.ed-route-pop{width:min(360px, calc(100% - 16px))}
+.ed-route-pop .ed-pin-head .rt-sw{vertical-align:middle}
+.rt-embed-opts{display:grid;gap:4px;border:0;padding:0;margin:0 0 8px}
 .rt-kinds{display:flex;flex-wrap:wrap;gap:6px}
 .rt-kind{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:32px;padding:0 10px}
 .rt-kind[aria-checked="true"]{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);border-color:transparent}

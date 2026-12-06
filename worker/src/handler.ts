@@ -16,7 +16,7 @@ import { diffCategories, MAX_MOVED_PER_COMMIT, regionsPerCommit, type Categories
 import { ACCESS_PATH, PERMISSIONS, checkChange, checkIdChange, pathKind, permissionsOf, regionOwner, type AccessFile, type Actor, type FileDiff, type PathKind, type Permission } from "../../src/shared/access.ts";
 import { HISTORY_MAX_LIMIT, HISTORY_MAX_WITH_FILES, withPageTrailer, withoutPageTrailer, type HistoryEntry, type HistoryPage } from "../../src/shared/history.ts";
 import { appJwt, nonce, sign, verify } from "./crypto.ts";
-import { validateAccess, validateCategories, validateMap, validatePin, validatePinMaps, validatePrefs, validateRegion, validateRoute, validateSlots, type ValidateFn } from "./generated/validators.js";
+import { validateAccess, validateCategories, validateMap, validatePin, validatePrefs, validateRegion, validateRoute, validateSlots, type ValidateFn } from "./generated/validators.js";
 import { rateLimited, type RateLimiter } from "./ratelimit.ts";
 import * as comments from "./comments.ts";
 import * as proposals from "./proposals.ts";
@@ -705,7 +705,7 @@ async function checkMapsFile(env: Env, up: Upstream, path: string, blob: string,
 }
 
 /** The files whose text the API reads and checks, with the schema each must match (any other kind: only whether it exists matters). */
-const SCHEMA_OF: Partial<Record<PathKind, ValidateFn>> = { region: validateRegion, pin: validatePin, route: validateRoute, access: validateAccess, categories: validateCategories, pinmaps: validatePinMaps };
+const SCHEMA_OF: Partial<Record<PathKind, ValidateFn>> = { region: validateRegion, pin: validatePin, route: validateRoute, access: validateAccess, categories: validateCategories };
 
 /** Checks a commit the admin page wants to put on the branch; returns the reasons it's refused (empty = fine). */
 export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentSha: string, commitSha: string): Promise<string[]> {

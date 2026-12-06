@@ -1,5 +1,5 @@
 /**
- * Selection mode for the admin lists (Regions and Pins): tick cards, then act on all of them from a bar
+ * Selection mode for the admin lists (Regions, and the region editor's Pins list): tick cards, then act on all of them from a bar
  * docked at the bottom of the screen. This file holds the selection state and the bar; what each action does
  * (and who may do it) is passed in by the tab. The move and delete dialogs and the batched optimistic saves the
  * tabs' actions use are here too.
@@ -156,7 +156,7 @@ export const entriesFor = <E extends { feature: unknown }>(ids: string[], find: 
 export const nameOf = <E>(part: E[], noun: string, name: (e: E) => string): string => (part.length === 1 ? `${noun} ${name(part[0])}` : `${part.length} ${noun}s`);
 
 /**
- * The dialog behind "Move to…": pick the one place (`where`: "folder", "pin map", "map") all the ticked items go to. `run` gets the
+ * The dialog behind "Move to…": pick the one place (`where`: "folder", "map") all the ticked items go to. `run` gets the
  * chosen value; `none` is a first option with the value "" (left out when not given).
  */
 export function bulkMoveDialog(o: { title: string; ids: string[]; noun: string; where: string; field: string; none?: string; options: [value: string, text: string][]; perSave: number; run: (value: string) => void }): void {

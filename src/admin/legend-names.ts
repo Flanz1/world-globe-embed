@@ -1,7 +1,7 @@
 /**
- * The "Legend names" dialog: a pin map's own words for the embed's pin legend on a region (its title and a label per
- * pin kind). Set in the region editor's Underlays section, one pin map at a time. Empty boxes keep the defaults; only
- * the words change, never a kind's icon, colour or its id in ?pins=.
+ * The "Legend names" dialog: a map's own words for the embed's pin legend (RegionProperties.pinLegend: its title and a
+ * label per pin kind). Opened from the region editor's Pins section. Empty boxes keep the defaults; only the words
+ * change, never a kind's icon, colour or its id in ?pins=.
  */
 import { inkFor, pinIcon } from "../shared/pin-icons.ts";
 import { LEGEND_LABEL_MAX, LEGEND_TITLE_MAX, PIN_KINDS, PIN_LEGEND_TITLE, type PinLegend } from "../shared/pins.ts";
