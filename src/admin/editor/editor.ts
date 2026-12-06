@@ -143,6 +143,9 @@ import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
 import { carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { modeButton } from "../theme.ts";
+import { askNewEra, eraPanel } from "./era.ts";
+import { splitEra } from "../../shared/eras.ts";
+import { isYear } from "../../shared/timeline.ts";
 import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
 import { createSpotBar, drawSpotRing } from "./spot-ui.ts";
 
@@ -612,6 +615,16 @@ export function openEditor(o: EditorOptions): void {
     pgNew,
   );
   const descIn = h("textarea", { maxLength: 500, rows: 3, value: hist.state.props.description, name: "description" });
+  // Dates and eras (./era.ts): the years the region exists, and "New era from year…".
+  const eraUi = eraPanel(hist.state.props, {
+    id: () => id,
+    onDates: (d) => {
+      hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, from: d.from, to: d.to } }, "prop:dates");
+      changed("panel");
+    },
+    newEra: () => void newEra(),
+    why: () => (isNew ? "Save the region first." : live || link ? "Not while editing several regions together." : propose || review ? "Not in a suggestion." : ""),
+  });
   const stats = h("p", { className: "muted small ed-stats" });
   const keyTitleIn = h("input", { type: "text", maxLength: LEGEND_TITLE_MAX, placeholder: "Legend", value: hist.state.props.legendTitle, name: "legend-title" });
   /** One collapsible folder per colour (the region's own colour first), each holding its parts' rows. */
@@ -693,6 +706,7 @@ export function openEditor(o: EditorOptions): void {
           idLine,
           h("p", { className: "muted small", textContent: `Slot: ${slotName} · map: ${slot.map}` }),
           h("label", {}, "Description (plain text)", descIn),
+          eraUi.el,
           h("h4", { className: "ed-sub", textContent: "Appearance" }),
           h("label", { className: "inline grow ed-fill" }, "Fill", opacityIn, opacityOut),
           switchRow("Show part labels in embed", labelIn),
@@ -2155,6 +2169,7 @@ export function openEditor(o: EditorOptions): void {
     opacityOut.value = `${Math.round(s.fillOpacity * 100)}%`;
     labelIn.checked = s.label;
     borderIn.checked = s.nationalBorders === true;
+    eraUi.sync(s);
     renderGroups();
     if (document.activeElement !== descIn) descIn.value = s.description;
     if (document.activeElement !== keyTitleIn) keyTitleIn.value = s.legendTitle;
@@ -4488,6 +4503,9 @@ export function openEditor(o: EditorOptions): void {
         ...(partLocked.some((l) => !l) ? { partLocked } : {}),
         ...(provinceLines.length ? { provinceBorders: provinceLines } : {}),
         ...(props.nationalBorders ? { nationalBorders: true } : {}),
+        ...(isYear(props.from) ? { from: props.from } : {}),
+        ...(isYear(props.to) ? { to: props.to } : {}),
+        ...(props.eraOf ? { eraOf: props.eraOf } : {}),
         ...(keptPinGroups.length ? { pinGroups: keptPinGroups } : {}),
         ...(keptPinLegend(fid) ? { pinLegend: keptPinLegend(fid) } : {}),
         ...(keptPinGroups.length && cleanLegends(Object.fromEntries(Object.entries(props.pinLegends ?? {}).filter(([id]) => pinIds.includes(id)))) ? { pinLegends: cleanLegends(Object.fromEntries(Object.entries(props.pinLegends ?? {}).filter(([id]) => pinIds.includes(id)))) } : {}),
@@ -4520,6 +4538,7 @@ export function openEditor(o: EditorOptions): void {
     }
     // A map may have no parts (it holds pins, or will): a new one needs a name, so there is something to find it by.
     if (!s.parts.length && isNew && !s.props.name?.trim()) return setMsg("Give the map a name, or draw a part, before saving it.", "error"), nameIn.focus();
+    if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
     const built = featureOf(s, id);
     if (typeof built === "string") return setMsg(built, "error");
     const feature: RegionFeature = { ...built, properties: { ...built.properties, updated: stamp(), ...creatorFields(isNew), updatedBy: account() } };
@@ -4567,6 +4586,60 @@ export function openEditor(o: EditorOptions): void {
       setMsg(`Saved in commit ${commitSha.slice(0, 7)} to ${o.gh.branch}.`, "ok");
       syncPanel();
       if (review) await review.accepted().catch(() => setMsg(`Saved in commit ${commitSha.slice(0, 7)}, but the suggestion couldn't be marked as accepted. Close it in the Regions tab.`, "error"));
+      void o.afterCommit(commitSha);
+    } catch (e) {
+      if (e instanceof Conflict) void conflict(e.message === "gone");
+      else setMsg((e as Error).message, "error");
+    } finally {
+      saving = false;
+      saveBtn.disabled = false;
+    }
+  }
+
+  /**
+   * New era from year…: this region (with any unsaved edits) ends in the year asked for, and a copy of it starts then as
+   * a new region of the same era group (shared/eras.ts). Both files are written in one commit; the editor stays on this one.
+   */
+  async function newEra(): Promise<void> {
+    if (saving || isNew || live || link || propose || review) return;
+    if (!(await pinTool.okToLeave())) return;
+    if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
+    if (!hist.state.parts.length) return setMsg("Draw the region first.", "error");
+    const built = featureOf(hist.state, id);
+    if (typeof built === "string") return setMsg(built, "error");
+    const base = built.properties.eraOf ?? id;
+    const ans = await askNewEra({ id, base, dates: built.properties, taken: o.takenIds });
+    if (!ans) return;
+    const split = splitEra(built, ans.year, ans.id, o.takenIds);
+    if (typeof split === "string") return setMsg(split, "error");
+    const me = account();
+    const now = stamp();
+    const cur: RegionFeature = { ...split.current, properties: { ...split.current.properties, updated: now, ...creatorFields(false), updatedBy: me } };
+    // The copy is a new region, owned by whoever makes it (the Worker's rules for new regions apply).
+    const next: RegionFeature = { ...split.next, properties: { ...split.next.properties, created: now, createdBy: me, updated: now, updatedBy: me } };
+    const path = regionPath(id);
+    const nextPath = regionPath(next.id);
+    const text = serialize(cur);
+    saving = true;
+    saveBtn.disabled = true;
+    setMsg("Saving both eras…");
+    try {
+      const commitSha = await o.gh.commit(`New era ${next.id} of region ${base} from ${ans.year}`, async () => {
+        const c = await o.gh.fileSha(path);
+        if (c !== sha) throw new Conflict(c ? "changed" : "gone");
+        if (await o.gh.fileSha(nextPath)) throw new Error(`There's already a region called "${next.id}".`);
+        return [
+          { path, content: text },
+          { path: nextPath, content: serialize(next) },
+        ];
+      });
+      sha = await gitBlobSha(text);
+      o.takenIds.add(next.id);
+      hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, to: ans.year } }, "prop:dates");
+      saved = JSON.stringify(hist.state);
+      draftSync(!dirty());
+      syncPanel();
+      setMsg(`Saved in commit ${commitSha.slice(0, 7)}: this region now ends in ${ans.year}, and the new era "${next.id}" starts then. Open it from the Regions tab to redraw its borders.`, "ok");
       void o.afterCommit(commitSha);
     } catch (e) {
       if (e instanceof Conflict) void conflict(e.message === "gone");

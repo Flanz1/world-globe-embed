@@ -6,6 +6,7 @@ import { diameterFraction, distanceForZoom, posterVars } from "./params.ts";
 import type { MapMeta, PreviewMap, Slot, ViewerConfig } from "./types.ts";
 import type { RegionIndexEntry } from "./region.ts";
 import { REGION_ID, underFill } from "./region.ts";
+import { isYear } from "./timeline.ts";
 import { cleanLegends } from "./pins.ts";
 import { cleanName } from "./groups.ts";
 import { DEFAULT_VIEW, TEXTURE_WIDTHS } from "./types.ts";
@@ -188,6 +189,10 @@ function checkIndex(regions: Record<string, RegionIndexEntry>): Record<string, R
       ...(u.length && typeof e.ut === "string" ? { ut: e.ut } : {}),
       ...(u.length && typeof e.ul === "string" ? { ul: e.ul } : {}),
       ...(u.length && e.ot === true ? { ot: true as const } : {}),
+      // Years and the era group (src/shared/timeline.ts, eras.ts): an era's base must be in the index too.
+      ...(isYear(e.f) ? { f: e.f } : {}),
+      ...(isYear(e.t) ? { t: e.t } : {}),
+      ...(typeof e.e === "string" && REGION_ID.test(e.e) && Object.prototype.hasOwnProperty.call(regions, e.e) ? { e: e.e } : {}),
     };
   }
   return out;

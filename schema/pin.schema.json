@@ -28,6 +28,8 @@
         "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "description": "Optional marker colour, #rgb or #rrggbb. Leave it out for the kind's own colour." },
         "description": { "type": "string", "maxLength": 300, "description": "Optional short plain-text description, shown when the marker is opened." },
         "link": { "type": "string", "maxLength": 400, "pattern": "^https://[^\\s\"'<>]+$", "description": "Optional https link, normally the place's note in the Obsidian vault. Opens in a new tab." },
+        "from": { "type": "integer", "minimum": -1000000, "maximum": 1000000, "description": "The first year the place exists (inclusive). Leave it out for always. Must be before \"to\"." },
+        "to": { "type": "integer", "minimum": -1000000, "maximum": 1000000, "description": "The first year the place no longer exists (exclusive). Leave it out for never ending." },
         "createdBy": { "$ref": "#/$defs/account", "description": "Who placed the pin: they (and anyone allowed to edit others' regions) can change it." },
         "created": { "type": "string", "maxLength": 40, "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
         "updatedBy": { "$ref": "#/$defs/account", "description": "Who saved this version." },
