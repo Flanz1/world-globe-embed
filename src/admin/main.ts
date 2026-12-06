@@ -25,6 +25,8 @@ import { needsRenewal, sessionRemembers } from "./session-token.ts";
 import { initUsers, loadUsers } from "./users.ts";
 import { initAccountMenu } from "./account-menu.ts";
 import { initBackToTop } from "./back-to-top.ts";
+import { initLive, liveWaiting, notLiveBadge, refreshLive } from "./live.ts";
+import { initUsage, loadUsage, usageLine } from "./usage.ts";
 import { initStrip, setBranch, setChecks, setDeploysBadge, setStrip, type Check } from "./status.ts";
 import { ago } from "../shared/activity.ts";
 import { initErrorBanner, initSnackbar, showError, showSnackbar } from "./snackbar.ts";
@@ -273,6 +275,8 @@ function renderSlots(): void {
           h("code", { textContent: slug }),
           " ",
           h("a", { href: new URL(`v/${slug}/`, SITE).href, target: "_blank", rel: "noopener", textContent: "open" }),
+          notLiveBadge("slot", slug),
+          usageLine("slot", slug),
           h("div", { className: "slot-map" }, select, save),
           h(
             "div",
@@ -355,8 +359,9 @@ function updateStrip(): void {
   if (saving) return setStrip({ state: "saving", long: `${saving}…${test ? "" : " then deploying (about 2 min)"}`, short: "Saving…", pane: "checks" });
   if (saveCheck?.state === "error")
     return setStrip({ state: "failed", long: `Last change wasn't saved and was undone · ${saveCheck.detail ?? ""}`.replace(/ · $/, ""), short: "Save failed · Details", pane: "checks" });
+  const waiting = liveWaiting();
   if (runs.some((r) => r.status !== "completed"))
-    return setStrip({ state: "deploying", long: test ? "Saved · checks are running on this branch" : "Saved · deploying to the embeds (about 2 min)", short: test ? "Saved · checks running" : "Deploying · ~2 min", pane: "deploys" });
+    return setStrip({ state: "deploying", long: waiting?.long ?? (test ? "Saved · checks are running on this branch" : "Saved · deploying to the embeds (about 2 min)"), short: waiting?.short ?? (test ? "Saved · checks running" : "Deploying · ~2 min"), pane: "deploys" });
   const failed = runs.find((r) => r.conclusion === "failure");
   if (failed) {
     const when = new Date(failed.updated_at ?? failed.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -367,6 +372,7 @@ function updateStrip(): void {
       pane: "deploys",
     });
   }
+  if (waiting) return setStrip({ state: "deploying", long: waiting.long, short: waiting.short, pane: "deploys" });
   if (test) return setStrip({ state: "saved", long: "All changes saved to the test branch · they don't go live from here", short: "All saved (test branch)" });
   const deploy = runs.find((r) => r.name === "Deploy" && r.conclusion === "success");
   const when = deploy ? ago(deploy.updated_at ?? deploy.created_at) : "";
@@ -443,6 +449,7 @@ async function afterCommit(sha: string, reload = true): Promise<void> {
   pollRuns();
   if (can("users")) void loadUsers();
   if (reload) await loadAll().catch((e) => setStatus((e as Error).message, "error"));
+  void refreshLive();
 }
 
 async function act(label: string, fn: () => Promise<string>): Promise<void> {
@@ -740,6 +747,8 @@ async function signIn(token: string): Promise<void> {
     loaded = true;
     updateStrip();
     setStatus("Ready.");
+    void loadUsage();
+    void refreshLive();
     void refreshRuns();
   } catch (e) {
     if (e instanceof NotListed) {
@@ -810,6 +819,18 @@ if (framed) {
   initRegions({ gh: () => gh!, maps: () => maps, slots: () => slots, act, afterCommit });
   initPins({ gh: () => gh!, maps: () => maps, slots: () => slots, act, regions: regionFeatures });
   initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById });
+  // Embed usage (usage.json) and "Not live yet" both add to the cards; when either learns something the open tab redraws.
+  const redraw = () => {
+    if (!loaded) return;
+    const tab = tabFromHash();
+    renderSlots();
+    if (tab === "regions") renderRegions();
+    else if (tab === "pins") renderPins();
+    else if (tab === "health") renderHealth();
+    updateStrip();
+  };
+  initUsage(redraw);
+  initLive({ gh: () => gh!, slots: () => slots, runs: () => gh!.recentRuns, changed: redraw });
   initUsers({ gh: () => gh!, act });
   wireTabs();
   setWho(__REPO__);

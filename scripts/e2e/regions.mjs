@@ -350,7 +350,7 @@ const errors = [];
 const dialogs = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-page.on("response", (r) => r.status() >= 400 && !r.url().startsWith(`${ADMIN_API}/`) && errors.push(`${r.status()} ${r.url()}`));
+page.on("response", (r) => r.status() >= 400 && !r.url().startsWith(`${ADMIN_API}/`) && !r.url().endsWith("/usage.json") && errors.push(`${r.status()} ${r.url()}`));
 page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
 
 const commitsSince = (n) => mock.log.slice(n);
