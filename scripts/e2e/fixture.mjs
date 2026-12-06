@@ -201,7 +201,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(dir);
 }
 
-/** The region editor's inspector shows one tab at a time (Region, Parts, Layers = "underlays"): open the one a step needs. */
+/** The region editor's inspector shows one tab at a time (Region, Parts, Legend): open the one a step needs. */
 export async function edTab(page, id) {
   const tab = page.locator(`dialog.editor .ed-tab[data-sec="${id}"]`);
   if (await tab.isVisible()) {
@@ -211,4 +211,18 @@ export async function edTab(page, id) {
   // Folded inspector: its strip has a button per tab.
   const pick = page.locator(`dialog.editor [data-act="inspector-${id}"]`);
   if (await pick.isVisible()) await pick.click();
+}
+
+/** Opens a folded section of the editor's Legend tab ("region" groups, "pins" groups, "own" switch); opens that tab first. */
+export async function edLegendSection(page, key) {
+  await edTab(page, "legend");
+  const fold = page.locator(`dialog.editor [data-act="lsec-${key}"]`);
+  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+}
+
+/** Clicks `action` (e.g. "group-delete", "pin-group-up") in the ⋯ menu of the Legend tab's group card `key` ("r0", "p1"…). */
+export async function groupMenuAct(page, key, action) {
+  const card = page.locator(`dialog.editor .ed-group[data-group="${key}"]`);
+  await card.locator('.ed-group-head [data-action="more"]').click();
+  await card.locator(`.rmenu [data-action="${action}"]`).click();
 }

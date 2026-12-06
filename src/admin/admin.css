@@ -354,7 +354,19 @@ dialog.editor input:not([type=checkbox], [type=radio], [type=range], [type=color
 .ed-colours > button { justify-self: start; }
 /* Layer groups: one card per group (region groups and pin map groups), sections separated by a line. */
 .ed-lgroups { display: grid; gap: 8px; }
-.ed-sec-body > .ed-lgroups + .ed-lgroups { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.ed-lgroups[hidden] { display: none; }
+.ed-sec-body > .ed-lgroups + .ed-lgroups { padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+/* Legend tab sections: a fold button (arrow, title, count) and the section's own + Group button. */
+.ed-lsec-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+dialog.editor button.ed-lsec-fold { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 8px; background-color: transparent; color: var(--md-sys-color-on-surface-variant); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; text-align: left; }
+.ed-lsec-fold .rfolder-arrow { flex: none; width: 16px; text-align: center; font-size: 13px; letter-spacing: 0; }
+.ed-lsec.closed .rfolder-arrow { transform: rotate(-90deg); }
+.ed-lsec-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-lsec-count { flex: none; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; font-size: 11px; line-height: 18px; letter-spacing: 0; text-transform: none; text-align: center; color: var(--md-sys-color-on-surface); background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
+.ed-lsec-count:empty { display: none; }
+.ed-lsec-head > button.tiny { flex: none; }
+.ed-lsec-body { display: grid; gap: 8px; min-width: 0; padding-bottom: 4px; }
+.ed-lsec-body[hidden] { display: none; }
 .ed-groups-list { display: grid; gap: 8px; }
 .ed-group { display: grid; gap: 8px; padding: 8px; border-radius: 12px; background: var(--md-sys-color-surface-container-low); min-width: 0; }
 .ed-group-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -373,14 +385,24 @@ dialog.editor input:not([type=checkbox], [type=radio], [type=range], [type=color
 .ed-group-row .muted { flex: none; white-space: nowrap; }
 .ed-group-row button { flex: none; min-width: 32px; min-height: 32px; padding: 0 6px; }
 .ed-group-swatch { flex: none; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
-.ed-group-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ed-group-foot button:first-child { margin-right: auto; }
-.ed-group-on { margin: 0; }
+/* In a group card's header: the "Shown when the embed opens" switch and the ⋯ menu. */
+.ed-group-on { flex: none; display: inline-flex; }
+.ed-group-menu { flex: none; display: inline-flex; }
+dialog.editor .ed-group-head button.ed-more { width: 32px; min-width: 32px; padding: 0; font-size: 16px; line-height: 1; }
 .ed-under-fill { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0; padding-top: 4px; min-width: 0; width: 100%; }
 .ed-under-fill > label { display: flex; align-items: center; gap: 8px; margin: 0; flex: 1; min-width: 0; }
 .ed-under-fill input[type="range"] { flex: 1; min-width: 0; }
 .ed-under-fill output { min-width: 3ch; text-align: right; }
 .ed-fill { display: flex; align-items: center; gap: 8px; }
+/* Region tab: Appearance is one grouped block of rows (label left, control right). */
+.ed-appear { display: grid; gap: 6px; min-width: 0; }
+.ed-appear[hidden] { display: none; }
+.ed-appear > .ed-sub { margin: 4px 0 0; }
+.ed-appear > .sw-list { margin: 0; padding: 0 12px; background: var(--md-sys-color-surface-container); }
+.ed-appear label.sw-row.ed-fill { justify-content: flex-start; }
+.ed-appear .ed-fill .sw-text { flex: 0 0 auto; min-width: 72px; }
+.ed-appear .ed-fill input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.ed-appear .ed-fill output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 /* Colour folders: one per colour, each holding its parts' rows. Shift/Ctrl+click picks rows, so no text selection there (inputs still select). */
 .ed-folders { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; user-select: none; -webkit-user-select: none; }
 .ed-folders input[type=text] { user-select: text; -webkit-user-select: text; }
@@ -421,13 +443,14 @@ dialog.editor .ed-folder-head button.ed-plus, dialog.editor .ed-folder-head butt
 /* The inspector (sheet.ts). Wide: a card floating over the map's right side, tabs on top, folds to an icon strip.
    Phones and tablets: see the media query below (bottom sheet with the same tabs). */
 .ed-side { position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 4; width: min(400px, calc(100% - 160px)); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden; border-radius: 16px; background: var(--md-sys-color-surface-container-low); box-shadow: var(--app-shadow); }
-.ed-sheet-head { display: grid; gap: 8px; padding: 8px 8px 10px 16px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.ed-sheet-head { display: grid; gap: 8px; padding: 8px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
 .ed-handle { display: none; }
-.ed-insp-head { display: flex; align-items: center; gap: 2px; }
-.ed-insp-title { flex: 1 1 auto; font-size: 16px; font-weight: 600; }
-.ed-peek { min-width: 0; padding-right: 8px; }
-.ed-tabs { display: flex; gap: 2px; min-width: 0; padding: 4px; border-radius: 20px; background: var(--md-sys-color-surface-container); }
-dialog.editor .ed-tab { flex: 1 1 0; justify-content: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 16px; border-color: transparent; background-color: transparent; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+/* One header row: the tabs (icon and name) fill it, then Embed code and Fold. */
+.ed-insp-head { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ed-tabs { flex: 1 1 auto; display: flex; gap: 2px; min-width: 0; padding: 4px; margin-right: 4px; border-radius: 20px; background: var(--md-sys-color-surface-container); }
+dialog.editor .ed-tab { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 0 8px; border-radius: 16px; border-color: transparent; background-color: transparent; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.ed-tab .ed-ic { width: 16px; height: 16px; }
+.ed-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 dialog.editor .ed-tab[aria-selected="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 600; }
 .ed-tab-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
 .ed-tab-badge[hidden] { display: none; }
@@ -459,6 +482,8 @@ dialog.editor button.ed-ib[aria-pressed="true"] { background-color: var(--md-sys
 .ed-mini { --mini-k: .4; }
 .ed-mini.big { --mini-k: .9; }
 dialog.editor .ed-mini > .ed-ib { position: absolute; right: -2px; top: -2px; width: 32px; min-height: 32px; background-color: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
+/* Centre on region sits beside Bigger globe. */
+dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
 /* Top left of the map: the layer bar, Freehand's option and the Simplify / Combine panels, stacked. */
 .ed-map-tl { position: absolute; left: 12px; top: 12px; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100% - 24px); pointer-events: none; }
 .ed-map-tl > * { pointer-events: auto; }
@@ -479,12 +504,12 @@ dialog.editor .ed-mini > .ed-ib { position: absolute; right: -2px; top: -2px; wi
   .ed-side, .ed-side[data-folded="true"] { position: static; width: auto; display: flex; flex-direction: column; gap: 0; padding: 0; min-height: 0; overflow: hidden; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); border-radius: 28px 28px 0 0; box-shadow: none; background: var(--md-sys-color-surface-container-high); }
   .ed-side > .ed-sheet-head, .ed-side[data-folded="true"] > .ed-sheet-head { display: block; flex: none; padding: 0; border: 0; touch-action: none; }
   .ed-side > .ed-side-body, .ed-side[data-folded="true"] > .ed-side-body { display: grid; flex: 1; padding: 4px 12px calc(12px + env(safe-area-inset-bottom)); }
-  .ed-side > .ed-insp-strip, .ed-side[data-folded="true"] > .ed-insp-strip, .ed-insp-head { display: none; }
+  .ed-side > .ed-insp-strip, .ed-side[data-folded="true"] > .ed-insp-strip, dialog.editor .ed-insp-head button[data-act="inspector-fold"] { display: none; }
   .ed-handle { display: grid; place-items: center; position: relative; width: 100%; min-height: 0; height: 24px; padding: 0; border: 0; border-radius: 28px 28px 0 0; background: transparent; }
   .ed-handle::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 48px; transform: translateY(-50%); }
   .ed-handle-bar { width: 32px; height: 4px; border-radius: 2px; background: var(--md-sys-color-on-surface-variant); }
   .ed-handle:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -4px; }
-  .ed-peek { padding: 0 12px 8px; }
+  .ed-insp-head { padding: 0 8px 8px 12px; }
   .ed-tabs { overflow-x: auto; touch-action: pan-x; }
   .ed-mini { left: 8px; bottom: 30px; width: 72px; height: 72px; --mini-k: .2; }
   .ed-mini.big { width: 200px; height: 200px; --mini-k: .54; }
@@ -536,7 +561,7 @@ dialog.editor .ed-mini > .ed-ib { position: absolute; right: -2px; top: -2px; wi
 .ed-layer-bar { position: absolute; right: 8px; top: 8px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); border: 0; box-shadow: var(--app-shadow); }
 .ed-layer-bar[hidden] { display: none; }
 /* Other regions and the Layer order bar both sit at the top of the map: while the bar shows, the panel opens below it. */
-.ed-canvas-wrap:has(.ed-layer-bar:not([hidden])) > .ed-ov-panel { top: calc(var(--ed-bar-top, 12px) + var(--ed-bar-h, 48px) + 8px); max-height: min(70vh, 520px, calc(100% - var(--ed-bar-top, 12px) - var(--ed-bar-h, 48px) - 48px)); }
+.ed-canvas-wrap:has(.ed-layer-bar:not([hidden])) > .ed-ov-panel { top: calc(var(--ed-bar-top, 12px) + var(--ed-bar-h, 48px) + 8px); max-height: min(70vh, 520px, calc(100% - var(--ed-bar-top, 12px) - var(--ed-bar-h, 48px) - 48px)); overflow-y: auto; }
 @media (max-width: 860px) { .ed-canvas-wrap { --ed-bar-top: 8px; } }
 @media (pointer: coarse) { .ed-canvas-wrap { --ed-bar-h: 56px; } }
 /* The Region tab's "Slot · map" line: only where the title bar's subtitle (the same words) is hidden. */
@@ -729,7 +754,6 @@ button.link { background: none; border: 0; border-radius: 4px; min-height: 0; pa
 .pinmap-head .actions { display: flex; flex-wrap: nowrap; gap: 6px; margin-left: auto; min-width: 0; overflow-x: auto; }
 .pinmap-head .actions > * { flex: 0 0 auto; white-space: nowrap; }
 .pinmap.loose { border-style: dashed; }
-.ed-pinmaps { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; padding: 6px 10px; margin: 0; display: grid; gap: 4px; }
 
 /* Regions pinned to the top of a folder. */
 .rcard.drop { outline: 2px dashed var(--md-sys-color-primary); outline-offset: 2px; }

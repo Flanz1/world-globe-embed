@@ -704,8 +704,9 @@ await step(A, "conflict detection", async () => {
   await page.click('dialog.small-dlg button:has-text("Reload from GitHub")');
   await page.waitForTimeout(400);
   check(A, "reload brings in the newer version (the name changed elsewhere shows in the Name field)", (await page.inputValue('dialog.editor input[name="name"]')) === "Changed elsewhere", await page.inputValue('dialog.editor input[name="name"]'));
-  await edTab(page, "region");
-  await page.click('dialog.editor [data-act="centre"]');
+  // Centre on region sits on the globe minimap (any tab).
+  check(A, "Centre on region is on the minimap, named", (await page.getAttribute('dialog.editor .ed-mini [data-act="centre"]', "aria-label")) === "Centre on region");
+  await page.click('dialog.editor .ed-mini [data-act="centre"]');
   await page.click("dialog.editor .pv-head button.ghost");
   await page.waitForTimeout(200);
 });
