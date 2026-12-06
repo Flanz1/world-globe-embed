@@ -1,0 +1,12 @@
+/* The region editor's Route tool (editor/route-tool.ts): its form, and the Routes list in the side panel. */
+.ed-route-pop{width:min(360px, calc(100% - 16px))}
+.ed-route-pop .ed-pin-head .rt-sw{vertical-align:middle}
+.rt-embed-opts{display:grid;gap:4px;border:0;padding:0;margin:0 0 8px}
+.rt-kinds{display:flex;flex-wrap:wrap;gap:6px}
+.rt-kind{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:32px;padding:0 10px}
+.rt-kind[aria-checked="true"]{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);border-color:transparent}
+.rt-sw{display:inline-flex;align-items:center;flex:none}
+.rt-row .rt-sw{width:26px;justify-content:center}
+.rt-tools{align-items:center;gap:12px;flex-wrap:wrap}
+.rt-drawing p{margin:0 0 6px}
+.rt-status:not(:empty)::before{content:" · "}

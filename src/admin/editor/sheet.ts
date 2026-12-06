@@ -1,11 +1,16 @@
-/** The editor's inspector: one set of tabbed sections (Region, Parts, Layers). Wide screens: a card floating over the
- *  map's right side that folds to an icon strip. Phones and tablets: a bottom sheet (peek / half / full) under the map.
- *  Also the minimap: the globe preview as a rounded square over the map's bottom left. */
+/** The editor's inspector: one set of tabbed sections (Region, Parts, Legend). Wide screens: a card floating over the
+ *  map's right side, with one header row (the tabs, Embed code and Fold), that folds to an icon strip. Phones and tablets:
+ *  a bottom sheet (peek / half / full) under the map, the same header row without Fold.
+ *  Also the minimap: the globe preview as a rounded square over the map's bottom left, with Centre and Bigger globe. */
 import { h } from "../dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
-export type SheetSection = { id: string; title: string; icon: IconName; children: (Node | null | false)[] };
-import { SNAPS, nearestSnap, snapHeights, type SnapName } from "./sheet-math.ts";
+/**
+ * One tab. `head` and `foot` (optional) stay put above and below the scrolling body while the tab is open: a toolbar,
+ * a docked bar. The tab hides itself when nothing in `children` is shown.
+ */
+export type SheetSection = { id: string; title: string; icon: IconName; children: (Node | null | false)[]; head?: HTMLElement; foot?: HTMLElement };
+import { SNAPS, nearestSnap, snapHeights, startTab, type SnapName } from "./sheet-math.ts";
 const SHEET_KEY = "wge-ed-sheet";
 const TAB_KEY = "wge-ed-tab";
 const FOLD_KEY = "wge-ed-insp";
@@ -26,7 +31,7 @@ const write = (s: Storage, k: string, v: string): void => {
   }
 };
 
-export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; sections: SheetSection[]; embed?: () => void; onLayout?: () => void; start?: string }): {
+export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; sections: SheetSection[]; embed?: () => void; centre?: () => void; onLayout?: () => void; start?: string }): {
   el: HTMLElement;
   minimap: HTMLElement;
   refresh: () => void;
@@ -35,11 +40,11 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   dispose: () => void;
 } {
   const mq = matchMedia(SHEET_QUERY);
-  const el = h("div", { className: "ed-side" });
+  // No visible title: the header row is the tabs. The panel keeps its name for screen readers.
+  const el = h("div", { className: "ed-side", role: "region", ariaLabel: "Inspector" });
   let snap: SnapName = (SNAPS as string[]).includes(read(sessionStorage, SHEET_KEY) ?? "") ? (read(sessionStorage, SHEET_KEY) as SnapName) : "peek";
   // Wide screens open on opts.start (Parts; Region for a new region, which needs its id). The bottom sheet remembers its tab.
-  let active = (mq.matches ? read(sessionStorage, TAB_KEY) : null) ?? opts.start ?? opts.sections[0].id;
-  if (!opts.sections.some((s) => s.id === active)) active = opts.sections[0].id;
+  let active = startTab(mq.matches ? read(sessionStorage, TAB_KEY) : null, opts.start, opts.sections.map((s) => s.id));
 
   const handle = h("button", { type: "button", className: "ed-handle", ariaLabel: "Resize panel", title: "Resize panel: drag, or press the arrow keys" });
   handle.setAttribute("role", "slider");
@@ -48,7 +53,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   handle.append(h("span", { className: "ed-handle-bar", ariaHidden: "true" }));
   const tabs = h("div", { className: "ed-tabs", role: "tablist", ariaLabel: "Panel sections" });
   /** The folded inspector: an icon strip (one per tab, then Embed code and Open). */
-  const strip = h("div", { className: "ed-insp-strip", role: "toolbar", ariaLabel: "Inspector" });
+  const strip = h("div", { className: "ed-insp-strip", role: "toolbar", ariaLabel: "Inspector (folded)" });
   strip.setAttribute("aria-orientation", "vertical");
   const iconBtn = (name: IconName, label: string, act: string, onclick: () => void) => {
     const b = h("button", { type: "button", className: "ed-ib", title: label, ariaLabel: label, dataset: { act }, onclick });
@@ -58,7 +63,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   const secs = opts.sections.map((s) => {
     const bodyId = `ed-sec-${s.id}`;
     const badge = h("span", { className: "ed-tab-badge", hidden: true });
-    const tab = h("button", { type: "button", className: "ed-tab", id: `${bodyId}-tab` }, h("span", { className: "ed-tab-name", textContent: s.title }), badge);
+    const tab = h("button", { type: "button", className: "ed-tab", id: `${bodyId}-tab`, title: s.title }, icon(s.icon), h("span", { className: "ed-tab-name", textContent: s.title }), badge);
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", bodyId);
     tab.dataset.sec = s.id;
@@ -73,7 +78,9 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     pick.dataset.sec = s.id;
     tabs.append(tab);
     strip.append(pick);
-    return { s, tab, sec, body, badge, pick };
+    const head = s.head ? h("div", { className: "ed-sec-head", dataset: { sec: s.id } }, s.head) : null;
+    const foot = s.foot ? h("div", { className: "ed-sec-foot", dataset: { sec: s.id } }, s.foot) : null;
+    return { s, tab, sec, body, badge, pick, head, foot };
   });
 
   // Wide screens: the inspector floats over the map and folds to the icon strip.
@@ -92,7 +99,8 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     ...(opts.embed ? [iconBtn("code", "Embed code…", "inspector-embed-strip", opts.embed)] : []),
     iconBtn("panel", "Open the inspector", "inspector-open", () => setFolded(false)),
   );
-  const inspHead = h("div", { className: "ed-insp-head" }, h("strong", { className: "ed-insp-title", textContent: "Inspector" }), embedBtn, foldBtn);
+  /** The one header row: the tabs, then Embed code and Fold (Fold only on wide screens). */
+  const inspHead = h("div", { className: "ed-insp-head" }, tabs, embedBtn, foldBtn);
 
   // The minimap: the globe preview, cropped to a rounded square over the map's bottom left; its button makes it bigger.
   const grow = iconBtn("expand", "Bigger globe", "minimap-size", () => {
@@ -102,11 +110,16 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     grow.setAttribute("aria-pressed", String(big));
   });
   grow.setAttribute("aria-pressed", "false");
-  const minimap = h("div", { className: "ed-mini" }, h("div", { className: "ed-mini-disc" }, opts.frame), grow);
+  // Centre on region: turns the globe it sits on, so it lives here (not in the Region tab).
+  const centre = opts.centre ? iconBtn("centre", "Centre on region", "centre", opts.centre) : null;
+  if (centre) centre.title = "Centre on region: turn the globe to face it";
+  const minimap = h("div", { className: "ed-mini" }, h("div", { className: "ed-mini-disc" }, opts.frame), centre, grow);
   for (const t of ["pointerdown", "mousedown", "wheel"] as const) minimap.addEventListener(t, (e) => e.stopPropagation());
 
   const scroll = h("div", { className: "ed-side-body" }, ...opts.banners, ...secs.map((x) => x.sec));
-  el.append(h("div", { className: "ed-sheet-head" }, handle, inspHead, h("div", { className: "ed-peek" }, tabs)), scroll, strip);
+  const heads = h("div", { className: "ed-sec-heads" }, ...secs.map((x) => x.head));
+  const foots = h("div", { className: "ed-sec-foots" }, ...secs.map((x) => x.foot));
+  el.append(h("div", { className: "ed-sheet-head" }, handle, inspHead), heads, scroll, foots, strip);
   setFolded(folded, false);
 
   const bodyEl = (): HTMLElement | null => el.parentElement;
@@ -142,6 +155,8 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
       x.tab.tabIndex = on ? 0 : -1;
       x.sec.classList.toggle("active", on);
       x.pick.setAttribute("aria-pressed", String(on));
+      if (x.head) x.head.hidden = !on;
+      if (x.foot) x.foot.hidden = !on;
     }
   };
   const refresh = (): void => {
@@ -150,7 +165,11 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
       x.tab.hidden = !v;
       x.pick.hidden = !v;
       x.sec.hidden = !v;
+      if (!v && x.head) x.head.hidden = true;
+      if (!v && x.foot) x.foot.hidden = true;
     }
+    // Four tabs don't fit with their names: then only the open one shows its name (the others keep it as hidden text and tooltip).
+    tabs.dataset.count = String(secs.filter(visible).length);
     const first = secs.find(visible);
     if (first && !secs.some((x) => x.s.id === active && visible(x))) show(first.s.id);
     else show(active);
@@ -195,7 +214,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   let drag: { y: number; h0: number; moved: boolean } | null = null;
   const sheetHead = el.firstElementChild as HTMLElement;
   sheetHead.addEventListener("pointerdown", (e) => {
-    if (!mq.matches || (e.target as HTMLElement).closest(".ed-tab, .ed-rail")) return;
+    if (!mq.matches || (e.target as HTMLElement).closest(".ed-tab, .ed-rail, .ed-ib")) return;
     drag = { y: e.clientY, h0: el.getBoundingClientRect().height, moved: false };
     sheetHead.setPointerCapture(e.pointerId);
   });

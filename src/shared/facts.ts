@@ -22,6 +22,7 @@ import {
 } from "./geo.ts";
 import { PIN_ID, PIN_NAME_MAX, isPinKind, type PinKind } from "./pins.ts";
 import { REGION_ID, nameFromId } from "./region.ts";
+import { rangesOverlap } from "./timeline.ts";
 
 export const FACTS_VERSION = 1;
 /** Most neighbours and pins kept per part (the card shows fewer; the rest is a count). */
@@ -57,6 +58,9 @@ export interface FactsRegion {
   geometry: { type: "Polygon"; coordinates: Ring[] } | { type: "MultiPolygon"; coordinates: Ring[][] };
   /** Regions only count as each other's neighbours inside one group (e.g. countries with countries, not with religions). */
   group: string;
+  /** The years it exists (shared/timeline.ts): regions whose years never overlap don't border each other. */
+  from?: number;
+  to?: number;
 }
 
 export interface FactsPin {
@@ -132,6 +136,7 @@ export function bordering(regions: readonly FactsRegion[]): number[][][] {
         for (const s of grid.get(cellKey(x, y)) ?? []) {
           const other = parts[s.part];
           if (s.part === pi || other.region === p.region || regions[other.region].group !== regions[p.region].group || found.has(s.part)) continue;
+          if (!rangesOverlap(regions[other.region], regions[p.region])) continue;
           if (distToSeg(x, y, s) <= BORDER_TOLERANCE) found.add(s.part);
         }
         for (const o of found) mine.set(o, (mine.get(o) ?? 0) + 1);

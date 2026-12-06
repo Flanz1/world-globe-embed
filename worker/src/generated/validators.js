@@ -8,13 +8,13 @@ const deepEqual = (a, b) => {
   return ka.length === Object.keys(b).length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]));
 };
 export const validateRegion = validate20;
-const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/region.schema.json","title":"Region","description":"One region (a country, province, kingdom…) drawn on a map: a GeoJSON Feature (RFC 7946) stored as content/regions/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME: lon = x / width * 360 - 180 and lat = 90 - y / height * 180, where x/y are pixels in the image as uploaded. They are NOT adjusted for the slot's prime meridian shift or pole padding; the globe applies the same padding and shift to the region as to the texture, so the region stays on the land when those settings change. That's why the numbers can differ from the globe's grid labels on a padded or shifted globe. Longitudes are within [-180, 180] and every edge takes the shorter way round (so [179, 0] → [-179, 0] crosses the antimeridian and is 2° long). A ring may span at most 180° of longitude and may not contain a pole. Rings are closed, have at least 4 positions, outer rings are counter-clockwise and holes clockwise, and they don't cross themselves. At most 70000 vertices in total. The id is permanent (embeds point at it): each part's label is in properties.partLabels. Parts (the polygons of a MultiPolygon) are layers, drawn in order: where parts overlap, a later part covers an earlier one. A map that holds only pins (its own pins are the pins whose properties.region is this id) has no parts: its geometry is {\"type\":\"MultiPolygon\",\"coordinates\":[]}.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name. Embeds use it: v/<slot>/?region=<id>."},"properties":{"type":"object","required":["slot","map","color"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":80,"description":"The region's display name (plain text, capitals kept). The id is generated from it once and is permanent; renaming changes only this. A combined map's legend uses it for the region's colour; the embed shows it as one label when there are no partLabels."},"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose globe shows this region."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the region was drawn on."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Fill and border colour, #rgb or #rrggbb: the colour of parts whose partLegend entry is -1 (the editor's \"Default colour\")."},"colorLabel":{"type":"string","maxLength":60,"description":"Legend label for `color` (plain text). The embed's legend lists the region's own colour first, once it has a label. Leave it out for none."},"fillOpacity":{"type":"number","minimum":0,"maximum":1,"default":0.35},"label":{"type":"boolean","default":true,"description":"Show the part labels (or, for a region without partLabels, its name) in the embed."},"description":{"type":"string","maxLength":500,"description":"Optional short plain-text description."},"legendTitle":{"type":"string","maxLength":40,"description":"Heading of the embed's legend (plain text). Defaults to \"Legend\"."},"legend":{"type":"array","maxItems":96,"description":"Extra colours for the region's parts, each with a plain-text label. The embed lists every colour with a non-empty label as a legend (key=0 hides it).","items":{"type":"object","required":["label","color"],"additionalProperties":false,"properties":{"label":{"type":"string","maxLength":60,"description":"Legend text (plain text)."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"#rgb or #rrggbb."}}}},"partLegend":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry (a Polygon is one part), in order: the index of the legend entry whose colour that part is drawn in, or -1 for the region's own colour. Leave it out to draw every part in the region's colour.","items":{"type":"integer","minimum":-1,"maximum":95}},"partLabels":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: the label the embed shows on that part (plain text), or \"\" for none. Must have one entry per part when present.","items":{"type":"string","maxLength":80}},"partLabelHidden":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true to hide that part's label in the embed and the editor's preview while keeping its text in partLabels, false (or a missing entry) to show it. Leave it out when no label is hidden. Must have one entry per part when present.","items":{"type":"boolean"}},"partContested":{"type":"array","maxItems":1000,"description":"LEGACY, no longer written (see partOccupied). One entry per polygon: -1, or k to mark the part as a \"contested zone\" of part k. When a region with this field loads, a zone whose partLegend entry is -1 takes part k's colour and counts as an occupied part (partOccupied); the editor writes partOccupied instead at the next save.","items":{"type":"integer","minimum":-1,"maximum":999}},"partOccupied":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a contested (occupied) area. Like any overlap of different colours it's drawn as equal stripes of every colour there, with its own border dashed in those colours, but the borders of the parts under it stay solid, as they were. Leave it out when no part is one.","items":{"type":"boolean"}},"linked":{"type":"array","minItems":1,"maxItems":23,"uniqueItems":true,"description":"A linked combined region: the ids of the regions it is made of, in order (the first one's colour leads). The site build and the admin page rebuild the region from those regions as they are now, so editing one of them changes this region too; editing this region in the admin page edits them. The geometry and the rest of the properties stored here are a snapshot from the last save, used only when none of the linked regions exist.","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"linkedNames":{"type":"object","additionalProperties":false,"description":"Only with linked: this region's own names for its legend, so they can differ from the linked regions' (which stay as they are). legendTitle and colorLabel replace the ones taken from the linked regions (an empty text removes them); legend renames the colours: each entry names the colour and the label it has in the linked regions, and the label to show here.","properties":{"legendTitle":{"type":"string","maxLength":40},"colorLabel":{"type":"string","maxLength":60},"legend":{"type":"array","maxItems":192,"items":{"type":"object","required":["color","from","label"],"additionalProperties":false,"properties":{"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},"from":{"type":"string","maxLength":60},"label":{"type":"string","maxLength":60}}}}}},"partLocked":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a part locked in the admin editor, so it can't be dragged or nudged as a whole (its vertices and midpoints still edit). Editor-only; the embed ignores it. Leave it out when no part is locked.","items":{"type":"boolean"}},"nationalBorders":{"type":"boolean","description":"Draw national borders: where two parts of the region share a line exactly (drawn with snapping or tracing), the embed draws a thick dark line on a light casing between parts of different legend colours, and leaves the line off between parts of the same colour. Off unless true: parts that touch just touch. Leave it out for off."},"layerGroups":{"type":"array","maxItems":8,"description":"Hand-picked groups of regions of the same slot shown under this one in its embed (a Religion group holding several religion maps). Each group is one section of the legend with one switch, its members' colours merged, duplicate names shown once. Replaces under + underTitle (which still load: one underlay becomes a group named after the old heading). Regions that don't exist on the slot are ignored. The pins of the regions in a group show with it and hide with its switch.","items":{"type":"object","required":["name","regions"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":40,"description":"The group's heading and switch name in the legend."},"regions":{"type":"array","maxItems":16,"description":"Its regions, bottom first. At most 16 regions in all of a region's groups together.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity for this region alone, overriding the group's."}}}},"on":{"type":"boolean","description":"Whether the group starts shown. Missing: the first group does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity every region of the group is painted with, so it can look more pronounced. Leave it out to use each region's own fill."}}}},"under":{"type":"array","maxItems":8,"description":"Older form of layerGroups (still loads). Regions of the same slot shown under this one in its embed (a religion map, culture, trade goods…), bottom first. Each gets a toggle in the embed's legend. Regions that don't exist on the slot are ignored.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60,"description":"Name of its toggle in the legend (plain text). Defaults to the region's name, else its id."},"on":{"type":"boolean","description":"Whether it starts shown. Missing: the first underlay does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity this underlay is painted with, overriding its own, so it can look more pronounced. Leave it out to use the underlay region's own fill."}}}},"pinLegend":{"$ref":"#/$defs/pinLegend","description":"The words the pin legend uses for this region's own pins (pins whose region is this region) instead of the defaults. Only labels change: kinds keep their icon, colour and id in ?pins=."},"underClip":{"type":"boolean","description":"With layerGroups: false to show the underlays outside this region's outline too. Leave it out to cut them to the outline."},"underTitle":{"type":"string","maxLength":40,"description":"Older form (still loads): heading of the toggle list; layerGroups name their groups instead."},"ownToggle":{"type":"boolean","description":"With layerGroups: true to give this region a toggle of its own in the legend, so readers can switch it off too. Leave it out for no toggle: the region is always shown."},"layerLabel":{"type":"string","maxLength":60,"description":"With ownToggle: this region's toggle name in the legend. Defaults to its name, else its id."},"provinceBorders":{"type":"array","maxItems":500,"description":"Province borders drawn inside the region with the editor's Province border tool: open lines of [lon, lat] positions (at least 2 each, in the map image's frame like the geometry; each step takes the shorter way round). The embed draws them as fine dotted dark lines, only where they lie inside the region's (non-contested) parts. They don't change the parts. At most 5000 positions in all. Leave it out when there are none.","items":{"type":"array","minItems":2,"maxItems":5000,"items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}]}}},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$","description":"When the region was first saved."},"createdBy":{"$ref":"#/$defs/account","description":"Who created the region: they (and anyone allowed to edit others' regions) can change it. Set by the admin page and checked by the admin API. Missing on regions from before owners existed, which belong to the repository owner."},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"enum":["Polygon","MultiPolygon"]},"coordinates":{"type":"array"}},"if":{"properties":{"type":{"const":"Polygon"}}},"then":{"properties":{"coordinates":{"$ref":"#/$defs/polygon"}}},"else":{"properties":{"coordinates":{"type":"array","items":{"$ref":"#/$defs/polygon"}}}}}},"$defs":{"pinLegend":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}},"polygon":{"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}},"ring":{"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}},"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/region.schema.json","title":"Region","description":"One region (a country, province, kingdom…) drawn on a map: a GeoJSON Feature (RFC 7946) stored as content/regions/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME: lon = x / width * 360 - 180 and lat = 90 - y / height * 180, where x/y are pixels in the image as uploaded. They are NOT adjusted for the slot's prime meridian shift or pole padding; the globe applies the same padding and shift to the region as to the texture, so the region stays on the land when those settings change. That's why the numbers can differ from the globe's grid labels on a padded or shifted globe. Longitudes are within [-180, 180] and every edge takes the shorter way round (so [179, 0] → [-179, 0] crosses the antimeridian and is 2° long). A ring may span at most 180° of longitude and may not contain a pole. Rings are closed, have at least 4 positions, outer rings are counter-clockwise and holes clockwise, and they don't cross themselves. At most 70000 vertices in total. The id is permanent (embeds point at it): each part's label is in properties.partLabels. Parts (the polygons of a MultiPolygon) are layers, drawn in order: where parts overlap, a later part covers an earlier one. A map that holds only pins (its own pins are the pins whose properties.region is this id) has no parts: its geometry is {\"type\":\"MultiPolygon\",\"coordinates\":[]}.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name. Embeds use it: v/<slot>/?region=<id>."},"properties":{"type":"object","required":["slot","map","color"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":80,"description":"The region's display name (plain text, capitals kept). The id is generated from it once and is permanent; renaming changes only this. A combined map's legend uses it for the region's colour; the embed shows it as one label when there are no partLabels."},"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose globe shows this region."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the region was drawn on."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Fill and border colour, #rgb or #rrggbb: the colour of parts whose partLegend entry is -1 (the editor's \"Default colour\")."},"colorLabel":{"type":"string","maxLength":60,"description":"Legend label for `color` (plain text). The embed's legend lists the region's own colour first, once it has a label. Leave it out for none."},"fillOpacity":{"type":"number","minimum":0,"maximum":1,"default":0.35},"label":{"type":"boolean","default":true,"description":"Show the part labels (or, for a region without partLabels, its name) in the embed."},"description":{"type":"string","maxLength":500,"description":"Optional short plain-text description."},"legendTitle":{"type":"string","maxLength":40,"description":"Heading of the embed's legend (plain text). Defaults to \"Legend\"."},"legend":{"type":"array","maxItems":96,"description":"Extra colours for the region's parts, each with a plain-text label. The embed lists every colour with a non-empty label as a legend (key=0 hides it).","items":{"type":"object","required":["label","color"],"additionalProperties":false,"properties":{"label":{"type":"string","maxLength":60,"description":"Legend text (plain text)."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"#rgb or #rrggbb."}}}},"partLegend":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry (a Polygon is one part), in order: the index of the legend entry whose colour that part is drawn in, or -1 for the region's own colour. Leave it out to draw every part in the region's colour.","items":{"type":"integer","minimum":-1,"maximum":95}},"partLabels":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: the label the embed shows on that part (plain text), or \"\" for none. Must have one entry per part when present.","items":{"type":"string","maxLength":80}},"partLabelHidden":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true to hide that part's label in the embed and the editor's preview while keeping its text in partLabels, false (or a missing entry) to show it. Leave it out when no label is hidden. Must have one entry per part when present.","items":{"type":"boolean"}},"partContested":{"type":"array","maxItems":1000,"description":"LEGACY, no longer written (see partOccupied). One entry per polygon: -1, or k to mark the part as a \"contested zone\" of part k. When a region with this field loads, a zone whose partLegend entry is -1 takes part k's colour and counts as an occupied part (partOccupied); the editor writes partOccupied instead at the next save.","items":{"type":"integer","minimum":-1,"maximum":999}},"partOccupied":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a contested (occupied) area. Like any overlap of different colours it's drawn as equal stripes of every colour there, with its own border dashed in those colours, but the borders of the parts under it stay solid, as they were. Leave it out when no part is one.","items":{"type":"boolean"}},"linked":{"type":"array","minItems":1,"maxItems":23,"uniqueItems":true,"description":"A linked combined region: the ids of the regions it is made of, in order (the first one's colour leads). The site build and the admin page rebuild the region from those regions as they are now, so editing one of them changes this region too; editing this region in the admin page edits them. The geometry and the rest of the properties stored here are a snapshot from the last save, used only when none of the linked regions exist.","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"linkedNames":{"type":"object","additionalProperties":false,"description":"Only with linked: this region's own names for its legend, so they can differ from the linked regions' (which stay as they are). legendTitle and colorLabel replace the ones taken from the linked regions (an empty text removes them); legend renames the colours: each entry names the colour and the label it has in the linked regions, and the label to show here.","properties":{"legendTitle":{"type":"string","maxLength":40},"colorLabel":{"type":"string","maxLength":60},"legend":{"type":"array","maxItems":192,"items":{"type":"object","required":["color","from","label"],"additionalProperties":false,"properties":{"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},"from":{"type":"string","maxLength":60},"label":{"type":"string","maxLength":60}}}}}},"partLocked":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a part locked in the admin editor, so it can't be dragged or nudged as a whole (its vertices and midpoints still edit). Editor-only; the embed ignores it. Leave it out when no part is locked.","items":{"type":"boolean"}},"from":{"type":"integer","minimum":-1000000,"maximum":1000000,"description":"The first year the region exists (inclusive; negative years are fine). Leave it out for always. Embeds of a slot with a timeline (or with ?year=) only show it from this year on. Must be before \"to\" (npm run validate checks)."},"to":{"type":"integer","minimum":-1000000,"maximum":1000000,"description":"The first year the region no longer exists (exclusive). Leave it out for never ending."},"eraOf":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Only on a later era of a region: the id of the group's first region (on the same slot, itself without eraOf). An embed of any region of the group shows the era active at the chosen year. Made by the editor's New era from year…."},"nationalBorders":{"type":"boolean","description":"Draw national borders: where two parts of the region share a line exactly (drawn with snapping or tracing), the embed draws a thick dark line on a light casing between parts of different legend colours, and leaves the line off between parts of the same colour. Off unless true: parts that touch just touch. Leave it out for off."},"layerGroups":{"type":"array","maxItems":8,"description":"Hand-picked groups of regions of the same slot shown under this one in its embed (a Religion group holding several religion maps). Each group is one section of the legend with one switch, its members' colours merged, duplicate names shown once. Replaces under + underTitle (which still load: one underlay becomes a group named after the old heading). Regions that don't exist on the slot are ignored. The pins of the regions in a group show with it and hide with its switch.","items":{"type":"object","required":["name","regions"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":40,"description":"The group's heading and switch name in the legend."},"regions":{"type":"array","maxItems":16,"description":"Its regions, bottom first. At most 16 regions in all of a region's groups together.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity for this region alone, overriding the group's."}}}},"on":{"type":"boolean","description":"Whether the group starts shown. Missing: the first group does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity every region of the group is painted with, so it can look more pronounced. Leave it out to use each region's own fill."}}}},"under":{"type":"array","maxItems":8,"description":"Older form of layerGroups (still loads). Regions of the same slot shown under this one in its embed (a religion map, culture, trade goods…), bottom first. Each gets a toggle in the embed's legend. Regions that don't exist on the slot are ignored.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60,"description":"Name of its toggle in the legend (plain text). Defaults to the region's name, else its id."},"on":{"type":"boolean","description":"Whether it starts shown. Missing: the first underlay does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity this underlay is painted with, overriding its own, so it can look more pronounced. Leave it out to use the underlay region's own fill."}}}},"pinLegend":{"$ref":"#/$defs/pinLegend","description":"The words the pin legend uses for this region's own pins (pins whose region is this region) instead of the defaults. Only labels change: kinds keep their icon, colour and id in ?pins=."},"underClip":{"type":"boolean","description":"With layerGroups: false to show the underlays outside this region's outline too. Leave it out to cut them to the outline."},"underTitle":{"type":"string","maxLength":40,"description":"Older form (still loads): heading of the toggle list; layerGroups name their groups instead."},"ownToggle":{"type":"boolean","description":"With layerGroups: true to give this region a toggle of its own in the legend, so readers can switch it off too. Leave it out for no toggle: the region is always shown."},"layerLabel":{"type":"string","maxLength":60,"description":"With ownToggle: this region's toggle name in the legend. Defaults to its name, else its id."},"provinceBorders":{"type":"array","maxItems":500,"description":"Province borders drawn inside the region with the editor's Province border tool: open lines of [lon, lat] positions (at least 2 each, in the map image's frame like the geometry; each step takes the shorter way round). The embed draws them as fine dotted dark lines, only where they lie inside the region's (non-contested) parts. They don't change the parts. At most 5000 positions in all. Leave it out when there are none.","items":{"type":"array","minItems":2,"maxItems":5000,"items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}]}}},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$","description":"When the region was first saved."},"createdBy":{"$ref":"#/$defs/account","description":"Who created the region: they (and anyone allowed to edit others' regions) can change it. Set by the admin page and checked by the admin API. Missing on regions from before owners existed, which belong to the repository owner."},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"enum":["Polygon","MultiPolygon"]},"coordinates":{"type":"array"}},"if":{"properties":{"type":{"const":"Polygon"}}},"then":{"properties":{"coordinates":{"$ref":"#/$defs/polygon"}}},"else":{"properties":{"coordinates":{"type":"array","items":{"$ref":"#/$defs/polygon"}}}}}},"$defs":{"pinLegend":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}},"polygon":{"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}},"ring":{"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}},"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
 const schema32 = {"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}};
 const schema33 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
 const pattern4 = new RegExp("^[a-z0-9][a-z0-9-]{0,63}$", "u");
 const pattern7 = new RegExp("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "u");
-const pattern13 = new RegExp("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$", "u");
-const pattern15 = new RegExp("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", "u");
+const pattern14 = new RegExp("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$", "u");
+const pattern16 = new RegExp("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", "u");
 const func1 = Object.prototype.hasOwnProperty;
 const func2 = ucs2length;
 const schema35 = {"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}};
@@ -1084,11 +1084,26 @@ else {
 var valid1 = true;
 }
 if(valid1){
-if(data3.nationalBorders !== undefined){
+if(data3.from !== undefined){
+let data39 = data3.from;
 const _errs83 = errors;
-if(typeof data3.nationalBorders !== "boolean"){
-validate20.errors = [{instancePath:instancePath+"/properties/nationalBorders",schemaPath:"#/properties/properties/properties/nationalBorders/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+if(!(((typeof data39 == "number") && (!(data39 % 1) && !isNaN(data39))) && (isFinite(data39)))){
+validate20.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs83){
+if((typeof data39 == "number") && (isFinite(data39))){
+if(data39 > 1000000 || isNaN(data39)){
+validate20.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data39 < -1000000 || isNaN(data39)){
+validate20.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
 }
 var valid1 = _errs83 === errors;
 }
@@ -1096,49 +1111,109 @@ else {
 var valid1 = true;
 }
 if(valid1){
-if(data3.layerGroups !== undefined){
-let data40 = data3.layerGroups;
+if(data3.to !== undefined){
+let data40 = data3.to;
 const _errs85 = errors;
+if(!(((typeof data40 == "number") && (!(data40 % 1) && !isNaN(data40))) && (isFinite(data40)))){
+validate20.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
 if(errors === _errs85){
-if(Array.isArray(data40)){
-if(data40.length > 8){
+if((typeof data40 == "number") && (isFinite(data40))){
+if(data40 > 1000000 || isNaN(data40)){
+validate20.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data40 < -1000000 || isNaN(data40)){
+validate20.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
+}
+var valid1 = _errs85 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.eraOf !== undefined){
+let data41 = data3.eraOf;
+const _errs87 = errors;
+if(errors === _errs87){
+if(typeof data41 === "string"){
+if(!pattern4.test(data41)){
+validate20.errors = [{instancePath:instancePath+"/properties/eraOf",schemaPath:"#/properties/properties/properties/eraOf/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
+return false;
+}
+}
+else {
+validate20.errors = [{instancePath:instancePath+"/properties/eraOf",schemaPath:"#/properties/properties/properties/eraOf/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs87 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.nationalBorders !== undefined){
+const _errs89 = errors;
+if(typeof data3.nationalBorders !== "boolean"){
+validate20.errors = [{instancePath:instancePath+"/properties/nationalBorders",schemaPath:"#/properties/properties/properties/nationalBorders/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+return false;
+}
+var valid1 = _errs89 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.layerGroups !== undefined){
+let data43 = data3.layerGroups;
+const _errs91 = errors;
+if(errors === _errs91){
+if(Array.isArray(data43)){
+if(data43.length > 8){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups",schemaPath:"#/properties/properties/properties/layerGroups/maxItems",keyword:"maxItems",params:{limit: 8},message:"must NOT have more than 8 items"}];
 return false;
 }
 else {
 var valid15 = true;
-const len9 = data40.length;
+const len9 = data43.length;
 for(let i10=0; i10<len9; i10++){
-let data41 = data40[i10];
-const _errs87 = errors;
-if(errors === _errs87){
-if(data41 && typeof data41 == "object" && !Array.isArray(data41)){
+let data44 = data43[i10];
+const _errs93 = errors;
+if(errors === _errs93){
+if(data44 && typeof data44 == "object" && !Array.isArray(data44)){
 let missing4;
-if(((data41.name === undefined) && (missing4 = "name")) || ((data41.regions === undefined) && (missing4 = "regions"))){
+if(((data44.name === undefined) && (missing4 = "name")) || ((data44.regions === undefined) && (missing4 = "regions"))){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10,schemaPath:"#/properties/properties/properties/layerGroups/items/required",keyword:"required",params:{missingProperty: missing4},message:"must have required property '"+missing4+"'"}];
 return false;
 }
 else {
-const _errs89 = errors;
-for(const key5 in data41){
+const _errs95 = errors;
+for(const key5 in data44){
 if(!((((key5 === "name") || (key5 === "regions")) || (key5 === "on")) || (key5 === "fill"))){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10,schemaPath:"#/properties/properties/properties/layerGroups/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key5},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs89 === errors){
-if(data41.name !== undefined){
-let data42 = data41.name;
-const _errs90 = errors;
-if(errors === _errs90){
-if(typeof data42 === "string"){
-if(func2(data42) > 40){
+if(_errs95 === errors){
+if(data44.name !== undefined){
+let data45 = data44.name;
+const _errs96 = errors;
+if(errors === _errs96){
+if(typeof data45 === "string"){
+if(func2(data45) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/name",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/name/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data42) < 1){
+if(func2(data45) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/name",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/name/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1149,50 +1224,50 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10
 return false;
 }
 }
-var valid16 = _errs90 === errors;
+var valid16 = _errs96 === errors;
 }
 else {
 var valid16 = true;
 }
 if(valid16){
-if(data41.regions !== undefined){
-let data43 = data41.regions;
-const _errs92 = errors;
-if(errors === _errs92){
-if(Array.isArray(data43)){
-if(data43.length > 16){
+if(data44.regions !== undefined){
+let data46 = data44.regions;
+const _errs98 = errors;
+if(errors === _errs98){
+if(Array.isArray(data46)){
+if(data46.length > 16){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/maxItems",keyword:"maxItems",params:{limit: 16},message:"must NOT have more than 16 items"}];
 return false;
 }
 else {
 var valid17 = true;
-const len10 = data43.length;
+const len10 = data46.length;
 for(let i11=0; i11<len10; i11++){
-let data44 = data43[i11];
-const _errs94 = errors;
-if(errors === _errs94){
-if(data44 && typeof data44 == "object" && !Array.isArray(data44)){
+let data47 = data46[i11];
+const _errs100 = errors;
+if(errors === _errs100){
+if(data47 && typeof data47 == "object" && !Array.isArray(data47)){
 let missing5;
-if((data44.id === undefined) && (missing5 = "id")){
+if((data47.id === undefined) && (missing5 = "id")){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11,schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/required",keyword:"required",params:{missingProperty: missing5},message:"must have required property '"+missing5+"'"}];
 return false;
 }
 else {
-const _errs96 = errors;
-for(const key6 in data44){
+const _errs102 = errors;
+for(const key6 in data47){
 if(!(((key6 === "id") || (key6 === "label")) || (key6 === "fill"))){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11,schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key6},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs96 === errors){
-if(data44.id !== undefined){
-let data45 = data44.id;
-const _errs97 = errors;
-if(errors === _errs97){
-if(typeof data45 === "string"){
-if(!pattern4.test(data45)){
+if(_errs102 === errors){
+if(data47.id !== undefined){
+let data48 = data47.id;
+const _errs103 = errors;
+if(errors === _errs103){
+if(typeof data48 === "string"){
+if(!pattern4.test(data48)){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/id",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/id/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
 return false;
 }
@@ -1202,18 +1277,18 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10
 return false;
 }
 }
-var valid18 = _errs97 === errors;
+var valid18 = _errs103 === errors;
 }
 else {
 var valid18 = true;
 }
 if(valid18){
-if(data44.label !== undefined){
-let data46 = data44.label;
-const _errs99 = errors;
-if(errors === _errs99){
-if(typeof data46 === "string"){
-if(func2(data46) > 60){
+if(data47.label !== undefined){
+let data49 = data47.label;
+const _errs105 = errors;
+if(errors === _errs105){
+if(typeof data49 === "string"){
+if(func2(data49) > 60){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/label",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"}];
 return false;
 }
@@ -1223,23 +1298,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10
 return false;
 }
 }
-var valid18 = _errs99 === errors;
+var valid18 = _errs105 === errors;
 }
 else {
 var valid18 = true;
 }
 if(valid18){
-if(data44.fill !== undefined){
-let data47 = data44.fill;
-const _errs101 = errors;
-if(errors === _errs101){
-if((typeof data47 == "number") && (isFinite(data47))){
-if(data47 > 1 || isNaN(data47)){
+if(data47.fill !== undefined){
+let data50 = data47.fill;
+const _errs107 = errors;
+if(errors === _errs107){
+if((typeof data50 == "number") && (isFinite(data50))){
+if(data50 > 1 || isNaN(data50)){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"}];
 return false;
 }
 else {
-if(data47 < 0.1 || isNaN(data47)){
+if(data50 < 0.1 || isNaN(data50)){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"}];
 return false;
 }
@@ -1250,7 +1325,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10
 return false;
 }
 }
-var valid18 = _errs101 === errors;
+var valid18 = _errs107 === errors;
 }
 else {
 var valid18 = true;
@@ -1265,7 +1340,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10
 return false;
 }
 }
-var valid17 = _errs94 === errors;
+var valid17 = _errs100 === errors;
 if(!valid17){
 break;
 }
@@ -1277,35 +1352,35 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10
 return false;
 }
 }
-var valid16 = _errs92 === errors;
+var valid16 = _errs98 === errors;
 }
 else {
 var valid16 = true;
 }
 if(valid16){
-if(data41.on !== undefined){
-const _errs103 = errors;
-if(typeof data41.on !== "boolean"){
+if(data44.on !== undefined){
+const _errs109 = errors;
+if(typeof data44.on !== "boolean"){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/on",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/on/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
-var valid16 = _errs103 === errors;
+var valid16 = _errs109 === errors;
 }
 else {
 var valid16 = true;
 }
 if(valid16){
-if(data41.fill !== undefined){
-let data49 = data41.fill;
-const _errs105 = errors;
-if(errors === _errs105){
-if((typeof data49 == "number") && (isFinite(data49))){
-if(data49 > 1 || isNaN(data49)){
+if(data44.fill !== undefined){
+let data52 = data44.fill;
+const _errs111 = errors;
+if(errors === _errs111){
+if((typeof data52 == "number") && (isFinite(data52))){
+if(data52 > 1 || isNaN(data52)){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"}];
 return false;
 }
 else {
-if(data49 < 0.1 || isNaN(data49)){
+if(data52 < 0.1 || isNaN(data52)){
 validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"}];
 return false;
 }
@@ -1316,7 +1391,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10
 return false;
 }
 }
-var valid16 = _errs105 === errors;
+var valid16 = _errs111 === errors;
 }
 else {
 var valid16 = true;
@@ -1332,7 +1407,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups/" + i10
 return false;
 }
 }
-var valid15 = _errs87 === errors;
+var valid15 = _errs93 === errors;
 if(!valid15){
 break;
 }
@@ -1344,50 +1419,50 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerGroups",schema
 return false;
 }
 }
-var valid1 = _errs85 === errors;
+var valid1 = _errs91 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.under !== undefined){
-let data50 = data3.under;
-const _errs107 = errors;
-if(errors === _errs107){
-if(Array.isArray(data50)){
-if(data50.length > 8){
+let data53 = data3.under;
+const _errs113 = errors;
+if(errors === _errs113){
+if(Array.isArray(data53)){
+if(data53.length > 8){
 validate20.errors = [{instancePath:instancePath+"/properties/under",schemaPath:"#/properties/properties/properties/under/maxItems",keyword:"maxItems",params:{limit: 8},message:"must NOT have more than 8 items"}];
 return false;
 }
 else {
 var valid19 = true;
-const len11 = data50.length;
+const len11 = data53.length;
 for(let i12=0; i12<len11; i12++){
-let data51 = data50[i12];
-const _errs109 = errors;
-if(errors === _errs109){
-if(data51 && typeof data51 == "object" && !Array.isArray(data51)){
+let data54 = data53[i12];
+const _errs115 = errors;
+if(errors === _errs115){
+if(data54 && typeof data54 == "object" && !Array.isArray(data54)){
 let missing6;
-if((data51.id === undefined) && (missing6 = "id")){
+if((data54.id === undefined) && (missing6 = "id")){
 validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12,schemaPath:"#/properties/properties/properties/under/items/required",keyword:"required",params:{missingProperty: missing6},message:"must have required property '"+missing6+"'"}];
 return false;
 }
 else {
-const _errs111 = errors;
-for(const key7 in data51){
+const _errs117 = errors;
+for(const key7 in data54){
 if(!((((key7 === "id") || (key7 === "label")) || (key7 === "on")) || (key7 === "fill"))){
 validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12,schemaPath:"#/properties/properties/properties/under/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key7},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs111 === errors){
-if(data51.id !== undefined){
-let data52 = data51.id;
-const _errs112 = errors;
-if(errors === _errs112){
-if(typeof data52 === "string"){
-if(!pattern4.test(data52)){
+if(_errs117 === errors){
+if(data54.id !== undefined){
+let data55 = data54.id;
+const _errs118 = errors;
+if(errors === _errs118){
+if(typeof data55 === "string"){
+if(!pattern4.test(data55)){
 validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12+"/id",schemaPath:"#/properties/properties/properties/under/items/properties/id/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
 return false;
 }
@@ -1397,18 +1472,18 @@ validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12+"/id"
 return false;
 }
 }
-var valid20 = _errs112 === errors;
+var valid20 = _errs118 === errors;
 }
 else {
 var valid20 = true;
 }
 if(valid20){
-if(data51.label !== undefined){
-let data53 = data51.label;
-const _errs114 = errors;
-if(errors === _errs114){
-if(typeof data53 === "string"){
-if(func2(data53) > 60){
+if(data54.label !== undefined){
+let data56 = data54.label;
+const _errs120 = errors;
+if(errors === _errs120){
+if(typeof data56 === "string"){
+if(func2(data56) > 60){
 validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12+"/label",schemaPath:"#/properties/properties/properties/under/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"}];
 return false;
 }
@@ -1418,35 +1493,35 @@ validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12+"/lab
 return false;
 }
 }
-var valid20 = _errs114 === errors;
+var valid20 = _errs120 === errors;
 }
 else {
 var valid20 = true;
 }
 if(valid20){
-if(data51.on !== undefined){
-const _errs116 = errors;
-if(typeof data51.on !== "boolean"){
+if(data54.on !== undefined){
+const _errs122 = errors;
+if(typeof data54.on !== "boolean"){
 validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12+"/on",schemaPath:"#/properties/properties/properties/under/items/properties/on/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
-var valid20 = _errs116 === errors;
+var valid20 = _errs122 === errors;
 }
 else {
 var valid20 = true;
 }
 if(valid20){
-if(data51.fill !== undefined){
-let data55 = data51.fill;
-const _errs118 = errors;
-if(errors === _errs118){
-if((typeof data55 == "number") && (isFinite(data55))){
-if(data55 > 1 || isNaN(data55)){
+if(data54.fill !== undefined){
+let data58 = data54.fill;
+const _errs124 = errors;
+if(errors === _errs124){
+if((typeof data58 == "number") && (isFinite(data58))){
+if(data58 > 1 || isNaN(data58)){
 validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12+"/fill",schemaPath:"#/properties/properties/properties/under/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"}];
 return false;
 }
 else {
-if(data55 < 0.1 || isNaN(data55)){
+if(data58 < 0.1 || isNaN(data58)){
 validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12+"/fill",schemaPath:"#/properties/properties/properties/under/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"}];
 return false;
 }
@@ -1457,7 +1532,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12+"/fil
 return false;
 }
 }
-var valid20 = _errs118 === errors;
+var valid20 = _errs124 === errors;
 }
 else {
 var valid20 = true;
@@ -1473,7 +1548,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/under/" + i12,schem
 return false;
 }
 }
-var valid19 = _errs109 === errors;
+var valid19 = _errs115 === errors;
 if(!valid19){
 break;
 }
@@ -1485,38 +1560,38 @@ validate20.errors = [{instancePath:instancePath+"/properties/under",schemaPath:"
 return false;
 }
 }
-var valid1 = _errs107 === errors;
+var valid1 = _errs113 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.pinLegend !== undefined){
-let data56 = data3.pinLegend;
-const _errs120 = errors;
-const _errs121 = errors;
-if(errors === _errs121){
-if(data56 && typeof data56 == "object" && !Array.isArray(data56)){
-const _errs123 = errors;
-for(const key8 in data56){
+let data59 = data3.pinLegend;
+const _errs126 = errors;
+const _errs127 = errors;
+if(errors === _errs127){
+if(data59 && typeof data59 == "object" && !Array.isArray(data59)){
+const _errs129 = errors;
+for(const key8 in data59){
 if(!((key8 === "title") || (key8 === "kinds"))){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend",schemaPath:"#/$defs/pinLegend/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key8},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs123 === errors){
-if(data56.title !== undefined){
-let data57 = data56.title;
-const _errs124 = errors;
-if(errors === _errs124){
-if(typeof data57 === "string"){
-if(func2(data57) > 30){
+if(_errs129 === errors){
+if(data59.title !== undefined){
+let data60 = data59.title;
+const _errs130 = errors;
+if(errors === _errs130){
+if(typeof data60 === "string"){
+if(func2(data60) > 30){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/maxLength",keyword:"maxLength",params:{limit: 30},message:"must NOT have more than 30 characters"}];
 return false;
 }
 else {
-if(func2(data57) < 1){
+if(func2(data60) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1527,37 +1602,37 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/title",sc
 return false;
 }
 }
-var valid22 = _errs124 === errors;
+var valid22 = _errs130 === errors;
 }
 else {
 var valid22 = true;
 }
 if(valid22){
-if(data56.kinds !== undefined){
-let data58 = data56.kinds;
-const _errs126 = errors;
-if(errors === _errs126){
-if(data58 && typeof data58 == "object" && !Array.isArray(data58)){
-const _errs128 = errors;
-for(const key9 in data58){
+if(data59.kinds !== undefined){
+let data61 = data59.kinds;
+const _errs132 = errors;
+if(errors === _errs132){
+if(data61 && typeof data61 == "object" && !Array.isArray(data61)){
+const _errs134 = errors;
+for(const key9 in data61){
 if(!(func1.call(schema32.properties.kinds.properties, key9))){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key9},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs128 === errors){
-if(data58.city !== undefined){
-let data59 = data58.city;
-const _errs129 = errors;
-if(errors === _errs129){
-if(typeof data59 === "string"){
-if(func2(data59) > 40){
+if(_errs134 === errors){
+if(data61.city !== undefined){
+let data62 = data61.city;
+const _errs135 = errors;
+if(errors === _errs135){
+if(typeof data62 === "string"){
+if(func2(data62) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data59) < 1){
+if(func2(data62) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1568,23 +1643,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/cit
 return false;
 }
 }
-var valid23 = _errs129 === errors;
+var valid23 = _errs135 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.town !== undefined){
-let data60 = data58.town;
-const _errs131 = errors;
-if(errors === _errs131){
-if(typeof data60 === "string"){
-if(func2(data60) > 40){
+if(data61.town !== undefined){
+let data63 = data61.town;
+const _errs137 = errors;
+if(errors === _errs137){
+if(typeof data63 === "string"){
+if(func2(data63) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data60) < 1){
+if(func2(data63) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1595,23 +1670,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/tow
 return false;
 }
 }
-var valid23 = _errs131 === errors;
+var valid23 = _errs137 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.fortress !== undefined){
-let data61 = data58.fortress;
-const _errs133 = errors;
-if(errors === _errs133){
-if(typeof data61 === "string"){
-if(func2(data61) > 40){
+if(data61.fortress !== undefined){
+let data64 = data61.fortress;
+const _errs139 = errors;
+if(errors === _errs139){
+if(typeof data64 === "string"){
+if(func2(data64) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data61) < 1){
+if(func2(data64) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1622,23 +1697,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/for
 return false;
 }
 }
-var valid23 = _errs133 === errors;
+var valid23 = _errs139 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.port !== undefined){
-let data62 = data58.port;
-const _errs135 = errors;
-if(errors === _errs135){
-if(typeof data62 === "string"){
-if(func2(data62) > 40){
+if(data61.port !== undefined){
+let data65 = data61.port;
+const _errs141 = errors;
+if(errors === _errs141){
+if(typeof data65 === "string"){
+if(func2(data65) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data62) < 1){
+if(func2(data65) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1649,23 +1724,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/por
 return false;
 }
 }
-var valid23 = _errs135 === errors;
+var valid23 = _errs141 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.temple !== undefined){
-let data63 = data58.temple;
-const _errs137 = errors;
-if(errors === _errs137){
-if(typeof data63 === "string"){
-if(func2(data63) > 40){
+if(data61.temple !== undefined){
+let data66 = data61.temple;
+const _errs143 = errors;
+if(errors === _errs143){
+if(typeof data66 === "string"){
+if(func2(data66) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data63) < 1){
+if(func2(data66) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1676,23 +1751,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/tem
 return false;
 }
 }
-var valid23 = _errs137 === errors;
+var valid23 = _errs143 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.ruin !== undefined){
-let data64 = data58.ruin;
-const _errs139 = errors;
-if(errors === _errs139){
-if(typeof data64 === "string"){
-if(func2(data64) > 40){
+if(data61.ruin !== undefined){
+let data67 = data61.ruin;
+const _errs145 = errors;
+if(errors === _errs145){
+if(typeof data67 === "string"){
+if(func2(data67) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data64) < 1){
+if(func2(data67) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1703,23 +1778,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/rui
 return false;
 }
 }
-var valid23 = _errs139 === errors;
+var valid23 = _errs145 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.battle !== undefined){
-let data65 = data58.battle;
-const _errs141 = errors;
-if(errors === _errs141){
-if(typeof data65 === "string"){
-if(func2(data65) > 40){
+if(data61.battle !== undefined){
+let data68 = data61.battle;
+const _errs147 = errors;
+if(errors === _errs147){
+if(typeof data68 === "string"){
+if(func2(data68) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data65) < 1){
+if(func2(data68) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1730,23 +1805,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/bat
 return false;
 }
 }
-var valid23 = _errs141 === errors;
+var valid23 = _errs147 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.landmark !== undefined){
-let data66 = data58.landmark;
-const _errs143 = errors;
-if(errors === _errs143){
-if(typeof data66 === "string"){
-if(func2(data66) > 40){
+if(data61.landmark !== undefined){
+let data69 = data61.landmark;
+const _errs149 = errors;
+if(errors === _errs149){
+if(typeof data69 === "string"){
+if(func2(data69) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data66) < 1){
+if(func2(data69) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1757,23 +1832,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/lan
 return false;
 }
 }
-var valid23 = _errs143 === errors;
+var valid23 = _errs149 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.mountain !== undefined){
-let data67 = data58.mountain;
-const _errs145 = errors;
-if(errors === _errs145){
-if(typeof data67 === "string"){
-if(func2(data67) > 40){
+if(data61.mountain !== undefined){
+let data70 = data61.mountain;
+const _errs151 = errors;
+if(errors === _errs151){
+if(typeof data70 === "string"){
+if(func2(data70) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data67) < 1){
+if(func2(data70) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1784,23 +1859,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/mou
 return false;
 }
 }
-var valid23 = _errs145 === errors;
+var valid23 = _errs151 === errors;
 }
 else {
 var valid23 = true;
 }
 if(valid23){
-if(data58.other !== undefined){
-let data68 = data58.other;
-const _errs147 = errors;
-if(errors === _errs147){
-if(typeof data68 === "string"){
-if(func2(data68) > 40){
+if(data61.other !== undefined){
+let data71 = data61.other;
+const _errs153 = errors;
+if(errors === _errs153){
+if(typeof data71 === "string"){
+if(func2(data71) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(func2(data68) < 1){
+if(func2(data71) < 1){
 validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -1811,7 +1886,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds/oth
 return false;
 }
 }
-var valid23 = _errs147 === errors;
+var valid23 = _errs153 === errors;
 }
 else {
 var valid23 = true;
@@ -1832,7 +1907,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend/kinds",sc
 return false;
 }
 }
-var valid22 = _errs126 === errors;
+var valid22 = _errs132 === errors;
 }
 else {
 var valid22 = true;
@@ -1845,30 +1920,30 @@ validate20.errors = [{instancePath:instancePath+"/properties/pinLegend",schemaPa
 return false;
 }
 }
-var valid1 = _errs120 === errors;
+var valid1 = _errs126 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.underClip !== undefined){
-const _errs149 = errors;
+const _errs155 = errors;
 if(typeof data3.underClip !== "boolean"){
 validate20.errors = [{instancePath:instancePath+"/properties/underClip",schemaPath:"#/properties/properties/properties/underClip/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
-var valid1 = _errs149 === errors;
+var valid1 = _errs155 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.underTitle !== undefined){
-let data70 = data3.underTitle;
-const _errs151 = errors;
-if(errors === _errs151){
-if(typeof data70 === "string"){
-if(func2(data70) > 40){
+let data73 = data3.underTitle;
+const _errs157 = errors;
+if(errors === _errs157){
+if(typeof data73 === "string"){
+if(func2(data73) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/underTitle",schemaPath:"#/properties/properties/properties/underTitle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
@@ -1878,30 +1953,30 @@ validate20.errors = [{instancePath:instancePath+"/properties/underTitle",schemaP
 return false;
 }
 }
-var valid1 = _errs151 === errors;
+var valid1 = _errs157 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.ownToggle !== undefined){
-const _errs153 = errors;
+const _errs159 = errors;
 if(typeof data3.ownToggle !== "boolean"){
 validate20.errors = [{instancePath:instancePath+"/properties/ownToggle",schemaPath:"#/properties/properties/properties/ownToggle/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
-var valid1 = _errs153 === errors;
+var valid1 = _errs159 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.layerLabel !== undefined){
-let data72 = data3.layerLabel;
-const _errs155 = errors;
-if(errors === _errs155){
-if(typeof data72 === "string"){
-if(func2(data72) > 60){
+let data75 = data3.layerLabel;
+const _errs161 = errors;
+if(errors === _errs161){
+if(typeof data75 === "string"){
+if(func2(data75) > 60){
 validate20.errors = [{instancePath:instancePath+"/properties/layerLabel",schemaPath:"#/properties/properties/properties/layerLabel/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"}];
 return false;
 }
@@ -1911,68 +1986,68 @@ validate20.errors = [{instancePath:instancePath+"/properties/layerLabel",schemaP
 return false;
 }
 }
-var valid1 = _errs155 === errors;
+var valid1 = _errs161 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.provinceBorders !== undefined){
-let data73 = data3.provinceBorders;
-const _errs157 = errors;
-if(errors === _errs157){
-if(Array.isArray(data73)){
-if(data73.length > 500){
+let data76 = data3.provinceBorders;
+const _errs163 = errors;
+if(errors === _errs163){
+if(Array.isArray(data76)){
+if(data76.length > 500){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders",schemaPath:"#/properties/properties/properties/provinceBorders/maxItems",keyword:"maxItems",params:{limit: 500},message:"must NOT have more than 500 items"}];
 return false;
 }
 else {
 var valid24 = true;
-const len12 = data73.length;
+const len12 = data76.length;
 for(let i13=0; i13<len12; i13++){
-let data74 = data73[i13];
-const _errs159 = errors;
-if(errors === _errs159){
-if(Array.isArray(data74)){
-if(data74.length > 5000){
+let data77 = data76[i13];
+const _errs165 = errors;
+if(errors === _errs165){
+if(Array.isArray(data77)){
+if(data77.length > 5000){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i13,schemaPath:"#/properties/properties/properties/provinceBorders/items/maxItems",keyword:"maxItems",params:{limit: 5000},message:"must NOT have more than 5000 items"}];
 return false;
 }
 else {
-if(data74.length < 2){
+if(data77.length < 2){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i13,schemaPath:"#/properties/properties/properties/provinceBorders/items/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"}];
 return false;
 }
 else {
 var valid25 = true;
-const len13 = data74.length;
+const len13 = data77.length;
 for(let i14=0; i14<len13; i14++){
-let data75 = data74[i14];
-const _errs161 = errors;
-if(errors === _errs161){
-if(Array.isArray(data75)){
-if(data75.length > 2){
+let data78 = data77[i14];
+const _errs167 = errors;
+if(errors === _errs167){
+if(Array.isArray(data78)){
+if(data78.length > 2){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"}];
 return false;
 }
 else {
-if(data75.length < 2){
+if(data78.length < 2){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"}];
 return false;
 }
 else {
-const len14 = data75.length;
+const len14 = data78.length;
 if(len14 > 0){
-let data76 = data75[0];
-const _errs163 = errors;
-if(errors === _errs163){
-if((typeof data76 == "number") && (isFinite(data76))){
-if(data76 > 180 || isNaN(data76)){
+let data79 = data78[0];
+const _errs169 = errors;
+if(errors === _errs169){
+if((typeof data79 == "number") && (isFinite(data79))){
+if(data79 > 180 || isNaN(data79)){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"}];
 return false;
 }
 else {
-if(data76 < -180 || isNaN(data76)){
+if(data79 < -180 || isNaN(data79)){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"}];
 return false;
 }
@@ -1983,20 +2058,20 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" +
 return false;
 }
 }
-var valid26 = _errs163 === errors;
+var valid26 = _errs169 === errors;
 }
 if(valid26){
 if(len14 > 1){
-let data77 = data75[1];
-const _errs165 = errors;
-if(errors === _errs165){
-if((typeof data77 == "number") && (isFinite(data77))){
-if(data77 > 90 || isNaN(data77)){
+let data80 = data78[1];
+const _errs171 = errors;
+if(errors === _errs171){
+if((typeof data80 == "number") && (isFinite(data80))){
+if(data80 > 90 || isNaN(data80)){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"}];
 return false;
 }
 else {
-if(data77 < -90 || isNaN(data77)){
+if(data80 < -90 || isNaN(data80)){
 validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"}];
 return false;
 }
@@ -2007,7 +2082,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" +
 return false;
 }
 }
-var valid26 = _errs165 === errors;
+var valid26 = _errs171 === errors;
 }
 }
 }
@@ -2018,7 +2093,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" +
 return false;
 }
 }
-var valid25 = _errs161 === errors;
+var valid25 = _errs167 === errors;
 if(!valid25){
 break;
 }
@@ -2031,7 +2106,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders/" +
 return false;
 }
 }
-var valid24 = _errs159 === errors;
+var valid24 = _errs165 === errors;
 if(!valid24){
 break;
 }
@@ -2043,23 +2118,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/provinceBorders",sc
 return false;
 }
 }
-var valid1 = _errs157 === errors;
+var valid1 = _errs163 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.updated !== undefined){
-let data78 = data3.updated;
-const _errs167 = errors;
-if(errors === _errs167){
-if(typeof data78 === "string"){
-if(func2(data78) > 40){
+let data81 = data3.updated;
+const _errs173 = errors;
+if(errors === _errs173){
+if(typeof data81 === "string"){
+if(func2(data81) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(!pattern13.test(data78)){
+if(!pattern14.test(data81)){
 validate20.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -2070,23 +2145,23 @@ validate20.errors = [{instancePath:instancePath+"/properties/updated",schemaPath
 return false;
 }
 }
-var valid1 = _errs167 === errors;
+var valid1 = _errs173 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.created !== undefined){
-let data79 = data3.created;
-const _errs169 = errors;
-if(errors === _errs169){
-if(typeof data79 === "string"){
-if(func2(data79) > 40){
+let data82 = data3.created;
+const _errs175 = errors;
+if(errors === _errs175){
+if(typeof data82 === "string"){
+if(func2(data82) > 40){
 validate20.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(!pattern13.test(data79)){
+if(!pattern14.test(data82)){
 validate20.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -2097,60 +2172,60 @@ validate20.errors = [{instancePath:instancePath+"/properties/created",schemaPath
 return false;
 }
 }
-var valid1 = _errs169 === errors;
+var valid1 = _errs175 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.createdBy !== undefined){
-let data80 = data3.createdBy;
-const _errs171 = errors;
-const _errs172 = errors;
-if(errors === _errs172){
-if(data80 && typeof data80 == "object" && !Array.isArray(data80)){
+let data83 = data3.createdBy;
+const _errs177 = errors;
+const _errs178 = errors;
+if(errors === _errs178){
+if(data83 && typeof data83 == "object" && !Array.isArray(data83)){
 let missing7;
-if(((data80.id === undefined) && (missing7 = "id")) || ((data80.login === undefined) && (missing7 = "login"))){
+if(((data83.id === undefined) && (missing7 = "id")) || ((data83.login === undefined) && (missing7 = "login"))){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing7},message:"must have required property '"+missing7+"'"}];
 return false;
 }
 else {
-const _errs174 = errors;
-for(const key10 in data80){
+const _errs180 = errors;
+for(const key10 in data83){
 if(!((key10 === "id") || (key10 === "login"))){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key10},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs174 === errors){
-if(data80.id !== undefined){
-let data81 = data80.id;
-const _errs175 = errors;
-if(!(((typeof data81 == "number") && (!(data81 % 1) && !isNaN(data81))) && (isFinite(data81)))){
+if(_errs180 === errors){
+if(data83.id !== undefined){
+let data84 = data83.id;
+const _errs181 = errors;
+if(!(((typeof data84 == "number") && (!(data84 % 1) && !isNaN(data84))) && (isFinite(data84)))){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs175){
-if((typeof data81 == "number") && (isFinite(data81))){
-if(data81 < 1 || isNaN(data81)){
+if(errors === _errs181){
+if((typeof data84 == "number") && (isFinite(data84))){
+if(data84 < 1 || isNaN(data84)){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid28 = _errs175 === errors;
+var valid28 = _errs181 === errors;
 }
 else {
 var valid28 = true;
 }
 if(valid28){
-if(data80.login !== undefined){
-let data82 = data80.login;
-const _errs177 = errors;
-if(errors === _errs177){
-if(typeof data82 === "string"){
-if(!pattern15.test(data82)){
+if(data83.login !== undefined){
+let data85 = data83.login;
+const _errs183 = errors;
+if(errors === _errs183){
+if(typeof data85 === "string"){
+if(!pattern16.test(data85)){
 validate20.errors = [{instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -2160,7 +2235,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/createdBy/login",sc
 return false;
 }
 }
-var valid28 = _errs177 === errors;
+var valid28 = _errs183 === errors;
 }
 else {
 var valid28 = true;
@@ -2174,60 +2249,60 @@ validate20.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPa
 return false;
 }
 }
-var valid1 = _errs171 === errors;
+var valid1 = _errs177 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.updatedBy !== undefined){
-let data83 = data3.updatedBy;
-const _errs179 = errors;
-const _errs180 = errors;
-if(errors === _errs180){
-if(data83 && typeof data83 == "object" && !Array.isArray(data83)){
+let data86 = data3.updatedBy;
+const _errs185 = errors;
+const _errs186 = errors;
+if(errors === _errs186){
+if(data86 && typeof data86 == "object" && !Array.isArray(data86)){
 let missing8;
-if(((data83.id === undefined) && (missing8 = "id")) || ((data83.login === undefined) && (missing8 = "login"))){
+if(((data86.id === undefined) && (missing8 = "id")) || ((data86.login === undefined) && (missing8 = "login"))){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing8},message:"must have required property '"+missing8+"'"}];
 return false;
 }
 else {
-const _errs182 = errors;
-for(const key11 in data83){
+const _errs188 = errors;
+for(const key11 in data86){
 if(!((key11 === "id") || (key11 === "login"))){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key11},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs182 === errors){
-if(data83.id !== undefined){
-let data84 = data83.id;
-const _errs183 = errors;
-if(!(((typeof data84 == "number") && (!(data84 % 1) && !isNaN(data84))) && (isFinite(data84)))){
+if(_errs188 === errors){
+if(data86.id !== undefined){
+let data87 = data86.id;
+const _errs189 = errors;
+if(!(((typeof data87 == "number") && (!(data87 % 1) && !isNaN(data87))) && (isFinite(data87)))){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs183){
-if((typeof data84 == "number") && (isFinite(data84))){
-if(data84 < 1 || isNaN(data84)){
+if(errors === _errs189){
+if((typeof data87 == "number") && (isFinite(data87))){
+if(data87 < 1 || isNaN(data87)){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid30 = _errs183 === errors;
+var valid30 = _errs189 === errors;
 }
 else {
 var valid30 = true;
 }
 if(valid30){
-if(data83.login !== undefined){
-let data85 = data83.login;
-const _errs185 = errors;
-if(errors === _errs185){
-if(typeof data85 === "string"){
-if(!pattern15.test(data85)){
+if(data86.login !== undefined){
+let data88 = data86.login;
+const _errs191 = errors;
+if(errors === _errs191){
+if(typeof data88 === "string"){
+if(!pattern16.test(data88)){
 validate20.errors = [{instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -2237,7 +2312,7 @@ validate20.errors = [{instancePath:instancePath+"/properties/updatedBy/login",sc
 return false;
 }
 }
-var valid30 = _errs185 === errors;
+var valid30 = _errs191 === errors;
 }
 else {
 var valid30 = true;
@@ -2251,10 +2326,13 @@ validate20.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPa
 return false;
 }
 }
-var valid1 = _errs179 === errors;
+var valid1 = _errs185 === errors;
 }
 else {
 var valid1 = true;
+}
+}
+}
 }
 }
 }
@@ -2301,14 +2379,14 @@ var valid0 = true;
 }
 if(valid0){
 if(data.geometry !== undefined){
-let data86 = data.geometry;
-const _errs187 = errors;
-const _errs189 = errors;
+let data89 = data.geometry;
+const _errs193 = errors;
+const _errs195 = errors;
 let valid31 = true;
-const _errs190 = errors;
-if(data86 && typeof data86 == "object" && !Array.isArray(data86)){
-if(data86.type !== undefined){
-if("Polygon" !== data86.type){
+const _errs196 = errors;
+if(data89 && typeof data89 == "object" && !Array.isArray(data89)){
+if(data89.type !== undefined){
+if("Polygon" !== data89.type){
 const err0 = {};
 if(vErrors === null){
 vErrors = [err0];
@@ -2320,11 +2398,11 @@ errors++;
 }
 }
 }
-var _valid0 = _errs190 === errors;
-errors = _errs189;
+var _valid0 = _errs196 === errors;
+errors = _errs195;
 if(vErrors !== null){
-if(_errs189){
-vErrors.length = _errs189;
+if(_errs195){
+vErrors.length = _errs195;
 }
 else {
 vErrors = null;
@@ -2332,16 +2410,16 @@ vErrors = null;
 }
 let ifClause0;
 if(_valid0){
-const _errs192 = errors;
-if(data86 && typeof data86 == "object" && !Array.isArray(data86)){
-if(data86.coordinates !== undefined){
-if(!(validate21(data86.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data86,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
+const _errs198 = errors;
+if(data89 && typeof data89 == "object" && !Array.isArray(data89)){
+if(data89.coordinates !== undefined){
+if(!(validate21(data89.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data89,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
 vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
 errors = vErrors.length;
 }
 }
 }
-var _valid0 = _errs192 === errors;
+var _valid0 = _errs198 === errors;
 valid31 = _valid0;
 if(valid31){
 var props0 = {};
@@ -2351,22 +2429,22 @@ props0.type = true;
 ifClause0 = "then";
 }
 else {
-const _errs194 = errors;
-if(data86 && typeof data86 == "object" && !Array.isArray(data86)){
-if(data86.coordinates !== undefined){
-let data89 = data86.coordinates;
-const _errs195 = errors;
-if(errors === _errs195){
-if(Array.isArray(data89)){
+const _errs200 = errors;
+if(data89 && typeof data89 == "object" && !Array.isArray(data89)){
+if(data89.coordinates !== undefined){
+let data92 = data89.coordinates;
+const _errs201 = errors;
+if(errors === _errs201){
+if(Array.isArray(data92)){
 var valid35 = true;
-const len15 = data89.length;
+const len15 = data92.length;
 for(let i15=0; i15<len15; i15++){
-const _errs197 = errors;
-if(!(validate21(data89[i15], {instancePath:instancePath+"/geometry/coordinates/" + i15,parentData:data89,parentDataProperty:i15,rootData,dynamicAnchors}))){
+const _errs203 = errors;
+if(!(validate21(data92[i15], {instancePath:instancePath+"/geometry/coordinates/" + i15,parentData:data92,parentDataProperty:i15,rootData,dynamicAnchors}))){
 vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
 errors = vErrors.length;
 }
-var valid35 = _errs197 === errors;
+var valid35 = _errs203 === errors;
 if(!valid35){
 break;
 }
@@ -2379,7 +2457,7 @@ return false;
 }
 }
 }
-var _valid0 = _errs194 === errors;
+var _valid0 = _errs200 === errors;
 valid31 = _valid0;
 if(valid31){
 if(props0 !== true){
@@ -2401,43 +2479,43 @@ errors++;
 validate20.errors = vErrors;
 return false;
 }
-if(errors === _errs187){
-if(data86 && typeof data86 == "object" && !Array.isArray(data86)){
+if(errors === _errs193){
+if(data89 && typeof data89 == "object" && !Array.isArray(data89)){
 let missing9;
-if(((data86.type === undefined) && (missing9 = "type")) || ((data86.coordinates === undefined) && (missing9 = "coordinates"))){
+if(((data89.type === undefined) && (missing9 = "type")) || ((data89.coordinates === undefined) && (missing9 = "coordinates"))){
 validate20.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: missing9},message:"must have required property '"+missing9+"'"}];
 return false;
 }
 else {
-const _errs198 = errors;
-for(const key12 in data86){
+const _errs204 = errors;
+for(const key12 in data89){
 if(!((key12 === "type") || (key12 === "coordinates"))){
 validate20.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key12},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs198 === errors){
-if(data86.type !== undefined){
-let data91 = data86.type;
-const _errs199 = errors;
-if(!((data91 === "Polygon") || (data91 === "MultiPolygon"))){
+if(_errs204 === errors){
+if(data89.type !== undefined){
+let data94 = data89.type;
+const _errs205 = errors;
+if(!((data94 === "Polygon") || (data94 === "MultiPolygon"))){
 validate20.errors = [{instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/properties/type/enum",keyword:"enum",params:{allowedValues: schema31.properties.geometry.properties.type.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
-var valid36 = _errs199 === errors;
+var valid36 = _errs205 === errors;
 }
 else {
 var valid36 = true;
 }
 if(valid36){
-if(data86.coordinates !== undefined){
-const _errs200 = errors;
-if(!(Array.isArray(data86.coordinates))){
+if(data89.coordinates !== undefined){
+const _errs206 = errors;
+if(!(Array.isArray(data89.coordinates))){
 validate20.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"}];
 return false;
 }
-var valid36 = _errs200 === errors;
+var valid36 = _errs206 === errors;
 }
 else {
 var valid36 = true;
@@ -2451,7 +2529,7 @@ validate20.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/proper
 return false;
 }
 }
-var valid0 = _errs187 === errors;
+var valid0 = _errs193 === errors;
 }
 else {
 var valid0 = true;
@@ -2575,7 +2653,7 @@ let data4 = data2.login;
 const _errs11 = errors;
 if(errors === _errs11){
 if(typeof data4 === "string"){
-if(!pattern15.test(data4)){
+if(!pattern16.test(data4)){
 validate26.errors = [{instancePath:instancePath+"/users/" + i0+"/login",schemaPath:"#/properties/users/items/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -2648,7 +2726,7 @@ validate26.errors = [{instancePath:instancePath+"/users/" + i0+"/added",schemaPa
 return false;
 }
 else {
-if(!pattern13.test(data7)){
+if(!pattern14.test(data7)){
 validate26.errors = [{instancePath:instancePath+"/users/" + i0+"/added",schemaPath:"#/properties/users/items/properties/added/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -2958,7 +3036,7 @@ validate27.errors = [{instancePath:instancePath+"/categories/" + i0+"/created",s
 return false;
 }
 else {
-if(!pattern13.test(data9)){
+if(!pattern14.test(data9)){
 validate27.errors = [{instancePath:instancePath+"/categories/" + i0+"/created",schemaPath:"#/properties/categories/items/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -3150,10 +3228,10 @@ return errors === 0;
 validate27.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validateSlots = validate28;
-const schema40 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/slots.schema.json","title":"Globe embed slots","description":"Which map each embed (slot) shows, plus its view defaults.","type":"object","required":["slots"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"slots":{"type":"object","propertyNames":{"pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"additionalProperties":{"$ref":"#/$defs/slot"}}},"$defs":{"slot":{"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}}}};
-const schema41 = {"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}};
-const pattern26 = new RegExp("^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$", "u");
-const pattern27 = new RegExp("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "u");
+const schema40 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/slots.schema.json","title":"Globe embed slots","description":"Which map each embed (slot) shows, plus its view defaults.","type":"object","required":["slots"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"slots":{"type":"object","propertyNames":{"pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"additionalProperties":{"$ref":"#/$defs/slot"}}},"$defs":{"slot":{"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"timeline":{"type":"object","additionalProperties":false,"required":["start","end","year"],"description":"The year slider in this slot's embeds: its bounds, the year embeds start at and an optional era label shown after numbers (\"AR\"). Regions and pins with from/to show only in the years they exist. Without a timeline, dates are ignored unless an embed has ?year=. start must be before end and year between them (npm run validate checks).","properties":{"start":{"type":"integer","minimum":-1000000,"maximum":1000000},"end":{"type":"integer","minimum":-1000000,"maximum":1000000},"year":{"type":"integer","minimum":-1000000,"maximum":1000000},"label":{"type":"string","minLength":1,"maxLength":12,"description":"Shown after every year (\"1200 AR\"). Plain text."}}},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}}}};
+const schema41 = {"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"timeline":{"type":"object","additionalProperties":false,"required":["start","end","year"],"description":"The year slider in this slot's embeds: its bounds, the year embeds start at and an optional era label shown after numbers (\"AR\"). Regions and pins with from/to show only in the years they exist. Without a timeline, dates are ignored unless an embed has ?year=. start must be before end and year between them (npm run validate checks).","properties":{"start":{"type":"integer","minimum":-1000000,"maximum":1000000},"end":{"type":"integer","minimum":-1000000,"maximum":1000000},"year":{"type":"integer","minimum":-1000000,"maximum":1000000},"label":{"type":"string","minLength":1,"maxLength":12,"description":"Shown after every year (\"1200 AR\"). Plain text."}}},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}};
+const pattern27 = new RegExp("^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$", "u");
+const pattern28 = new RegExp("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "u");
 
 function validate28(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/slots.schema.json" */;
@@ -3359,7 +3437,7 @@ let data10 = data2.bg;
 const _errs25 = errors;
 if(errors === _errs25){
 if(typeof data10 === "string"){
-if(!pattern26.test(data10)){
+if(!pattern27.test(data10)){
 validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/bg",schemaPath:"#/$defs/slot/properties/bg/pattern",keyword:"pattern",params:{pattern: "^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},message:"must match pattern \""+"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"+"\""}];
 return false;
 }
@@ -3515,7 +3593,7 @@ let data16 = data2.pole;
 const _errs37 = errors;
 if(errors === _errs37){
 if(typeof data16 === "string"){
-if(!pattern27.test(data16)){
+if(!pattern28.test(data16)){
 validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/pole",schemaPath:"#/$defs/slot/properties/pole/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"+"\""}];
 return false;
 }
@@ -3585,49 +3663,193 @@ else {
 var valid4 = true;
 }
 if(valid4){
-if(data2.travel !== undefined){
-let data19 = data2.travel;
+if(data2.timeline !== undefined){
+let data19 = data2.timeline;
 const _errs43 = errors;
 if(errors === _errs43){
-if(Array.isArray(data19)){
-if(data19.length > 6){
-validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel",schemaPath:"#/$defs/slot/properties/travel/maxItems",keyword:"maxItems",params:{limit: 6},message:"must NOT have more than 6 items"}];
-return false;
-}
-else {
-var valid5 = true;
-const len0 = data19.length;
-for(let i0=0; i0<len0; i0++){
-let data20 = data19[i0];
-const _errs45 = errors;
-if(errors === _errs45){
-if(data20 && typeof data20 == "object" && !Array.isArray(data20)){
+if(data19 && typeof data19 == "object" && !Array.isArray(data19)){
 let missing2;
-if(((data20.label === undefined) && (missing2 = "label")) || ((data20.kmPerDay === undefined) && (missing2 = "kmPerDay"))){
-validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel/" + i0,schemaPath:"#/$defs/slot/properties/travel/items/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"}];
+if((((data19.start === undefined) && (missing2 = "start")) || ((data19.end === undefined) && (missing2 = "end"))) || ((data19.year === undefined) && (missing2 = "year"))){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline",schemaPath:"#/$defs/slot/properties/timeline/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"}];
 return false;
 }
 else {
-const _errs47 = errors;
-for(const key4 in data20){
-if(!((key4 === "label") || (key4 === "kmPerDay"))){
-validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel/" + i0,schemaPath:"#/$defs/slot/properties/travel/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"}];
+const _errs45 = errors;
+for(const key4 in data19){
+if(!((((key4 === "start") || (key4 === "end")) || (key4 === "year")) || (key4 === "label"))){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline",schemaPath:"#/$defs/slot/properties/timeline/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs47 === errors){
-if(data20.label !== undefined){
-let data21 = data20.label;
+if(_errs45 === errors){
+if(data19.start !== undefined){
+let data20 = data19.start;
+const _errs46 = errors;
+if(!(((typeof data20 == "number") && (!(data20 % 1) && !isNaN(data20))) && (isFinite(data20)))){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/start",schemaPath:"#/$defs/slot/properties/timeline/properties/start/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs46){
+if((typeof data20 == "number") && (isFinite(data20))){
+if(data20 > 1000000 || isNaN(data20)){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/start",schemaPath:"#/$defs/slot/properties/timeline/properties/start/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data20 < -1000000 || isNaN(data20)){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/start",schemaPath:"#/$defs/slot/properties/timeline/properties/start/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
+}
+var valid5 = _errs46 === errors;
+}
+else {
+var valid5 = true;
+}
+if(valid5){
+if(data19.end !== undefined){
+let data21 = data19.end;
 const _errs48 = errors;
+if(!(((typeof data21 == "number") && (!(data21 % 1) && !isNaN(data21))) && (isFinite(data21)))){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/end",schemaPath:"#/$defs/slot/properties/timeline/properties/end/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
 if(errors === _errs48){
-if(typeof data21 === "string"){
-if(func2(data21) > 24){
+if((typeof data21 == "number") && (isFinite(data21))){
+if(data21 > 1000000 || isNaN(data21)){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/end",schemaPath:"#/$defs/slot/properties/timeline/properties/end/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data21 < -1000000 || isNaN(data21)){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/end",schemaPath:"#/$defs/slot/properties/timeline/properties/end/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
+}
+var valid5 = _errs48 === errors;
+}
+else {
+var valid5 = true;
+}
+if(valid5){
+if(data19.year !== undefined){
+let data22 = data19.year;
+const _errs50 = errors;
+if(!(((typeof data22 == "number") && (!(data22 % 1) && !isNaN(data22))) && (isFinite(data22)))){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/year",schemaPath:"#/$defs/slot/properties/timeline/properties/year/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs50){
+if((typeof data22 == "number") && (isFinite(data22))){
+if(data22 > 1000000 || isNaN(data22)){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/year",schemaPath:"#/$defs/slot/properties/timeline/properties/year/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data22 < -1000000 || isNaN(data22)){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/year",schemaPath:"#/$defs/slot/properties/timeline/properties/year/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
+}
+var valid5 = _errs50 === errors;
+}
+else {
+var valid5 = true;
+}
+if(valid5){
+if(data19.label !== undefined){
+let data23 = data19.label;
+const _errs52 = errors;
+if(errors === _errs52){
+if(typeof data23 === "string"){
+if(func2(data23) > 12){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/label",schemaPath:"#/$defs/slot/properties/timeline/properties/label/maxLength",keyword:"maxLength",params:{limit: 12},message:"must NOT have more than 12 characters"}];
+return false;
+}
+else {
+if(func2(data23) < 1){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/label",schemaPath:"#/$defs/slot/properties/timeline/properties/label/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline/label",schemaPath:"#/$defs/slot/properties/timeline/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid5 = _errs52 === errors;
+}
+else {
+var valid5 = true;
+}
+}
+}
+}
+}
+}
+}
+else {
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/timeline",schemaPath:"#/$defs/slot/properties/timeline/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+var valid4 = _errs43 === errors;
+}
+else {
+var valid4 = true;
+}
+if(valid4){
+if(data2.travel !== undefined){
+let data24 = data2.travel;
+const _errs54 = errors;
+if(errors === _errs54){
+if(Array.isArray(data24)){
+if(data24.length > 6){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel",schemaPath:"#/$defs/slot/properties/travel/maxItems",keyword:"maxItems",params:{limit: 6},message:"must NOT have more than 6 items"}];
+return false;
+}
+else {
+var valid6 = true;
+const len0 = data24.length;
+for(let i0=0; i0<len0; i0++){
+let data25 = data24[i0];
+const _errs56 = errors;
+if(errors === _errs56){
+if(data25 && typeof data25 == "object" && !Array.isArray(data25)){
+let missing3;
+if(((data25.label === undefined) && (missing3 = "label")) || ((data25.kmPerDay === undefined) && (missing3 = "kmPerDay"))){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel/" + i0,schemaPath:"#/$defs/slot/properties/travel/items/required",keyword:"required",params:{missingProperty: missing3},message:"must have required property '"+missing3+"'"}];
+return false;
+}
+else {
+const _errs58 = errors;
+for(const key5 in data25){
+if(!((key5 === "label") || (key5 === "kmPerDay"))){
+validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel/" + i0,schemaPath:"#/$defs/slot/properties/travel/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key5},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs58 === errors){
+if(data25.label !== undefined){
+let data26 = data25.label;
+const _errs59 = errors;
+if(errors === _errs59){
+if(typeof data26 === "string"){
+if(func2(data26) > 24){
 validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel/" + i0+"/label",schemaPath:"#/$defs/slot/properties/travel/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 24},message:"must NOT have more than 24 characters"}];
 return false;
 }
 else {
-if(func2(data21) < 1){
+if(func2(data26) < 1){
 validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel/" + i0+"/label",schemaPath:"#/$defs/slot/properties/travel/items/properties/label/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
@@ -3638,23 +3860,23 @@ validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "
 return false;
 }
 }
-var valid6 = _errs48 === errors;
+var valid7 = _errs59 === errors;
 }
 else {
-var valid6 = true;
+var valid7 = true;
 }
-if(valid6){
-if(data20.kmPerDay !== undefined){
-let data22 = data20.kmPerDay;
-const _errs50 = errors;
-if(errors === _errs50){
-if((typeof data22 == "number") && (isFinite(data22))){
-if(data22 > 100000 || isNaN(data22)){
+if(valid7){
+if(data25.kmPerDay !== undefined){
+let data27 = data25.kmPerDay;
+const _errs61 = errors;
+if(errors === _errs61){
+if((typeof data27 == "number") && (isFinite(data27))){
+if(data27 > 100000 || isNaN(data27)){
 validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel/" + i0+"/kmPerDay",schemaPath:"#/$defs/slot/properties/travel/items/properties/kmPerDay/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100000},message:"must be <= 100000"}];
 return false;
 }
 else {
-if(data22 < 0.1 || isNaN(data22)){
+if(data27 < 0.1 || isNaN(data27)){
 validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/travel/" + i0+"/kmPerDay",schemaPath:"#/$defs/slot/properties/travel/items/properties/kmPerDay/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"}];
 return false;
 }
@@ -3665,10 +3887,10 @@ validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "
 return false;
 }
 }
-var valid6 = _errs50 === errors;
+var valid7 = _errs61 === errors;
 }
 else {
-var valid6 = true;
+var valid7 = true;
 }
 }
 }
@@ -3679,8 +3901,8 @@ validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "
 return false;
 }
 }
-var valid5 = _errs45 === errors;
-if(!valid5){
+var valid6 = _errs56 === errors;
+if(!valid6){
 break;
 }
 }
@@ -3691,10 +3913,11 @@ validate28.errors = [{instancePath:instancePath+"/slots/" + key2.replace(/~/g, "
 return false;
 }
 }
-var valid4 = _errs43 === errors;
+var valid4 = _errs54 === errors;
 }
 else {
 var valid4 = true;
+}
 }
 }
 }
@@ -3755,11 +3978,11 @@ export const validateMap = validate29;
 const schema42 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/map.schema.json","title":"Processed map metadata","description":"Written by process-maps.yml. Edit only 'name' by hand.","type":"object","required":["id","name","uploadedBy","date","aspect","width","height","hash","sizes","lqip"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":120},"uploadedBy":{"type":"string"},"date":{"type":"string","format":"date-time"},"aspect":{"type":"number","minimum":1,"maximum":4},"width":{"type":"integer","minimum":1024},"height":{"type":"integer","minimum":256},"hash":{"type":"string","pattern":"^[0-9a-f]{12}$"},"sizes":{"type":"object","required":["1024"],"additionalProperties":false,"properties":{"1024":{"$ref":"#/$defs/path"},"2048":{"$ref":"#/$defs/path"},"4096":{"$ref":"#/$defs/path"},"8192":{"$ref":"#/$defs/path"}}},"tiles":{"type":"object","additionalProperties":false,"properties":{"16384":{"$ref":"#/$defs/tiles"},"32768":{"$ref":"#/$defs/tiles"}}},"coast":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},"lqip":{"type":"string","pattern":"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$","maxLength":2800}},"$defs":{"path":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},"tiles":{"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}}}};
 const schema43 = {"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"};
 const schema47 = {"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}};
-const pattern29 = new RegExp("^[0-9a-f]{12}$", "u");
-const pattern30 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$", "u");
-const pattern34 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$", "u");
-const pattern36 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$", "u");
-const pattern37 = new RegExp("^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$", "u");
+const pattern30 = new RegExp("^[0-9a-f]{12}$", "u");
+const pattern31 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$", "u");
+const pattern35 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$", "u");
+const pattern37 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$", "u");
+const pattern38 = new RegExp("^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$", "u");
 
 function validate29(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/map.schema.json" */;
@@ -3951,7 +4174,7 @@ let data8 = data.hash;
 const _errs18 = errors;
 if(errors === _errs18){
 if(typeof data8 === "string"){
-if(!pattern29.test(data8)){
+if(!pattern30.test(data8)){
 validate29.errors = [{instancePath:instancePath+"/hash",schemaPath:"#/properties/hash/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{12}$"+"\""}];
 return false;
 }
@@ -3993,7 +4216,7 @@ const _errs23 = errors;
 const _errs24 = errors;
 if(errors === _errs24){
 if(typeof data10 === "string"){
-if(!pattern30.test(data10)){
+if(!pattern31.test(data10)){
 validate29.errors = [{instancePath:instancePath+"/sizes/1024",schemaPath:"#/$defs/path/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"+"\""}];
 return false;
 }
@@ -4015,7 +4238,7 @@ const _errs26 = errors;
 const _errs27 = errors;
 if(errors === _errs27){
 if(typeof data11 === "string"){
-if(!pattern30.test(data11)){
+if(!pattern31.test(data11)){
 validate29.errors = [{instancePath:instancePath+"/sizes/2048",schemaPath:"#/$defs/path/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"+"\""}];
 return false;
 }
@@ -4037,7 +4260,7 @@ const _errs29 = errors;
 const _errs30 = errors;
 if(errors === _errs30){
 if(typeof data12 === "string"){
-if(!pattern30.test(data12)){
+if(!pattern31.test(data12)){
 validate29.errors = [{instancePath:instancePath+"/sizes/4096",schemaPath:"#/$defs/path/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"+"\""}];
 return false;
 }
@@ -4059,7 +4282,7 @@ const _errs32 = errors;
 const _errs33 = errors;
 if(errors === _errs33){
 if(typeof data13 === "string"){
-if(!pattern30.test(data13)){
+if(!pattern31.test(data13)){
 validate29.errors = [{instancePath:instancePath+"/sizes/8192",schemaPath:"#/$defs/path/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"+"\""}];
 return false;
 }
@@ -4231,7 +4454,7 @@ let data21 = data15.url;
 const _errs50 = errors;
 if(errors === _errs50){
 if(typeof data21 === "string"){
-if(!pattern34.test(data21)){
+if(!pattern35.test(data21)){
 validate29.errors = [{instancePath:instancePath+"/tiles/16384/url",schemaPath:"#/$defs/tiles/properties/url/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"+"\""}];
 return false;
 }
@@ -4391,7 +4614,7 @@ let data28 = data22.url;
 const _errs64 = errors;
 if(errors === _errs64){
 if(typeof data28 === "string"){
-if(!pattern34.test(data28)){
+if(!pattern35.test(data28)){
 validate29.errors = [{instancePath:instancePath+"/tiles/32768/url",schemaPath:"#/$defs/tiles/properties/url/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"+"\""}];
 return false;
 }
@@ -4443,7 +4666,7 @@ let data29 = data.coast;
 const _errs66 = errors;
 if(errors === _errs66){
 if(typeof data29 === "string"){
-if(!pattern36.test(data29)){
+if(!pattern37.test(data29)){
 validate29.errors = [{instancePath:instancePath+"/coast",schemaPath:"#/properties/coast/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"+"\""}];
 return false;
 }
@@ -4469,7 +4692,7 @@ validate29.errors = [{instancePath:instancePath+"/lqip",schemaPath:"#/properties
 return false;
 }
 else {
-if(!pattern37.test(data30)){
+if(!pattern38.test(data30)){
 validate29.errors = [{instancePath:instancePath+"/lqip",schemaPath:"#/properties/lqip/pattern",keyword:"pattern",params:{pattern: "^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$"},message:"must match pattern \""+"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$"+"\""}];
 return false;
 }
@@ -4511,9 +4734,9 @@ return errors === 0;
 validate29.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validatePin = validate30;
-const schema49 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pin.schema.json","title":"Map pin","description":"One place (a city, ruin, battle site…) marked on a map: a GeoJSON Point Feature (RFC 7946) stored as content/pins/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The id is permanent (embeds can point at it). Embeds draw pins on top of regions when asked with ?pins=1 (all pins of the slot) or ?pins=holy-sites (only the pins of the map with that id). A map's embed shows its own pins (`region`) by default.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind","region"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this pin."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the pin was placed on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["city","town","fortress","port","temple","ruin","battle","landmark","mountain","other"],"description":"What sort of place it is; decides the icon."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Id of the map (a region file, content/regions/<id>.json, on the same slot) this pin belongs to: every pin belongs to exactly one. That map's embed shows it by default, and ?pins=<id> selects it."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional marker colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown when the marker is opened."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the place's note in the Obsidian vault. Opens in a new tab."},"createdBy":{"$ref":"#/$defs/account","description":"Who placed the pin: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"Point"},"coordinates":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema49 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pin.schema.json","title":"Map pin","description":"One place (a city, ruin, battle site…) marked on a map: a GeoJSON Point Feature (RFC 7946) stored as content/pins/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The id is permanent (embeds can point at it). Embeds draw pins on top of regions when asked with ?pins=1 (all pins of the slot) or ?pins=holy-sites (only the pins of the map with that id). A map's embed shows its own pins (`region`) by default.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind","region"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this pin."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the pin was placed on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["city","town","fortress","port","temple","ruin","battle","landmark","mountain","other"],"description":"What sort of place it is; decides the icon."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Id of the map (a region file, content/regions/<id>.json, on the same slot) this pin belongs to: every pin belongs to exactly one. That map's embed shows it by default, and ?pins=<id> selects it."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional marker colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown when the marker is opened."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the place's note in the Obsidian vault. Opens in a new tab."},"from":{"type":"integer","minimum":-1000000,"maximum":1000000,"description":"The first year the place exists (inclusive). Leave it out for always. Must be before \"to\"."},"to":{"type":"integer","minimum":-1000000,"maximum":1000000,"description":"The first year the place no longer exists (exclusive). Leave it out for never ending."},"createdBy":{"$ref":"#/$defs/account","description":"Who placed the pin: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"Point"},"coordinates":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
 const schema50 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
-const pattern43 = new RegExp("^https://[^\\s\"'<>]+$", "u");
+const pattern44 = new RegExp("^https://[^\\s\"'<>]+$", "u");
 
 function validate30(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/pin.schema.json" */;
@@ -4763,7 +4986,7 @@ validate30.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#
 return false;
 }
 else {
-if(!pattern43.test(data11)){
+if(!pattern44.test(data11)){
 validate30.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/pattern",keyword:"pattern",params:{pattern: "^https://[^\\s\"'<>]+$"},message:"must match pattern \""+"^https://[^\\s\"'<>]+$"+"\""}];
 return false;
 }
@@ -4780,54 +5003,108 @@ else {
 var valid1 = true;
 }
 if(valid1){
-if(data3.createdBy !== undefined){
-let data12 = data3.createdBy;
+if(data3.from !== undefined){
+let data12 = data3.from;
 const _errs25 = errors;
-const _errs26 = errors;
-if(errors === _errs26){
-if(data12 && typeof data12 == "object" && !Array.isArray(data12)){
+if(!(((typeof data12 == "number") && (!(data12 % 1) && !isNaN(data12))) && (isFinite(data12)))){
+validate30.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs25){
+if((typeof data12 == "number") && (isFinite(data12))){
+if(data12 > 1000000 || isNaN(data12)){
+validate30.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data12 < -1000000 || isNaN(data12)){
+validate30.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
+}
+var valid1 = _errs25 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.to !== undefined){
+let data13 = data3.to;
+const _errs27 = errors;
+if(!(((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13))) && (isFinite(data13)))){
+validate30.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs27){
+if((typeof data13 == "number") && (isFinite(data13))){
+if(data13 > 1000000 || isNaN(data13)){
+validate30.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data13 < -1000000 || isNaN(data13)){
+validate30.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
+}
+var valid1 = _errs27 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.createdBy !== undefined){
+let data14 = data3.createdBy;
+const _errs29 = errors;
+const _errs30 = errors;
+if(errors === _errs30){
+if(data14 && typeof data14 == "object" && !Array.isArray(data14)){
 let missing2;
-if(((data12.id === undefined) && (missing2 = "id")) || ((data12.login === undefined) && (missing2 = "login"))){
+if(((data14.id === undefined) && (missing2 = "id")) || ((data14.login === undefined) && (missing2 = "login"))){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"}];
 return false;
 }
 else {
-const _errs28 = errors;
-for(const key2 in data12){
+const _errs32 = errors;
+for(const key2 in data14){
 if(!((key2 === "id") || (key2 === "login"))){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs28 === errors){
-if(data12.id !== undefined){
-let data13 = data12.id;
-const _errs29 = errors;
-if(!(((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13))) && (isFinite(data13)))){
+if(_errs32 === errors){
+if(data14.id !== undefined){
+let data15 = data14.id;
+const _errs33 = errors;
+if(!(((typeof data15 == "number") && (!(data15 % 1) && !isNaN(data15))) && (isFinite(data15)))){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs29){
-if((typeof data13 == "number") && (isFinite(data13))){
-if(data13 < 1 || isNaN(data13)){
+if(errors === _errs33){
+if((typeof data15 == "number") && (isFinite(data15))){
+if(data15 < 1 || isNaN(data15)){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid3 = _errs29 === errors;
+var valid3 = _errs33 === errors;
 }
 else {
 var valid3 = true;
 }
 if(valid3){
-if(data12.login !== undefined){
-let data14 = data12.login;
-const _errs31 = errors;
-if(errors === _errs31){
-if(typeof data14 === "string"){
-if(!pattern15.test(data14)){
+if(data14.login !== undefined){
+let data16 = data14.login;
+const _errs35 = errors;
+if(errors === _errs35){
+if(typeof data16 === "string"){
+if(!pattern16.test(data16)){
 validate30.errors = [{instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -4837,7 +5114,7 @@ validate30.errors = [{instancePath:instancePath+"/properties/createdBy/login",sc
 return false;
 }
 }
-var valid3 = _errs31 === errors;
+var valid3 = _errs35 === errors;
 }
 else {
 var valid3 = true;
@@ -4851,23 +5128,23 @@ validate30.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPa
 return false;
 }
 }
-var valid1 = _errs25 === errors;
+var valid1 = _errs29 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.created !== undefined){
-let data15 = data3.created;
-const _errs33 = errors;
-if(errors === _errs33){
-if(typeof data15 === "string"){
-if(func2(data15) > 40){
+let data17 = data3.created;
+const _errs37 = errors;
+if(errors === _errs37){
+if(typeof data17 === "string"){
+if(func2(data17) > 40){
 validate30.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(!pattern13.test(data15)){
+if(!pattern14.test(data17)){
 validate30.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -4878,60 +5155,60 @@ validate30.errors = [{instancePath:instancePath+"/properties/created",schemaPath
 return false;
 }
 }
-var valid1 = _errs33 === errors;
+var valid1 = _errs37 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.updatedBy !== undefined){
-let data16 = data3.updatedBy;
-const _errs35 = errors;
-const _errs36 = errors;
-if(errors === _errs36){
-if(data16 && typeof data16 == "object" && !Array.isArray(data16)){
+let data18 = data3.updatedBy;
+const _errs39 = errors;
+const _errs40 = errors;
+if(errors === _errs40){
+if(data18 && typeof data18 == "object" && !Array.isArray(data18)){
 let missing3;
-if(((data16.id === undefined) && (missing3 = "id")) || ((data16.login === undefined) && (missing3 = "login"))){
+if(((data18.id === undefined) && (missing3 = "id")) || ((data18.login === undefined) && (missing3 = "login"))){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing3},message:"must have required property '"+missing3+"'"}];
 return false;
 }
 else {
-const _errs38 = errors;
-for(const key3 in data16){
+const _errs42 = errors;
+for(const key3 in data18){
 if(!((key3 === "id") || (key3 === "login"))){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs38 === errors){
-if(data16.id !== undefined){
-let data17 = data16.id;
-const _errs39 = errors;
-if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
+if(_errs42 === errors){
+if(data18.id !== undefined){
+let data19 = data18.id;
+const _errs43 = errors;
+if(!(((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19))) && (isFinite(data19)))){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs39){
-if((typeof data17 == "number") && (isFinite(data17))){
-if(data17 < 1 || isNaN(data17)){
+if(errors === _errs43){
+if((typeof data19 == "number") && (isFinite(data19))){
+if(data19 < 1 || isNaN(data19)){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
 }
-var valid5 = _errs39 === errors;
+var valid5 = _errs43 === errors;
 }
 else {
 var valid5 = true;
 }
 if(valid5){
-if(data16.login !== undefined){
-let data18 = data16.login;
-const _errs41 = errors;
-if(errors === _errs41){
-if(typeof data18 === "string"){
-if(!pattern15.test(data18)){
+if(data18.login !== undefined){
+let data20 = data18.login;
+const _errs45 = errors;
+if(errors === _errs45){
+if(typeof data20 === "string"){
+if(!pattern16.test(data20)){
 validate30.errors = [{instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
 return false;
 }
@@ -4941,7 +5218,7 @@ validate30.errors = [{instancePath:instancePath+"/properties/updatedBy/login",sc
 return false;
 }
 }
-var valid5 = _errs41 === errors;
+var valid5 = _errs45 === errors;
 }
 else {
 var valid5 = true;
@@ -4955,23 +5232,23 @@ validate30.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPa
 return false;
 }
 }
-var valid1 = _errs35 === errors;
+var valid1 = _errs39 === errors;
 }
 else {
 var valid1 = true;
 }
 if(valid1){
 if(data3.updated !== undefined){
-let data19 = data3.updated;
-const _errs43 = errors;
-if(errors === _errs43){
-if(typeof data19 === "string"){
-if(func2(data19) > 40){
+let data21 = data3.updated;
+const _errs47 = errors;
+if(errors === _errs47){
+if(typeof data21 === "string"){
+if(func2(data21) > 40){
 validate30.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
-if(!pattern13.test(data19)){
+if(!pattern14.test(data21)){
 validate30.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
 return false;
 }
@@ -4982,10 +5259,12 @@ validate30.errors = [{instancePath:instancePath+"/properties/updated",schemaPath
 return false;
 }
 }
-var valid1 = _errs43 === errors;
+var valid1 = _errs47 === errors;
 }
 else {
 var valid1 = true;
+}
+}
 }
 }
 }
@@ -5013,64 +5292,64 @@ var valid0 = true;
 }
 if(valid0){
 if(data.geometry !== undefined){
-let data20 = data.geometry;
-const _errs45 = errors;
-if(errors === _errs45){
-if(data20 && typeof data20 == "object" && !Array.isArray(data20)){
+let data22 = data.geometry;
+const _errs49 = errors;
+if(errors === _errs49){
+if(data22 && typeof data22 == "object" && !Array.isArray(data22)){
 let missing4;
-if(((data20.type === undefined) && (missing4 = "type")) || ((data20.coordinates === undefined) && (missing4 = "coordinates"))){
+if(((data22.type === undefined) && (missing4 = "type")) || ((data22.coordinates === undefined) && (missing4 = "coordinates"))){
 validate30.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: missing4},message:"must have required property '"+missing4+"'"}];
 return false;
 }
 else {
-const _errs47 = errors;
-for(const key4 in data20){
+const _errs51 = errors;
+for(const key4 in data22){
 if(!((key4 === "type") || (key4 === "coordinates"))){
 validate30.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
-if(_errs47 === errors){
-if(data20.type !== undefined){
-const _errs48 = errors;
-if("Point" !== data20.type){
+if(_errs51 === errors){
+if(data22.type !== undefined){
+const _errs52 = errors;
+if("Point" !== data22.type){
 validate30.errors = [{instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/properties/type/const",keyword:"const",params:{allowedValue: "Point"},message:"must be equal to constant"}];
 return false;
 }
-var valid6 = _errs48 === errors;
+var valid6 = _errs52 === errors;
 }
 else {
 var valid6 = true;
 }
 if(valid6){
-if(data20.coordinates !== undefined){
-let data22 = data20.coordinates;
-const _errs49 = errors;
-if(errors === _errs49){
-if(Array.isArray(data22)){
-if(data22.length > 2){
+if(data22.coordinates !== undefined){
+let data24 = data22.coordinates;
+const _errs53 = errors;
+if(errors === _errs53){
+if(Array.isArray(data24)){
+if(data24.length > 2){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"}];
 return false;
 }
 else {
-if(data22.length < 2){
+if(data24.length < 2){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"}];
 return false;
 }
 else {
-const len0 = data22.length;
+const len0 = data24.length;
 if(len0 > 0){
-let data23 = data22[0];
-const _errs51 = errors;
-if(errors === _errs51){
-if((typeof data23 == "number") && (isFinite(data23))){
-if(data23 > 180 || isNaN(data23)){
+let data25 = data24[0];
+const _errs55 = errors;
+if(errors === _errs55){
+if((typeof data25 == "number") && (isFinite(data25))){
+if(data25 > 180 || isNaN(data25)){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"}];
 return false;
 }
 else {
-if(data23 < -180 || isNaN(data23)){
+if(data25 < -180 || isNaN(data25)){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"}];
 return false;
 }
@@ -5081,20 +5360,20 @@ validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/0",schema
 return false;
 }
 }
-var valid7 = _errs51 === errors;
+var valid7 = _errs55 === errors;
 }
 if(valid7){
 if(len0 > 1){
-let data24 = data22[1];
-const _errs53 = errors;
-if(errors === _errs53){
-if((typeof data24 == "number") && (isFinite(data24))){
-if(data24 > 90 || isNaN(data24)){
+let data26 = data24[1];
+const _errs57 = errors;
+if(errors === _errs57){
+if((typeof data26 == "number") && (isFinite(data26))){
+if(data26 > 90 || isNaN(data26)){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"}];
 return false;
 }
 else {
-if(data24 < -90 || isNaN(data24)){
+if(data26 < -90 || isNaN(data26)){
 validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"}];
 return false;
 }
@@ -5105,7 +5384,7 @@ validate30.errors = [{instancePath:instancePath+"/geometry/coordinates/1",schema
 return false;
 }
 }
-var valid7 = _errs53 === errors;
+var valid7 = _errs57 === errors;
 }
 }
 }
@@ -5116,7 +5395,7 @@ validate30.errors = [{instancePath:instancePath+"/geometry/coordinates",schemaPa
 return false;
 }
 }
-var valid6 = _errs49 === errors;
+var valid6 = _errs53 === errors;
 }
 else {
 var valid6 = true;
@@ -5130,7 +5409,7 @@ validate30.errors = [{instancePath:instancePath+"/geometry",schemaPath:"#/proper
 return false;
 }
 }
-var valid0 = _errs45 === errors;
+var valid0 = _errs49 === errors;
 }
 else {
 var valid0 = true;
@@ -5152,12 +5431,130 @@ return errors === 0;
 }
 validate30.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validatePrefs = validate31;
-const schema52 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json","title":"Admin page preferences","description":"One account's colour theme for the admin page: the accent colour's seed and light, dark or the system's setting. Kept by the admin API, not in the repository.","type":"object","required":["seed","mode"],"additionalProperties":false,"properties":{"seed":{"type":"string","pattern":"^#[0-9a-f]{6}$"},"mode":{"enum":["light","dark","system"]}}};
-const pattern48 = new RegExp("^#[0-9a-f]{6}$", "u");
+export const validateRoute = validate31;
+const schema52 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/route.schema.json","title":"Route","description":"One line drawn on a map (a road, trade route, river, sea lane, army march or pilgrim path): a GeoJSON LineString or MultiLineString Feature (RFC 7946) stored as content/routes/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like pins and regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a route stays on the same land when the slot's pole padding or prime meridian shift change. Each edge takes the shorter way round, so a line may cross the ±180° edge; embeds draw every edge as a great circle on the globe. At most 2,000 positions in all (the admin API and npm run validate both count them). The id is permanent. Every route belongs to one map (a region file, `region`), like a pin: a map's embed draws its own routes and those of the maps in its layer groups, ?pins=<map id> draws that map's routes with its pins, and ?routes=1 (every route) or ?routes=river,road (those kinds) draw more.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind","region"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this route."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the route was drawn on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["road","trade","river","sea","march","pilgrimage","other"],"description":"What sort of line it is; decides how it is drawn (road solid, trade dashed, river blue and thicker, sea dotted, march with arrowheads, pilgrimage dash-dot)."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The map (a region in content/regions/, on the same slot) this route belongs to. Its embed shows the route; ?pins=<id> shows it with that map's pins."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional line colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown in the route's card."},"from":{"type":"integer","minimum":-1000000,"maximum":1000000,"description":"The first year the route exists (inclusive). Leave it out for always. Must be before \"to\"."},"to":{"type":"integer","minimum":-1000000,"maximum":1000000,"description":"The first year the route no longer exists (exclusive). Leave it out for never ending."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the route's note in the Obsidian vault. Opens in a new tab."},"createdBy":{"$ref":"#/$defs/account","description":"Who drew the route: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"oneOf":[{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"LineString"},"coordinates":{"$ref":"#/$defs/line"}}},{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"MultiLineString"},"coordinates":{"type":"array","minItems":1,"maxItems":50,"items":{"$ref":"#/$defs/line"},"description":"Separate sections of one route (for example a road broken by a ferry crossing)."}}}]}},"$defs":{"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."},"line":{"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema53 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
+const schema55 = {"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}};
+const schema56 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."};
+
+function validate32(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+const evaluated0 = validate32.evaluated;
+if(evaluated0.dynamicProps){
+evaluated0.props = undefined;
+}
+if(evaluated0.dynamicItems){
+evaluated0.items = undefined;
+}
+if(errors === 0){
+if(Array.isArray(data)){
+if(data.length > 2000){
+validate32.errors = [{instancePath,schemaPath:"#/maxItems",keyword:"maxItems",params:{limit: 2000},message:"must NOT have more than 2000 items"}];
+return false;
+}
+else {
+if(data.length < 2){
+validate32.errors = [{instancePath,schemaPath:"#/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"}];
+return false;
+}
+else {
+var valid0 = true;
+const len0 = data.length;
+for(let i0=0; i0<len0; i0++){
+let data0 = data[i0];
+const _errs1 = errors;
+const _errs2 = errors;
+if(errors === _errs2){
+if(Array.isArray(data0)){
+if(data0.length > 2){
+validate32.errors = [{instancePath:instancePath+"/" + i0,schemaPath:"#/$defs/position/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"}];
+return false;
+}
+else {
+if(data0.length < 2){
+validate32.errors = [{instancePath:instancePath+"/" + i0,schemaPath:"#/$defs/position/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"}];
+return false;
+}
+else {
+const len1 = data0.length;
+if(len1 > 0){
+let data1 = data0[0];
+const _errs4 = errors;
+if(errors === _errs4){
+if((typeof data1 == "number") && (isFinite(data1))){
+if(data1 > 180 || isNaN(data1)){
+validate32.errors = [{instancePath:instancePath+"/" + i0+"/0",schemaPath:"#/$defs/position/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"}];
+return false;
+}
+else {
+if(data1 < -180 || isNaN(data1)){
+validate32.errors = [{instancePath:instancePath+"/" + i0+"/0",schemaPath:"#/$defs/position/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"}];
+return false;
+}
+}
+}
+else {
+validate32.errors = [{instancePath:instancePath+"/" + i0+"/0",schemaPath:"#/$defs/position/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+return false;
+}
+}
+var valid2 = _errs4 === errors;
+}
+if(valid2){
+if(len1 > 1){
+let data2 = data0[1];
+const _errs6 = errors;
+if(errors === _errs6){
+if((typeof data2 == "number") && (isFinite(data2))){
+if(data2 > 90 || isNaN(data2)){
+validate32.errors = [{instancePath:instancePath+"/" + i0+"/1",schemaPath:"#/$defs/position/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"}];
+return false;
+}
+else {
+if(data2 < -90 || isNaN(data2)){
+validate32.errors = [{instancePath:instancePath+"/" + i0+"/1",schemaPath:"#/$defs/position/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"}];
+return false;
+}
+}
+}
+else {
+validate32.errors = [{instancePath:instancePath+"/" + i0+"/1",schemaPath:"#/$defs/position/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+return false;
+}
+}
+var valid2 = _errs6 === errors;
+}
+}
+}
+}
+}
+else {
+validate32.errors = [{instancePath:instancePath+"/" + i0,schemaPath:"#/$defs/position/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+return false;
+}
+}
+var valid0 = _errs1 === errors;
+if(!valid0){
+break;
+}
+}
+}
+}
+}
+else {
+validate32.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+return false;
+}
+}
+validate32.errors = vErrors;
+return errors === 0;
+}
+validate32.evaluated = {"items":true,"dynamicProps":false,"dynamicItems":false};
+
 
 function validate31(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-/*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json" */;
+/*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/route.schema.json" */;
 let vErrors = null;
 let errors = 0;
 const evaluated0 = validate31.evaluated;
@@ -5170,34 +5567,25 @@ evaluated0.items = undefined;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
-if(((data.seed === undefined) && (missing0 = "seed")) || ((data.mode === undefined) && (missing0 = "mode"))){
+if(((((data.type === undefined) && (missing0 = "type")) || ((data.id === undefined) && (missing0 = "id"))) || ((data.properties === undefined) && (missing0 = "properties"))) || ((data.geometry === undefined) && (missing0 = "geometry"))){
 validate31.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
 const _errs1 = errors;
 for(const key0 in data){
-if(!((key0 === "seed") || (key0 === "mode"))){
+if(!(((((key0 === "$schema") || (key0 === "type")) || (key0 === "id")) || (key0 === "properties")) || (key0 === "geometry"))){
 validate31.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
 }
 }
 if(_errs1 === errors){
-if(data.seed !== undefined){
-let data0 = data.seed;
+if(data.$schema !== undefined){
 const _errs2 = errors;
-if(errors === _errs2){
-if(typeof data0 === "string"){
-if(!pattern48.test(data0)){
-validate31.errors = [{instancePath:instancePath+"/seed",schemaPath:"#/properties/seed/pattern",keyword:"pattern",params:{pattern: "^#[0-9a-f]{6}$"},message:"must match pattern \""+"^#[0-9a-f]{6}$"+"\""}];
+if(typeof data.$schema !== "string"){
+validate31.errors = [{instancePath:instancePath+"/$schema",schemaPath:"#/properties/%24schema/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
-}
-}
-else {
-validate31.errors = [{instancePath:instancePath+"/seed",schemaPath:"#/properties/seed/type",keyword:"type",params:{type: "string"},message:"must be string"}];
-return false;
-}
 }
 var valid0 = _errs2 === errors;
 }
@@ -5205,17 +5593,771 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.mode !== undefined){
-let data1 = data.mode;
+if(data.type !== undefined){
 const _errs4 = errors;
-if(!(((data1 === "light") || (data1 === "dark")) || (data1 === "system"))){
-validate31.errors = [{instancePath:instancePath+"/mode",schemaPath:"#/properties/mode/enum",keyword:"enum",params:{allowedValues: schema52.properties.mode.enum},message:"must be equal to one of the allowed values"}];
+if("Feature" !== data.type){
+validate31.errors = [{instancePath:instancePath+"/type",schemaPath:"#/properties/type/const",keyword:"const",params:{allowedValue: "Feature"},message:"must be equal to constant"}];
 return false;
 }
 var valid0 = _errs4 === errors;
 }
 else {
 var valid0 = true;
+}
+if(valid0){
+if(data.id !== undefined){
+let data2 = data.id;
+const _errs5 = errors;
+if(errors === _errs5){
+if(typeof data2 === "string"){
+if(!pattern4.test(data2)){
+validate31.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
+return false;
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid0 = _errs5 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.properties !== undefined){
+let data3 = data.properties;
+const _errs7 = errors;
+if(errors === _errs7){
+if(data3 && typeof data3 == "object" && !Array.isArray(data3)){
+let missing1;
+if((((((data3.slot === undefined) && (missing1 = "slot")) || ((data3.map === undefined) && (missing1 = "map"))) || ((data3.name === undefined) && (missing1 = "name"))) || ((data3.kind === undefined) && (missing1 = "kind"))) || ((data3.region === undefined) && (missing1 = "region"))){
+validate31.errors = [{instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/required",keyword:"required",params:{missingProperty: missing1},message:"must have required property '"+missing1+"'"}];
+return false;
+}
+else {
+const _errs9 = errors;
+for(const key1 in data3){
+if(!(func1.call(schema52.properties.properties.properties, key1))){
+validate31.errors = [{instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs9 === errors){
+if(data3.slot !== undefined){
+let data4 = data3.slot;
+const _errs10 = errors;
+if(errors === _errs10){
+if(typeof data4 === "string"){
+if(!pattern4.test(data4)){
+validate31.errors = [{instancePath:instancePath+"/properties/slot",schemaPath:"#/properties/properties/properties/slot/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
+return false;
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/slot",schemaPath:"#/properties/properties/properties/slot/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs10 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.map !== undefined){
+let data5 = data3.map;
+const _errs12 = errors;
+if(errors === _errs12){
+if(typeof data5 === "string"){
+if(!pattern4.test(data5)){
+validate31.errors = [{instancePath:instancePath+"/properties/map",schemaPath:"#/properties/properties/properties/map/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
+return false;
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/map",schemaPath:"#/properties/properties/properties/map/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs12 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.name !== undefined){
+let data6 = data3.name;
+const _errs14 = errors;
+if(errors === _errs14){
+if(typeof data6 === "string"){
+if(func2(data6) > 80){
+validate31.errors = [{instancePath:instancePath+"/properties/name",schemaPath:"#/properties/properties/properties/name/maxLength",keyword:"maxLength",params:{limit: 80},message:"must NOT have more than 80 characters"}];
+return false;
+}
+else {
+if(func2(data6) < 1){
+validate31.errors = [{instancePath:instancePath+"/properties/name",schemaPath:"#/properties/properties/properties/name/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/name",schemaPath:"#/properties/properties/properties/name/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs14 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.kind !== undefined){
+let data7 = data3.kind;
+const _errs16 = errors;
+if(!(((((((data7 === "road") || (data7 === "trade")) || (data7 === "river")) || (data7 === "sea")) || (data7 === "march")) || (data7 === "pilgrimage")) || (data7 === "other"))){
+validate31.errors = [{instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema52.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+return false;
+}
+var valid1 = _errs16 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.region !== undefined){
+let data8 = data3.region;
+const _errs17 = errors;
+if(errors === _errs17){
+if(typeof data8 === "string"){
+if(!pattern4.test(data8)){
+validate31.errors = [{instancePath:instancePath+"/properties/region",schemaPath:"#/properties/properties/properties/region/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""}];
+return false;
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/region",schemaPath:"#/properties/properties/properties/region/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs17 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.color !== undefined){
+let data9 = data3.color;
+const _errs19 = errors;
+if(errors === _errs19){
+if(typeof data9 === "string"){
+if(!pattern7.test(data9)){
+validate31.errors = [{instancePath:instancePath+"/properties/color",schemaPath:"#/properties/properties/properties/color/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"+"\""}];
+return false;
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/color",schemaPath:"#/properties/properties/properties/color/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs19 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.description !== undefined){
+let data10 = data3.description;
+const _errs21 = errors;
+if(errors === _errs21){
+if(typeof data10 === "string"){
+if(func2(data10) > 300){
+validate31.errors = [{instancePath:instancePath+"/properties/description",schemaPath:"#/properties/properties/properties/description/maxLength",keyword:"maxLength",params:{limit: 300},message:"must NOT have more than 300 characters"}];
+return false;
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/description",schemaPath:"#/properties/properties/properties/description/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs21 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.from !== undefined){
+let data11 = data3.from;
+const _errs23 = errors;
+if(!(((typeof data11 == "number") && (!(data11 % 1) && !isNaN(data11))) && (isFinite(data11)))){
+validate31.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs23){
+if((typeof data11 == "number") && (isFinite(data11))){
+if(data11 > 1000000 || isNaN(data11)){
+validate31.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data11 < -1000000 || isNaN(data11)){
+validate31.errors = [{instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
+}
+var valid1 = _errs23 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.to !== undefined){
+let data12 = data3.to;
+const _errs25 = errors;
+if(!(((typeof data12 == "number") && (!(data12 % 1) && !isNaN(data12))) && (isFinite(data12)))){
+validate31.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs25){
+if((typeof data12 == "number") && (isFinite(data12))){
+if(data12 > 1000000 || isNaN(data12)){
+validate31.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1000000},message:"must be <= 1000000"}];
+return false;
+}
+else {
+if(data12 < -1000000 || isNaN(data12)){
+validate31.errors = [{instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"}];
+return false;
+}
+}
+}
+}
+var valid1 = _errs25 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.link !== undefined){
+let data13 = data3.link;
+const _errs27 = errors;
+if(errors === _errs27){
+if(typeof data13 === "string"){
+if(func2(data13) > 400){
+validate31.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/maxLength",keyword:"maxLength",params:{limit: 400},message:"must NOT have more than 400 characters"}];
+return false;
+}
+else {
+if(!pattern44.test(data13)){
+validate31.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/pattern",keyword:"pattern",params:{pattern: "^https://[^\\s\"'<>]+$"},message:"must match pattern \""+"^https://[^\\s\"'<>]+$"+"\""}];
+return false;
+}
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs27 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.createdBy !== undefined){
+let data14 = data3.createdBy;
+const _errs29 = errors;
+const _errs30 = errors;
+if(errors === _errs30){
+if(data14 && typeof data14 == "object" && !Array.isArray(data14)){
+let missing2;
+if(((data14.id === undefined) && (missing2 = "id")) || ((data14.login === undefined) && (missing2 = "login"))){
+validate31.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"}];
+return false;
+}
+else {
+const _errs32 = errors;
+for(const key2 in data14){
+if(!((key2 === "id") || (key2 === "login"))){
+validate31.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs32 === errors){
+if(data14.id !== undefined){
+let data15 = data14.id;
+const _errs33 = errors;
+if(!(((typeof data15 == "number") && (!(data15 % 1) && !isNaN(data15))) && (isFinite(data15)))){
+validate31.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs33){
+if((typeof data15 == "number") && (isFinite(data15))){
+if(data15 < 1 || isNaN(data15)){
+validate31.errors = [{instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+return false;
+}
+}
+}
+var valid3 = _errs33 === errors;
+}
+else {
+var valid3 = true;
+}
+if(valid3){
+if(data14.login !== undefined){
+let data16 = data14.login;
+const _errs35 = errors;
+if(errors === _errs35){
+if(typeof data16 === "string"){
+if(!pattern16.test(data16)){
+validate31.errors = [{instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
+return false;
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid3 = _errs35 === errors;
+}
+else {
+var valid3 = true;
+}
+}
+}
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+var valid1 = _errs29 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.created !== undefined){
+let data17 = data3.created;
+const _errs37 = errors;
+if(errors === _errs37){
+if(typeof data17 === "string"){
+if(func2(data17) > 40){
+validate31.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(!pattern14.test(data17)){
+validate31.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
+return false;
+}
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs37 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.updatedBy !== undefined){
+let data18 = data3.updatedBy;
+const _errs39 = errors;
+const _errs40 = errors;
+if(errors === _errs40){
+if(data18 && typeof data18 == "object" && !Array.isArray(data18)){
+let missing3;
+if(((data18.id === undefined) && (missing3 = "id")) || ((data18.login === undefined) && (missing3 = "login"))){
+validate31.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: missing3},message:"must have required property '"+missing3+"'"}];
+return false;
+}
+else {
+const _errs42 = errors;
+for(const key3 in data18){
+if(!((key3 === "id") || (key3 === "login"))){
+validate31.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs42 === errors){
+if(data18.id !== undefined){
+let data19 = data18.id;
+const _errs43 = errors;
+if(!(((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19))) && (isFinite(data19)))){
+validate31.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs43){
+if((typeof data19 == "number") && (isFinite(data19))){
+if(data19 < 1 || isNaN(data19)){
+validate31.errors = [{instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+return false;
+}
+}
+}
+var valid5 = _errs43 === errors;
+}
+else {
+var valid5 = true;
+}
+if(valid5){
+if(data18.login !== undefined){
+let data20 = data18.login;
+const _errs45 = errors;
+if(errors === _errs45){
+if(typeof data20 === "string"){
+if(!pattern16.test(data20)){
+validate31.errors = [{instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""}];
+return false;
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid5 = _errs45 === errors;
+}
+else {
+var valid5 = true;
+}
+}
+}
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+var valid1 = _errs39 === errors;
+}
+else {
+var valid1 = true;
+}
+if(valid1){
+if(data3.updated !== undefined){
+let data21 = data3.updated;
+const _errs47 = errors;
+if(errors === _errs47){
+if(typeof data21 === "string"){
+if(func2(data21) > 40){
+validate31.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(!pattern14.test(data21)){
+validate31.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""}];
+return false;
+}
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs47 === errors;
+}
+else {
+var valid1 = true;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+else {
+validate31.errors = [{instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+var valid0 = _errs7 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.geometry !== undefined){
+let data22 = data.geometry;
+const _errs49 = errors;
+const _errs50 = errors;
+let valid6 = false;
+let passing0 = null;
+const _errs51 = errors;
+if(errors === _errs51){
+if(data22 && typeof data22 == "object" && !Array.isArray(data22)){
+let missing4;
+if(((data22.type === undefined) && (missing4 = "type")) || ((data22.coordinates === undefined) && (missing4 = "coordinates"))){
+const err0 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/oneOf/0/required",keyword:"required",params:{missingProperty: missing4},message:"must have required property '"+missing4+"'"};
+if(vErrors === null){
+vErrors = [err0];
+}
+else {
+vErrors.push(err0);
+}
+errors++;
+}
+else {
+const _errs53 = errors;
+for(const key4 in data22){
+if(!((key4 === "type") || (key4 === "coordinates"))){
+const err1 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/oneOf/0/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err1];
+}
+else {
+vErrors.push(err1);
+}
+errors++;
+break;
+}
+}
+if(_errs53 === errors){
+if(data22.type !== undefined){
+const _errs54 = errors;
+if("LineString" !== data22.type){
+const err2 = {instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/oneOf/0/properties/type/const",keyword:"const",params:{allowedValue: "LineString"},message:"must be equal to constant"};
+if(vErrors === null){
+vErrors = [err2];
+}
+else {
+vErrors.push(err2);
+}
+errors++;
+}
+var valid7 = _errs54 === errors;
+}
+else {
+var valid7 = true;
+}
+if(valid7){
+if(data22.coordinates !== undefined){
+const _errs55 = errors;
+if(!(validate32(data22.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data22,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
+vErrors = vErrors === null ? validate32.errors : vErrors.concat(validate32.errors);
+errors = vErrors.length;
+}
+var valid7 = _errs55 === errors;
+}
+else {
+var valid7 = true;
+}
+}
+}
+}
+}
+else {
+const err3 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/oneOf/0/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err3];
+}
+else {
+vErrors.push(err3);
+}
+errors++;
+}
+}
+var _valid0 = _errs51 === errors;
+if(_valid0){
+valid6 = true;
+passing0 = 0;
+var props0 = true;
+}
+const _errs56 = errors;
+if(errors === _errs56){
+if(data22 && typeof data22 == "object" && !Array.isArray(data22)){
+let missing5;
+if(((data22.type === undefined) && (missing5 = "type")) || ((data22.coordinates === undefined) && (missing5 = "coordinates"))){
+const err4 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/oneOf/1/required",keyword:"required",params:{missingProperty: missing5},message:"must have required property '"+missing5+"'"};
+if(vErrors === null){
+vErrors = [err4];
+}
+else {
+vErrors.push(err4);
+}
+errors++;
+}
+else {
+const _errs58 = errors;
+for(const key5 in data22){
+if(!((key5 === "type") || (key5 === "coordinates"))){
+const err5 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/oneOf/1/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key5},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err5];
+}
+else {
+vErrors.push(err5);
+}
+errors++;
+break;
+}
+}
+if(_errs58 === errors){
+if(data22.type !== undefined){
+const _errs59 = errors;
+if("MultiLineString" !== data22.type){
+const err6 = {instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/oneOf/1/properties/type/const",keyword:"const",params:{allowedValue: "MultiLineString"},message:"must be equal to constant"};
+if(vErrors === null){
+vErrors = [err6];
+}
+else {
+vErrors.push(err6);
+}
+errors++;
+}
+var valid8 = _errs59 === errors;
+}
+else {
+var valid8 = true;
+}
+if(valid8){
+if(data22.coordinates !== undefined){
+let data26 = data22.coordinates;
+const _errs60 = errors;
+if(errors === _errs60){
+if(Array.isArray(data26)){
+if(data26.length > 50){
+const err7 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/oneOf/1/properties/coordinates/maxItems",keyword:"maxItems",params:{limit: 50},message:"must NOT have more than 50 items"};
+if(vErrors === null){
+vErrors = [err7];
+}
+else {
+vErrors.push(err7);
+}
+errors++;
+}
+else {
+if(data26.length < 1){
+const err8 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/oneOf/1/properties/coordinates/minItems",keyword:"minItems",params:{limit: 1},message:"must NOT have fewer than 1 items"};
+if(vErrors === null){
+vErrors = [err8];
+}
+else {
+vErrors.push(err8);
+}
+errors++;
+}
+else {
+var valid9 = true;
+const len0 = data26.length;
+for(let i0=0; i0<len0; i0++){
+const _errs62 = errors;
+if(!(validate32(data26[i0], {instancePath:instancePath+"/geometry/coordinates/" + i0,parentData:data26,parentDataProperty:i0,rootData,dynamicAnchors}))){
+vErrors = vErrors === null ? validate32.errors : vErrors.concat(validate32.errors);
+errors = vErrors.length;
+}
+var valid9 = _errs62 === errors;
+if(!valid9){
+break;
+}
+}
+}
+}
+}
+else {
+const err9 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/oneOf/1/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err9];
+}
+else {
+vErrors.push(err9);
+}
+errors++;
+}
+}
+var valid8 = _errs60 === errors;
+}
+else {
+var valid8 = true;
+}
+}
+}
+}
+}
+else {
+const err10 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/oneOf/1/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err10];
+}
+else {
+vErrors.push(err10);
+}
+errors++;
+}
+}
+var _valid0 = _errs56 === errors;
+if(_valid0 && valid6){
+valid6 = false;
+passing0 = [passing0, 1];
+}
+else {
+if(_valid0){
+valid6 = true;
+passing0 = 1;
+if(props0 !== true){
+props0 = true;
+}
+}
+}
+if(!valid6){
+const err11 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/oneOf",keyword:"oneOf",params:{passingSchemas: passing0},message:"must match exactly one schema in oneOf"};
+if(vErrors === null){
+vErrors = [err11];
+}
+else {
+vErrors.push(err11);
+}
+errors++;
+validate31.errors = vErrors;
+return false;
+}
+else {
+errors = _errs50;
+if(vErrors !== null){
+if(_errs50){
+vErrors.length = _errs50;
+}
+else {
+vErrors = null;
+}
+}
+}
+var valid0 = _errs49 === errors;
+}
+else {
+var valid0 = true;
+}
+}
+}
 }
 }
 }
@@ -5230,4 +6372,83 @@ validate31.errors = vErrors;
 return errors === 0;
 }
 validate31.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+
+export const validatePrefs = validate35;
+const schema57 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json","title":"Admin page preferences","description":"One account's colour theme for the admin page: the accent colour's seed and light, dark or the system's setting. Kept by the admin API, not in the repository.","type":"object","required":["seed","mode"],"additionalProperties":false,"properties":{"seed":{"type":"string","pattern":"^#[0-9a-f]{6}$"},"mode":{"enum":["light","dark","system"]}}};
+const pattern59 = new RegExp("^#[0-9a-f]{6}$", "u");
+
+function validate35(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+/*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json" */;
+let vErrors = null;
+let errors = 0;
+const evaluated0 = validate35.evaluated;
+if(evaluated0.dynamicProps){
+evaluated0.props = undefined;
+}
+if(evaluated0.dynamicItems){
+evaluated0.items = undefined;
+}
+if(errors === 0){
+if(data && typeof data == "object" && !Array.isArray(data)){
+let missing0;
+if(((data.seed === undefined) && (missing0 = "seed")) || ((data.mode === undefined) && (missing0 = "mode"))){
+validate35.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+return false;
+}
+else {
+const _errs1 = errors;
+for(const key0 in data){
+if(!((key0 === "seed") || (key0 === "mode"))){
+validate35.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs1 === errors){
+if(data.seed !== undefined){
+let data0 = data.seed;
+const _errs2 = errors;
+if(errors === _errs2){
+if(typeof data0 === "string"){
+if(!pattern59.test(data0)){
+validate35.errors = [{instancePath:instancePath+"/seed",schemaPath:"#/properties/seed/pattern",keyword:"pattern",params:{pattern: "^#[0-9a-f]{6}$"},message:"must match pattern \""+"^#[0-9a-f]{6}$"+"\""}];
+return false;
+}
+}
+else {
+validate35.errors = [{instancePath:instancePath+"/seed",schemaPath:"#/properties/seed/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid0 = _errs2 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.mode !== undefined){
+let data1 = data.mode;
+const _errs4 = errors;
+if(!(((data1 === "light") || (data1 === "dark")) || (data1 === "system"))){
+validate35.errors = [{instancePath:instancePath+"/mode",schemaPath:"#/properties/mode/enum",keyword:"enum",params:{allowedValues: schema57.properties.mode.enum},message:"must be equal to one of the allowed values"}];
+return false;
+}
+var valid0 = _errs4 === errors;
+}
+else {
+var valid0 = true;
+}
+}
+}
+}
+}
+else {
+validate35.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+validate35.errors = vErrors;
+return errors === 0;
+}
+validate35.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 

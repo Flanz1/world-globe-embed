@@ -704,8 +704,9 @@ await step(A, "conflict detection", async () => {
   await page.click('dialog.small-dlg button:has-text("Reload from GitHub")');
   await page.waitForTimeout(400);
   check(A, "reload brings in the newer version (the name changed elsewhere shows in the Name field)", (await page.inputValue('dialog.editor input[name="name"]')) === "Changed elsewhere", await page.inputValue('dialog.editor input[name="name"]'));
-  await edTab(page, "region");
-  await page.click('dialog.editor [data-act="centre"]');
+  // Centre on region sits on the globe minimap (any tab).
+  check(A, "Centre on region is on the minimap, named", (await page.getAttribute('dialog.editor .ed-mini [data-act="centre"]', "aria-label")) === "Centre on region");
+  await page.click('dialog.editor .ed-mini [data-act="centre"]');
   await page.click("dialog.editor .pv-head button.ghost");
   await page.waitForTimeout(200);
 });
@@ -720,10 +721,10 @@ await step(A, "editor: colours and legend", async () => {
       const d = document.querySelector("dialog.editor");
       return {
         keys: [...d.querySelectorAll('.ed-folder:not([data-key="-1"]) .ed-folder-head')].map((r) => [r.querySelector("input[type=color]").value, r.querySelector("input[type=text]").value]),
-        // Each part's colour, by part number (rows sit in their colour's folder).
-        parts: [...d.querySelectorAll(".ed-part-row select[data-part]")].sort((a, b) => a.dataset.part - b.dataset.part).map((s) => s.value),
+        // Each part's colour, by part number (rows sit in their colour's folder; the colour menu is in the dock).
+        parts: d.wgeEditor.state().styles.map(String),
         folders: [...d.querySelectorAll(".ed-folder")].map((f) => [f.dataset.key, [...f.querySelectorAll(".ed-part-row")].map((r) => r.dataset.row).join(",")]),
-        options: [...(d.querySelector(".ed-part-row select[data-part]")?.options ?? [])].map((o) => o.textContent),
+        options: [...(d.querySelector('.ed-dock select[name="part-colour"]')?.options ?? [])].map((o) => o.textContent),
         title: d.querySelector('input[name="legend-title"]').value,
       };
     });
@@ -750,7 +751,7 @@ await step(A, "editor: colours and legend", async () => {
   pn = await panel();
   check(A, "Add colour adds a row and focuses its label", pn.keys.length === 3 && pn.keys[2][1] === "Capital", JSON.stringify(pn.keys));
   await openPartRow(page, 0);
-  await page.selectOption('dialog.editor .ed-part-row select[data-part="0"]', "2");
+  await page.selectOption('dialog.editor .ed-dock select[data-part="0"]', "2");
   await openFolderMore(page, 0);
   await page.click('dialog.editor .ed-folder[data-key="0"] [data-act="key-remove"]');
   pn = await panel();

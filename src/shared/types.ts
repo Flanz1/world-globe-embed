@@ -1,6 +1,7 @@
 import type { LegendsByMap } from "./pins.ts";
 /** Shapes shared by the viewer, the build scripts and the admin page. */
 import type { TileLevel, TileLevelWidth } from "./tiles.ts";
+import type { SlotTimeline } from "./timeline.ts";
 
 /** Widths the processing workflow generates, smallest first. */
 export const TEXTURE_WIDTHS = [1024, 2048, 4096, 8192] as const;
@@ -75,6 +76,8 @@ export interface Slot extends Partial<ViewDefaults> {
   map: string;
   /** Used for the page <title> and the iframe title in the embed snippet. */
   title?: string;
+  /** The year slider: its bounds, the year embeds start at and an optional era label (shared/timeline.ts). Missing: dates are ignored unless ?year= is given. */
+  timeline?: SlotTimeline;
 }
 
 export interface SlotsFile {
@@ -111,6 +114,8 @@ export interface ViewerConfig extends ViewDefaults {
   pins?: string;
   /** The legend words of those maps (their RegionProperties.pinLegend), by map id, when any sets them. */
   pinWords?: LegendsByMap;
+  /** The slot's routes in brief (kinds `k`, the maps they belong to `m`), set by the page only when it has some: an embed fetches routes/<slot>.json only when it can show some. */
+  routes?: { k: string[]; m: string[] };
   slug: string;
   title: string;
   /** Available textures, URLs relative to the slot page, smallest first. */
@@ -119,6 +124,10 @@ export interface ViewerConfig extends ViewDefaults {
   tiles?: TileLevel[];
   /** Map image width / height (the flat view keeps the image's own proportions). Defaults to 2. */
   aspect?: number;
+  /** The slot's timeline (Slot.timeline). */
+  timeline?: SlotTimeline;
+  /** Set by the boot script: the year the embed starts at (?year=, else the timeline's), or null for no date filtering. */
+  year?: number | null;
 }
 
 /** One map as the preview page needs it. */

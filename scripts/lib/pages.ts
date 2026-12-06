@@ -13,6 +13,8 @@ import {
 } from "../../src/shared/region.ts";
 import { flatUnder, groupRegionIds, regionGroups } from "../../src/shared/groups.ts";
 import { cleanLegends, pinsJson, type PinFeature } from "../../src/shared/pins.ts";
+import { linesOf, routeSummary, routesJson, type RouteFeature } from "../../src/shared/routes.ts";
+import { isYear } from "../../src/shared/timeline.ts";
 import type { Content } from "./content.ts";
 
 export interface GeneratedPage {
@@ -35,13 +37,13 @@ const modules = (m: string | ViewerModules, preloads: string[] = []): ViewerModu
 function underIndex(
   r: RegionFeature,
   all: ReadonlyMap<string, RegionFeature> | undefined,
-  /** Region id → how many own pins it has (on this slot). */
+  /** Region id → how many own pins and routes it has (on this slot). */
   ownPins: ReadonlyMap<string, number> = new Map(),
 ): Pick<RegionIndexEntry, "u" | "uc" | "ut" | "ul" | "pl" | "rp" | "lg" | "ot"> {
   const p = r.properties;
   const regionName = (id: string) => all?.get(id)?.properties.name?.trim() || id;
   const groups = layerGroupsOf(r, all, regionName);
-  // The pins that show with this region: its own, then those of the regions in its layer groups.
+  // The maps whose pins and routes show with this region: itself, then the regions in its layer groups (those that have any).
   const rp = [...((ownPins.get(r.id) ?? 0) > 0 ? [r.id] : []), ...groupRegionIds(groups).filter((id) => (ownPins.get(id) ?? 0) > 0)];
   const pl = cleanLegends(Object.fromEntries(rp.flatMap((id) => (id === r.id ? p.pinLegend : all?.get(id)?.properties.pinLegend) ? [[id, id === r.id ? p.pinLegend : all!.get(id)!.properties.pinLegend]] : [])));
   const pins = {
@@ -83,22 +85,37 @@ function framePoints(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> |
   return pts;
 }
 
+/** A region's years and era group for the inline index (the boot script picks the era to load from them). */
+function datesIndex(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | undefined): Pick<RegionIndexEntry, "f" | "t" | "e"> {
+  const p = r.properties;
+  const base = p.eraOf ? all?.get(p.eraOf) : undefined;
+  return {
+    ...(isYear(p.from) ? { f: p.from } : {}),
+    ...(isYear(p.to) ? { t: p.to } : {}),
+    // Only a base that exists on the same slot (and isn't an era itself) makes a group.
+    ...(base && base.properties.slot === p.slot && !base.properties.eraOf ? { e: p.eraOf } : {}),
+  };
+}
+
 /** Each slot's regions as the inline index (where to face, how far to zoom, flat bounds). */
 export function regionIndex(content: Content, slug: string): Record<string, RegionIndexEntry> {
   const slot = content.slots.slots[slug];
   const out: Record<string, RegionIndexEntry> = {};
   if (!slot) return out;
   const frame = { north: slot.north ?? DEFAULT_VIEW.north, south: slot.south ?? DEFAULT_VIEW.south, shift: slot.shift ?? DEFAULT_VIEW.shift };
-  // Own pins: the pins of this slot that belong to a region (map), by region.
+  // Own pins and routes: the pins and routes of this slot that belong to a region (map), by region; a map with no parts
+  // is framed on these points (each pin, every point of each route).
   const own = new Map<string, Position[]>();
-  for (const pin of content.pins?.values() ?? []) {
-    const rid = pin.properties.region;
-    if (rid && pin.properties.slot === slug) own.set(rid, [...(own.get(rid) ?? []), pin.geometry.coordinates]);
-  }
-  const counts = new Map([...own].map(([id, pts]) => [id, pts.length]));
+  const counts = new Map<string, number>();
+  const add = (rid: string, pts: Position[]) => {
+    own.set(rid, [...(own.get(rid) ?? []), ...pts]);
+    counts.set(rid, (counts.get(rid) ?? 0) + 1);
+  };
+  for (const pin of content.pins?.values() ?? []) if (pin.properties.region && pin.properties.slot === slug) add(pin.properties.region, [pin.geometry.coordinates]);
+  for (const route of slotRoutes(content, slug)) if (route.properties.region) add(route.properties.region, linesOf(route.geometry).flat());
   const whole = { lon: slot.lon ?? DEFAULT_VIEW.lon, lat: slot.lat ?? DEFAULT_VIEW.lat, zoom: slot.zoom ?? DEFAULT_VIEW.zoom };
   for (const [id, r] of content.regions ?? [])
-    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole), ...underIndex(r, content.regions, counts) };
+    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole), ...underIndex(r, content.regions, counts), ...datesIndex(r, content.regions) };
   return out;
 }
 
@@ -118,6 +135,9 @@ export function generateSlotPages(
   return Object.entries(content.slots.slots).map(([slug, slot]) => {
     const map = content.maps.get(slot.map)!;
     const cfg = buildViewerConfig(slug, slot, map, toRoot);
+    // What routes the slot has (kinds and the maps they belong to), so an embed only fetches routes/<slot>.json when it can show some.
+    const routes = routeSummary(slotRoutes(content, slug));
+    if (routes) cfg.routes = routes;
     return {
       path: `v/${slug}/index.html`,
       html: renderSlotPage({
@@ -177,6 +197,14 @@ export function generatePinFiles(content: Content): { path: string; json: string
   const bySlot = new Map<string, PinFeature[]>();
   for (const pin of content.pins?.values() ?? []) bySlot.set(pin.properties.slot, [...(bySlot.get(pin.properties.slot) ?? []), pin]);
   return [...bySlot].sort(([a], [b]) => a.localeCompare(b)).map(([slot, pins]) => ({ path: `pins/${slot}.json`, json: pinsJson(pins, (id) => content.regions?.get(id)?.properties.name) }));
+}
+
+const slotRoutes = (content: Content, slot: string): RouteFeature[] => [...(content.routes?.values() ?? [])].filter((r) => r.properties.slot === slot);
+
+/** routes/<slot>.json for every slot that has routes: the lines an embed draws with a map's pins, ?pins=… or ?routes=… (minified, without who drew them). */
+export function generateRouteFiles(content: Content): { path: string; json: string }[] {
+  const slots = [...new Set([...(content.routes?.values() ?? [])].map((r) => r.properties.slot))].sort();
+  return slots.map((slot) => ({ path: `routes/${slot}.json`, json: routesJson(slotRoutes(content, slot), (id) => content.regions?.get(id)?.properties.name) }));
 }
 
 /**

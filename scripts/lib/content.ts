@@ -1,4 +1,4 @@
-/** Loads and validates content/slots.json, content/maps/*.json and content/regions/*.json. */
+/** Loads and validates content/slots.json, content/maps/*.json, content/regions/*.json, pins, routes and the admin files. */
 import { tileUrl } from "../../src/shared/tiles.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -7,10 +7,13 @@ import type { MapMeta, SlotsFile } from "../../src/shared/types.ts";
 import { checkGeometry } from "../../src/shared/geo.ts";
 import { checkLegend, checkParts, type RegionFeature } from "../../src/shared/region.ts";
 import { MAX_PINS_PER_SLOT, checkPin, type PinFeature } from "../../src/shared/pins.ts";
+import { MAX_ROUTES_PER_SLOT, checkRoute, type RouteFeature } from "../../src/shared/routes.ts";
 import { checkAccess } from "../../src/shared/access.ts";
 import { checkCategories, type CategoriesFile } from "../../src/shared/categories.ts";
 import { regionGroups } from "../../src/shared/groups.ts";
 import { inheritLinkedUnder, resolveLinked } from "../../src/shared/combine.ts";
+import { checkDates, checkTimeline } from "../../src/shared/timeline.ts";
+import { checkEras } from "../../src/shared/eras.ts";
 import { ROOT, contentPaths, type ContentPaths } from "./paths.ts";
 
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
@@ -25,6 +28,7 @@ const validateRegion = compile("region.schema.json");
 const validateAccess = compile("access.schema.json");
 const validateCategories = compile("categories.schema.json");
 const validatePin = compile("pin.schema.json");
+const validateRoute = compile("route.schema.json");
 
 function describe(file: string, errors: ErrorObject[] | null | undefined): string[] {
   // if/then/else failures are always accompanied by the specific error inside the branch.
@@ -60,6 +64,8 @@ export interface Content {
   categories?: CategoriesFile;
   /** Pin id → pin (content/pins/). Optional like regions. */
   pins?: Map<string, PinFeature>;
+  /** Route id → route (content/routes/). Optional like pins. */
+  routes?: Map<string, RouteFeature>;
 }
 
 export interface ValidationResult {
@@ -80,6 +86,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   const maps = new Map<string, MapMeta>();
   const regions = new Map<string, RegionFeature>();
   const pins = new Map<string, PinFeature>();
+  const routes = new Map<string, RouteFeature>();
 
   const mapFiles = existsSync(paths.mapsDir) ? readdirSync(paths.mapsDir).filter((f) => f.endsWith(".json")) : [];
   for (const f of mapFiles) {
@@ -129,6 +136,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   if (slots) {
     const known = [...maps.keys()].sort();
     for (const [slug, slot] of Object.entries(slots.slots)) {
+      if (slot.timeline) errors.push(...checkTimeline(slot.timeline, `content/slots.json: slot "${slug}"`));
       if (maps.has(slot.map)) continue;
       const hint = hintFor(slot.map, known);
       const list = known.length ? ` Known maps: ${known.join(", ")}.` : " There are no processed maps yet.";
@@ -163,7 +171,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       errors.push(...geo);
       ok = false;
     }
-    const lg = [...checkLegend(region.properties, region.geometry, rel), ...checkParts(region.properties, region.geometry, rel)];
+    const lg = [...checkLegend(region.properties, region.geometry, rel), ...checkParts(region.properties, region.geometry, rel), ...checkDates(region.properties, rel)];
     if (lg.length) {
       errors.push(...lg);
       ok = false;
@@ -183,6 +191,13 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
     }
     if (!maps.has(map)) warnings.push(`${rel}: the map it was drawn on ("${map}") no longer exists.`);
     if (ok) regions.set(region.id, region);
+  }
+
+  // Eras: eraOf must name the group's base on the same slot (a missing base is only a warning, so deleting one never breaks a deploy).
+  {
+    const e = checkEras(regions);
+    errors.push(...e.errors);
+    warnings.push(...e.warnings);
   }
 
   // Linked combined regions are rebuilt from the regions they link, so every page and embed shows them as those regions are now.
@@ -249,12 +264,61 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   }
   for (const [slot, n] of perSlot) if (n > MAX_PINS_PER_SLOT) errors.push(`content/pins/: slot "${slot}" has ${n} pins; at most ${MAX_PINS_PER_SLOT} are allowed.`);
 
-  // A pin that belongs to a map (region) names one that is gone or on another slot: only a warning (deleting a region leaves such ids behind).
+  // Routes (optional): checked like pins; a bad route is a build error.
+  const routesDir = paths.routesDir ?? path.join(paths.content, "routes");
+  const routeFiles = existsSync(routesDir) ? readdirSync(routesDir).filter((f) => f.endsWith(".json")).sort() : [];
+  const routesPerSlot = new Map<string, number>();
+  for (const f of routeFiles) {
+    const rel = `content/routes/${f}`;
+    let data: unknown;
+    try {
+      data = readJson(path.join(routesDir, f));
+    } catch (e) {
+      errors.push(`${rel}: is not valid JSON (${(e as Error).message})`);
+      continue;
+    }
+    if (!validateRoute(data)) {
+      errors.push(...describe(rel, validateRoute.errors));
+      continue;
+    }
+    const route = data as RouteFeature;
+    const stem = f.slice(0, -5);
+    let ok = true;
+    if (route.id !== stem) {
+      errors.push(`${rel}: "id" is "${route.id}" but the file is named "${stem}.json". The id is permanent, so rename the file, not the id`);
+      ok = false;
+    }
+    const bad = checkRoute(route, rel);
+    if (bad.length) {
+      errors.push(...bad);
+      ok = false;
+    }
+    if (slots && !slots.slots[route.properties.slot]) {
+      const known = Object.keys(slots.slots).sort();
+      errors.push(`${rel}: slot "${route.properties.slot}" doesn't exist in content/slots.json.${hintFor(route.properties.slot, known)} Known slots: ${known.join(", ")}.`);
+      ok = false;
+    }
+    if (slots && ok && slots.slots[route.properties.slot]?.map !== route.properties.map)
+      warnings.push(`${rel}: route "${route.id}" was drawn on map "${route.properties.map}", but slot "${route.properties.slot}" now shows map "${slots.slots[route.properties.slot]?.map}". Check that it still lines up.`);
+    if (ok) {
+      routes.set(route.id, route);
+      routesPerSlot.set(route.properties.slot, (routesPerSlot.get(route.properties.slot) ?? 0) + 1);
+    }
+  }
+  for (const [slot, n] of routesPerSlot) if (n > MAX_ROUTES_PER_SLOT) errors.push(`content/routes/: slot "${slot}" has ${n} routes; at most ${MAX_ROUTES_PER_SLOT} are allowed.`);
+
+  // A pin or route that belongs to a map (region) names one that is gone or on another slot: only a warning (deleting a region leaves such ids behind).
   for (const pin of pins.values()) {
     const id = pin.properties.region;
     const r = regions.get(id);
     if (!r) warnings.push(`content/pins/${pin.id}.json: the map "${id}" doesn't exist, so the pin isn't in one.`);
     else if (r.properties.slot !== pin.properties.slot) warnings.push(`content/pins/${pin.id}.json: the pin is on slot "${pin.properties.slot}" but its map "${id}" is on slot "${r.properties.slot}".`);
+  }
+  for (const route of routes.values()) {
+    const id = route.properties.region;
+    const r = regions.get(id);
+    if (!r) warnings.push(`content/routes/${route.id}.json: the map "${id}" doesn't exist, so the route isn't in one.`);
+    else if (r.properties.slot !== route.properties.slot) warnings.push(`content/routes/${route.id}.json: the route is on slot "${route.properties.slot}" but its map "${id}" is on slot "${r.properties.slot}".`);
   }
 
   // Who may use the admin page (optional: without it only the repository owner can sign in).
@@ -288,5 +352,5 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
     }
   }
 
-  return { content: errors.length || !slots ? null : { slots, maps, regions, pins, categories }, errors, warnings };
+  return { content: errors.length || !slots ? null : { slots, maps, regions, pins, categories, routes }, errors, warnings };
 }
