@@ -74,6 +74,7 @@ export interface WorkflowRun {
   event?: string;
   html_url: string;
   created_at: string;
+  run_started_at?: string;
   updated_at?: string;
   head_commit?: { message: string } | null;
 }
@@ -488,12 +489,16 @@ export class GitHub {
     }
   }
 
+  /** Every page-made run the last latestRuns() saw (newest first): the deploy time estimate reads their durations. */
+  recentRuns: WorkflowRun[] = [];
+
   async latestRuns(): Promise<WorkflowRun[]> {
     // Only runs for commits the page made (see PAGE_COMMIT_TRAILER): code pushes and CI runs aren't this page's deploys.
     // The list holds every run on the branch, so look further back than the four shown (pushes only: scheduled runs can't crowd them out).
     const r = await this.request<{ workflow_runs: WorkflowRun[] }>(
       `/repos/${this.repo}/actions/runs?per_page=50&event=push&branch=${encodeURIComponent(this.branch)}`,
     );
-    return pageRuns(r.workflow_runs).slice(0, 4);
+    this.recentRuns = pageRuns(r.workflow_runs);
+    return this.recentRuns.slice(0, 4);
   }
 }
