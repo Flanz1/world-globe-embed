@@ -1,139 +1,238 @@
 /**
- * The experimental atlas page (v/<slot>/atlas/index.html): every region of a slot, grouped by category.
- * Each tile starts as a light preview (the region's outline as inline SVG, no image and no iframe) and only
- * loads the real embed when the reader clicks it. Static: no Worker calls. Not linked from anywhere.
+ * The atlas page (v/<slot>/atlas/index.html): every map of a slot, by folder. A folder list on the left (a menu on
+ * phones) follows the admin page's folder tree; each tile starts as a light preview (the map's outline, or its pins
+ * as dots, as inline SVG: no image and no iframe) and only loads the real embed when the reader asks. Static: no
+ * Worker calls. In the admin page's look (public-style.ts), light and dark.
  */
 import { createHash } from "node:crypto";
 import { defaultEmbedOptions, regionEmbedCode } from "../../src/shared/embed.ts";
 import { escapeHtml } from "../../src/shared/page.ts";
-import { childrenOf, pathName, type CategoriesFile } from "../../src/shared/categories.ts";
-import { OUTLINE_H, OUTLINE_W, displayName, outlinePath, tileTitle } from "../../src/shared/outline.ts";
+import { childrenOf, type CategoriesFile } from "../../src/shared/categories.ts";
+import { OUTLINE_H, OUTLINE_W, displayName, outlinePath, pinDots, tileTitle } from "../../src/shared/outline.ts";
+import { pinColor, type PinFeature } from "../../src/shared/pins.ts";
 import type { RegionFeature } from "../../src/shared/region.ts";
 import type { Content } from "./content.ts";
 import type { GeneratedPage } from "./pages.ts";
+import { BASE_CSS, COPY_JS, publicCsp, themeCss } from "./public-style.ts";
 
 /** Stands in for the site's address in embed codes; the page swaps in the real one when it runs. */
 export const SITE_TOKEN = "https://site.invalid/";
 
-const VIEW_W = OUTLINE_W;
-const VIEW_H = OUTLINE_H;
+/** Id of the "Uncategorized" entry in the folder list (no folder id can start with "~"). */
+export const NO_FOLDER = "~";
 
-interface Group {
+/** A folder of the admin page's tree, as far as it holds maps of the slot. */
+export interface FolderNode {
+  id: string;
   name: string;
-  ids: string[];
+  /** Maps directly in this folder (pinned first), without subfolders. */
+  own: string[];
+  children: FolderNode[];
+  /** Maps in this folder and everything inside it. */
+  total: number;
 }
 
-/** Regions of one slot grouped by category (depth first, "Parent / Child" names); regions in no category go last. */
-export function atlasGroups(slug: string, regions: ReadonlyMap<string, RegionFeature>, cats: CategoriesFile | undefined): Group[] {
+interface Group {
+  id: string;
+  name: string;
+  ids: string[];
+  /** Ids of the folders from the top one down to this one. */
+  trail: string[];
+}
+
+/** The slot's maps as the admin page's folder tree (same order, folders with no map of the slot left out) and the maps in no folder. */
+export function atlasTree(slug: string, regions: ReadonlyMap<string, RegionFeature>, cats: CategoriesFile | undefined): { folders: FolderNode[]; rest: string[] } {
   const ids = [...regions.values()].filter((r) => r.properties.slot === slug).map((r) => r.id).sort();
   const have = new Set(ids);
-  const groups: Group[] = [];
   const placed = new Set<string>();
-  const walk = (parent: string | null) => {
-    for (const k of childrenOf(cats, parent)) {
-      const own = [...(k.pinned ?? []), ...k.regions.filter((id) => !(k.pinned ?? []).includes(id))].filter((id) => have.has(id));
+  const walk = (parent: string | null): FolderNode[] =>
+    childrenOf(cats, parent).flatMap((k) => {
+      const own = [...(k.pinned ?? []), ...k.regions.filter((id) => !(k.pinned ?? []).includes(id))].filter((id) => have.has(id) && !placed.has(id));
       own.forEach((id) => placed.add(id));
-      if (own.length) groups.push({ name: pathName(cats, k.id).split(" › ").join(" / "), ids: own });
-      walk(k.id);
+      const children = walk(k.id);
+      const total = own.length + children.reduce((n, c) => n + c.total, 0);
+      return total ? [{ id: k.id, name: k.name, own, children, total }] : [];
+    });
+  const folders = walk(null);
+  return { folders, rest: ids.filter((id) => !placed.has(id)) };
+}
+
+/** The slot's maps grouped by folder (depth first, "Parent / Child" names); maps in no folder go last. */
+export function atlasGroups(slug: string, regions: ReadonlyMap<string, RegionFeature>, cats: CategoriesFile | undefined): Group[] {
+  const { folders, rest } = atlasTree(slug, regions, cats);
+  const groups: Group[] = [];
+  const walk = (list: FolderNode[], names: string[], trail: string[]) => {
+    for (const f of list) {
+      if (f.own.length) groups.push({ id: f.id, name: [...names, f.name].join(" / "), ids: f.own, trail: [...trail, f.id] });
+      walk(f.children, [...names, f.name], [...trail, f.id]);
     }
   };
-  walk(null);
-  const rest = ids.filter((id) => !placed.has(id));
-  if (rest.length) groups.push({ name: groups.length ? "Uncategorized" : "Regions", ids: rest });
+  walk(folders, [], []);
+  if (rest.length) groups.push({ id: NO_FOLDER, name: groups.length ? "Uncategorized" : "Maps", ids: rest, trail: [NO_FOLDER] });
   return groups;
 }
 
-const CSS = `
-:root{color-scheme:light dark;--surface:#fff8ee;--on:#1f1b14;--on-var:#4f4635;--card:#fbf2e7;--card-hi:#f0e7dc;--line:#d3c5af;--primary:#7a5900;--tonal:#f5e0bb;--on-tonal:#241a04;--chip:#f5e0bb;--on-chip:#241a04;--map:#14120f}
-@media (prefers-color-scheme:dark){:root{--surface:#16130d;--on:#eae1d6;--on-var:#d3c5af;--card:#1f1b14;--card-hi:#2e2922;--line:#4f4635;--primary:#edc061;--tonal:#52452a;--on-tonal:#f5e0bb;--chip:#52452a;--on-chip:#f5e0bb}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--surface);color:var(--on);font:15px/1.5 system-ui,sans-serif}
-main{max-width:72rem;margin:0 auto;padding:16px}
-h1{font-size:24px;margin:8px 0 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-h2{font-size:16px;font-weight:600;margin:24px 0 8px;display:flex;align-items:baseline;gap:8px;scroll-margin-top:64px}
-h2 small{font-size:12px;font-weight:500;color:var(--on-var)}
-.jump{position:sticky;top:0;z-index:2;display:flex;gap:6px;overflow-x:auto;margin:12px -16px 0;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
-@media (max-width:767px){.jump{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}}
-@media (min-width:768px){.jump{position:static;flex-wrap:wrap;overflow:visible;border-bottom:0;padding-left:0;padding-right:0;margin:12px 0 0}}
-.jump a{flex:none;white-space:nowrap;font-size:13px;font-weight:500;padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--primary);text-decoration:none}
-.jump a:hover{background:var(--card)}
-.jump a:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-.jump a small{margin-left:6px;color:var(--on-var);font-size:12px}
-.pill{font-size:12px;font-weight:500;padding:2px 10px;border-radius:999px;background:var(--chip);color:var(--on-chip)}
-.hint{color:var(--on-var);margin:0 0 8px;font-size:14px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.view{aspect-ratio:16/10;border-radius:8px;overflow:hidden;background:var(--map);position:relative}
-.view.live{background:var(--card-hi)}
+const CSS = `${themeCss()}
+${BASE_CSS}
+header.top{background:var(--md-sys-color-surface-container);padding:16px 0}
+.top>div{max-width:72rem;margin:0 auto;padding:0 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.top .intro{flex:1 1 24rem;min-width:0}
+h1{font-size:24px;line-height:1.2;font-weight:600;margin:0}
+.top p{margin:4px 0 0;font-size:14px}
+.top .links{display:flex;gap:8px;flex-wrap:wrap}
+.bar{position:sticky;top:0;z-index:3;padding:8px 16px;background:var(--md-sys-color-surface);border-bottom:1px solid var(--md-sys-color-outline-variant)}
+.bar .btn{width:100%;justify-content:space-between}
+.bar .btn .cur{overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.layout{max-width:72rem;margin:0 auto;padding:16px;display:grid;gap:16px;align-items:start}
+.layout>*{min-width:0}
+nav.folders{display:none;background:var(--md-sys-color-surface-container-low);border:1px solid var(--md-sys-color-outline-variant);border-radius:12px;padding:8px}
+nav.folders.open{display:block;max-height:60vh;overflow:auto}
+.fhead{display:flex;align-items:center;justify-content:space-between;padding:0 4px 4px 8px}
+.cap{font-size:12px;font-weight:600;color:var(--md-sys-color-on-surface-variant)}
+.tree,.tree ul{list-style:none;margin:0;padding:0}
+.tree ul{padding-left:18px}
+.frow{display:flex;align-items:center;gap:2px}
+.arrow{flex:none;width:32px;height:32px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--md-sys-color-on-surface-variant);cursor:pointer}
+.arrow:hover{background-image:linear-gradient(color-mix(in srgb,currentColor 8%,transparent) 0 0)}
+.arrow .chev{width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .12s}
+.arrow[aria-expanded=true] .chev{transform:rotate(45deg)}
+.pad{flex:none;width:32px}
+a.f{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:32px;padding:0 10px;border-radius:8px;color:var(--md-sys-color-on-surface);text-decoration:none}
+a.f .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.f .n{flex:none;font-size:12px;color:var(--md-sys-color-on-surface-variant)}
+a.f:hover{background-image:linear-gradient(color-mix(in srgb,currentColor 8%,transparent) 0 0)}
+a.f[aria-current=true]{background-color:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);box-shadow:inset 0 0 0 1px var(--md-sys-color-outline);font-weight:600}
+a.f[aria-current=true] .n{color:inherit}
+a.f:focus-visible{outline-offset:-2px}
+h2{font-size:20px;line-height:1.3;font-weight:600;margin:0 0 4px;scroll-margin-top:64px}
+h2 .n{font-size:13px;font-weight:500;color:var(--md-sys-color-on-surface-variant);margin-left:8px}
+h3{font-size:16px;font-weight:600;margin:20px 0 8px;display:flex;align-items:baseline;gap:8px;overflow-wrap:anywhere}
+h3 small{font-size:12px;font-weight:500;color:var(--md-sys-color-on-surface-variant)}
 section{content-visibility:auto;contain-intrinsic-size:auto 400px}
+.grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:16px}
+.tile{background:var(--md-sys-color-surface-container-low);border:1px solid var(--md-sys-color-outline-variant);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.view{aspect-ratio:16/10;border-radius:8px;overflow:hidden;background:var(--app-map-bg);position:relative}
+.view.live{background:var(--md-sys-color-surface-container-high)}
 .view svg{width:100%;height:100%;display:block}
 .view iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.name{font-weight:600;font-size:16px;overflow-wrap:anywhere}
-code{font:12px ui-monospace,monospace;color:var(--on-var);overflow-wrap:anywhere}
-.row{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin-top:auto;padding-top:4px}
-button{flex:none;white-space:nowrap}
-button{font:500 13px system-ui,sans-serif;height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--primary);cursor:pointer}
-button[hidden]{display:none}
-button.tonal{background:var(--tonal);color:var(--on-tonal);border-color:transparent}
-button:hover{filter:brightness(.96)}
-button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-button[disabled]{opacity:.6;cursor:default}
-.empty{color:var(--on-var);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
-`;
+.view .none{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:var(--app-map-on)}
+.name{font-weight:600;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+code{font:12px ui-monospace,monospace;color:var(--md-sys-color-on-surface-variant);overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
+.empty{background:var(--md-sys-color-surface-container-low);border:1px solid var(--md-sys-color-outline-variant);border-radius:12px;padding:16px;max-width:36rem}
+@media (min-width:768px){
+.bar{display:none}
+.layout{grid-template-columns:240px minmax(0,1fr);gap:24px;padding:24px 16px}
+nav.folders{display:block;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+h2{scroll-margin-top:16px}
+}
+@media (pointer:coarse){.arrow{width:44px;height:44px}.pad{width:44px}a.f{min-height:44px}}`;
 
-/** Runs in the page: Load live view swaps the preview for the embed; Copy embed code copies the snippet. */
+/** Runs in the page: the folder list (picking a folder shows its maps, the choice is in the address), the phone menu, Load live view and Copy embed code. */
 export const ATLAS_JS = `(()=>{
-const root=new URL("../../../",location.href).href;
+const ROOT="../../../";
+${COPY_JS(SITE_TOKEN)}
+const links=[...document.querySelectorAll("a[data-f]")],secs=[...document.querySelectorAll("section[data-trail]")],cur=document.getElementById("cur"),st=document.getElementById("status"),menu=document.getElementById("fmenu"),nav=document.getElementById("folders");
+const label=a=>a.querySelector(".t").textContent;
+const fold=(li,on)=>{const b=li.querySelector(":scope>.frow>.arrow");if(!b)return;b.setAttribute("aria-expanded",on);li.querySelector(":scope>ul").hidden=!on};
+const fromHash=()=>{let h="";try{h=decodeURIComponent(location.hash)}catch{}const m=/^#f\\/(.+)$/.exec(h);return m&&links.some(a=>a.dataset.f===m[1])?m[1]:""};
+const show=id=>{let n=0;for(const s of secs){const on=!id||s.dataset.trail.split(" ").includes(id);s.hidden=!on;if(on)n+=+s.dataset.n}
+let sel=links[0];for(const a of links){if(a.dataset.f===id){sel=a;a.setAttribute("aria-current","true")}else a.removeAttribute("aria-current")}
+const word=n+(n===1?" map":" maps");cur.firstChild.textContent=label(sel);cur.querySelector(".n").textContent=word;if(menu)menu.querySelector(".cur").textContent=label(sel);
+if(st)st.textContent="Showing "+word+(id?" in "+label(sel):"")+".";
+for(let li=sel.closest("li").parentElement.closest("li");li;li=li.parentElement.closest("li"))fold(li,true)};
+if(links.length){
+const sync=(scroll)=>{show(fromHash());if(scroll&&cur.getBoundingClientRect().top<0)cur.scrollIntoView()};
+addEventListener("hashchange",()=>{sync(true);if(menu)closeMenu()});
+for(const b of document.querySelectorAll(".arrow"))b.addEventListener("click",()=>fold(b.closest("li"),b.getAttribute("aria-expanded")!=="true"));
+const all=document.querySelector("[data-fold]");
+if(all)all.addEventListener("click",()=>{const open=all.dataset.fold==="open";for(const li of document.querySelectorAll(".tree li"))fold(li,!open);all.dataset.fold=open?"closed":"open";all.textContent=open?"Expand all":"Collapse all"});
+const closeMenu=()=>{nav.classList.remove("open");menu.setAttribute("aria-expanded","false")};
+if(menu){menu.addEventListener("click",()=>{const o=nav.classList.toggle("open");menu.setAttribute("aria-expanded",o)});
+addEventListener("keydown",e=>{if(e.key==="Escape"&&nav.classList.contains("open")){closeMenu();menu.focus()}});
+for(const a of links)a.addEventListener("click",()=>{if(location.hash===a.getAttribute("href"))closeMenu()})}
+sync(false)}
+const root=new URL(ROOT,location.href).href;
 const open=[];
-const unload=t=>{const i=open.indexOf(t);if(i>=0)open.splice(i,1);const v=t.querySelector(".view");v.classList.remove("live");v.replaceChildren(t._svg);t.querySelector("[data-live]").hidden=false;t.querySelector("[data-unload]").hidden=true;};
+const unload=t=>{const i=open.indexOf(t);if(i>=0)open.splice(i,1);const v=t.querySelector(".view");v.classList.remove("live");v.replaceChildren(t._svg);t.querySelector("[data-live]").hidden=false;t.querySelector("[data-unload]").hidden=true};
 for(const t of document.querySelectorAll(".tile")){
 const live=t.querySelector("[data-live]"),off=t.querySelector("[data-unload]"),copy=t.querySelector("[data-copy]"),view=t.querySelector(".view");
 t._svg=view.firstElementChild;
 live.addEventListener("click",()=>{if(open.length>=2)unload(open[0]);const f=document.createElement("iframe");f.src=new URL(t.dataset.src,location.href).href;f.title=t.dataset.title;f.allow="fullscreen";f.loading="lazy";view.classList.add("live");view.replaceChildren(f);open.push(t);live.hidden=true;off.hidden=false;off.focus()});
 off.addEventListener("click",()=>{unload(t);live.focus()});
-copy.addEventListener("click",async()=>{const code=copy.dataset.code.split(${JSON.stringify(SITE_TOKEN)}).join(root);const say=m=>{copy.textContent=m;setTimeout(()=>{copy.textContent="Copy embed code"},2000)};
-try{await navigator.clipboard.writeText(code);say("Copied")}catch{const a=document.createElement("textarea");a.value=code;document.body.append(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();say(ok?"Copied":"Copy failed")}});
+copy.addEventListener("click",()=>copyCode(copy,copy.dataset.copy));
 }})();`;
 
-const csp = (hash: string) =>
-  ["default-src 'none'", `script-src 'sha256-${hash}'`, "style-src 'unsafe-inline'", "frame-src 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'"].join("; ");
+const tile = (r: RegionFeature, slug: string, title: string, pins: readonly PinFeature[]): string => {
+  const id = r.id;
+  const name = tileTitle(r);
+  const o = { ...defaultEmbedOptions(r.properties), view: "flat" as const };
+  const code = regionEmbedCode(SITE_TOKEN, slug, title, { id, name: displayName(r), label: r.properties.label }, defaultEmbedOptions(r.properties));
+  const src = regionEmbedCode(SITE_TOKEN, slug, title, { id, name: displayName(r) }, o).match(/src="([^"]+)"/)![1].replace(/&amp;/g, "&").replace(SITE_TOKEN, "../../../");
+  const col = /^#[0-9a-fA-F]{3,8}$/.test(r.properties.color) ? r.properties.color : "#888";
+  const op = typeof r.properties.fillOpacity === "number" ? Math.min(1, Math.max(0.15, r.properties.fillOpacity + 0.2)) : 0.55;
+  const d = outlinePath(r);
+  const mine = d ? [] : pins.filter((p) => p.properties.region === id && p.geometry.coordinates.every(Number.isFinite));
+  const dots = pinDots(mine.map((p) => p.geometry.coordinates));
+  const svg = (label: string, inner: string) => `<svg viewBox="0 0 ${OUTLINE_W} ${OUTLINE_H}" role="img" aria-label="${escapeHtml(label)}">${inner}</svg>`;
+  const preview = d
+    ? svg(`Outline of ${name}`, `<path d="${d}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-width="1.2" fill-rule="evenodd" stroke-linejoin="round"/>`)
+    : dots.length
+      ? svg(`Pins of ${name}`, mine.map((p, i) => `<circle cx="${dots[i][0]}" cy="${dots[i][1]}" r="3.2" fill="${pinColor(p.properties)}" stroke="var(--app-map-on)" stroke-width="1"/>`).join(""))
+      : `<span class="none">Nothing drawn yet</span>`;
+  return `<li class="tile" data-src="${escapeHtml(src)}" data-title="${escapeHtml(`Live view of ${name}`)}">
+<div class="view">${preview}</div>
+<div class="name">${escapeHtml(name)}</div>${name !== id ? `<code>${escapeHtml(id)}</code>` : ""}
+<div class="row"><button type="button" class="btn tonal" data-live>Load live view</button><button type="button" class="btn tonal" data-unload hidden>Show preview</button><button type="button" class="btn ghost" data-copy="${escapeHtml(code)}">Copy embed code</button></div></li>`;
+};
 
-/** One atlas page per slot that has regions, at v/<slot>/atlas/index.html. */
+const folderItem = (f: FolderNode): string => {
+  const arrow = f.children.length ? `<button type="button" class="arrow" aria-expanded="true" aria-label="${escapeHtml(f.name)} subfolders"><span class="chev"></span></button>` : `<span class="pad"></span>`;
+  return `<li><div class="frow">${arrow}<a class="f" href="#f/${escapeHtml(f.id)}" data-f="${escapeHtml(f.id)}"><span class="t">${escapeHtml(f.name)}</span><span class="n">${f.total}</span></a></div>${
+    f.children.length ? `<ul>${f.children.map(folderItem).join("")}</ul>` : ""
+  }</li>`;
+};
+
+/** One atlas page per slot, at v/<slot>/atlas/index.html, for every slot when the build has region data. */
 export function generateAtlasPages(content: Content, cats?: CategoriesFile): GeneratedPage[] {
   const regions = content.regions;
   if (!regions) return [];
   const hash = createHash("sha256").update(ATLAS_JS, "utf8").digest("base64");
   const pages: GeneratedPage[] = [];
   for (const [slug, slot] of Object.entries(content.slots.slots)) {
+    const { folders, rest } = atlasTree(slug, regions, cats);
     const groups = atlasGroups(slug, regions, cats);
+    const total = groups.reduce((n, g) => n + g.ids.length, 0);
     const title = slot.title ?? content.maps.get(slot.map)?.name ?? slug;
-    const sections = !groups.length ? `<p class="empty">No regions on this slot yet.</p>` : groups
-      .map((g, gi) => {
-        const tiles = g.ids
-          .map((id) => {
-            const r = regions.get(id)!;
-            const o = { ...defaultEmbedOptions(r.properties), view: "flat" as const };
-            const code = regionEmbedCode(SITE_TOKEN, slug, title, { id, name: displayName(r), label: r.properties.label }, defaultEmbedOptions(r.properties));
-            const src = regionEmbedCode(SITE_TOKEN, slug, title, { id, name: displayName(r) }, o).match(/src="([^"]+)"/)![1].replace(/&amp;/g, "&").replace(SITE_TOKEN, "../../../");
-            const col = /^#[0-9a-fA-F]{3,8}$/.test(r.properties.color) ? r.properties.color : "#888";
-            const op = typeof r.properties.fillOpacity === "number" ? Math.min(1, Math.max(0.15, r.properties.fillOpacity + 0.2)) : 0.55;
-            return `<li class="tile" data-src="${escapeHtml(src)}" data-title="${escapeHtml(`Live view of ${tileTitle(r)}`)}">
-<div class="view"><svg viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="img" aria-label="Outline of ${escapeHtml(tileTitle(r))}"><path d="${outlinePath(r)}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-width="1.2" fill-rule="evenodd" stroke-linejoin="round"/></svg></div>
-<div class="name">${escapeHtml(tileTitle(r))}</div>${tileTitle(r) !== id ? `<code>${escapeHtml(id)}</code>` : ""}
-<div class="row"><button type="button" class="tonal" data-live>Load live view</button><button type="button" class="tonal" data-unload hidden>Show preview</button><button type="button" data-copy data-code="${escapeHtml(code)}" aria-live="polite">Copy embed code</button></div></li>`;
-          })
-          .join("\n");
-        return `<section id="g${gi}"><h2>${escapeHtml(g.name)} <small>${g.ids.length}</small></h2><ul class="grid" style="list-style:none;margin:0;padding:0">${tiles}</ul></section>`;
-      })
+    const pins = [...(content.pins?.values() ?? [])].filter((p) => p.properties.slot === slug);
+    const sections = groups
+      .map(
+        (g) =>
+          `<section data-trail="${escapeHtml(g.trail.join(" "))}" data-n="${g.ids.length}"><h3>${escapeHtml(g.name)} <small>${g.ids.length}</small></h3><ul class="grid">${g.ids.map((id) => tile(regions.get(id)!, slug, title, pins)).join("\n")}</ul></section>`,
+      )
       .join("\n");
+    // With no folders there is nothing to choose between: no list, no menu.
+    const hasList = folders.length > 0;
+    const list = hasList
+      ? `<nav class="folders" id="folders" aria-label="Folders"><div class="fhead"><span class="cap">Folders</span><button type="button" class="btn text" data-fold="open">Collapse all</button></div>
+<ul class="tree"><li><div class="frow"><span class="pad"></span><a class="f" href="#all" data-f=""><span class="t">All maps</span><span class="n">${total}</span></a></div></li>${folders.map(folderItem).join("")}${
+          rest.length ? `<li><div class="frow"><span class="pad"></span><a class="f" href="#f/${NO_FOLDER}" data-f="${NO_FOLDER}"><span class="t">Uncategorized</span><span class="n">${rest.length}</span></a></div></li>` : ""
+        }</ul></nav>`
+      : "";
     pages.push({
       path: `v/${slug}/atlas/index.html`,
       html: `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp(hash)}"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>Atlas: ${escapeHtml(title)} (experimental)</title><style>${CSS}</style></head>
-<body><main><h1>${escapeHtml(title)} atlas <span class="pill">Experimental</span></h1>
-<p class="hint">Every region on this map. Click a tile to load its live view; Copy embed code gives the iframe for your notes.</p>
-${groups.length > 1 ? `<nav class="jump" aria-label="Folders">${groups.map((g, gi) => `<a href="#g${gi}">${escapeHtml(g.name)}<small>${g.ids.length}</small></a>`).join("")}</nav>\n` : ""}${sections}</main><script>${ATLAS_JS}</script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${publicCsp(hash)}"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Atlas: ${escapeHtml(title)}</title><style>${CSS}</style></head>
+<body><header class="top"><div><div class="intro"><h1>${escapeHtml(title)} atlas</h1>
+<p class="muted">Every map on this slot, by folder. Load a live view, or copy a map's embed code for your notes.</p></div>
+<div class="links"><a class="btn ghost" href="../../">Open the embed</a><a class="btn ghost" href="../../../">All embeds</a></div></div></header>
+${hasList ? `<div class="bar"><button type="button" class="btn ghost" id="fmenu" aria-expanded="false" aria-controls="folders"><span>Folders: <span class="cur">All maps</span></span><span aria-hidden="true">▾</span></button></div>\n` : ""}<div class="layout">
+${list}
+<main><h2 id="cur" tabindex="-1"><span>All maps</span><span class="n">${total} ${total === 1 ? "map" : "maps"}</span></h2>
+${sections || `<p class="empty">No maps on this slot yet.</p>`}</main></div>
+<p class="sr" role="status" id="status"></p>
+<script>${ATLAS_JS}</script></body></html>
 `,
     });
   }
