@@ -3,8 +3,11 @@
 header { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 12px 8px 20px; background: var(--md-sys-color-surface-container); }
 header h1 { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; margin: 0 auto 0 0; min-width: 0; }
 header h1 .logo { width: 28px; height: 28px; flex: 0 0 auto; fill: none; stroke: var(--md-sys-color-primary); stroke-width: 1.6; }
-main { min-width: 0; max-width: 1164px; width: 100%; margin: 0 auto; padding: 16px; display: grid; gap: 16px; align-content: start; }
+/* The frame: no width cap, so the Maps tab uses everything beside the rail. Base maps, Health and Users are forms and
+   short lists, so they keep a readable column in the middle. */
+main { min-width: 0; width: 100%; margin: 0; padding: 16px; display: grid; gap: 16px; align-content: start; }
 #main { display: grid; gap: 16px; }
+#tab-maps, #tab-health, #tab-users { width: 100%; max-width: 960px; justify-self: center; }
 /* Phones: Back to top is a small pill that appears after the first screen. */
 .to-top { display: none; }
 @media (max-width: 720px) {
@@ -12,7 +15,7 @@ main { min-width: 0; max-width: 1164px; width: 100%; margin: 0 auto; padding: 16
   body.bulk-on .to-top { display: none; }
 }
 /* The rail's column is painted on the shell, so it runs the page's full height while the rail itself stays in view. */
-.shell { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-height: calc(100vh - 96px); }
+.shell { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-height: calc(100vh - 56px); }
 .shell:has(> .nav-rail:not([hidden])) { background: linear-gradient(to right, var(--md-sys-color-surface-container) 88px, var(--md-sys-color-outline-variant) 88px 89px, transparent 89px); }
 .content { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 /* Rail: icon in a pill over a short name. The selected item fills its pill and its name turns bold, so it isn't colour-only. */
@@ -27,12 +30,15 @@ main { min-width: 0; max-width: 1164px; width: 100%; margin: 0 auto; padding: 16
 /* Health's count: a small pill on the icon's top right. */
 .nav-badge { position: absolute; top: 0; left: 50%; margin-left: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; background: var(--app-warn); color: var(--app-on-warn); }
 .nav-badge.error { background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); }
-/* The strip: always shows whether changes are saved and live. One line, 40 px; the whole strip opens the popup. */
+/* The save chip, in the header: always says whether changes are saved and live. Saved has a tick, saving and
+   deploying a spinner, failed a "!" on the error container, and the words say which, so the state is never colour
+   alone. The branch is a tag inside it when the page writes to a test branch. The chip opens the Activity · Deploys ·
+   Checks popup. The full sentence is its tooltip and what a screen reader hears; the chip shows the short one. */
+.strip-bar { display: flex; align-items: center; min-width: 0; }
 .strip-bar[hidden] { display: none; }
-button.strip { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 16px 0 20px; border: 0; border-radius: 0; font-size: 13px; font-weight: 500; line-height: 18px; text-align: left; background-color: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); }
-.strip[data-state="saving"], .strip[data-state="deploying"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.strip[data-state="failed"] { background-color: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
-.strip:focus-visible { outline-offset: -3px; }
+button.strip { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(460px, 42vw); min-height: 32px; padding: 0 6px 0 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px; font-size: 13px; font-weight: 500; line-height: 18px; text-align: left; background-color: transparent; color: var(--md-sys-color-on-surface); }
+.strip[data-state="saving"], .strip[data-state="deploying"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
+.strip[data-state="failed"] { background-color: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); border-color: transparent; }
 .strip-icon { flex: 0 0 16px; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--strip-icon) center / contain no-repeat; mask: var(--strip-icon) center / contain no-repeat; }
 .strip[data-state="saved"] .strip-icon { --strip-icon: var(--app-tick); background: var(--app-ok); }
 .strip[data-state="loading"] .strip-icon, .strip[data-state="saving"] .strip-icon, .strip[data-state="deploying"] .strip-icon { --strip-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.5 8A5.5 5.5 0 1 1 8 2.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); animation: strip-spin 1.2s linear infinite; }
@@ -40,11 +46,11 @@ button.strip { display: flex; align-items: center; gap: 10px; width: 100%; min-h
 @keyframes strip-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .strip-icon { animation: none !important; } }
 .strip-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.strip-short { display: none; }
+.strip-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .strip-branch { flex: 0 0 auto; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; line-height: 18px; }
-.strip-more { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; font-weight: 600; }
-.strip-more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
-.strip[aria-expanded="true"] .strip-more svg { transform: rotate(180deg); }
+.strip-chev { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.strip[aria-expanded="true"] .strip-chev { transform: rotate(180deg); }
+@media (pointer: coarse) { button.strip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } }
 .strip-pop { position: fixed; inset: auto; margin: 0; width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 120px); overflow: auto; padding: 16px; border: 0; border-radius: 16px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
 .strip-pop:popover-open { display: grid; gap: 8px; align-content: start; }
 .strip-seg { display: flex; }
@@ -70,8 +76,6 @@ button.account-btn { font-weight: 700; font-size: 15px; background-color: var(--
   body.bulk-on { padding-bottom: 96px; }
   .snackbar { bottom: calc(88px + env(safe-area-inset-bottom)); }
   .to-top:not([hidden]) { bottom: calc(88px + env(safe-area-inset-bottom)); }
-  .strip-long, .strip-more-l { display: none; }
-  .strip-short { display: inline; }
   .strip-pop { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0; width: 100%; max-width: none; max-height: 75vh; border-radius: 28px 28px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 12px rgba(0, 0, 0, .25); }
   /* A sheet: a scrim behind it (a tap on it still closes the popup) and a drag handle on top. */
   .strip-pop::backdrop { background: rgba(0, 0, 0, .32); }
@@ -81,6 +85,10 @@ button.account-btn { font-weight: 700; font-size: 15px; background-color: var(--
   header { padding-left: 16px; }
   .h1-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   header h1 .logo { width: 32px; height: 32px; }
+  /* The chip keeps only its icon; its words (and the branch) stay for screen readers and in the tooltip. */
+  button.strip { justify-content: center; width: 40px; min-height: 40px; padding: 0; }
+  .strip-short, .strip-chev { display: none; }
+  .strip-branch { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 /* ── Activity tab ── */
 .activity { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 4px; }

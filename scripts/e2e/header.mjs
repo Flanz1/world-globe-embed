@@ -4,10 +4,11 @@
  *
  *   npm run e2e -- header
  *
- * Phone (375 px): the header is one row of title + colour controls + an Account button, with the tabs under it; the
- * repository/user text and Sign out sit in the account menu (keyboard operable: Escape closes it and focus returns
- * to the button). The test-branch warning is a banner under the header. Desktop: the text and Sign out stay in the
- * header and there is no Account button.
+ * Phone (375 px): the header is one row of logo, save chip (its icon only), colour controls and an Account button, with
+ * the tabs in a bottom bar; the repository/user text and Sign out sit in the account menu (keyboard operable: Escape
+ * closes it and focus returns to the button). Desktop: the save chip shows its words and the test-branch tag; the
+ * sections are a rail in the order Maps, Base maps, Health, Users. Addresses: no hash opens Maps, sub-addresses keep
+ * their tab, #pins is Maps, and Back returns to the tab before.
  *
  * Runs against the mock GitHub and admin API (no live data). Screenshots and report.json go to .e2e/header/.
  */
@@ -46,8 +47,15 @@ try {
   check("phone: the colour controls stay in the header", (await vis("#theme-ctl .theme-mode")) && (await vis("#theme-ctl .theme-swatch")));
   const head = await p.locator("header").boundingBox();
   check("phone: the header is one row, under 72 px", !!head && head.height < 72, `header ${Math.round(head?.height ?? 0)} px`);
-  const strip = await p.locator("#strip").boundingBox();
-  check("phone: the strip sits right under the header, 40 px tall, with the branch tag", !!strip && !!head && strip.y >= head.y + head.height - 1 && strip.height <= 41 && (await vis("#strip #branch")), JSON.stringify(strip));
+  const chip = await p.evaluate(() => {
+    const s = document.querySelector("#strip");
+    const r = s.getBoundingClientRect();
+    const h = document.querySelector("header").getBoundingClientRect();
+    const words = document.querySelector("#strip-short");
+    return { inHeader: !!s.closest("header") && r.top >= h.top && r.bottom <= h.bottom, w: Math.round(r.width), h: Math.round(r.height), wordsShown: !!words.offsetParent, said: s.textContent.replace(/\s+/g, " ").trim(), title: s.title };
+  });
+  check("phone: the save chip sits in the header as its icon only (40 px), no strip under it", chip.inHeader && chip.w <= 41 && chip.h <= 41 && !chip.wordsShown && (await p.locator(".strip-bar").evaluate((b) => b.parentElement.tagName)) === "HEADER", JSON.stringify(chip));
+  check("phone: the chip still names the state and the test branch for screen readers, and in its tooltip", /saved|Saved|Loading/.test(chip.said) && chip.said.includes(`Branch ${BRANCH}`) && chip.title.length > 0, JSON.stringify(chip));
   const nav = await p.evaluate(() => {
     const n = document.querySelector("#tabs");
     const r = n.getBoundingClientRect();
@@ -93,7 +101,15 @@ try {
   const desk = await adminPage("Flanz1", 1440);
   const d = desk.page;
   check("desktop: the Account button is in the header; the repo text waits in its menu", (await d.locator("#account").isVisible()) && !(await d.locator("#who").isVisible()));
-  check("desktop: the test branch is a tag in the strip", /test\/header/.test((await d.textContent("#branch")) ?? "") && (await d.locator("#strip #branch").isVisible()));
+  check("desktop: the test branch is a tag in the save chip", /test\/header/.test((await d.textContent("#branch")) ?? "") && (await d.locator("#strip #branch").isVisible()));
+  const dchip = await d.evaluate(() => {
+    const r = document.querySelector("#strip").getBoundingClientRect();
+    const h = document.querySelector("header").getBoundingClientRect();
+    return { inHeader: r.top >= h.top && r.bottom <= h.bottom, words: document.querySelector("#strip-short").offsetParent !== null, text: document.querySelector("#strip-short").textContent, h: Math.round(r.height) };
+  });
+  check("desktop: the save chip is in the header and shows its words; the page starts right under the header", dchip.inHeader && dchip.words && dchip.text.length > 0 && dchip.h <= 33 && (await d.locator("header + .shell").count()) === 1, JSON.stringify(dchip));
+  const order = await d.evaluate(() => [...document.querySelectorAll("#tabs [role=tab] .nav-lbl")].map((b) => b.textContent.trim()));
+  check("desktop: the rail lists Maps, Base maps, Health, Users", order.join(",") === "Maps,Base maps,Health,Users", order.join(","));
   const rail = await d.evaluate(() => {
     const n = document.querySelector("#tabs").getBoundingClientRect();
     const m = document.querySelector("#main").getBoundingClientRect();
@@ -110,6 +126,31 @@ try {
   await d.waitForFunction(() => !document.querySelector("#strip-pop")?.matches(":popover-open"));
   check("desktop: a second click on the strip closes the popup", (await d.getAttribute("#strip", "aria-expanded")) === "false");
   await d.screenshot({ path: path.join(OUT, "desktop.png") });
+  // Addresses: no hash opens Maps; sub-addresses keep their tab; #pins is Maps; tab clicks add history, so Back returns.
+  const base = d.url().replace(/#.*$/, "");
+  const tabShown = () => d.evaluate(() => [...document.querySelectorAll("#main .tabpanel")].filter((t) => !t.hidden).map((t) => t.id).join(","));
+  const go = async (hash) => {
+    await d.goto(base + hash);
+    await d.waitForSelector("#tabs:not([hidden])", { timeout: 15000 });
+    await d.waitForFunction(() => [...document.querySelectorAll("#main .tabpanel")].filter((t) => !t.hidden).length === 1);
+    return tabShown();
+  };
+  check("no hash opens the Maps tab", (await go("")) === "tab-regions" && (await d.getAttribute("#tab-btn-regions", "aria-selected")) === "true");
+  check("#regions/<id> and #regions/<id>/edit show the Maps tab", (await go("#regions/provinces")) === "tab-regions" && (await go("#regions/provinces/edit")) === "tab-regions");
+  check("#maps/slot/<slug> shows the Base maps tab", (await go("#maps/slot/inara")) === "tab-maps");
+  check("#pins (where the Pins tab was) shows the Maps tab", (await go("#pins")) === "tab-regions");
+  await go("#regions");
+  await d.click("#tab-btn-health");
+  await d.waitForFunction(() => !document.querySelector("#tab-health").hidden);
+  check("a tab click puts the tab in the address", d.url().endsWith("#health"), d.url());
+  await d.goBack();
+  await d.waitForFunction(() => !document.querySelector("#tab-regions").hidden, null, { timeout: 5000 }).catch(() => {});
+  check("Back returns to the tab before", (await tabShown()) === "tab-regions" && d.url().endsWith("#regions"), `${await tabShown()} ${d.url()}`);
+  await d.focus("#tab-btn-regions");
+  await d.keyboard.press("ArrowDown");
+  await d.waitForFunction(() => !document.querySelector("#tab-maps").hidden, null, { timeout: 5000 }).catch(() => {});
+  check("arrow keys move along the rail in its order (Maps → Base maps)", (await tabShown()) === "tab-maps" && (await d.evaluate(() => document.activeElement?.id)) === "tab-btn-maps");
+
   // Maps tab: + Slot… and Upload base map… are dialogs; focus goes into them and back to the button on Esc.
   await d.goto(d.url().replace(/#.*$/, "") + "#maps");
   await d.waitForSelector("#new-slot-btn", { state: "visible", timeout: 10000 });
