@@ -1,4 +1,4 @@
-/** Loads and validates content/slots.json, content/maps/*.json and content/regions/*.json. */
+/** Loads and validates content/slots.json, content/maps/*.json, content/regions/*.json, pins, routes and the admin files. */
 import { tileUrl } from "../../src/shared/tiles.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -7,6 +7,7 @@ import type { MapMeta, SlotsFile } from "../../src/shared/types.ts";
 import { checkGeometry } from "../../src/shared/geo.ts";
 import { checkLegend, checkParts, type RegionFeature } from "../../src/shared/region.ts";
 import { MAX_PINS_PER_SLOT, checkPin, type PinFeature } from "../../src/shared/pins.ts";
+import { MAX_ROUTES_PER_SLOT, checkRoute, type RouteFeature } from "../../src/shared/routes.ts";
 import { checkAccess } from "../../src/shared/access.ts";
 import { checkCategories, type CategoriesFile } from "../../src/shared/categories.ts";
 import { checkPinMaps, type PinMapsFile } from "../../src/shared/pinmaps.ts";
@@ -29,6 +30,7 @@ const validateAccess = compile("access.schema.json");
 const validateCategories = compile("categories.schema.json");
 const validatePin = compile("pin.schema.json");
 const validatePinMaps = compile("pinmaps.schema.json");
+const validateRoute = compile("route.schema.json");
 
 function describe(file: string, errors: ErrorObject[] | null | undefined): string[] {
   // if/then/else failures are always accompanied by the specific error inside the branch.
@@ -66,6 +68,8 @@ export interface Content {
   pins?: Map<string, PinFeature>;
   /** Pin maps and their folders (content/pinmaps.json). Optional. */
   pinMaps?: PinMapsFile;
+  /** Route id → route (content/routes/). Optional like pins. */
+  routes?: Map<string, RouteFeature>;
 }
 
 export interface ValidationResult {
@@ -86,6 +90,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   const maps = new Map<string, MapMeta>();
   const regions = new Map<string, RegionFeature>();
   const pins = new Map<string, PinFeature>();
+  const routes = new Map<string, RouteFeature>();
 
   const mapFiles = existsSync(paths.mapsDir) ? readdirSync(paths.mapsDir).filter((f) => f.endsWith(".json")) : [];
   for (const f of mapFiles) {
@@ -263,6 +268,49 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   }
   for (const [slot, n] of perSlot) if (n > MAX_PINS_PER_SLOT) errors.push(`content/pins/: slot "${slot}" has ${n} pins; at most ${MAX_PINS_PER_SLOT} are allowed.`);
 
+  // Routes (optional): checked like pins; a bad route is a build error.
+  const routesDir = paths.routesDir ?? path.join(paths.content, "routes");
+  const routeFiles = existsSync(routesDir) ? readdirSync(routesDir).filter((f) => f.endsWith(".json")).sort() : [];
+  const routesPerSlot = new Map<string, number>();
+  for (const f of routeFiles) {
+    const rel = `content/routes/${f}`;
+    let data: unknown;
+    try {
+      data = readJson(path.join(routesDir, f));
+    } catch (e) {
+      errors.push(`${rel}: is not valid JSON (${(e as Error).message})`);
+      continue;
+    }
+    if (!validateRoute(data)) {
+      errors.push(...describe(rel, validateRoute.errors));
+      continue;
+    }
+    const route = data as RouteFeature;
+    const stem = f.slice(0, -5);
+    let ok = true;
+    if (route.id !== stem) {
+      errors.push(`${rel}: "id" is "${route.id}" but the file is named "${stem}.json". The id is permanent, so rename the file, not the id`);
+      ok = false;
+    }
+    const bad = checkRoute(route, rel);
+    if (bad.length) {
+      errors.push(...bad);
+      ok = false;
+    }
+    if (slots && !slots.slots[route.properties.slot]) {
+      const known = Object.keys(slots.slots).sort();
+      errors.push(`${rel}: slot "${route.properties.slot}" doesn't exist in content/slots.json.${hintFor(route.properties.slot, known)} Known slots: ${known.join(", ")}.`);
+      ok = false;
+    }
+    if (slots && ok && slots.slots[route.properties.slot]?.map !== route.properties.map)
+      warnings.push(`${rel}: route "${route.id}" was drawn on map "${route.properties.map}", but slot "${route.properties.slot}" now shows map "${slots.slots[route.properties.slot]?.map}". Check that it still lines up.`);
+    if (ok) {
+      routes.set(route.id, route);
+      routesPerSlot.set(route.properties.slot, (routesPerSlot.get(route.properties.slot) ?? 0) + 1);
+    }
+  }
+  for (const [slot, n] of routesPerSlot) if (n > MAX_ROUTES_PER_SLOT) errors.push(`content/routes/: slot "${slot}" has ${n} routes; at most ${MAX_ROUTES_PER_SLOT} are allowed.`);
+
   // Pin maps (optional): named sets of pins in folders. A pin or region naming one that's gone is only a warning (deleting a pin map leaves such ids behind).
   let pinMaps: PinMapsFile | undefined;
   const pinMapsFile = path.join(paths.content, "pinmaps.json");
@@ -287,6 +335,13 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
     const m = mapsById.get(id);
     if (!m) warnings.push(`content/pins/${pin.id}.json: the pin map "${id}" doesn't exist, so the pin isn't in one.`);
     else if (m.slot !== pin.properties.slot) warnings.push(`content/pins/${pin.id}.json: the pin is on slot "${pin.properties.slot}" but its pin map "${id}" is on slot "${m.slot}".`);
+  }
+  for (const route of routes.values()) {
+    const id = route.properties.pinMap;
+    if (id === undefined) continue;
+    const m = mapsById.get(id);
+    if (!m) warnings.push(`content/routes/${route.id}.json: the pin map "${id}" doesn't exist, so the route isn't in one.`);
+    else if (m.slot !== route.properties.slot) warnings.push(`content/routes/${route.id}.json: the route is on slot "${route.properties.slot}" but its pin map "${id}" is on slot "${m.slot}".`);
   }
   // A pin that belongs to a map (region) names one that is gone or on another slot: only a warning, like a pin map (deleting a region leaves such ids behind).
   for (const pin of pins.values()) {
@@ -331,5 +386,5 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
     }
   }
 
-  return { content: errors.length || !slots ? null : { slots, maps, regions, pins, pinMaps, categories }, errors, warnings };
+  return { content: errors.length || !slots ? null : { slots, maps, regions, pins, pinMaps, categories, routes }, errors, warnings };
 }
