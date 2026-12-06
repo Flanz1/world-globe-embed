@@ -840,6 +840,12 @@ body.bulk-on { padding-bottom: 96px; }
 .hl-row .link { overflow-wrap: anywhere; }
 .hl-row[data-severity="problem"] > .small:first-child { color: var(--md-sys-color-error); }
 .hl-row[data-severity="notice"] > .small:first-child { color: var(--app-warn); }
+.hl-spot .tiny { margin-left: auto; }
+/* A gap or sliver the Health tab opened the editor on: what it is, Snap to neighbour, Hide marker (top left of the map). */
+.ed-spot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px 6px 12px; max-width: 100%; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
+.ed-map-tl > .ed-spot-bar { position: static; }
+.ed-spot-text { font-size: 13px; color: var(--md-sys-color-on-surface); overflow-wrap: anywhere; }
+.ed-spot-act { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Touch: keep the 28-32 px look, but give every small button a 44 px hit area (an invisible ::after centred on the
    button). The editor toolbar buttons get 40 px for real. Fine pointers (mouse) are untouched. */
@@ -1186,3 +1192,19 @@ label.sw-row.single { max-width: 440px; }
   .sw-sheet-head h3 { margin: 0; font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
 }
 @media (pointer: coarse) { label.sw-row { min-height: 48px; } }
+
+/* ── Not live yet and embed usage (src/admin/live.ts, usage.ts) ── */
+.badge.notlive { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); border-color: transparent; }
+.badge.notlive::before { content: "\25CC\00a0"; }
+.pn-marker[data-not-live=true] { outline: 2px dashed var(--app-warn); outline-offset: 2px; }
+.usage { margin: 4px 0; }
+.usage > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 24px; border-radius: 8px; }
+.usage > summary::-webkit-details-marker { display: none; }
+.usage > summary .badge { margin-left: 0; }
+.usage > summary .badge::after { content: "\00a0\25BE"; }
+.usage[open] > summary .badge::after { content: "\00a0\25B4"; }
+.usage-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 200px; overflow: auto; }
+.usage-list a { overflow-wrap: anywhere; }
+.usage-age { margin: 6px 0 0; }
+.usage-warning .usage-warn-list { list-style: disc; padding-left: 18px; margin: 8px 0 4px; max-height: 160px; }
+@media (pointer: coarse) { .usage > summary { min-height: 44px; } }
