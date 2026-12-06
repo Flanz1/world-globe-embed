@@ -1,10 +1,19 @@
 /**
  * Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it). These are the
- * pure parts: what refers to a region by id, and the same data with the id swapped. The admin page makes the
- * commits (regions.ts) and the admin API checks them like any other save.
+ * pure parts: what refers to a region by id (other regions, folders, and the pins that belong to it), and the same
+ * data with the id swapped. The admin page makes the commits (regions.ts) and the admin API checks them like any other save.
  */
 import type { CategoriesFile } from "./categories.ts";
+import type { PinFeature } from "./pins.ts";
 import type { RegionFeature } from "./region.ts";
+
+/** The pin with its map (`region`) changed from `oldId` to `newId`, or null when it belongs to another map (or none). */
+export function renameInPin(f: PinFeature, oldId: string, newId: string): PinFeature | null {
+  if (f.properties.region !== oldId) return null;
+  const out = structuredClone(f);
+  out.properties.region = newId;
+  return out;
+}
 
 /** The region with `oldId` replaced by `newId` in its list of linked regions and in its underlays, or null when it refers to neither. */
 export function renameInRegion(f: RegionFeature, oldId: string, newId: string): RegionFeature | null {
