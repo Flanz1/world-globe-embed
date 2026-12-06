@@ -1,22 +1,25 @@
 /**
- * The Base maps tab: the slot cards, the base map cards, the + Slot… and Upload base map… dialogs and renaming a base map.
- * main.ts owns the loaded slots and base maps and the commit plumbing and hands them in with initBaseMaps; this file draws and acts on them.
+ * The Base maps tab: the slot cards, the base map cards, the slot settings page (`#maps/slot/<slug>`), the + Slot… and
+ * Upload base map… dialogs and renaming a base map. main.ts owns the loaded slots and base maps and the commit plumbing
+ * and hands them in with initBaseMaps; this file draws and acts on them. The settings form itself is slot-settings.ts.
  */
 import type { MapMeta, Slot, SlotsFile, ViewMode } from "../shared/types.ts";
 import { escapeHtml } from "../shared/page.ts";
 import type { FileChange, GitHub } from "./github.ts";
-import { optimistic } from "./optimistic.ts";
 import { openPreview } from "./preview.ts";
-import { sameTimeline } from "./dates.ts";
-import { modal, nameDialog } from "./region-dialogs.ts";
-import { $, SITE, h } from "./dom.ts";
-import { item } from "./regions.ts";
+import { initSlotSettings, type SlotPatch, type SlotSettings } from "./slot-settings.ts";
+import { confirmBox, modal, nameDialog } from "./region-dialogs.ts";
+import { $, SITE, h, svg } from "./dom.ts";
+import { item, regionEntries } from "./regions.ts";
+import { pinEntries } from "./pins.ts";
+import { routeEntries } from "./routes.ts";
 import { moreMenu } from "./more-menu.ts";
 import { canWarp, openWarp } from "./warp.ts";
 import { PART_BYTES, prepareImage } from "./upload-image.ts";
-import { can, refusal } from "./session.ts";
+import { can } from "./session.ts";
 import { notLiveBadge } from "./live.ts";
 import { usageLine } from "./usage.ts";
+import { currentRoute, navigate, onRoute, routeHash, type Route } from "./router.ts";
 
 export interface BaseMapsDeps {
   gh: () => GitHub;
@@ -30,6 +33,9 @@ export interface BaseMapsDeps {
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** The address of a slot's settings page. */
+export const slotHash = (slug: string): string => routeHash("maps", "slot", slug);
 
 let deps: BaseMapsDeps;
 const gh = (): GitHub => deps.gh();
@@ -66,16 +72,17 @@ function mapOptions(select: HTMLSelectElement, selected?: string): void {
   select.replaceChildren(...maps().map((m) => h("option", { value: m.id, textContent: `${m.name} (${m.id})`, selected: m.id === selected })));
 }
 
-/* ── Rendering ── */
+/* ── The cards ── */
 
-/** "Used by inara, aerthos" / "Not in a slot": which slots show this base map. */
+/** "used by inara, aerthos" / "not in a slot": which slots show this base map. */
 function usedBy(id: string): string {
   const on = Object.entries(slots().slots)
     .filter(([, sl]) => sl.map === id)
     .map(([slug]) => slug);
-  return on.length ? `Used by ${on.join(", ")}` : "Not in a slot";
+  return on.length ? `used by ${on.join(", ")}` : "not in a slot";
 }
 
+/** The Base maps card: the image, name and id, its size, uploader and date, which slots show it, and Preview / Rename…. */
 export function renderMaps(): void {
   $("#maps-count").textContent = maps().length ? String(maps().length) : "";
   $("#maps").replaceChildren(
@@ -83,22 +90,24 @@ export function renderMaps(): void {
       ? maps().map((m) =>
           h(
             "div",
-            { className: "map" },
+            { className: "map", dataset: { map: m.id } },
             thumb(m, ""),
             h("div", { className: "map-name" }, h("strong", { textContent: m.name }), " ", h("code", { textContent: m.id })),
-            h("div", { className: "muted", textContent: `${m.width}×${m.height} · ${m.uploadedBy} · ${new Date(m.date).toLocaleDateString()}` }),
+            h("div", { className: "muted small", textContent: `${m.width}×${m.height} · ${m.uploadedBy} · ${new Date(m.date).toLocaleDateString()}` }),
+            h("div", {}, h("span", { className: `badge map-used${usedBy(m.id).startsWith("not") ? "" : " in-use"}`, textContent: usedBy(m.id) })),
             h(
               "div",
               { className: "map-foot" },
-              h("button", { type: "button", className: "ghost", textContent: "Preview", onclick: () => openPreview({ maps: maps(), mapId: m.id }) }),
+              h("button", { type: "button", className: "ghost", textContent: "Preview", title: "Look at this base map by itself", onclick: () => openPreview(m) }),
               can("maps") ? h("button", { type: "button", className: "ghost", textContent: "Rename…", title: "Change the name shown for this base map. Its id and the slots that use it stay the same", dataset: { action: "rename-map", map: m.id }, onclick: () => renameMap(m) }) : null,
-              h("span", { className: "muted small", textContent: usedBy(m.id) }),
             ),
           ),
         )
       : [h("p", { className: "muted", textContent: "No base maps yet." })]),
   );
   document.querySelectorAll<HTMLSelectElement>("select.map-select").forEach((s) => mapOptions(s, s.value));
+  page?.setMaps(maps());
+  syncPage();
 }
 
 /** Renames a base map's display name only: its id, files and the slots that show it stay as they are. */
@@ -121,120 +130,113 @@ function renameMap(m: MapMeta): void {
   });
 }
 
+const slotTitle = (slug: string, slot: Slot): string => slot.title ?? maps().find((m) => m.id === slot.map)?.name ?? slug;
+
+function copyEmbed(slug: string, slot: Slot): void {
+  void navigator.clipboard.writeText(embedCode(slug, slotTitle(slug, slot), slot.view ?? "globe")).then(
+    () => deps.setStatus(`Embed code for "${slug}" copied.`, "ok"),
+    () => deps.setStatus("Couldn't access the clipboard.", "error"),
+  );
+}
+
+/** Why a slot can't be deleted (it still has maps, pins or routes, or it is the last slot), or "". */
+function deleteBlocker(slug: string): string {
+  if (Object.keys(slots().slots).length <= 1) return "The page needs at least one slot.";
+  const n = regionEntries().filter((e) => e.feature?.properties.slot === slug).length;
+  if (n) return `${n} ${n === 1 ? "map is" : "maps are"} drawn on this slot. Delete or move them first.`;
+  const loose = [...pinEntries(), ...routeEntries()].filter((e) => e.feature?.properties.slot === slug).length;
+  return loose ? "Its pins and routes belong to it. Delete or move them first." : "";
+}
+
+/** Renames a slot's title only: its address (/v/<slug>/) stays. An empty title goes back to the base map's name. */
+function renameSlot(slug: string, slot: Slot): void {
+  nameDialog({
+    title: "Rename slot",
+    label: "Title",
+    initial: slot.title ?? "",
+    placeholder: maps().find((m) => m.id === slot.map)?.name ?? slug,
+    max: 120,
+    allowEmpty: true,
+    note: `Only the title changes (the embed's page title). The address /v/${slug}/ stays the same. Leave it empty to use the base map's name.`,
+    then: (title) => {
+      void deps.act(`Renaming slot ${slug}…`, () =>
+        gh().commit(title ? `Rename slot "${slug}" to "${title}"` : `Clear the title of slot "${slug}"`, async () => [
+          await slotsChange((s) => {
+            if (!s.slots[slug]) throw new Error(`Slot "${slug}" no longer exists.`);
+            if (title) s.slots[slug].title = title;
+            else delete s.slots[slug].title;
+          }),
+        ]),
+      );
+    },
+  });
+}
+
+async function deleteSlot(slug: string): Promise<void> {
+  const why = deleteBlocker(slug);
+  if (why) return deps.setStatus(`Slot "${slug}" can't be deleted: ${why}`, "error");
+  const ok = await confirmBox(`Delete slot “${slug}”?`, `Its embed address /v/${slug}/ stops working once this deploys. Embeds that use it show nothing.`, "Delete slot", "Cancel", true);
+  if (!ok) return;
+  await deps.act(`Deleting slot ${slug}…`, async () => {
+    const sha = await gh().commit(`Delete slot "${slug}"`, async () => [
+      await slotsChange((s) => {
+        delete s.slots[slug];
+      }),
+    ]);
+    // Nothing is left to save on its page.
+    if (openSlug === slug) leave("#maps");
+    return sha;
+  });
+}
+
+/** A slot's More… menu: Warp maps…, Rename, Delete (last, with the reason when it can't). */
+function slotMenu(slug: string, slot: Slot): HTMLElement {
+  const blocker = deleteBlocker(slug);
+  return moreMenu(
+    `More actions for ${slug}`,
+    [
+      // Opt-in: only from here, never prompted when a base map changes.
+      canWarp() ? item("Warp maps…", () => openWarp({ gh, maps, afterCommit: deps.afterCommit }, slug, slots().slots[slug] ?? slot), "", "Move this slot's maps (borders, pins and routes) onto a redrawn base map by matching points") : null,
+      item("Rename", () => renameSlot(slug, slots().slots[slug] ?? slot), "", "Change the slot's title; its address stays"),
+      item("Delete", () => void deleteSlot(slug), blocker, "", true),
+    ],
+    { data: { region: slug } },
+  );
+}
+
+/** The slot card: its base map's image, title, address (with a copy button), which base map it shows, and Settings… / Copy embed code / More…. */
 export function renderSlots(): void {
+  ready = true;
   const entries = Object.entries(slots().slots);
   $("#slots").replaceChildren(
+    ...(entries.length ? [] : [h("p", { className: "muted", textContent: "No slots yet. + Slot… adds the first one." })]),
     ...entries.map(([slug, slot]) => {
       const current = maps().find((m) => m.id === slot.map);
-      const title = slot.title ?? current?.name ?? slug;
-      const select = h("select", { className: "map-select", ariaLabel: `Base map for ${slug}` });
-      mapOptions(select, slot.map);
-      let img = thumb(current);
-      const save = h("button", { type: "button", textContent: "Switch base map", disabled: true, title: "Pick a different base map first" });
-      const copy = h("button", { type: "button", className: "ghost", textContent: "Copy embed code" });
-      const preview = h("button", { type: "button", className: "ghost", textContent: "Preview" });
-      preview.addEventListener("click", () =>
-        openPreview({
-          maps: maps(),
-          slug,
-          slot,
-          mapId: select.value,
-          onSave: (patch) => {
-            const unchanged =
-              patch.map === slot.map &&
-              patch.view === (slot.view ?? "globe") &&
-              patch.north === (slot.north ?? 0) &&
-              patch.south === (slot.south ?? 0) &&
-              patch.pole.toLowerCase() === (slot.pole ?? "#e8dcc8").toLowerCase() &&
-              patch.shift === (slot.shift ?? 0) &&
-              patch.radius === (slot.radius ?? 0) &&
-              JSON.stringify(patch.travel) === JSON.stringify(slot.travel ?? []) &&
-              sameTimeline(patch.timeline, slot.timeline);
-            if (unchanged) return deps.setStatus("Nothing changed.");
-            void deps.act(`Saving ${slug}…`, () =>
-              gh().commit(`Update slot "${slug}": base map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline ${patch.timeline.start} to ${patch.timeline.end}` : ""}`, async () => [
-                await slotsChange((s) => {
-                  const cur = s.slots[slug];
-                  if (!cur) throw new Error(`Slot "${slug}" no longer exists.`);
-                  cur.map = patch.map;
-                  // Globe is the default, so only a flat default is written.
-                  if (patch.view === "flat") cur.view = "flat";
-                  else delete cur.view;
-                  // Keep slots.json tidy: write padding only when it's used.
-                  for (const k of ["north", "south", "shift", "radius"] as const) {
-                    if (patch[k]) cur[k] = patch[k];
-                    else delete cur[k];
-                  }
-                  if (patch.travel.length) cur.travel = patch.travel;
-                  else delete cur.travel;
-                  if (patch.timeline) cur.timeline = patch.timeline;
-                  else delete cur.timeline;
-                  if (patch.north || patch.south || cur.pole) cur.pole = patch.pole;
-                }),
-              ]),
-            );
-          },
-        }),
-      );
-      select.addEventListener("change", () => {
-        save.disabled = select.value === slot.map;
-        save.title = save.disabled ? "Pick a different base map first" : "";
-        const next = thumb(maps().find((m) => m.id === select.value));
-        img.replaceWith(next);
-        img = next;
-      });
-      save.addEventListener("click", () => {
-        const target = select.value;
-        const was = slot.map;
-        void optimistic({
-          label: `Show base map "${target}" in slot "${slug}"`,
-          check: () => (maps().some((m) => m.id === target) ? refusal({ path: "content/slots.json", before: null, after: null }) : `The base map "${target}" no longer exists.`),
-          apply: () => {
-            slots().slots[slug].map = target;
-            return was;
-          },
-          undo: (prev) => {
-            if (slots().slots[slug]) slots().slots[slug].map = prev;
-          },
-          render: () => (renderSlots(), renderMaps()),
-          commit: () =>
-            gh().commit(`Show base map "${target}" in slot "${slug}"`, async () => [
-              await slotsChange((s) => {
-                if (!s.slots[slug]) throw new Error(`Slot "${slug}" no longer exists.`);
-                s.slots[slug].map = target;
-              }),
-            ]),
-        });
-      });
-      copy.addEventListener("click", () => {
-        void navigator.clipboard.writeText(embedCode(slug, title, slot.view ?? "globe")).then(
-          () => deps.setStatus(`Embed code for "${slug}" copied.`, "ok"),
+      const title = slotTitle(slug, slot);
+      const address = new URL(`v/${slug}/`, SITE).href;
+      const copyAddr = h("button", { type: "button", className: "text icon slot-copy", ariaLabel: `Copy the address of ${slug}`, title: "Copy address", dataset: { action: "copy-address" } }, svg(["M9 9h10v10H9z", "M5 15V5h10"]));
+      copyAddr.addEventListener("click", () => {
+        void navigator.clipboard.writeText(address).then(
+          () => deps.setStatus(`Address of "${slug}" copied.`, "ok"),
           () => deps.setStatus("Couldn't access the clipboard.", "error"),
         );
       });
+      const copy = h("button", { type: "button", className: "ghost", textContent: "Copy embed code", dataset: { action: "copy-embed" } });
+      copy.addEventListener("click", () => copyEmbed(slug, slot));
+      const settings = h("button", { type: "button", className: "tonal", textContent: "Settings…", title: "View, base map, padding, prime meridian, world radius and travel speeds of this slot", dataset: { action: "slot-settings" } });
+      settings.addEventListener("click", () => navigate(slotHash(slug)));
       return h(
         "div",
-        { className: "slot" },
-        img,
+        { className: "slot", dataset: { slug } },
+        thumb(current),
         h(
           "div",
-          {},
-          h("strong", { textContent: title }),
-          " ",
-          h("code", { textContent: slug }),
-          " ",
-          h("a", { href: new URL(`v/${slug}/`, SITE).href, target: "_blank", rel: "noopener", textContent: "open" }),
-          notLiveBadge("slot", slug),
+          { className: "slot-main" },
+          h("div", { className: "slot-title" }, h("strong", { textContent: title }), notLiveBadge("slot", slug)),
+          h("div", { className: "slot-addr-row" }, h("a", { className: "slot-addr", href: address, target: "_blank", rel: "noopener", title: "Open the embed" }, "/v/", h("code", { textContent: slug }), "/"), copyAddr),
+          h("div", { className: "muted small slot-shows" }, "shows ", h("strong", { textContent: current?.name ?? slot.map })),
           usageLine("slot", slug),
-          h("div", { className: "slot-map" }, select, save),
-          h(
-            "div",
-            { className: "actions" },
-            preview,
-            copy,
-            // Opt-in: only from here, never prompted when a base map changes.
-            canWarp() ? moreMenu(`More actions for ${slug}`, [item("Warp maps…", () => openWarp({ gh, maps, afterCommit: deps.afterCommit }, slug, slots().slots[slug] ?? slot), "", "Move this slot's maps (borders, pins and routes) onto a redrawn base map by matching points")], { data: { region: slug } }) : null,
-          ),
+          h("div", { className: "actions" }, settings, copy, slotMenu(slug, slot)),
         ),
       );
     }),
@@ -244,6 +246,116 @@ export function renderSlots(): void {
     h("option", { value: "", textContent: "(no slot)" }),
     ...entries.map(([slug]) => h("option", { value: slug, textContent: slug })),
   );
+  syncPage();
+}
+
+/* ── The slot settings page (#maps/slot/<slug>) ── */
+
+let page: SlotSettings | undefined;
+/** The slot whose settings are open, if any. */
+let openSlug: string | null = null;
+/** The slots have been read (an address can't be checked before). */
+let ready = false;
+/** Set while we go somewhere on purpose (after a delete), so the unsaved-changes question isn't asked. */
+let skipAsk = false;
+let asking = false;
+
+const slotOf = (r: Route): string | null => (r.tab === "maps" && r.parts[0] === "slot" && r.parts[1] ? r.parts[1] : null);
+
+function leave(hash: string): void {
+  skipAsk = true;
+  try {
+    navigate(hash, { replace: true });
+  } finally {
+    skipAsk = false;
+  }
+}
+
+/** The title, address and More… menu on the page, from the slot as saved. */
+function fillHead(slug: string, slot: Slot): void {
+  $("#pv-title").textContent = `Slot settings: ${slotTitle(slug, slot)}`;
+  const addr = $<HTMLAnchorElement>("#slot-addr");
+  addr.href = new URL(`v/${slug}/`, SITE).href;
+  addr.replaceChildren("/v/", h("code", { textContent: slug }), "/");
+  $("#slot-more").replaceChildren(slotMenu(slug, slot));
+}
+
+function showPage(on: boolean): void {
+  $("#maps-home").hidden = on;
+  $("#slot-page").hidden = !on;
+}
+
+/** Shows what the address says: the lists, or a slot's settings (an unknown slot goes back to the lists). */
+function syncPage(): void {
+  if (!page) return;
+  const want = can("maps") ? slotOf(currentRoute()) : null;
+  if (!want) {
+    if (openSlug) page.close();
+    openSlug = null;
+    showPage(false);
+    return;
+  }
+  showPage(true);
+  $("#slot-loading").hidden = ready;
+  $(".sp-body").hidden = !ready;
+  if (!ready) return;
+  const slot = slots().slots[want];
+  if (!slot) {
+    if (openSlug) page.close();
+    openSlug = null;
+    navigate("#maps", { replace: true });
+    return;
+  }
+  fillHead(want, slot);
+  if (openSlug === want) return;
+  openSlug = want;
+  page.open(want, slot);
+  $("#pv-title").focus();
+}
+
+/** Writes the page's values into the slot: one commit, the strip shows it, and the bar goes once it is saved. */
+function saveSlot(slug: string, patch: SlotPatch): void {
+  void deps.act(`Saving ${slug}…`, async () => {
+    const sha = await gh().commit(
+      `Update slot "${slug}": base map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline ${patch.timeline.start} to ${patch.timeline.end}` : ""}`,
+      async () => [
+        await slotsChange((s) => {
+          const cur = s.slots[slug];
+          if (!cur) throw new Error(`Slot "${slug}" no longer exists.`);
+          cur.map = patch.map;
+          // Globe is the default, so only a flat default is written.
+          if (patch.view === "flat") cur.view = "flat";
+          else delete cur.view;
+          // Keep slots.json tidy: write padding only when it's used.
+          for (const k of ["north", "south", "shift", "radius"] as const) {
+            if (patch[k]) cur[k] = patch[k];
+            else delete cur[k];
+          }
+          if (patch.travel.length) cur.travel = patch.travel;
+          else delete cur.travel;
+          if (patch.timeline) cur.timeline = patch.timeline;
+          else delete cur.timeline;
+          if (patch.north || patch.south || cur.pole) cur.pole = patch.pole;
+        }),
+      ],
+    );
+    page?.markSaved(patch);
+    return sha;
+  });
+}
+
+/** The address changed: leaving a slot's settings with unsaved changes asks first, and Keep editing goes back to it. */
+async function onAddress(r: Route): Promise<void> {
+  if (openSlug && slotOf(r) !== openSlug && page?.dirty() && !skipAsk) {
+    if (asking) return;
+    asking = true;
+    const stay = openSlug;
+    const discard = await confirmBox("Leave without saving?", `The settings of slot “${stay}” have changes that aren't saved. They are lost if you leave.`, "Discard changes", "Keep editing", true);
+    asking = false;
+    // Re-read: a save can have finished while the question was open.
+    if (!discard && openSlug === stay) return void navigate(slotHash(stay));
+  }
+  syncPage();
 }
 
 async function slotsChange(mutate: (s: SlotsFile) => void): Promise<FileChange> {
@@ -398,4 +510,16 @@ export function initBaseMaps(d: BaseMapsDeps): void {
   deps = d;
   wireUpload();
   wireNewSlot();
+  page = initSlotSettings({ maps: () => maps(), save: saveSlot });
+  $("#slot-back").addEventListener("click", () => navigate("#maps"));
+  $("#slot-copy").addEventListener("click", () => {
+    const slot = openSlug ? slots().slots[openSlug] : undefined;
+    if (openSlug && slot) copyEmbed(openSlug, slot);
+  });
+  $("#pv-title").tabIndex = -1;
+  onRoute((r) => void onAddress(r));
+  // A reload with unsaved settings open asks, as leaving through the page does.
+  window.addEventListener("beforeunload", (e) => {
+    if (page?.dirty()) e.preventDefault();
+  });
 }
