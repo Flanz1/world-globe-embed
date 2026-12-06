@@ -61,8 +61,8 @@ describe("presence", () => {
     expect(joinNames(["a"])).toBe("a");
     expect(joinNames(["a", "b", "c"])).toBe("a, b and c");
     expect(editingNote(new Map(), ["a"])).toBe("");
-    expect(editingNote(new Map([["a", ["ann"]]]), ["a"])).toMatch(/^ann has this region open/);
-    expect(editingNote(new Map([["a", ["ann"]], ["b", ["ann", "bo"]]]), ["a", "b"])).toMatch(/^ann and bo have one of these regions/);
+    expect(editingNote(new Map([["a", ["ann"]]]), ["a"])).toMatch(/^ann has this map open/);
+    expect(editingNote(new Map([["a", ["ann"]], ["b", ["ann", "bo"]]]), ["a", "b"])).toMatch(/^ann and bo have one of these maps/);
   });
 
   it("enforces session exp in list(), message(), sweep(), and join()", async () => {

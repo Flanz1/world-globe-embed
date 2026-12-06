@@ -59,7 +59,7 @@ const host = createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/html" });
   res.end(`<!doctype html><html><body style="margin:0;background:#202020;font:14px system-ui;color:#ddd">
 <p style="padding:8px;height:300px">Host page on another origin (stand-in for Obsidian Publish)</p>
-<iframe id="embed" src="${SITE}/${src.replace(/"/g, "")}" width="800" height="480" style="border:0;border-radius:8px;background:transparent;display:block;margin-left:40px" allow="fullscreen" title="region"></iframe>
+<iframe id="embed" src="${SITE}/${src.replace(/"/g, "")}" width="800" height="480" style="border:0;border-radius:8px;background:transparent;display:block;margin-left:40px" allow="fullscreen" title="map"></iframe>
 <div style="height:2400px"></div></body></html>`);
 }).listen(port(4180), "127.0.0.1");
 
@@ -143,7 +143,7 @@ for (const view of want("embed") ? ["globe", "flat"] : []) {
       const r = l?.getBoundingClientRect();
       return l && { hidden: l.hidden, text: l.textContent, cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: innerWidth, h: innerHeight };
     });
-    check(G, "label shows the region name", lbl && !lbl.hidden && lbl.text === "Magenta Isle", JSON.stringify(lbl?.text));
+    check(G, "label shows the map name", lbl && !lbl.hidden && lbl.text === "Magenta Isle", JSON.stringify(lbl?.text));
     check(G, "auto-centred (label at the view centre ±4 px)", lbl && Math.abs(lbl.cx - lbl.w / 2) <= 4 && Math.abs(lbl.cy - lbl.h / 2) <= 4, lbl && `${(lbl.cx - lbl.w / 2).toFixed(1)}, ${(lbl.cy - lbl.h / 2).toFixed(1)} px`);
     await e.page.screenshot({ path: path.join(OUT, `embed-${view}.png`), clip: { x: e.box.x, y: e.box.y, width: e.box.width, height: e.box.height } });
     if (view === "flat") {
@@ -247,18 +247,18 @@ for (const view of want("embed") ? ["globe", "flat"] : []) {
     await e.ctx.close();
   });
 
-  await step(G, "unknown region", async () => {
+  await step(G, "unknown map", async () => {
     const e = await openEmbed(`v/${SLOT.slug}/?region=no-such-region${view === "flat" ? "&view=flat" : ""}`);
     const note = await e.frame.evaluate(() => document.querySelector(".rnote")?.textContent);
-    check(G, "unknown id: normal map + 'Region not found' note, no errors", note === "Region not found" && e.errors.length === 0 && !(await e.frame.isVisible("#btn-lock")), `${note}; ${e.errors.join(" | ")}`);
+    check(G, "unknown id: normal map + 'Map not found' note, no errors", note === "Map not found" && e.errors.length === 0 && !(await e.frame.isVisible("#btn-lock")), `${note}; ${e.errors.join(" | ")}`);
     await e.page.screenshot({ path: path.join(OUT, `embed-${view}-unknown.png`), clip: { x: e.box.x, y: e.box.y, width: e.box.width, height: e.box.height } });
     await e.ctx.close();
   });
 
-  await step(G, "antimeridian region", async () => {
+  await step(G, "antimeridian map", async () => {
     const e = await openEmbed(`v/${SLOT.slug}/?region=dateline-box${view === "flat" ? "&view=flat" : ""}`);
     await e.page.screenshot({ path: path.join(OUT, `embed-${view}-dateline.png`), clip: { x: e.box.x, y: e.box.y, width: e.box.width, height: e.box.height } });
-    check(G, "region across ±180° renders without errors", e.errors.length === 0, e.errors.join(" | "));
+    check(G, "map across ±180° renders without errors", e.errors.length === 0, e.errors.join(" | "));
     await e.ctx.close();
   });
 
@@ -302,7 +302,7 @@ for (const view of want("embed") ? ["globe", "flat"] : []) {
     check(G, "key=0 hides the legend", !(await e2.frame.evaluate(() => document.querySelector(".rkey")?.checkVisibility() ?? false)));
     await e2.ctx.close();
     const e3 = await openEmbed(q);
-    check(G, "a region without a legend shows none", !(await e3.frame.evaluate(() => document.querySelector(".rkey")?.checkVisibility() ?? false)));
+    check(G, "a map without a legend shows none", !(await e3.frame.evaluate(() => document.querySelector(".rkey")?.checkVisibility() ?? false)));
     await e3.ctx.close();
   });
 
@@ -383,16 +383,16 @@ async function mdrag(x, y, dx, dy, mods = []) {
   await page.waitForTimeout(80);
 }
 
-await step(A, "sign in and Regions tab", async () => {
+await step(A, "sign in and Maps tab", async () => {
   await page.goto(`${SITE}/admin/#regions`);
   await page.waitForSelector("#regions .rrow", { timeout: 15000 });
   await page.waitForTimeout(800);
   check(A, "shows the target branch as a tag in the strip", (await page.textContent("#branch")) === `Branch ${BRANCH}` && (await page.getAttribute("#branch", "title"))?.startsWith(`Writing to branch ${BRANCH} (not main)`) && (await page.isVisible("#strip #branch")), await page.textContent("#branch"));
-  check(A, "Regions tab selected from #regions", (await page.isVisible("#tab-regions")) && !(await page.isVisible("#tab-maps")));
+  check(A, "Maps tab selected from #regions", (await page.isVisible("#tab-regions")) && !(await page.isVisible("#tab-maps")));
   const n = await page.locator("#regions .rrow").count();
-  check(A, "lists every region", n === 6, `${n} cards`);
+  check(A, "lists every map", n === 6, `${n} cards`);
   await pickRegion(page, "old-map-region");
-  check(A, "'drawn on a different map' badge", (await page.locator('#r-inspector .rcard[data-region="old-map-region"] .badge.warn').textContent()) === "drawn on a different map" && (await page.locator('#r-tree .rrow[data-region="old-map-region"] .badge.warn').textContent()) === "different map");
+  check(A, "'drawn on a different base map' badge", (await page.locator('#r-inspector .rcard[data-region="old-map-region"] .badge.warn').textContent()) === "drawn on a different base map" && (await page.locator('#r-tree .rrow[data-region="old-map-region"] .badge.warn').textContent()) === "different base map");
   await pickRegion(page, "evil-name");
   const evil = await page.locator('[data-region="evil-name"] .rlabels').textContent();
   check(A, "hostile name shown as plain text", evil === '"><script>alert(1)</script>' && dialogs.length === 0);
@@ -411,9 +411,9 @@ await step(A, "sign in and Regions tab", async () => {
   await page.screenshot({ path: path.join(OUT, "admin-regions-tab.png"), fullPage: true });
   await page.reload();
   await page.waitForSelector("#regions .rrow", { timeout: 15000 });
-  check(A, "reload stays on the Regions tab", await page.isVisible("#tab-regions"));
+  check(A, "reload stays on the Maps tab", await page.isVisible("#tab-regions"));
   await page.click("#tab-btn-maps");
-  check(A, "Maps & slots tab still there, hash cleared", (await page.isVisible("#tab-maps")) && !page.url().includes("#regions"));
+  check(A, "Base maps tab still there, hash cleared", (await page.isVisible("#tab-maps")) && !page.url().includes("#regions"));
   await page.click("#tab-btn-regions");
 });
 
@@ -424,7 +424,7 @@ await step(A, "editor: draw and edit", async () => {
   await page.locator(".r-new-row .r-new").click();
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(500);
-  check(A, "a new region has a Name field and a random id to start with", (await page.locator('dialog.editor input[name="name"]').count()) === 1 && /^region-[a-z0-9]{6}$/.test(await ed.id()), await ed.id());
+  check(A, "a new map has a Name field and a random id to start with", (await page.locator('dialog.editor input[name="name"]').count()) === 1 && /^region-[a-z0-9]{6}$/.test(await ed.id()), await ed.id());
   check(A, "the id is read-only text, not a field", (await page.locator('dialog.editor input[name="id"]').count()) === 0);
   await page.fill('dialog.editor input[name="name"]', "Test Kingdom");
   check(A, "typing a name makes the id from it, name keeps its capitals", (await ed.id()) === "test-kingdom" && (await page.inputValue('dialog.editor input[name="name"]')) === "Test Kingdom", await ed.id());
@@ -434,7 +434,7 @@ await step(A, "editor: draw and edit", async () => {
   await page.click("dialog.editor canvas.ed-canvas", { position: { x: 5, y: 5 }, button: "middle" });
   await ed.setView(180, 0, 22);
   const startTool = await page.getAttribute("dialog.editor button.tool[aria-pressed=true]", "data-tool").catch(() => null);
-  check(A, "a new region starts on the freehand tool", startTool === "freehand", String(startTool));
+  check(A, "a new map starts on the freehand tool", startTool === "freehand", String(startTool));
   await page.click('dialog.editor [data-tool="polygon"]');
   // Polygon across the antimeridian: 172°E → 172°W.
   const pts = [[172, -6], [188, -6], [188, 6], [172, 6]];
@@ -536,7 +536,7 @@ await step(A, "editor: save", async () => {
   check(A, "save is exactly one commit", c.length === 1, c.map((x) => x.message).join(" | ") || `editor says: ${await ed.msg()}; last requests: ${mock.requests.slice(-4).join(", ")}`);
   check(A, "…on the configured branch", c[0]?.branch === BRANCH, c[0]?.branch);
   check(A, "…touching only content/regions/test-kingdom.json", JSON.stringify(c[0]?.changes) === JSON.stringify([{ path: "content/regions/test-kingdom.json", deleted: false }]), JSON.stringify(c[0]?.changes));
-  check(A, "…with the message from the brief", c[0]?.message === "Save region test-kingdom\n\nMade-with: admin-page", c[0]?.message);
+  check(A, "…with the message from the brief", c[0]?.message === "Save map test-kingdom\n\nMade-with: admin-page", c[0]?.message);
   const f = JSON.parse(mock.read(BRANCH, "content/regions/test-kingdom.json"));
   const lons = f.geometry.coordinates[0].map((p) => p[0]);
   const errs = checkGeometry(f.geometry);
@@ -587,7 +587,7 @@ await step(A, "combine", async () => {
   await page.click("#r-combine");
   await page.waitForSelector("dialog.combine-dlg[open]");
   const go = page.locator('dialog.combine-dlg [data-action="combine"]');
-  check(A, "combine is disabled until two regions are ticked", await go.isDisabled());
+  check(A, "combine is disabled until two maps are ticked", await go.isDisabled());
   await page.check('dialog.combine-dlg input[value="test-kingdom"]');
   await page.check('dialog.combine-dlg input[value="test-kingdom-copy"]');
   await page.screenshot({ path: path.join(OUT, "combine-dialog.png") });
@@ -595,7 +595,7 @@ await step(A, "combine", async () => {
   await page.check('dialog.combine-dlg input[value="old-map-region"]');
   const bases = await page.locator('dialog.combine-dlg input[name="combine-base"]').count();
   const warnText = (await page.locator("dialog.combine-dlg .combine-base p.warn").textContent().catch(() => "")) ?? "";
-  check(A, "combine warns about different base maps and offers a choice", bases === 2 && /different maps/.test(warnText), `${bases} bases; ${warnText}`);
+  check(A, "combine warns about different base maps and offers a choice", bases === 2 && /different base maps/.test(warnText), `${bases} bases; ${warnText}`);
   await page.screenshot({ path: path.join(OUT, "combine-different-maps.png") });
   await page.uncheck('dialog.combine-dlg input[value="old-map-region"]');
   // The selector searches and sorts like the Regions list, and ticks survive it.
@@ -613,7 +613,7 @@ await step(A, "combine", async () => {
   check(A, "combine suggests a name from the sources and a free id from it", nm === "Test Kingdom + Test Kingdom (copy)" && id === "test-kingdom-test-kingdom-copy", `${nm} / ${id}`);
   await go.click();
   await page.waitForSelector("dialog.editor[open]");
-  check(A, "combine opens the editor on the new region", (await ed.id()) === id, await ed.id());
+  check(A, "combine opens the editor on the new map", (await ed.id()) === id, await ed.id());
   await page.click("dialog.editor .ed-save");
   await waitCommits(n);
   const c = commitsSince(n);
@@ -623,7 +623,7 @@ await step(A, "combine", async () => {
   const parts = (g) => (g.type === "Polygon" ? 1 : g.coordinates.length);
   check(
     A,
-    "combine: one commit adding the new region with every part; originals untouched",
+    "combine: one commit adding the new map with every part; originals untouched",
     c.length === 1 && JSON.stringify(c[0].changes) === JSON.stringify([{ path: `content/regions/${id}.json`, deleted: false }]) && f && parts(f.geometry) === parts(src[0].geometry) + parts(src[1].geometry) && JSON.stringify(after) === JSON.stringify(before) && checkGeometry(f.geometry).length === 0,
     c.map((x) => x.message).join(" | "),
   );
@@ -638,7 +638,7 @@ await step(A, "delete", async () => {
   await page.click('[data-region="test-kingdom-copy"] [data-action="more"]');
   await pickRegion(page, "test-kingdom-copy");
   await page.click('[data-region="test-kingdom-copy"] [data-action="delete"]');
-  const btn = page.locator('dialog.small-dlg button:has-text("Delete region")');
+  const btn = page.locator('dialog.small-dlg button:has-text("Delete map")');
   check(A, "delete is disabled until the id is typed", await btn.isDisabled());
   const warning = await page.textContent("dialog.small-dlg .dlg-body p.error");
   await page.fill("dialog.small-dlg input", "test-kingdom-copy");
@@ -679,8 +679,8 @@ await step(A, "version history and restore", async () => {
   await waitCommits(n);
   const c = commitsSince(n);
   const back = JSON.parse(mock.read(BRANCH, p));
-  check(A, "restore is one commit that brings the old shape back", c.length === 1 && /^Restore region test-kingdom/.test(c[0].message) && JSON.stringify(back.geometry) === JSON.stringify(original.geometry), c.map((x) => x.message).join(" | "));
-  check(A, "restore keeps who created the region", JSON.stringify(back.properties.createdBy) === JSON.stringify(original.properties.createdBy), JSON.stringify(back.properties.createdBy));
+  check(A, "restore is one commit that brings the old shape back", c.length === 1 && /^Restore map test-kingdom/.test(c[0].message) && JSON.stringify(back.geometry) === JSON.stringify(original.geometry), c.map((x) => x.message).join(" | "));
+  check(A, "restore keeps who created the map", JSON.stringify(back.properties.createdBy) === JSON.stringify(original.properties.createdBy), JSON.stringify(back.properties.createdBy));
 });
 
 await step(A, "conflict detection", async () => {
@@ -705,7 +705,7 @@ await step(A, "conflict detection", async () => {
   await page.waitForTimeout(400);
   check(A, "reload brings in the newer version (the name changed elsewhere shows in the Name field)", (await page.inputValue('dialog.editor input[name="name"]')) === "Changed elsewhere", await page.inputValue('dialog.editor input[name="name"]'));
   // Centre on region sits on the globe minimap (any tab).
-  check(A, "Centre on region is on the minimap, named", (await page.getAttribute('dialog.editor .ed-mini [data-act="centre"]', "aria-label")) === "Centre on region");
+  check(A, "Centre on map is on the minimap, named", (await page.getAttribute('dialog.editor .ed-mini [data-act="centre"]', "aria-label")) === "Centre on map");
   await page.click('dialog.editor .ed-mini [data-act="centre"]');
   await page.click("dialog.editor .pv-head button.ghost");
   await page.waitForTimeout(200);
@@ -755,7 +755,7 @@ await step(A, "editor: colours and legend", async () => {
   await openFolderMore(page, 0);
   await page.click('dialog.editor .ed-folder[data-key="0"] [data-act="key-remove"]');
   pn = await panel();
-  check(A, "removing a colour sends its parts back to the region colour and keeps the rest", pn.keys.length === 2 && JSON.stringify(pn.parts) === '["1","-1","0"]', JSON.stringify(pn));
+  check(A, "removing a colour sends its parts back to the map colour and keeps the rest", pn.keys.length === 2 && JSON.stringify(pn.parts) === '["1","-1","0"]', JSON.stringify(pn));
   await page.screenshot({ path: path.join(OUT, "editor-legend.png") });
   await page.click("dialog.editor canvas.ed-canvas", { position: { x: 3, y: 3 }, button: "middle" });
   await page.keyboard.press("Control+z");
@@ -776,7 +776,7 @@ await step(A, "editor: colours and legend", async () => {
   await page.waitForTimeout(300);
   await pickRegion(page, "provinces");
   const meta = await page.locator('[data-region="provinces"] .rinfo .muted.small', { hasText: "vertices" }).first().textContent();
-  check(A, "region card counts the colours", /3 colours/.test(meta), meta);
+  check(A, "map card counts the colours", /3 colours/.test(meta), meta);
 });
 
 await step(A, "editor speed at 2,000 vertices", async () => {
@@ -859,7 +859,7 @@ await step(A, "preview and embed code", async () => {
   await pickRegion(page, "landmark-disc");
   const want = await page.textContent('[data-region="landmark-disc"] .rlabels');
   const got = await pf().evaluate(() => document.querySelector(".rlabel")?.textContent);
-  check(A, "Preview: globe/flat switch shows the region embed", got === want, `${got}`);
+  check(A, "Preview: globe/flat switch shows the map embed", got === want, `${got}`);
   await page.click("dialog.rpreview .pv-head button");
 
   await pickRegion(page, "evil-name");
@@ -882,7 +882,7 @@ await step(A, "security and branch", async () => {
   check(A, "admin CSP: no violations while using the editor", csp.length === 0 && !errors.some((e) => /Content Security Policy/i.test(e)), csp.join(" | ") || "none");
   check(A, "session only sent to the admin API", leaks.length === 0, leaks.join(", ") || "ok");
   check(A, "no page errors in the admin page", errors.length === 0, errors.join(" | ") || "none");
-  check(A, "no alert() from region data", dialogs.length === 0, dialogs.join(" | ") || "none");
+  check(A, "no alert() from map data", dialogs.length === 0, dialogs.join(" | ") || "none");
   check(A, "nothing written to main", mock.refs.get("main") === mainAtStart && mock.log.every((c) => c.branch === BRANCH), `${mock.log.length} commits, all on ${BRANCH}`);
   check(A, "each action was one commit", mock.log.length === n0 + 6, mock.log.map((c) => c.message).join(" | "));
 });

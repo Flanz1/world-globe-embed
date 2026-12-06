@@ -124,7 +124,7 @@ function mapOptions(select: HTMLSelectElement, selected?: string): void {
 
 /* ── Rendering ── */
 
-/** "Used by inara, aerthos" / "Not in a slot": which slots show this map. */
+/** "Used by inara, aerthos" / "Not in a slot": which slots show this base map. */
 function usedBy(id: string): string {
   const on = Object.entries(slots.slots)
     .filter(([, sl]) => sl.map === id)
@@ -147,28 +147,28 @@ function renderMaps(): void {
               "div",
               { className: "map-foot" },
               h("button", { type: "button", className: "ghost", textContent: "Preview", onclick: () => openPreview({ maps, mapId: m.id }) }),
-              can("maps") ? h("button", { type: "button", className: "ghost", textContent: "Rename…", title: "Change the name shown for this map. Its id and the slots that use it stay the same", dataset: { action: "rename-map", map: m.id }, onclick: () => renameMap(m) }) : null,
+              can("maps") ? h("button", { type: "button", className: "ghost", textContent: "Rename…", title: "Change the name shown for this base map. Its id and the slots that use it stay the same", dataset: { action: "rename-map", map: m.id }, onclick: () => renameMap(m) }) : null,
               h("span", { className: "muted small", textContent: usedBy(m.id) }),
             ),
           ),
         )
-      : [h("p", { className: "muted", textContent: "No maps yet." })]),
+      : [h("p", { className: "muted", textContent: "No base maps yet." })]),
   );
   document.querySelectorAll<HTMLSelectElement>("select.map-select").forEach((s) => mapOptions(s, s.value));
 }
 
-/** Renames a map's display name only: its id, files and the slots that show it stay as they are. */
+/** Renames a base map's display name only: its id, files and the slots that show it stay as they are. */
 function renameMap(m: MapMeta): void {
   nameDialog({
-    title: "Rename map",
+    title: "Rename base map",
     label: "Name",
     initial: m.name,
     max: 120,
-    note: `Only the name changes. The id (${m.id}) and the slots that show this map stay the same.`,
+    note: `Only the name changes. The id (${m.id}) and the slots that show this base map stay the same.`,
     then: (name) => {
       const path = `content/maps/${m.id}.json`;
-      void act(`Renaming map ${m.id}…`, () =>
-        gh!.commit(`Rename map ${m.id} to "${name}"`, async () => {
+      void act(`Renaming base map ${m.id}…`, () =>
+        gh!.commit(`Rename base map ${m.id} to "${name}"`, async () => {
           const fresh = JSON.parse(await gh!.readText(path)) as MapMeta;
           return [{ path, content: `${JSON.stringify({ ...fresh, name }, null, 2)}\n` }];
         }),
@@ -183,10 +183,10 @@ function renderSlots(): void {
     ...entries.map(([slug, slot]) => {
       const current = maps.find((m) => m.id === slot.map);
       const title = slot.title ?? current?.name ?? slug;
-      const select = h("select", { className: "map-select", ariaLabel: `Map for ${slug}` });
+      const select = h("select", { className: "map-select", ariaLabel: `Base map for ${slug}` });
       mapOptions(select, slot.map);
       let img = thumb(current);
-      const save = h("button", { type: "button", textContent: "Switch map", disabled: true, title: "Pick a different map first" });
+      const save = h("button", { type: "button", textContent: "Switch base map", disabled: true, title: "Pick a different base map first" });
       const copy = h("button", { type: "button", className: "ghost", textContent: "Copy embed code" });
       const preview = h("button", { type: "button", className: "ghost", textContent: "Preview" });
       preview.addEventListener("click", () =>
@@ -208,7 +208,7 @@ function renderSlots(): void {
               sameTimeline(patch.timeline, slot.timeline);
             if (unchanged) return setStatus("Nothing changed.");
             void act(`Saving ${slug}…`, () =>
-              gh!.commit(`Update slot "${slug}": map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline ${patch.timeline.start} to ${patch.timeline.end}` : ""}`, async () => [
+              gh!.commit(`Update slot "${slug}": base map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline ${patch.timeline.start} to ${patch.timeline.end}` : ""}`, async () => [
                 await slotsChange((s) => {
                   const cur = s.slots[slug];
                   if (!cur) throw new Error(`Slot "${slug}" no longer exists.`);
@@ -234,7 +234,7 @@ function renderSlots(): void {
       );
       select.addEventListener("change", () => {
         save.disabled = select.value === slot.map;
-        save.title = save.disabled ? "Pick a different map first" : "";
+        save.title = save.disabled ? "Pick a different base map first" : "";
         const next = thumb(maps.find((m) => m.id === select.value));
         img.replaceWith(next);
         img = next;
@@ -243,8 +243,8 @@ function renderSlots(): void {
         const target = select.value;
         const was = slot.map;
         void optimistic({
-          label: `Show map "${target}" in slot "${slug}"`,
-          check: () => (maps.some((m) => m.id === target) ? refusal({ path: "content/slots.json", before: null, after: null }) : `The map "${target}" no longer exists.`),
+          label: `Show base map "${target}" in slot "${slug}"`,
+          check: () => (maps.some((m) => m.id === target) ? refusal({ path: "content/slots.json", before: null, after: null }) : `The base map "${target}" no longer exists.`),
           apply: () => {
             slots.slots[slug].map = target;
             return was;
@@ -254,7 +254,7 @@ function renderSlots(): void {
           },
           render: () => (renderSlots(), renderMaps()),
           commit: () =>
-            gh!.commit(`Show map "${target}" in slot "${slug}"`, async () => [
+            gh!.commit(`Show base map "${target}" in slot "${slug}"`, async () => [
               await slotsChange((s) => {
                 if (!s.slots[slug]) throw new Error(`Slot "${slug}" no longer exists.`);
                 s.slots[slug].map = target;
@@ -288,8 +288,8 @@ function renderSlots(): void {
             { className: "actions" },
             preview,
             copy,
-            // Opt-in: only from here, never prompted when a map changes.
-            canWarp() ? moreMenu(`More actions for ${slug}`, [item("Warp regions…", () => openWarp({ gh: () => gh!, maps: () => maps, afterCommit }, slug, slots.slots[slug] ?? slot), "", "Move this slot's regions and pins onto a redrawn map by matching points")], { data: { region: slug } }) : null,
+            // Opt-in: only from here, never prompted when a base map changes.
+            canWarp() ? moreMenu(`More actions for ${slug}`, [item("Warp maps…", () => openWarp({ gh: () => gh!, maps: () => maps, afterCommit }, slug, slots.slots[slug] ?? slot), "", "Move this slot's maps (borders, pins and routes) onto a redrawn base map by matching points")], { data: { region: slug } }) : null,
           ),
         ),
       );
@@ -527,10 +527,10 @@ function wireUpload(): void {
     const id = idInput.value.trim();
     const slot = (form.elements.namedItem("slot") as HTMLSelectElement).value;
     if (!file) return;
-    if (!SLUG.test(id)) return fieldError("#upload-info", "Map id: lowercase letters, digits and dashes only.");
+    if (!SLUG.test(id)) return fieldError("#upload-info", "Base map id: lowercase letters, digits and dashes only.");
     fieldError("#upload-info", null);
     const replacing = maps.some((m) => m.id === id);
-    if (replacing && !confirm(`A map called "${id}" already exists. Replace its image?`)) return;
+    if (replacing && !confirm(`A base map called "${id}" already exists. Replace its image?`)) return;
     void act("Preparing image…", async () => {
       const bar = $<HTMLProgressElement>("#upload-progress");
       const info = $("#upload-info");
@@ -566,7 +566,7 @@ function wireUpload(): void {
           changes.push({ path: `${name}.parts.json`, content: JSON.stringify({ parts, bytes: size, sha256 }, null, 2) + "\n" });
         }
         step("Saving the commit…", 1);
-        const msg = slot ? `Upload map "${id}" and show it in slot "${slot}"` : `Upload map "${id}"`;
+        const msg = slot ? `Upload base map "${id}" and show it in slot "${slot}"` : `Upload base map "${id}"`;
         const sha = await gh!.commit(msg, async () => {
           const all = [...changes];
           if (slot)
@@ -605,7 +605,7 @@ function wireNewSlot(): void {
     // The strip shows the save; a failure shows in the banner.
     openForms.get("#new-slot")?.();
     void act(`Adding slot ${slug}…`, async () => {
-      const sha = await gh!.commit(`Add slot "${slug}" showing map "${map}"`, async () => [
+      const sha = await gh!.commit(`Add slot "${slug}" showing base map "${map}"`, async () => [
         await slotsChange((s) => {
           if (s.slots[slug]) throw new Error(`Slot "${slug}" already exists.`);
           const slot: Slot = { map, ...(title ? { title } : {}) };
@@ -622,7 +622,7 @@ function wireNewSlot(): void {
 
 const TABS = ["maps", "regions", "health", "users"] as const;
 type Tab = (typeof TABS)[number];
-/** The tabs this person may open: Maps & slots and Users need their own permission. */
+/** The tabs this person may open: Base maps & slots and Users need their own permission. */
 const allowedTabs = (): Tab[] => TABS.filter((t) => t === "regions" || t === "health" || (t === "maps" ? can("maps") : can("users")));
 
 function showTab(name: Tab): void {
@@ -641,7 +641,7 @@ function showTab(name: Tab): void {
   if (name === "users") void loadUsers();
 }
 
-// #pins is where the Pins tab was: pins are on their maps now, in the Regions tab.
+// #pins is where the Pins tab was: pins are on their maps now, in the Maps tab.
 const tabFromHash = (): Tab => (location.hash === "#pins" ? "regions" : (TABS.find((t) => location.hash === `#${t}`) ?? "maps"));
 
 function wireTabs(): void {

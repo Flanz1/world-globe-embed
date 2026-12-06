@@ -10,6 +10,14 @@ describe("activity feed", () => {
     expect(parseMessage("Delete region old")).toMatchObject({ verb: "deleted", regions: ["old"] });
     expect(parseMessage("Transfer region r to ann")).toMatchObject({ verb: "handed over", regions: ["r"], tail: " to ann" });
   });
+  it("reads the same messages written with \"map\"; the old ones with \"region\" still work", () => {
+    expect(parseMessage("Save map margun")).toMatchObject({ verb: "saved", regions: ["margun"], tail: "" });
+    expect(parseMessage("Save maps a, b, c and 4 more")).toMatchObject({ verb: "saved", regions: ["a", "b", "c"], tail: " and 4 more" });
+    expect(parseMessage("Move map margun to category Nirydian Religions")).toMatchObject({ verb: "moved", regions: ["margun"], tail: " to category Nirydian Religions" });
+    expect(parseMessage("Move map x out of its category")).toMatchObject({ verb: "moved", regions: ["x"] });
+    expect(parseMessage("Delete map old")).toMatchObject({ verb: "deleted", regions: ["old"] });
+    expect(parseMessage("Transfer map r to ann")).toMatchObject({ verb: "handed over", regions: ["r"], tail: " to ann" });
+  });
   it("shows other commits as they are", () => {
     expect(parseMessage('Add slot "x" showing map "y"\n\nbody')).toMatchObject({ verb: "", raw: 'Add slot "x" showing map "y"' });
   });

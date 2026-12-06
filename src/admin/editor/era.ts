@@ -24,7 +24,7 @@ export interface EraPanel {
  */
 export function eraPanel(initial: Dated & { eraOf?: string }, o: { id: () => string; onDates: (d: Dated) => void; newEra: () => void; why: () => string }): EraPanel {
   const dates = datesFields(initial, {
-    what: "the region",
+    what: "the map",
     onInput: () => {
       if (!dates.problem()) o.onDates(dates.read());
     },
@@ -40,7 +40,7 @@ export function eraPanel(initial: Dated & { eraOf?: string }, o: { id: () => str
   const show = (p: Dated & { eraOf?: string }) => {
     const why = o.why();
     btn.disabled = !!why;
-    btn.title = why || "End this region in a year and start a copy of it then, to redraw its borders for the next period";
+    btn.title = why || "End this map in a year and start a copy of it then, to redraw its borders for the next period";
     info.textContent = p.eraOf ? `A later era of "${p.eraOf}". Embeds of any era of the group show the one of the year chosen.` : "";
     info.hidden = !p.eraOf;
   };
@@ -76,7 +76,7 @@ export function askNewEra(o: { id: string; base: string; dates: Dated; taken: Re
       else if (isYear(o.dates.from) && y <= o.dates.from) why = `The new era has to start after this one does (${formatYear(o.dates.from)}).`;
       else if (isYear(o.dates.to) && y >= o.dates.to) why = `The new era has to start before this one ends (${formatYear(o.dates.to)}).`;
       else if (!REGION_ID.test(id)) why = "The id can only use lowercase letters, digits and dashes.";
-      else if (id === o.id || o.taken.has(id)) why = `There's already a region called "${id}".`;
+      else if (id === o.id || o.taken.has(id)) why = `There's already a map called "${id}".`;
       err.textContent = why;
       go.disabled = !isYear(y) || !!why;
     };
@@ -98,7 +98,7 @@ export function askNewEra(o: { id: string; base: string; dates: Dated; taken: Re
     });
     const range = rangeText(o.dates);
     m.body.append(
-      h("p", { textContent: `"${o.id}"${range ? ` (${range})` : ""} will end in that year, and a copy of it, a new region, starts then. Redraw the copy's borders for the new period. Both are saved in one commit.` }),
+      h("p", { textContent: `"${o.id}"${range ? ` (${range})` : ""} will end in that year, and a copy of it, a new map, starts then. Redraw the copy's borders for the new period. Both are saved in one commit.` }),
       h("label", {}, "Year the new era starts", year),
       h("label", {}, "Id of the new era (permanent, used in embed addresses)", idIn),
       err,

@@ -188,7 +188,7 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
         "form",
         { className: "ed-pin-form" },
         h("div", { className: "ed-pin-head" }, h("strong", { textContent: "New comment" })),
-        h("div", { className: "ed-pin-body" }, h("label", {}, "Comment", ta), count, h("p", { className: "muted small", textContent: `${at[1].toFixed(2)}° lat, ${at[0].toFixed(2)}° lon · the region's editors will see it` }), err),
+        h("div", { className: "ed-pin-body" }, h("label", {}, "Comment", ta), count, h("p", { className: "muted small", textContent: `${at[1].toFixed(2)}° lat, ${at[0].toFixed(2)}° lon · the map's editors will see it` }), err),
         h("div", { className: "ed-pin-foot" }, h("span", { className: "grow" }), h("button", { type: "button", className: "ghost", textContent: "Cancel", dataset: { act: "comment-close" }, onclick: () => void okToLeave().then((go) => go && close()) }), post),
       );
       form.addEventListener("submit", (e) => {

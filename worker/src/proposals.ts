@@ -152,15 +152,15 @@ export async function getProposal(c: ProposalCtx, id: string): Promise<Proposal>
 
 /** Sends (or replaces) the signed-in person's suggestion for a region. */
 export async function propose(c: ProposalCtx, body: { region?: unknown; feature?: unknown; note?: unknown }, rawLength: number): Promise<ProposalSummary> {
-  if (!c.actor.owner && !c.actor.permissions.has("regions")) throw new StoreError(403, "You don't have permission to suggest changes (it needs \"Create regions\").");
-  if (typeof body.region !== "string" || !REGION.test(body.region)) throw new StoreError(400, "Bad region id.");
+  if (!c.actor.owner && !c.actor.permissions.has("regions")) throw new StoreError(403, "You don't have permission to suggest changes (it needs \"Create maps\").");
+  if (typeof body.region !== "string" || !REGION.test(body.region)) throw new StoreError(400, "Bad map id.");
   if (rawLength > MAX_PROPOSAL_BYTES) throw new StoreError(413, "That suggestion is too big.");
   const f = body.feature as { id?: unknown } | null;
-  if (!f || typeof f !== "object" || f.id !== body.region) throw new StoreError(422, `The suggested region must have the id "${body.region}".`);
+  if (!f || typeof f !== "object" || f.id !== body.region) throw new StoreError(422, `The suggested map must have the id "${body.region}".`);
   const bad = c.schemaProblem(f);
-  if (bad) throw new StoreError(422, `The suggestion doesn't match the region schema: ${bad}`);
+  if (bad) throw new StoreError(422, `The suggestion doesn't match the map schema: ${bad}`);
   const cur = await c.region(body.region);
-  if (!cur) throw new StoreError(404, `There's no region "${body.region}" to suggest changes to.`);
+  if (!cur) throw new StoreError(404, `There's no map "${body.region}" to suggest changes to.`);
   const id = `${body.region}~${c.actor.id}`;
   const { keys } = await store(c).list({ prefix: "p:", limit: 1000 });
   const mine = keys.map((k) => k.metadata as ProposalSummary | undefined).filter((s) => s && s.by?.id === c.actor.id && s.status === "pending" && s.id !== id);

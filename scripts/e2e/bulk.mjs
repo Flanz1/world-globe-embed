@@ -53,13 +53,13 @@ const cats = () => onBranch("content/categories.json")?.categories ?? [];
 try {
   const owner = await adminPage("Flanz1");
   const { page } = owner;
-  check("no checkboxes or bar before 'Select regions'", (await page.locator("input.bulk-box").count()) === 0 && (await page.locator(".bulk-bar:not([hidden])").isHidden()));
+  check("no checkboxes or bar before 'Select maps'", (await page.locator("input.bulk-box").count()) === 0 && (await page.locator(".bulk-bar:not([hidden])").isHidden()));
   await page.click("#r-select");
   check("the button is pressed and the bar shows", (await page.getAttribute("#r-select", "aria-pressed")) === "true" && (await page.locator(".bulk-bar:not([hidden])").isVisible()));
   check("with nothing ticked every action is disabled", (await page.locator('.bulk-bar:not([hidden]) [data-action="bulk-move"]').isDisabled()) && (await page.locator('.bulk-bar:not([hidden]) [data-action="bulk-delete"]').isDisabled()));
   await tick(page, A);
   await tick(page, B);
-  check("the bar counts the ticked regions", (await page.locator(".bulk-bar:not([hidden]) .bulk-count").textContent()) === "2 selected");
+  check("the bar counts the ticked maps", (await page.locator(".bulk-bar:not([hidden]) .bulk-count").textContent()) === "2 selected");
   await page.screenshot({ path: path.join(OUT, "selected.png") });
 
   let n = mock.log.length;
@@ -82,14 +82,14 @@ try {
   await ann.page.click("#r-select");
   await tick(ann.page, A);
   const why = await ann.page.locator('.bulk-bar:not([hidden]) [data-action="bulk-colour"]').getAttribute("title");
-  check("a contributor can't recolour the owner's region: disabled, with the reason", (await ann.page.locator('.bulk-bar:not([hidden]) [data-action="bulk-colour"]').isDisabled()) && /can't change the colour/.test(why ?? ""), why);
+  check("a contributor can't recolour the owner's map: disabled, with the reason", (await ann.page.locator('.bulk-bar:not([hidden]) [data-action="bulk-colour"]').isDisabled()) && /can't change the colour/.test(why ?? ""), why);
   check("…or delete it", (await ann.page.locator('.bulk-bar:not([hidden]) [data-action="bulk-delete"]').isDisabled()) && /can't delete/.test((await ann.page.locator('.bulk-bar:not([hidden]) [data-action="bulk-delete"]').getAttribute("title")) ?? ""));
   check("no errors in the contributor's page", ann.errors.length === 0, ann.errors.join(" | "));
   await ann.ctx.close();
 
   n = mock.log.length;
   await page.click('.bulk-bar:not([hidden]) [data-action="bulk-delete"]');
-  check("the delete dialog lists the regions and the trash", /landmark-disc/.test(await page.locator("dialog[open]").textContent()) && /Recently deleted/.test(await page.locator("dialog[open]").textContent()));
+  check("the delete dialog lists the maps and the trash", /landmark-disc/.test(await page.locator("dialog[open]").textContent()) && /Recently deleted/.test(await page.locator("dialog[open]").textContent()));
   await page.screenshot({ path: path.join(OUT, "delete-dialog.png") });
   await page.click('dialog [data-action="confirm-bulk-delete"]');
   await waitCommit(page, n);

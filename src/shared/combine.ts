@@ -94,7 +94,7 @@ function freeLabel(label: string, used: Set<string>): string {
 export function combineRegions(sources: readonly RegionFeature[], target: { id: string; base: RegionBase }, minSources = 2, names?: LinkedNames): CombineResult {
   const errors: string[] = [];
   const notes: string[] = [];
-  if (sources.length < minSources || !sources.length) return { feature: null, errors: ["Pick at least two regions to combine."], notes };
+  if (sources.length < minSources || !sources.length) return { feature: null, errors: ["Pick at least two maps to combine."], notes };
 
   const first = sources[0].properties;
   const colour = safeColour(first.color, "#c0392b");
@@ -106,7 +106,7 @@ export function combineRegions(sources: readonly RegionFeature[], target: { id: 
     const same = legend.findIndex((e) => e.label === l && e.color === color);
     if (same >= 0) return same;
     const free = freeLabel(l, used);
-    if (free !== l) notes.push(`Legend entry "${l}" from ${from} was renamed "${free}" (another region uses that label for a different colour).`);
+    if (free !== l) notes.push(`Legend entry "${l}" from ${from} was renamed "${free}" (another map uses that label for a different colour).`);
     used.add(free);
     legend.push({ label: free, color });
     return legend.length - 1;
@@ -148,11 +148,11 @@ export function combineRegions(sources: readonly RegionFeature[], target: { id: 
   }
 
   if (legend.length > LEGEND_MAX)
-    errors.push(`Together these regions use ${legend.length} legend colours; a region can have at most ${LEGEND_MAX}. Combine fewer regions, or merge some colours first.`);
-  if (polygons.length > PARTS_MAX) errors.push(`Together these regions have ${polygons.length} parts; a region can have at most ${PARTS_MAX}.`);
+    errors.push(`Together these maps use ${legend.length} legend colours; a map can have at most ${LEGEND_MAX}. Combine fewer maps, or merge some colours first.`);
+  if (polygons.length > PARTS_MAX) errors.push(`Together these maps have ${polygons.length} parts; a map can have at most ${PARTS_MAX}.`);
   const geometry: RegionGeometry = polygons.length === 1 ? { type: "Polygon", coordinates: polygons[0] } : { type: "MultiPolygon", coordinates: polygons };
   const vertices = vertexCount(geometry);
-  if (vertices > MAX_VERTICES) errors.push(`Together these regions have ${vertices} vertices; a region can have at most ${MAX_VERTICES.toLocaleString("en")}. Leave some of them out.`);
+  if (vertices > MAX_VERTICES) errors.push(`Together these maps have ${vertices} vertices; a map can have at most ${MAX_VERTICES.toLocaleString("en")}. Leave some of them out.`);
 
   const others = regionBases(sources).filter((b) => baseKey(b) !== baseKey(target.base));
   for (const b of others)
@@ -163,7 +163,7 @@ export function combineRegions(sources: readonly RegionFeature[], target: { id: 
     );
   if (errors.length) return { feature: null, errors, notes };
   if (new Set(sources.map((f) => f.properties.label ?? true)).size > 1)
-    notes.push("Some of these regions hide their labels and some show them; the combined region shows them (untick \"Show part labels in embed\" in the editor to hide them).");
+    notes.push("Some of these maps hide their labels and some show them; the combined map shows them (untick \"Show part labels in embed\" in the editor to hide them).");
 
   const desc = sources.map((f) => f.properties.description?.trim()).find((d) => d);
   const legendTitle = (names?.legendTitle !== undefined ? names.legendTitle.trim() : sources.map((f) => f.properties.legendTitle?.trim()).find((t) => t)) ?? "";

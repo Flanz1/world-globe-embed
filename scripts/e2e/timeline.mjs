@@ -109,11 +109,11 @@ const setYear = async (page, y) => {
 };
 
 const STACK = [90, -60, 120, -30];
-await step(V, "flat stack: start year, slider, regions, pins", async () => {
+await step(V, "flat stack: start year, slider, maps, pins", async () => {
   const { ctx, page, errors } = await embed("regions=realm-a,realm-b&pins=1&view=flat");
   check(V, "the slider shows with the slot's start year and era label", (await page.locator(".wtl").isVisible()) && (await readout(page)) === "1100 AR", await readout(page));
   check(V, "the slider spans the slot timeline, step 1", (await page.locator(".wtl input").getAttribute("min")) === "1000" && (await page.locator(".wtl input").getAttribute("max")) === "1500" && (await page.locator(".wtl input").getAttribute("step")) === "1");
-  check(V, "a tick at each change year (1150 pins, 1200 regions)", (await page.locator(".wtl-ticks i").count()) === 2, String(await page.locator(".wtl-ticks i").count()));
+  check(V, "a tick at each change year (1150 pins, 1200 maps)", (await page.locator(".wtl-ticks i").count()) === 2, String(await page.locator(".wtl-ticks i").count()));
   check(V, "at 1100 only realm-a is painted", near(await flatPixel(page, STACK, 117, -45), "#00e5ff") && !near(await flatPixel(page, STACK, 93, -45), "#ff9100"), `${await flatPixel(page, STACK, 117, -45)} / ${await flatPixel(page, STACK, 93, -45)}`);
   check(V, "…only its layer switch is listed", JSON.stringify(await layerNames(page)) === JSON.stringify(["Realm A"]), (await layerNames(page)).join(","));
   check(V, "…and only the pins of 1100 (and the undated one)", (await pinShown(page, "Old Fort")) && !(await pinShown(page, "New Fort")) && (await pinShown(page, "Ever Well")));
@@ -181,7 +181,7 @@ await step(V, "globe stack", async () => {
 });
 
 const KINGDOM = [-30, -20, -10, 0];
-await step(E, "a region with eras swaps its outline", async () => {
+await step(E, "a map with eras swaps its outline", async () => {
   const { ctx, page, errors, requests } = await embed("region=kingdom&view=flat");
   const fetched = (id) => requests.filter((u) => u.endsWith(`/regions/${id}.json`)).length;
   check(E, "at 1100 the first era is shown", near(await flatPixel(page, KINGDOM, -20, -10), "#00c853") && !near(await flatPixel(page, KINGDOM, -35, -10), "#d500f9"));
@@ -218,7 +218,7 @@ await step(A, "New era from year… in the editor", async () => {
   const D = "dialog.editor";
   await page.goto(`${SITE}/admin/#regions`);
   await page.waitForSelector('#regions .rrow[data-region="duchy"]', { timeout: 15000 });
-  check(A, "the list shows a region's years", ((await page.locator('#r-tree .rrow[data-region="realm-a"] .rdates').textContent()) ?? "").includes("1000"));
+  check(A, "the list shows a map's years", ((await page.locator('#r-tree .rrow[data-region="realm-a"] .rdates').textContent()) ?? "").includes("1000"));
   check(A, "…and lists an era right under its base, indented", (await page.locator('#r-tree .rrow[data-region="kingdom"] + .rrow[data-region="kingdom-1300"][data-era-of="kingdom"]').count()) === 1);
   await pickRegion(page, "duchy");
   await page.locator('[data-region="duchy"] [data-action="edit"]').click();
@@ -226,7 +226,7 @@ await step(A, "New era from year… in the editor", async () => {
   await page.waitForTimeout(500);
   await edTab(page, "region");
   const from = page.locator(`${D} [data-dates] input[name="from"]`);
-  check(A, "the Dates fields show the region's years", (await from.inputValue()) === "1000");
+  check(A, "the Dates fields show the map's years", (await from.inputValue()) === "1000");
   await page.locator(`${D} [data-dates] input[name="to"]`).fill("900");
   check(A, "an end before the start is refused next to the fields", ((await page.locator(`${D} [data-dates] .dates-error`).first().textContent()) ?? "").length > 0);
   await page.locator(`${D} [data-dates] input[name="to"]`).fill("");
@@ -247,9 +247,9 @@ await step(A, "New era from year… in the editor", async () => {
   check(A, "one commit writes both files", c.length === 1 && JSON.stringify(paths) === JSON.stringify(["content/regions/duchy-1250.json", "content/regions/duchy.json"]), JSON.stringify(paths));
   const cur = JSON.parse(mock.read(BRANCH, "content/regions/duchy.json"));
   const next = JSON.parse(mock.read(BRANCH, "content/regions/duchy-1250.json"));
-  check(A, "the open region now ends in 1250", cur.properties.from === 1000 && cur.properties.to === 1250 && !cur.properties.eraOf, JSON.stringify({ from: cur.properties.from, to: cur.properties.to }));
+  check(A, "the open map now ends in 1250", cur.properties.from === 1000 && cur.properties.to === 1250 && !cur.properties.eraOf, JSON.stringify({ from: cur.properties.from, to: cur.properties.to }));
   check(A, "the copy starts in 1250, is an era of the base, with the same outline", next.id === "duchy-1250" && next.properties.from === 1250 && next.properties.to === undefined && next.properties.eraOf === "duchy" && JSON.stringify(next.geometry) === JSON.stringify(cur.geometry), JSON.stringify({ from: next.properties.from, eraOf: next.properties.eraOf }));
-  check(A, "the copy is a new region of whoever made it", !!next.properties.createdBy?.login && next.properties.created === next.properties.updated);
+  check(A, "the copy is a new map of whoever made it", !!next.properties.createdBy?.login && next.properties.created === next.properties.updated);
   check(A, "the Dates field shows the new end", (await page.locator(`${D} [data-dates] input[name="to"]`).inputValue()) === "1250");
   await page.click(`${D} .ed-close, ${D} button:has-text("Close")`).catch(() => {});
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | ") || "none");

@@ -91,7 +91,7 @@ const lum = (css) => {
 
 /* ═════════════ 1. Flat ═════════════ */
 const F = "flat";
-await step(F, "region embeds show it, with the region on the disc", async () => {
+await step(F, "map embeds show it, with the map on the disc", async () => {
   const { ctx, page, errors } = await open({}, "region=landmark-disc&view=flat");
   await drawn(page);
   const i = await info(page);
@@ -100,9 +100,9 @@ await step(F, "region embeds show it, with the region on the disc", async () => 
   check(F, "a picture with a label, not read as buttons", i.role === "img" && /Locator/i.test(i.label) && i.tab === null && i.pe === "none", `${i.role} ${i.label}`);
   const mid = await px(page, 0.5, 0.5);
   check(F, "the disc is drawn (opaque in the middle, clear in the corner)", mid[3] === 255 && (await px(page, 0.02, 0.02))[3] === 0, mid.join());
-  check(F, "the region's colour is on it (cyan)", mid[1] - mid[0] > 30 && mid[2] - mid[0] > 30, mid.join());
+  check(F, "the map's colour is on it (cyan)", mid[1] - mid[0] > 30 && mid[2] - mid[0] > 30, mid.join());
   const outside = await px(page, 0.5, 0.15);
-  check(F, "the map shows around it (not the region colour)", outside[3] === 255 && !(outside[1] - outside[0] > 30 && outside[2] - outside[0] > 30), outside.join());
+  check(F, "the map shows around it (not the map colour)", outside[3] === 255 && !(outside[1] - outside[0] > 30 && outside[2] - outside[0] > 30), outside.join());
   await page.screenshot({ path: path.join(OUT, "flat-region.png") });
   check(F, "no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
@@ -122,7 +122,7 @@ await step(F, "?regions= stacks, ?inset=0 hides, a plain slot embed has none", a
   check(F, "a plain slot embed has none", await never(o.page));
   await o.ctx.close();
   o = await open({}, "region=nope&view=flat");
-  check(F, "an unknown region has none", await never(o.page));
+  check(F, "an unknown map has none", await never(o.page));
   await o.ctx.close();
 });
 
@@ -164,19 +164,19 @@ await step(F, "no Three.js and no extra download", async () => {
 
 /* ═════════════ 2. Globe ═════════════ */
 const G = "globe";
-await step(G, "shown while the globe is cut off, with the region on it", async () => {
+await step(G, "shown while the globe is cut off, with the map on it", async () => {
   const { ctx, page, errors } = await open({}, "region=landmark-disc");
   await drawn(page);
   const i = await info(page);
   check(G, "shown", !i.hidden && i.side === 96, `${i.side}`);
   const mid = await px(page, 0.5, 0.5);
-  check(G, "the region's colour is on it (cyan)", mid[1] - mid[0] > 30 && mid[2] - mid[0] > 30, mid.join());
+  check(G, "the map's colour is on it (cyan)", mid[1] - mid[0] > 30 && mid[2] - mid[0] > 30, mid.join());
   await page.screenshot({ path: path.join(OUT, "globe-region.png") });
   check(G, "no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
 
-await step(G, "a region across the date line is centred on its middle", async () => {
+await step(G, "a map across the date line is centred on its middle", async () => {
   const { ctx, page } = await open({}, "region=dateline-box");
   await drawn(page);
   const mid = await px(page, 0.5, 0.5);
@@ -317,7 +317,7 @@ await step(L, "the ruler panel moves below it", async () => {
   await ctx.close();
 });
 
-await step(L, "region labels keep clear of it", async () => {
+await step(L, "map labels keep clear of it", async () => {
   // A label placed under the inset slides away (the legend's rule). The disc region is small, so zoom the view to put the label in the corner.
   const { ctx, page } = await open({}, "region=landmark-disc&view=flat&label=1");
   await drawn(page);

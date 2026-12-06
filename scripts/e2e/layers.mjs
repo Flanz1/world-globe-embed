@@ -140,7 +140,7 @@ const host = createServer((req, res) => {
   const ok = src.startsWith(SITE) || src.startsWith(MAIN_SITE);
   res.writeHead(200, { "Content-Type": "text/html" });
   res.end(`<!doctype html><html><body style="margin:0;background:#202020">
-<iframe id="embed" src="${ok ? src.replace(/"/g, "") : ""}" width="800" height="480" style="border:0;display:block" allow="fullscreen" title="region"></iframe></body></html>`);
+<iframe id="embed" src="${ok ? src.replace(/"/g, "") : ""}" width="800" height="480" style="border:0;display:block" allow="fullscreen" title="map"></iframe></body></html>`);
 }).listen(port(4181), "127.0.0.1");
 
 const browser = await launchBrowser({ args: ["--disable-features=IsolateOrigins,site-per-process"] });
@@ -339,7 +339,7 @@ for (const view of want("embed") ? ["flat", "globe"] : []) {
     await e.ctx.close();
   });
 
-  await step(G, "other regions on the slot never mark this one", async () => {
+  await step(G, "other maps on the slot never mark this one", async () => {
     const data = await (await fetch(`${SITE}/regions/layers-test.json`)).json();
     check(G, "regions/layers-test.json carries nothing about the neighbour", data.clash === undefined && !JSON.stringify(data).includes("#2979ff\"}]") === !JSON.stringify(data).includes("March"), JSON.stringify(data.clash));
     const on = await openEmbed(q("layers-test"));
@@ -472,7 +472,7 @@ if (want("editor")) {
     check(A, "opens with two parts", start.parts.length === 2 && JSON.stringify(start.contested) === "[-1,-1]", JSON.stringify(start.contested));
     const list = await page.evaluate(() => [...document.querySelectorAll("dialog.editor .ed-clashes li")].map((li) => li.textContent));
     const imgs = await page.evaluate(() => document.querySelectorAll("dialog.editor img").length);
-    check(A, "another region overlapping a part isn't listed as an overlap (no overlaps: no chip)", list.length === 0 && (await page.locator('dialog.editor [data-act="clash-open"]').isHidden()) && imgs === 0 && dialogs.length === 0, JSON.stringify(list));
+    check(A, "another map overlapping a part isn't listed as an overlap (no overlaps: no chip)", list.length === 0 && (await page.locator('dialog.editor [data-act="clash-open"]').isHidden()) && imgs === 0 && dialogs.length === 0, JSON.stringify(list));
     check(A, "no 'Contested of' or 'Add contested zone' left", (await page.locator('dialog.editor [data-contested-of], dialog.editor [data-act="add-contested"], dialog.editor input[name="zones-follow"]').count()) === 0);
     // "Other regions" sits in the title bar's view group, between Grid and Help; the tools are on a rail left of the map.
     const pos = await page.evaluate(() => {
@@ -480,7 +480,7 @@ if (want("editor")) {
       const r = (q) => document.querySelector(q).getBoundingClientRect().toJSON();
       return { inHead: document.querySelector("dialog.editor .pv-head").contains(b), b: b.getBoundingClientRect().toJSON(), grid: r('dialog.editor [data-act="grid"]'), help: r('dialog.editor [data-act="help"]'), rail: r("dialog.editor .ed-rail"), wrap: r("dialog.editor .ed-canvas-wrap"), select: document.querySelector("dialog.editor .ed-rail").contains(document.querySelector('dialog.editor [data-tool="select"]')) };
     });
-    check(A, "'Other regions' is in the title bar, between Grid and Help", pos.inHead && pos.b.left > pos.grid.right && pos.b.right <= pos.help.left, JSON.stringify([pos.grid.right, pos.b.left, pos.b.right, pos.help.left]));
+    check(A, "'Other maps' is in the title bar, between Grid and Help", pos.inHead && pos.b.left > pos.grid.right && pos.b.right <= pos.help.left, JSON.stringify([pos.grid.right, pos.b.left, pos.b.right, pos.help.left]));
     check(A, "the tools are on a rail left of the map", pos.select && pos.rail.right <= pos.wrap.left + 1 && pos.rail.height > pos.rail.width, JSON.stringify([pos.rail, pos.wrap.left]));
     await page.click("dialog.editor .ed-ov-btn");
     const panel = await page.evaluate(() => {
@@ -633,7 +633,7 @@ if (want("editor")) {
       const c = document.querySelector("dialog.editor .ed-ov-panel").getBoundingClientRect();
       return { shown: !b.hidden && a.width > 0, apart: a.right <= c.left || c.right <= a.left || a.bottom <= c.top || c.bottom <= a.top };
     });
-    check(A, "with Other regions open the layer bar still shows, clear of the panel", both.shown && both.apart, JSON.stringify(both));
+    check(A, "with Other maps open the layer bar still shows, clear of the panel", both.shown && both.apart, JSON.stringify(both));
     await page.click("dialog.editor .ed-ov-btn");
     await unselect();
     check(A, "nothing selected: no layer bar", !(await bar()).shown);
@@ -689,7 +689,7 @@ if (want("editor")) {
     [x, y] = await ed.xy(102, -52);
     await mdrag(x, y, 2 * K, 0, ["Control"]);
     const s2 = await ed.state();
-    check(A, "Ctrl+drag moves the whole region", [0, 1].every((p) => JSON.stringify(moved(partBox(s1, p), partBox(s2, p))) === "[2,0,2,0]"), [0, 1].map((p) => JSON.stringify(moved(partBox(s1, p), partBox(s2, p)))).join(" "));
+    check(A, "Ctrl+drag moves the whole map", [0, 1].every((p) => JSON.stringify(moved(partBox(s1, p), partBox(s2, p))) === "[2,0,2,0]"), [0, 1].map((p) => JSON.stringify(moved(partBox(s1, p), partBox(s2, p)))).join(" "));
   });
 
   await step(A, "+ Part draws a part in that colour", async () => {
@@ -777,7 +777,7 @@ if (want("editor")) {
     check(A, "Delete in a folder row shows a warning first", /This deletes Part 3 with all \d+ of its vertices/.test(text) && /undo/i.test(text), text);
     await page.click(`${warn} button:has-text("Keep it")`);
     await page.waitForTimeout(150);
-    check(A, "'Keep it' leaves the region as it was", JSON.stringify(await ed.state()) === JSON.stringify(s0));
+    check(A, "'Keep it' leaves the map as it was", JSON.stringify(await ed.state()) === JSON.stringify(s0));
     await partAct(page, 2, "part-delete");
     await page.click(`${warn} button:has-text("Delete part")`);
     await page.waitForTimeout(150);

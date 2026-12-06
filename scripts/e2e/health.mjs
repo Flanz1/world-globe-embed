@@ -67,12 +67,12 @@ await step(T, "a problem is listed, grouped and openable", async () => {
   check(T, "the summary counts the problem with a glyph and text", /✕ 1 problem/.test(summary), summary);
   check(T, "the tab button shows the count, named \"Health, …\"", (await page.getAttribute("#tab-btn-health", "aria-label"))?.startsWith("Health, 1 problem"), await page.getAttribute("#tab-btn-health", "aria-label"));
   const group = page.locator('details[data-check="older-map"]');
-  check(T, "the \"Drawn on a different map\" group is open and names the region", (await group.getAttribute("open")) !== null && (await group.textContent()).includes("old-map-region") && (await group.textContent()).includes("retired-map"));
+  check(T, "the \"Drawn on a different map\" group is open and names the map", (await group.getAttribute("open")) !== null && (await group.textContent()).includes("old-map-region") && (await group.textContent()).includes("retired-map"));
   check(T, "checks with nothing found are named in one closing line", (await page.textContent("#tab-health")).includes("Also checked:"));
   await shot(page, "1440-light-problems");
   await page.click('details[data-check="older-map"] button.link');
   await waitFor(page, () => page.locator("#editor, .editor, dialog[open]").count().then((n) => n > 0), 10000);
-  check(T, "the id opens the region", (await page.locator("dialog[open], .editor").count()) > 0);
+  check(T, "the id opens the map", (await page.locator("dialog[open], .editor").count()) > 0);
   check(T, "no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
   for (const [width, scheme] of [[375, "light"], [768, "light"], [768, "dark"], [1440, "dark"], [375, "dark"]]) {

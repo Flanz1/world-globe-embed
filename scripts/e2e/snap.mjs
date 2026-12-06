@@ -190,7 +190,7 @@ await step(A, "attached vertices", async () => {
   check(A, "undo brings everything back", JSON.stringify(s.parts) === JSON.stringify(s0.parts));
 });
 
-await step(A, "snapping to another region", async () => {
+await step(A, "snapping to another map", async () => {
   // Part 1's corner (110, -46) dragged to near the neighbour's corner (111, -46).
   await dragPath([[110, -46], [110.6, -46.05], [111.18, -46.12]]);
   let s = await ed.state();

@@ -2,15 +2,17 @@
 
 Everything the site shows lives under `content/` and `public/maps/`, and is validated on every build (`npm run validate`, `scripts/lib/content.ts`) and on every admin save (the Worker uses the same JSON schemas). The schemas in `schema/*.schema.json` are the source of truth for field names; this page explains how the files relate.
 
+**Words.** In the admin page a **map** (borders, pins and routes in one folder tree) is a `region` file, and a **base map** (the image of the world) is a `map` file; the code, the files and the addresses (`content/regions/`, `?region=`, `properties.region`) keep those names.
+
 | File | Written by | Schema | Holds |
 |---|---|---|---|
-| `content/slots.json` | admin page (Maps & slots) or by hand | `slots.schema.json` | One entry per embeddable address `/v/<slot>/`: which `map`, `title`, default `view`, `grid`, `rotate`, `legend`, `controls`, `bg`, `lat`/`lon`/`zoom`, pole padding (`north`, `south`, `pole`), `shift` (prime meridian), `radius` (world radius in km, turns on the ruler), `timeline` (`start`, `end`, `year`, `label`: turns on dates and the year slider). |
+| `content/slots.json` | admin page (Base maps & slots) or by hand | `slots.schema.json` | One entry per embeddable address `/v/<slot>/`: which `map`, `title`, default `view`, `grid`, `rotate`, `legend`, `controls`, `bg`, `lat`/`lon`/`zoom`, pole padding (`north`, `south`, `pole`), `shift` (prime meridian), `radius` (world radius in km, turns on the ruler), `timeline` (`start`, `end`, `year`, `label`: turns on dates and the year slider). |
 | `content/maps/<id>.json` | `process-maps` | `map.schema.json` | Metadata of a processed image: `hash`, `width`/`height`/`aspect`, `sizes` (WebP per width), `tiles` (levels above 8192), `coast` (coast file), `lqip` (blurred poster), `uploadedBy`, `date`. |
 | `public/maps/<id>/` | `process-maps` | | `<hash>-1024.webp` … `-8192.webp`, tiles `<hash>-16384-<col>-<row>.webp`, `<hash>-coast.bin`. The hash is in the name so files can be cached for ever. |
 | `content/regions/<id>.json` | region editor | `region.schema.json` | One GeoJSON Feature per region. See below. |
 | `content/pins/<id>.json` | region editor (Pin tool) | `pin.schema.json` | One GeoJSON Point Feature per pin: `slot`, `map`, `name`, `kind`, `region` (required: the map it belongs to), `color`, `description`, `link`, `from`/`to` (years), creator/updater stamps. |
 | `content/routes/<id>.json` | region editor (Route tool) | `route.schema.json` | One GeoJSON LineString (or MultiLineString, one line per section) Feature per route: `slot`, `map`, `name`, `kind` (`road`, `trade`, `river`, `sea`, `march`, `pilgrimage`, `other`), `region` (required: the map it belongs to), `color`, `description`, `link`, `from`/`to` (years), creator/updater stamps. See below. |
-| `content/categories.json` | Regions tab | `categories.schema.json` | Region folders: nested, each lists region ids. A region is in at most one; others show as "Uncategorized". |
+| `content/categories.json` | Maps tab | `categories.schema.json` | Map folders: nested, each lists region ids (the ids of maps). A map is in at most one; others show as "Uncategorized". |
 | `content/access.json` | Users tab | `access.schema.json` | Who may use the admin page: GitHub account id + login + permissions. See [admin-access.md](admin-access.md). |
 | `content/incoming/` | uploads | | Drop folder for new images; emptied by `process-maps`. |
 

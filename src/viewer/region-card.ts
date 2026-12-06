@@ -162,7 +162,7 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     const part = f.p[hit.part];
     const list = el("dl");
     list.append(...row("Area", size(part.a)));
-    if (f.p.length > 1) list.append(...row("Whole region", size(f.t)));
+    if (f.p.length > 1) list.append(...row("Whole map", size(f.t)));
     if (part.n?.length) {
       const names = part.n.map((k) => f.r[k].name || nameFromId(f.r[k].id));
       const more = names.length - NEIGHBOURS_SHOWN;

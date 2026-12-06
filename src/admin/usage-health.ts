@@ -22,14 +22,14 @@ export function currentBrokenEmbeds(slots: SlotsFile): BrokenEmbed[] {
   });
 }
 
-const GONE: Record<BrokenEmbed["kind"], string> = { slot: "slot", region: "region" };
+const GONE: Record<BrokenEmbed["kind"], string> = { slot: "slot", region: "map" };
 
 function row(b: BrokenEmbed): HTMLElement {
   const href = /^https:\/\//i.test(b.note.url) ? b.note.url : null;
   return h(
     "li",
     { className: "hl-row", dataset: { severity: "problem", brokenNote: b.note.path, brokenId: b.id } },
-    h("span", { className: "muted small", textContent: `Problem · ${b.kind}` }),
+    h("span", { className: "muted small", textContent: `Problem · ${GONE[b.kind]}` }),
     href ? h("a", { href, target: "_blank", rel: "noopener", textContent: b.note.title, title: b.note.path }) : h("span", { textContent: b.note.title, title: b.note.path }),
     h("span", { className: "muted" }, `embeds ${GONE[b.kind]} `, h("code", { textContent: b.id }), " which doesn't exist any more"),
   );

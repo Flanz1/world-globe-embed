@@ -63,7 +63,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${SITE}/admin/`);
 await page.waitForSelector("#upload-btn", { state: "visible", timeout: 15000 });
 await page.click("#upload-btn");
-check("Upload map… opens the upload dialog", await page.isVisible("dialog[open] #upload input[type=file]"));
+check("Upload base map… opens the upload dialog", await page.isVisible("dialog[open] #upload input[type=file]"));
 await page.setInputFiles("#upload input[type=file]", file);
 await page.fill("#upload input[name=id]", "big-upload");
 const progress = [];

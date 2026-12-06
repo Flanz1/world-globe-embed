@@ -35,17 +35,20 @@ export function dayGroup(iso: string, now = new Date()): "Today" | "Yesterday" |
   return "Earlier";
 }
 
-/** Reads a commit message the admin page wrote. Anything else is shown as it is. */
+/**
+ * Reads a commit message the admin page wrote. Anything else is shown as it is. Messages from before maps and regions
+ * were one concept say "region"; newer ones say "map". Both are read, so the history before the change still shows.
+ */
 export function parseMessage(msg: string): Pick<Change, "verb" | "regions" | "tail" | "raw"> {
   const line = msg.split("\n")[0].trim();
-  let m = /^Saves? regions? (.+?)(?: and (\d+) more)?$/.exec(line);
+  let m = /^Saves? (?:regions?|maps?) (.+?)(?: and (\d+) more)?$/.exec(line);
   if (m) {
     const ids = m[1].split(", ").filter(Boolean);
     return { verb: "saved", regions: ids, tail: m[2] ? ` and ${m[2]} more` : "", raw: line };
   }
-  if ((m = /^Move region (\S+) (to category .+|out of its .+)$/.exec(line))) return { verb: "moved", regions: [m[1]], tail: ` ${m[2]}`, raw: line };
-  if ((m = /^Transfer region (\S+) to (.+)$/.exec(line))) return { verb: "handed over", regions: [m[1]], tail: ` to ${m[2]}`, raw: line };
-  if ((m = /^Delete region (\S+)$/.exec(line))) return { verb: "deleted", regions: [m[1]], tail: "", raw: line };
+  if ((m = /^Move (?:region|map) (\S+) (to category .+|out of its .+)$/.exec(line))) return { verb: "moved", regions: [m[1]], tail: ` ${m[2]}`, raw: line };
+  if ((m = /^Transfer (?:region|map) (\S+) to (.+)$/.exec(line))) return { verb: "handed over", regions: [m[1]], tail: ` to ${m[2]}`, raw: line };
+  if ((m = /^Delete (?:region|map) (\S+)$/.exec(line))) return { verb: "deleted", regions: [m[1]], tail: "", raw: line };
   return { verb: "", regions: [], tail: "", raw: line };
 }
 

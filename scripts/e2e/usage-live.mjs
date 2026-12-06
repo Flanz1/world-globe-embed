@@ -90,7 +90,7 @@ const run = (id, status, conclusion, startedMin, lengthMin) => {
     created_at: new Date(t0 - 5000).toISOString(),
     run_started_at: new Date(t0).toISOString(),
     updated_at: new Date(t0 + lengthMin * MIN).toISOString(),
-    head_commit: { message: "Save region x\n\nMade-with: admin-page" },
+    head_commit: { message: "Save map x\n\nMade-with: admin-page" },
   };
 };
 const RUNS = [{ ...run(4, "queued", null, 0, 0), run_started_at: undefined }, run(3, "completed", "success", 30, 3), run(2, "completed", "success", 60, 4), run(1, "completed", "success", 90, 5)];
@@ -130,8 +130,8 @@ await step(L, "badges and the strip while three saves wait", async () => {
 
   await page.click("#tab-btn-regions");
   await page.waitForSelector("#regions .rrow");
-  check(L, "the saved region's row shows Not live yet", (await badge(page, '#r-tree .rrow[data-region="landmark-disc"]')) === 1);
-  check(L, "a region nobody saved doesn't", (await badge(page, '#r-tree .rrow[data-region="big-ring"]')) === 0);
+  check(L, "the saved map's row shows Not live yet", (await badge(page, '#r-tree .rrow[data-region="landmark-disc"]')) === 1);
+  check(L, "a map nobody saved doesn't", (await badge(page, '#r-tree .rrow[data-region="big-ring"]')) === 0);
   await pickRegion(page, "landmark-disc");
   check(L, "its card shows it too, with an explanation on hover", (await badge(page, '#r-inspector .rcard[data-region="landmark-disc"]')) === 1 && /doesn't have it yet/.test((await page.locator("#r-inspector .badge.notlive").getAttribute("title")) ?? ""));
   await shot(page, "1440-light-region");
@@ -179,7 +179,7 @@ await step(L, "it catches up as the live site moves, and stops asking when it ha
   await page.clock.runFor(70_000);
   await waitFor(page, async () => /^1 change waiting/.test(await strip(page)));
   check(L, "when the live site has two of the three saves, one change is left", /^1 change waiting to go live/.test(await strip(page)), await strip(page));
-  check(L, "the region and pin that went live lose their badge, the slot keeps it", (await page.locator("#r-tree .badge.notlive").count()) === 0);
+  check(L, "the map and pin that went live lose their badge, the slot keeps it", (await page.locator("#r-tree .badge.notlive").count()) === 0);
   await page.click("#tab-btn-maps");
   await page.waitForSelector("#slots .slot");
   check(L, "the slot (saved last) is still not live", (await page.locator("#slots .badge.notlive").count()) === 1);
@@ -216,7 +216,7 @@ await step(U, "cards show which notes embed them", async () => {
   await pickRegion(page, "big-ring");
   await page.waitForSelector('#r-inspector [data-usage-for="region:big-ring"]');
   const line = page.locator('#r-inspector [data-usage-for="region:big-ring"]');
-  check(U, "a region card says how many notes embed it", (await line.locator("summary").textContent()).includes("Used in 2 notes"), await line.textContent());
+  check(U, "a map card says how many notes embed it", (await line.locator("summary").textContent()).includes("Used in 2 notes"), await line.textContent());
   check(U, "the notes are hidden until it is opened", !(await line.locator(".usage-list a").first().isVisible()));
   await line.locator("summary").click();
   const links = await line.locator(".usage-list a").evaluateAll((as) => as.map((a) => [a.textContent, a.href, a.target, a.rel]));
@@ -225,7 +225,7 @@ await step(U, "cards show which notes embed them", async () => {
   await shot(page, "1440-light-usage");
   await pickRegion(page, "dateline-box");
   await page.waitForSelector('#r-inspector [data-usage-for="region:dateline-box"]');
-  check(U, "a region no note embeds says so", (await page.locator('#r-inspector [data-usage-for="region:dateline-box"]').textContent()).includes("Not used in any note"));
+  check(U, "a map no note embeds says so", (await page.locator('#r-inspector [data-usage-for="region:dateline-box"]').textContent()).includes("Not used in any note"));
 
   // Delete: warns, doesn't block.
   await pickRegion(page, "big-ring");
@@ -238,7 +238,7 @@ await step(U, "cards show which notes embed them", async () => {
   check(U, "Delete warns that the notes will show a broken embed, and names them", (await warn.textContent()).includes("These 2 notes will show a broken embed") && (await warn.locator("a").allTextContents()).join() === "Alpha,Delta", await warn.textContent());
   await shot(page, "1440-light-delete");
   await dlg.locator("input").fill("big-ring");
-  check(U, "…but it doesn't block: the delete button is on once the id is typed", await dlg.locator('button.danger:has-text("Delete region")').isEnabled());
+  check(U, "…but it doesn't block: the delete button is on once the id is typed", await dlg.locator('button.danger:has-text("Delete map")').isEnabled());
   await dlg.locator('button:has-text("Cancel")').click();
   check(U, "cancelling saves nothing", mock.log.length === n);
 
@@ -265,7 +265,7 @@ await step(U, "cards show which notes embed them", async () => {
   check(U, "deleting it warns with the note", (await cd.locator(".usage-warning").textContent()).includes("This note will show a broken embed") && (await cd.locator(".usage-warning a").allTextContents()).join() === "Beta");
   await cd.locator('button:has-text("Cancel")').click();
 
-  // Maps & slots: the slot row.
+  // Base maps & slots: the slot row.
   await page.click("#tab-btn-maps");
   await page.waitForSelector("#slots .slot");
   const sl = page.locator(`#slots [data-usage-for="slot:${SLOT.slug}"]`);
@@ -297,7 +297,7 @@ await step(U, "the Health tab lists broken embeds", async () => {
   const c = await openAdmin("Flanz1", { viewport: { width: 375, height: 800 }, colorScheme: "dark" });
   await pickRegion(c.page, "landmark-disc");
   await c.page.waitForSelector('#r-inspector [data-usage-for="region:landmark-disc"]');
-  check(U, "no sideways scrolling on a region card at 375 (dark)", await noSideways(c.page));
+  check(U, "no sideways scrolling on a map card at 375 (dark)", await noSideways(c.page));
   await c.page.locator('#r-inspector [data-usage-for="region:landmark-disc"] summary').focus();
   await c.page.keyboard.press("Enter");
   check(U, "the usage line opens from the keyboard", await c.page.locator('#r-inspector [data-usage-for="region:landmark-disc"] .usage-list a').first().isVisible());
@@ -311,7 +311,7 @@ await step(U, "without a usage.json nothing shows and nothing breaks", async () 
   const { ctx, page, errors } = await openAdmin("Flanz1");
   await pickRegion(page, "big-ring");
   await page.waitForTimeout(800);
-  check(U, "no usage line on a region card", (await page.locator("[data-usage-for]").count()) === 0);
+  check(U, "no usage line on a map card", (await page.locator("[data-usage-for]").count()) === 0);
   await page.click('#regions .rcard[data-region="big-ring"] [data-action="more"]');
   await page.locator('.rmenu[data-region="big-ring"] button:has-text("Delete")').click();
   await page.locator("dialog.danger[open]").waitFor();

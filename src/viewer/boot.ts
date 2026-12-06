@@ -332,7 +332,7 @@ if (regionId !== null) {
       if (!explicit.zoom) cfg.zoom = entry.z;
     }
   } else {
-    note("Region not found");
+    note("Map not found");
   }
 }
 

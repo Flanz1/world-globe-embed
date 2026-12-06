@@ -29,7 +29,7 @@ export const joinNames = (n: readonly string[]): string => (n.length < 2 ? (n[0]
 export function editingNote(others: Map<string, string[]>, ids: readonly string[]): string {
   const names = [...new Set(ids.flatMap((i) => others.get(i) ?? []))];
   if (!names.length) return "";
-  return `${joinNames(names)} ${names.length === 1 ? "has" : "have"} ${ids.length === 1 ? "this region" : "one of these regions"} open in the editor. Whoever saves second has to reload and redo their changes.`;
+  return `${joinNames(names)} ${names.length === 1 ? "has" : "have"} ${ids.length === 1 ? "this map" : "one of these maps"} open in the editor. Whoever saves second has to reload and redo their changes.`;
 }
 
 /** Starts announcing `ids` (an editor tab). `onOthers` is called with who else has them open, after every change. */

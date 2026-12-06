@@ -97,7 +97,7 @@ export function checkCategories(c: unknown): string[] {
       else {
         const seen = new Set<string>();
         for (const r of k.pinned) {
-          if (typeof r !== "string" || !k.regions.includes(r)) errs.push(`${where}.pinned: "${String(r)}" isn't a region in this folder.`);
+          if (typeof r !== "string" || !k.regions.includes(r)) errs.push(`${where}.pinned: "${String(r)}" isn't a map in this folder.`);
           else if (seen.has(r)) errs.push(`${where}.pinned: "${r}" is pinned twice.`);
           else seen.add(r);
         }
@@ -106,7 +106,7 @@ export function checkCategories(c: unknown): string[] {
     for (const r of k.regions) {
       if (typeof r !== "string") continue;
       const at = home.get(r);
-      if (at !== undefined && at !== k.id) errs.push(`The region "${r}" is in two categories ("${at}" and "${k.id}").`);
+      if (at !== undefined && at !== k.id) errs.push(`The map "${r}" is in two categories ("${at}" and "${k.id}").`);
       home.set(r, k.id);
     }
   }
