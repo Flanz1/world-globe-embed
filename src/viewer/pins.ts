@@ -1,6 +1,6 @@
 /**
- * Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map, or a region's
- * id for that region's own pins; a region embed shows its own pins by itself) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. A marker
+ * Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for the pins of the map with
+ * that id; a map's embed shows its own pins by itself) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. A marker
  * shows its name on hover or focus; clicking it opens a card with the description and a link (normally to
  * the place's note in the Obsidian vault). Everything from the data is set with textContent or checked
  * first (links must be https), and the markers are plain DOM: no extra canvas, no WebGL.
@@ -8,7 +8,7 @@
 import { lonDelta } from "../shared/geo.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
 import { leftStack } from "./stack.ts";
-import { PIN_ID, PIN_KINDS, kindInfo, cleanLegends, kindLabel, legendTitle, markerSize, resolveLegend, selectionIds, type PinLegends, parsePinsFile, parsePinsParam, pinColor, pinShown, safeLink, type PinData } from "../shared/pins.ts";
+import { PIN_ID, PIN_KINDS, kindInfo, cleanLegends, kindLabel, legendTitle, markerSize, resolveLegend, selectionIds, type LegendsByMap, parsePinsFile, parsePinsParam, pinColor, pinShown, safeLink, type PinData } from "../shared/pins.ts";
 
 /** Where a pin is on screen, or that it can't be seen (far side of the globe, outside the flat view). */
 export interface PinPoint {
@@ -73,24 +73,12 @@ const CSS = `
 @media (pointer:coarse){.wpl-chips{max-height:none;gap:0}.wpl-chip,.wpl-group{min-height:44px}}
 `.replace(/\n/g, "");
 
-/** The region's pin groups as the embed gets them: name, pin map ids, `off` when the group starts hidden. */
-export type PinGroupsView = { n: string; ids: string[]; off?: true }[];
-
-/** Pin groups from an untrusted message: names and ids only. */
-function cleanGroups(v: unknown): PinGroupsView | undefined {
-  if (!Array.isArray(v)) return undefined;
-  const out: PinGroupsView = v.slice(0, 8).flatMap((g: { n?: unknown; ids?: unknown; off?: unknown }) =>
-    typeof g?.n === "string" && g.n.trim() && Array.isArray(g.ids) ? [{ n: g.n.trim().slice(0, 40), ids: g.ids.filter((x: unknown): x is string => typeof x === "string" && PIN_ID.test(x)).slice(0, 8), ...(g.off === true ? { off: true as const } : {}) }] : [],
-  );
-  return out.length ? out : undefined;
-}
-
 /** Fetches and draws this slot's pins if the page asked for them (?pins=…); null when it didn't or there is nothing to show. */
 /**
- * `fallback` is what a region embed asks for by itself (the region's own pins, its layers' pins and its pin maps) when the URL has no ?pins=.
+ * `fallback` is what a region embed asks for by itself (the region's own pins and its layers' pins) when the URL has no ?pins=.
  * `regionOff` says whether a region is switched off in the legend (a layer group's switch): the pins that belong to it hide with it.
  */
-export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: PinLegends, groups?: PinGroupsView, regionOff?: (id: string) => boolean): Promise<PinLayer | null> {
+export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: LegendsByMap, regionOff?: (id: string) => boolean): Promise<PinLayer | null> {
   const sel = parsePinsParam(new URLSearchParams(search).get("pins") ?? fallback);
   // The admin preview page has no pins file of its own: it gets them from the admin page (watchPreviewPins).
   if (!sel || slug === "preview" || !PIN_ID.test(slug)) return null;
@@ -101,30 +89,32 @@ export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: s
   } catch {
     file = null;
   }
-  // The legend words belong to the region's pin maps, so they only apply when the embed shows those (not an own ?pins=).
-  return buildPins(stage, canvas, file, sel, zoomTo, new URLSearchParams(search).has("pins") ? undefined : legends, selectionIds(fallback), new URLSearchParams(search).has("pins") ? undefined : groups, regionOff);
+  // The legend words belong to the maps the region shows by itself, so they only apply then (not with an own ?pins=).
+  return buildPins(stage, canvas, file, sel, zoomTo, new URLSearchParams(search).has("pins") ? undefined : legends, selectionIds(fallback), regionOff);
 }
 
 /**
  * Admin preview only: the admin page sends the pins to show ({ type: "wge-pins", file, show }), as it has them
  * before they are deployed. Only same-origin messages from the parent count; the data is validated like a fetched file.
+ * `regionOff` works as in setupPins: the pins of a layer that is switched off (or starts off) hide with it, as in the embed.
  */
-export function watchPreviewPins(stage: HTMLElement, canvas: HTMLElement, set: (layer: PinLayer | null) => void, zoomTo?: ZoomTo): void {
+export function watchPreviewPins(stage: HTMLElement, canvas: HTMLElement, set: (layer: PinLayer | null) => void, zoomTo?: ZoomTo, regionOff?: (id: string) => boolean): void {
   let layer: PinLayer | null = null;
   window.addEventListener("message", (e: MessageEvent) => {
     if (e.origin !== location.origin || e.source !== window.parent || e.data?.type !== "wge-pins") return;
     layer?.destroy();
     const sel = parsePinsParam(typeof e.data.show === "string" ? e.data.show : null);
-    layer = sel ? buildPins(stage, canvas, parsePinsFile(e.data.file), sel, zoomTo, cleanLegends(e.data.legends), typeof e.data.show === "string" ? e.data.show.split(",") : [], cleanGroups(e.data.groups)) : null;
+    layer = sel ? buildPins(stage, canvas, parsePinsFile(e.data.file), sel, zoomTo, cleanLegends(e.data.legends), typeof e.data.show === "string" ? selectionIds(e.data.show) : [], regionOff) : null;
     set(layer);
   });
   // The viewer starts after the page has loaded, so the admin page can't know when it's listening: ask for the pins.
   if (window.parent !== window) window.parent.postMessage({ type: "wge-pins-wanted" }, location.origin);
 }
 
-function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typeof parsePinsFile>, sel: NonNullable<ReturnType<typeof parsePinsParam>>, zoomTo?: ZoomTo, legends?: PinLegends, order: string[] = [], groups?: PinGroupsView, regionOff?: (id: string) => boolean): PinLayer | null {
-  const mapName = new Map((file?.maps ?? []).map((m) => [m.id, m.name]));
-  const labelOf = (p: PinData) => (p.pinMap && mapName.get(p.pinMap)) || "";
+function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typeof parsePinsFile>, sel: NonNullable<ReturnType<typeof parsePinsParam>>, zoomTo?: ZoomTo, legends?: LegendsByMap, order: string[] = [], regionOff?: (id: string) => boolean): PinLayer | null {
+  // The name of the map a pin belongs to, for its card.
+  const mapName = new Map((file?.regions ?? []).map((m) => [m.id, m.name]));
+  const labelOf = (p: PinData) => (p.region && mapName.get(p.region)) || "";
   const pins = (file?.pins ?? []).filter((p) => pinShown(sel, p));
   if (!pins.length) return null;
   const legend = resolveLegend(pins, legends, order);
@@ -234,12 +224,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   const counts = new Map<string, number>();
   for (const p of pins) counts.set(p.kind, (counts.get(p.kind) ?? 0) + 1);
   let panel: HTMLElement | null = null;
-  // Pin groups: one switch each (a lone group needs none unless it starts hidden). Their pin maps' pins go with the switch.
-  const offMaps = new Set<string>();
-  const switches = (groups ?? []).filter((g) => g.ids.some((id) => pins.some((p) => p.pinMap === id)));
-  for (const g of switches) if (g.off) g.ids.forEach((id) => offMaps.add(id));
-  const showSwitches = switches.length >= 2 || switches.some((g) => g.off);
-  if (counts.size >= 2 || showSwitches) {
+  if (counts.size >= 2) {
     panel = document.createElement("div");
     panel.className = "wpl";
     const head = document.createElement("button");
@@ -257,36 +242,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     };
     fold(stage.clientWidth >= 420);
     head.addEventListener("click", () => fold(head.getAttribute("aria-expanded") !== "true"));
-    const refresh = () => {
-      closeList();
-      const o = open && markers.find((m) => m.b === open);
-      if (o && (off.has(o.p.kind) || (o.p.pinMap && offMaps.has(o.p.pinMap)))) close();
-      if (lastProject) cluster(lastProject);
-    };
-    const groupRows: HTMLElement[] = [];
-    if (showSwitches)
-      for (const g of switches) {
-        const n = pins.filter((p) => p.pinMap && g.ids.includes(p.pinMap)).length;
-        const row = document.createElement("label");
-        row.className = "wpl-group";
-        const t = document.createElement("span");
-        t.textContent = `${g.n} (${n})`;
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.setAttribute("role", "switch");
-        cb.checked = !g.off;
-        cb.addEventListener("change", () => {
-          for (const id of g.ids) {
-            if (cb.checked) offMaps.delete(id);
-            else offMaps.add(id);
-          }
-          refresh();
-        });
-        row.append(t, cb);
-        groupRows.push(row);
-      }
-    chips.append(...groupRows);
-    for (const k of counts.size >= 2 ? PIN_KINDS : []) {
+    for (const k of PIN_KINDS) {
       const n = counts.get(k.id);
       if (!n) continue;
       const chip = document.createElement("button");
@@ -404,7 +360,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
     for (const m of markers) {
       const pt = project(m.p.at);
-      m.on = pt.visible && Number.isFinite(pt.x) && Number.isFinite(pt.y) && !off.has(m.p.kind) && !(m.p.pinMap && offMaps.has(m.p.pinMap)) && !offByLayer(m.p);
+      m.on = pt.visible && Number.isFinite(pt.x) && Number.isFinite(pt.y) && !off.has(m.p.kind) && !offByLayer(m.p);
       m.x = pt.x;
       m.y = pt.y;
       if (!m.on) continue;

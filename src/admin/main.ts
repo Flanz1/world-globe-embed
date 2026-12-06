@@ -15,7 +15,7 @@ import { $, SITE, h, svg } from "./dom.ts";
 import { initRegions, item, loadRegions, openRegionById, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
 import { moreMenu } from "./more-menu.ts";
 import { canWarp, openWarp } from "./warp.ts";
-import { initPins, loadPins, renderPins } from "./pins.ts";
+import { initPins, loadPins } from "./pins.ts";
 import { initHealth, renderHealth } from "./health.ts";
 import { initActivity, loadActivity } from "./activity.ts";
 import { PART_BYTES, prepareImage } from "./upload-image.ts";
@@ -613,10 +613,10 @@ function wireNewSlot(): void {
 
 /* ── Tabs (kept in the URL hash so a reload stays on the same tab) ── */
 
-const TABS = ["maps", "regions", "pins", "health", "users"] as const;
+const TABS = ["maps", "regions", "health", "users"] as const;
 type Tab = (typeof TABS)[number];
 /** The tabs this person may open: Maps & slots and Users need their own permission. */
-const allowedTabs = (): Tab[] => TABS.filter((t) => t === "regions" || t === "pins" || t === "health" || (t === "maps" ? can("maps") : can("users")));
+const allowedTabs = (): Tab[] => TABS.filter((t) => t === "regions" || t === "health" || (t === "maps" ? can("maps") : can("users")));
 
 function showTab(name: Tab): void {
   const allowed = allowedTabs();
@@ -630,12 +630,12 @@ function showTab(name: Tab): void {
   }
   if (name === "regions") renderRegions();
   watchEditing(name === "regions");
-  if (name === "pins") renderPins();
   if (name === "health") renderHealth();
   if (name === "users") void loadUsers();
 }
 
-const tabFromHash = (): Tab => TABS.find((t) => location.hash === `#${t}`) ?? "maps";
+// #pins is where the Pins tab was: pins are on their maps now, in the Regions tab.
+const tabFromHash = (): Tab => (location.hash === "#pins" ? "regions" : (TABS.find((t) => location.hash === `#${t}`) ?? "maps"));
 
 function wireTabs(): void {
   for (const t of TABS)
@@ -661,11 +661,10 @@ function wireTabs(): void {
 let account: ReturnType<typeof initAccountMenu> = { setWho: () => {}, setLogin: () => {}, show: () => {} };
 const setWho = (text: string): void => account.setWho(text);
 
-/** The rail's icons (24 x 24, stroked): maps, regions, pins, health, users. */
+/** The rail's icons (24 x 24, stroked): maps, regions, health, users. */
 const RAIL_ICONS: Record<Tab, string[]> = {
   maps: ["M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z", "M9 4v13.5", "M15 6.5V20"],
   regions: ["M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"],
-  pins: ["M12 21s6-5.4 6-10.5a6 6 0 00-12 0C6 15.6 12 21 12 21z", "M12 10.5h.01"],
   health: ["M3 12h4l2.5-6 5 12 2.5-6H21"],
   users: ["M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z", "M2.5 20a6.5 6.5 0 0113 0", "M16 4.3a3.5 3.5 0 010 6.4", "M18 14.2a6.5 6.5 0 013.5 5.8"],
 };
@@ -817,7 +816,7 @@ if (framed) {
   initOptimistic({ setCheck: (c) => { saveCheck = c; renderChecks(lastRuns); updateStrip(); }, setStatus, committed: afterCommit, reload: loadAll });
   initActivity({ gh: () => gh!, openRegion: openRegionById, regionName: regionDisplayName });
   initRegions({ gh: () => gh!, maps: () => maps, slots: () => slots, act, afterCommit });
-  initPins({ gh: () => gh!, maps: () => maps, slots: () => slots, act, regions: regionFeatures });
+  initPins({ gh: () => gh!, regions: regionFeatures });
   initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById });
   // Embed usage (usage.json) and "Not live yet" both add to the cards; when either learns something the open tab redraws.
   const redraw = () => {
@@ -825,7 +824,6 @@ if (framed) {
     const tab = tabFromHash();
     renderSlots();
     if (tab === "regions") renderRegions();
-    else if (tab === "pins") renderPins();
     else if (tab === "health") renderHealth();
     updateStrip();
   };

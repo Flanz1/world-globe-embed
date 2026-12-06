@@ -73,3 +73,23 @@ export function timeLeft(expires: string, now: number): string {
   if (d) return `${d} day${d === 1 ? "" : "s"}${h % 24 ? ` ${h % 24} hour${h % 24 === 1 ? "" : "s"}` : ""}`;
   return h ? `${h} hour${h === 1 ? "" : "s"}` : "under an hour";
 }
+
+/**
+ * A pin file from before pin maps became maps names its pin map (`pinMap`) instead of the map it belongs to (`region`).
+ * Restoring one turns `pinMap` into `region` with the same id (the migration turned every pin map into a map of that id),
+ * in the same place among the properties, when that map exists (`mapExists`); otherwise it can't come back, and the
+ * reason says so. Any other file is returned as it is.
+ */
+export function convertOldPin(f: { properties?: Record<string, unknown> } & Record<string, unknown>, mapExists: (id: string) => boolean): { file: typeof f } | { why: string } {
+  const p = f.properties;
+  const old = p?.pinMap;
+  if (!p || old === undefined) return { file: f };
+  if (typeof old !== "string" || !old) return { why: "This pin is from before pin maps became maps and names no map it could belong to." };
+  if (typeof p.region === "string" && p.region) {
+    const { pinMap: _drop, ...rest } = p;
+    void _drop;
+    return { file: { ...f, properties: rest } };
+  }
+  if (!mapExists(old)) return { why: `This pin is from before pin maps became maps. It was in the pin map "${old}", and there is no map with that id to put it on. Make a map called "${old}" first (or ask someone to), then restore it.` };
+  return { file: { ...f, properties: Object.fromEntries(Object.entries(p).map(([k, v]) => (k === "pinMap" ? ["region", v] : [k, v]))) } };
+}

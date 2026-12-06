@@ -6,9 +6,9 @@
  * (no repeated closing position) and *unwrapped* (longitudes continuous along the ring, so a ring
  * across the antimeridian may run from 170 to 190). toStoredGeometry() wraps and closes them on save.
  */
-import type { PinLegends } from "../../shared/pins.ts";
+import { cleanLegend, type PinLegend } from "../../shared/pins.ts";
 import * as clip from "polygon-clipping";
-import { migrateGroups, type LayerGroup, type PinGroup } from "../../shared/groups.ts";
+import { migrateGroups, type LayerGroup } from "../../shared/groups.ts";
 import {
   MAX_VERTICES,
   chaikin,
@@ -75,10 +75,8 @@ export interface RegionProps {
   nationalBorders?: boolean;
   /** Groups of regions shown under this one in its embed (see RegionProperties.layerGroups), bottom first. */
   layerGroups?: LayerGroup[];
-  /** Groups of pin maps whose pins show on this region's embed (RegionProperties.pinGroups). */
-  pinGroups?: PinGroup[];
-  /** Per pin map: its own legend words on this region's embed (RegionProperties.pinLegends). */
-  pinLegends?: PinLegends;
+  /** The words the embed's pin legend uses for this map's own pins (RegionProperties.pinLegend). */
+  pinLegend?: PinLegend;
   /** false: the underlays aren't cut to this region's outline. */
   underClip?: boolean;
   /** Give the region a toggle of its own in the embed's legend. */
@@ -155,9 +153,10 @@ export const cloneState = (s: EditorState): EditorState => cloneStateOf(s);
 const expandHex = (c: string) => (/^#[0-9a-f]{3}$/i.test(c) ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c).toLowerCase();
 
 /** Editor state for a saved region (or the empty state for a new one). */
-export function stateOf(f: RegionFeature | undefined, fallbackColour = "#c0392b", names?: { region?: (id: string) => string; pinMap?: (id: string) => string }): EditorState {
-  // Older regions list their underlays and pin maps flat: they become groups (same sections in the embed).
-  const fp = f ? migrateGroups(f.properties, names?.region, names?.pinMap) : undefined;
+export function stateOf(f: RegionFeature | undefined, fallbackColour = "#c0392b", names?: { region?: (id: string) => string }): EditorState {
+  // Older regions list their underlays flat: they become groups (same sections in the embed).
+  const fp = f ? migrateGroups(f.properties, names?.region) : undefined;
+  const pinLegend = cleanLegend(fp?.pinLegend);
   const legend = (fp?.legend ?? [])
     .slice(0, LEGEND_MAX)
     .map((e) => ({ label: String(e.label ?? "").slice(0, LEGEND_LABEL_MAX), color: REGION_COLOR.test(e.color) ? expandHex(e.color) : "#7f8c8d" }));
@@ -182,8 +181,7 @@ export function stateOf(f: RegionFeature | undefined, fallbackColour = "#c0392b"
       legendTitle: (fp?.legendTitle ?? "").slice(0, LEGEND_TITLE_MAX),
       legend,
       nationalBorders: fp?.nationalBorders === true,
-      ...(fp?.pinGroups?.length ? { pinGroups: structuredClone(fp.pinGroups) } : {}),
-      ...(fp?.pinLegends && fp?.pinGroups?.length ? { pinLegends: structuredClone(fp.pinLegends) } : {}),
+      ...(pinLegend ? { pinLegend } : {}),
       ...(fp?.layerGroups?.length ? { layerGroups: structuredClone(fp.layerGroups), underClip: fp.underClip !== false, layerLabel: fp.layerLabel ?? "", ...(fp.ownToggle === true ? { ownToggle: true } : {}) } : {}),
     },
   };

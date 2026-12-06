@@ -107,13 +107,19 @@ if (regionId !== null) {
   const entry = inIndex(regionId);
   // region=<id>: the region's own underlays go below it (under=0 leaves them out).
   const under = !stacked && !preview && entry?.u && q.get("under") !== "0" ? entry.u.filter((e) => e.id !== regionId && inIndex(e.id)) : [];
-  // A region shows its own pins, those of the regions in its layers (they go with their layer switches) and the pins of the pin maps it includes, unless the embed code says otherwise (?pins=0 turns them off).
+  // A region shows its own pins and those of the regions in its layers (they go with their layer switches); stacked regions
+  // (?regions=a,b) each show their own. Unless the embed code says otherwise (?pins=0 turns them off).
   // A region's pins are named `region:<id>` so a region called "city" can't select every city.
-  const ownPins = !stacked && !preview ? (entry?.rp ?? []).filter((id) => id === regionId || under.some((e) => e.id === id)) : [];
-  if (!stacked && !preview && (entry?.pm?.length || ownPins.length) && !q.has("pins")) {
-    cfg.pins = [...ownPins.map((id) => `region:${id}`), ...(entry?.pm ?? [])].join(",");
-    if (entry?.pl) cfg.pinLegends = entry.pl;
-    if (entry?.pg) cfg.pinGroups = entry.pg;
+  const ownPins = preview
+    ? []
+    : stacked
+      ? stacked.filter((id) => inIndex(id)?.rp?.includes(id))
+      : (entry?.rp ?? []).filter((id) => id === regionId || under.some((e) => e.id === id));
+  if (ownPins.length && !q.has("pins")) {
+    cfg.pins = ownPins.map((id) => `region:${id}`).join(",");
+    // The legend words of the maps whose pins show, each from the index entry that lists it.
+    const words = Object.fromEntries((stacked ? ownPins.map((id) => [id, inIndex(id)?.pl?.[id]] as const) : ownPins.map((id) => [id, entry?.pl?.[id]] as const)).filter(([, l]) => !!l));
+    if (Object.keys(words).length) cfg.pinWords = words as NonNullable<typeof cfg.pinWords>;
   }
   const ids = stacked ? stacked.filter(inIndex) : [...under.map((e) => e.id), regionId];
   // Stacked regions bring their own underlays (under=0 leaves them out): each goes just below its region, cut to it. Their ids are `<id>@<region>`, as one underlay can serve several regions.
@@ -154,14 +160,14 @@ if (regionId !== null) {
         if (!own) return;
         const u = e.data.under;
         if (u && typeof u === "object") {
-          under = { regions: (Array.isArray(u.regions) ? u.regions.slice(0, 8) : []).map((x: unknown) => parseRegionData(x)).filter((x: RegionData | null): x is RegionData => !!x), clip: u.clip !== false };
+          under = { regions: (Array.isArray(u.regions) ? u.regions.slice(0, 16) : []).map((x: unknown) => parseRegionData(x)).filter((x: RegionData | null): x is RegionData => !!x), clip: u.clip !== false };
           const names: Record<string, string> = {};
           if (u.names && typeof u.names === "object") for (const [k, v] of Object.entries(u.names)) if (typeof v === "string") names[k] = v.slice(0, 60);
           previewLayers.names = names;
           previewLayers.own = u.own === true;
           previewLayers.title = "";
           previewLayers.groups = Array.isArray(u.groups)
-            ? u.groups.slice(0, 8).flatMap((g: { n?: unknown; ids?: unknown }) => (typeof g?.n === "string" && Array.isArray(g.ids) ? [{ n: g.n.slice(0, 40), ids: g.ids.filter((x: unknown): x is string => typeof x === "string").slice(0, 8) }] : []))
+            ? u.groups.slice(0, 8).flatMap((g: { n?: unknown; ids?: unknown }) => (typeof g?.n === "string" && Array.isArray(g.ids) ? [{ n: g.n.slice(0, 40), ids: g.ids.filter((x: unknown): x is string => typeof x === "string").slice(0, 16) }] : []))
             : [];
           previewLayers.rev = (previewLayers.rev ?? 0) + 1;
           previewLayers.hidden = Array.isArray(u.hidden) ? u.hidden.filter((x: unknown): x is string => typeof x === "string") : [];

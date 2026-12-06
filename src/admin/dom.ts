@@ -22,7 +22,7 @@ export function swatch(color: string): HTMLSpanElement {
   return el;
 }
 
-/** The inspector's top line (Regions and Pins tabs): icon or swatch, the name as a heading, a count, and Close (phones and tablets) when `close` is given. */
+/** The inspector's top line (Regions tab): icon or swatch, the name as a heading, a count, and Close (phones and tablets) when `close` is given. */
 export function inspHead(lead: Element | null, title: string, count: string | null, close: (() => void) | null): HTMLElement {
   return h(
     "div",

@@ -1,9 +1,9 @@
 /**
- * Embed usage: which Obsidian notes embed which slot, region, pin map or route of this site. scripts/embed-usage.ts reads the published
+ * Embed usage: which Obsidian notes embed which slot, region (map) or route of this site. scripts/embed-usage.ts reads the published
  * notes at build time and writes usage.json; the admin page reads it to show "Used in 3 notes" on cards, to warn before a delete or an id
  * change, and to list embeds that point at something that no longer exists (Health tab). Pure: no DOM, no network, no Node imports.
  */
-import { parsePinsParam } from "./pins.ts";
+import { REGION_SEL, parsePinsParam } from "./pins.ts";
 
 /** Where embeds of this site can live (the site's own address, and its old GitHub Pages one). Lower case; `prefix` is the path before /v/. */
 export const EMBED_HOSTS: readonly { host: string; prefix: string; legacy?: boolean }[] = [
@@ -20,7 +20,7 @@ export interface Embed {
   region?: string;
   /** ?regions= */
   regions?: string[];
-  /** ?pins=: "all" (pins=1) or the pin map ids and kinds listed. Absent when the embed shows no pins. */
+  /** ?pins=: "all" (pins=1) or the map ids and kinds listed. Absent when the embed shows no pins. */
   pins?: "all" | string[];
   /** ?routes= (a list of route ids). */
   routes?: string[];
@@ -163,18 +163,18 @@ export function parseUsage(v: unknown): UsageFile | null {
 
 /** The region ids an embed shows (?region= and ?regions=). */
 export const embedRegions = (e: Embed): string[] => [...(e.region ? [e.region] : []), ...(e.regions ?? [])];
-/** The names ?pins= lists: pin map ids and kinds (empty for pins=1 or no pins). */
-export const embedPinNames = (e: Embed): string[] => (Array.isArray(e.pins) ? e.pins : []);
+/** The names ?pins= lists: map (region) ids and kinds, without the `region:` prefix (empty for pins=1 or no pins). */
+export const embedPinNames = (e: Embed): string[] => (Array.isArray(e.pins) ? e.pins.map((x) => (x.startsWith(REGION_SEL) ? x.slice(REGION_SEL.length) : x)) : []);
 
 /** Which notes embed what, by the id the admin page knows each thing by. Each list has a note once, sorted by title. */
 export interface UsageIndex {
   slots: Map<string, UsageNote[]>;
+  /** Regions (maps) by id: shown with ?region=, ?regions= or picked with ?pins=. */
   regions: Map<string, UsageNote[]>;
-  pinMaps: Map<string, UsageNote[]>;
 }
 
 export function indexUsage(f: UsageFile | null): UsageIndex {
-  const ix: UsageIndex = { slots: new Map(), regions: new Map(), pinMaps: new Map() };
+  const ix: UsageIndex = { slots: new Map(), regions: new Map() };
   if (!f) return ix;
   const add = (m: Map<string, UsageNote[]>, id: string, n: UsageNote) => {
     const l = m.get(id);
@@ -184,11 +184,10 @@ export function indexUsage(f: UsageFile | null): UsageIndex {
   for (const n of f.notes)
     for (const e of n.embeds) {
       add(ix.slots, e.slot, n);
-      for (const r of embedRegions(e)) add(ix.regions, r, n);
-      for (const p of embedPinNames(e)) add(ix.pinMaps, p, n);
+      for (const r of new Set([...embedRegions(e), ...embedPinNames(e)])) add(ix.regions, r, n);
     }
   const byTitle = (a: UsageNote, b: UsageNote) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path);
-  for (const m of [ix.slots, ix.regions, ix.pinMaps]) for (const [k, l] of m) m.set(k, [...new Set(l)].sort(byTitle));
+  for (const m of [ix.slots, ix.regions]) for (const [k, l] of m) m.set(k, [...new Set(l)].sort(byTitle));
   return ix;
 }
 
@@ -196,8 +195,7 @@ export function indexUsage(f: UsageFile | null): UsageIndex {
 export interface KnownContent {
   slots: ReadonlySet<string>;
   regions: ReadonlySet<string>;
-  pinMaps: ReadonlySet<string>;
-  /** Pin kinds (?pins=city is fine without a pin map of that name). */
+  /** Pin kinds (?pins=city is fine without a map of that name). */
   pinKinds?: ReadonlySet<string>;
 }
 
@@ -205,13 +203,13 @@ export interface BrokenEmbed {
   note: UsageNote;
   embed: Embed;
   /** What it points at that is gone. */
-  kind: "slot" | "region" | "pin map";
+  kind: "slot" | "region";
   id: string;
 }
 
 /**
- * Embeds that point at a slot, region or pin map that no longer exists. When the slot is gone the embed is reported once for the slot
- * (its regions can't show either way). A `?pins=` name is only reported when it is neither a pin map nor a pin kind.
+ * Embeds that point at a slot or region (map) that no longer exists. When the slot is gone the embed is reported once for the slot
+ * (its regions can't show either way). A `?pins=` name is only reported when it is neither a map nor a pin kind.
  */
 export function brokenEmbeds(f: UsageFile | null, known: KnownContent): BrokenEmbed[] {
   const out: BrokenEmbed[] = [];
@@ -222,7 +220,7 @@ export function brokenEmbeds(f: UsageFile | null, known: KnownContent): BrokenEm
         continue;
       }
       for (const id of new Set(embedRegions(embed))) if (!known.regions.has(id)) out.push({ note, embed, kind: "region", id });
-      for (const id of new Set(embedPinNames(embed))) if (!known.pinMaps.has(id) && !known.pinKinds?.has(id)) out.push({ note, embed, kind: "pin map", id });
+      for (const id of new Set(embedPinNames(embed))) if (!known.regions.has(id) && !known.pinKinds?.has(id) && !embedRegions(embed).includes(id)) out.push({ note, embed, kind: "region", id });
     }
   return out.sort((a, b) => a.note.title.localeCompare(b.note.title) || a.id.localeCompare(b.id));
 }

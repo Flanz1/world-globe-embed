@@ -1,5 +1,5 @@
 /**
- * Embed usage on the admin page: which Obsidian notes embed a region, pin map or slot. The site's build writes usage.json (see
+ * Embed usage on the admin page: which Obsidian notes embed a region or slot. The site's build writes usage.json (see
  * scripts/embed-usage.ts, parsing in src/shared/usage.ts); this reads it once per page load. It gives cards a "Used in 3 notes" line that
  * opens to the notes, and gives the delete and change-id dialogs a warning that names the notes. Without usage.json (a build that
  * couldn't reach Obsidian, or an old site) none of it shows and nothing is blocked.
@@ -8,7 +8,7 @@ import { h, SITE } from "./dom.ts";
 import { ago } from "../shared/activity.ts";
 import { breakText, indexUsage, parseUsage, usedText, type UsageFile, type UsageIndex, type UsageNote } from "../shared/usage.ts";
 
-export type UsageKind = "region" | "pinmap" | "slot";
+export type UsageKind = "region" | "slot";
 
 let file: UsageFile | null = null;
 let index: UsageIndex = indexUsage(null);
@@ -19,7 +19,7 @@ export const initUsage = (onChange: () => void): void => void (changed = onChang
 /** The notes that embed `id`, or null while there is no usage file (unknown, not "none"). */
 export function usageNotes(kind: UsageKind, id: string): UsageNote[] | null {
   if (!file) return null;
-  const m = kind === "region" ? index.regions : kind === "pinmap" ? index.pinMaps : index.slots;
+  const m = kind === "region" ? index.regions : index.slots;
   return m.get(id) ?? [];
 }
 

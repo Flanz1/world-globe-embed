@@ -434,7 +434,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     schedule();
     return true;
   };
-  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups, (id) => visible.hidden.has(id)).then((l) => {
+  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, (id) => visible.hidden.has(id)).then((l) => {
     if (!l) return;
     pinLayer = l;
     schedule();
@@ -443,7 +443,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   watchPreviewPins(stage, canvas, (l) => {
     pinLayer = l;
     schedule();
-  }, zoomToPins);
+  }, zoomToPins, (id) => visible.hidden.has(id));
   const labels = R ? makeLabels(stage) : null;
   const regionKey = R ? makeLegend(stage) : null;
   // The legend opening, collapsing or resizing changes what labels must stay clear of: lay them out again.
