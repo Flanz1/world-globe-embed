@@ -73,8 +73,8 @@ export interface RouteToolOptions {
   centreLon: () => number;
   /** Pixels per degree of longitude. */
   zoom: () => number;
-  /** The canvas's CSS size. */
-  size: () => { w: number; h: number };
+  /** The canvas's CSS size; vw: the width left visible beside the floating inspector (the form keeps inside it when it fits). */
+  size: () => { w: number; h: number; vw?: number };
   view: { pan: (dxPx: number, dyPx: number) => void; zoom: (factor: number, x: number, y: number) => void };
   /** Async gate before turning the tool on (closing the Pin or Comment tool). */
   beforeOn?: () => Promise<boolean>;
@@ -775,9 +775,10 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
       popover.style.left = popover.style.top = "";
       return;
     }
-    const { w, h: hh } = o.size();
+    const { h: hh } = o.size();
     const pw = popover.offsetWidth;
     const ph = popover.offsetHeight;
+    const w = popoverWidth(o.size(), pw);
     if (drawing !== null || !vertexHandles.length) {
       popover.style.left = `${Math.round(Math.max(8, (w - pw) / 2))}px`;
       popover.style.top = `${Math.round(Math.max(8, hh - ph - 56))}px`;
@@ -897,4 +898,9 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
       return true;
     },
   };
+}
+
+/** The width a popover keeps inside: beside the floating inspector when it fits there, else the whole canvas. */
+function popoverWidth(s: { w: number; vw?: number }, pw: number): number {
+  return s.vw && s.vw >= pw + 16 ? s.vw : s.w;
 }

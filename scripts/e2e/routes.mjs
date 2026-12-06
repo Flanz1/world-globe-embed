@@ -1,16 +1,19 @@
-// e2e-suite: roots=VIEWER,src/viewer/routes.ts,src/viewer/route-load.ts,src/admin/routes.ts,src/admin/pins.ts cut=src/admin/session.ts,src/admin/github.ts,src/shared/access.ts,src/shared/categories.ts,src/admin/pinmaps.ts,src/shared/pinmaps.ts weight=6
+// e2e-suite: roots=VIEWER,src/viewer/routes.ts,src/viewer/route-load.ts,src/admin/routes.ts,src/admin/editor/route-tool.ts,src/admin/pins.ts,src/admin/trash.ts cut=src/admin/session.ts,src/admin/github.ts,src/shared/access.ts,src/shared/categories.ts weight=7
 /**
- * Browser checks for routes (lines on a slot's map), in headless Chromium.
+ * Browser checks for routes (lines that belong to a map, like its pins), in headless Chromium.
  *
  *   npm run e2e -- routes
  *
  * 1. Embeds, flat and globe: no ?routes (or routes=0) fetches nothing and draws nothing; routes=1 draws every
- *    route, routes=<kind> only that kind, pins=<pin map> that pin map's routes; a route's handle is reachable
- *    by keyboard and its card shows the kind, length and travel time; clicking the line opens it too; the
- *    legend's kind switches hide and show a kind.
- * 2. Admin Pins tab: draw a route (click, double-click to finish; Backspace, Esc), save it as one commit,
- *    drag a point, insert one from a midpoint, delete one with Alt+click, snap to a pin, delete the route;
- *    a contributor can't change someone else's route.
+ *    route, routes=<kind> only that kind, pins=<map> and pins=region:<map> that map's routes; a map's own embed
+ *    shows its routes by default (and pins=0 hides them), a region shows its layers' routes and hides them with the
+ *    layer's switch; a route's handle is reachable by keyboard and its card shows the kind, its map, the length and
+ *    travel time; clicking the line opens it too; the legend's kind switches hide and show a kind.
+ * 2. Admin, in the region editor: the Route tool next to Pin draws a route on the open map (click, double-click to
+ *    finish; Backspace, Esc), saves it as one commit with its years, drags a point, inserts one from a midpoint,
+ *    deletes one with Alt+click, snaps to a pin, deletes the route; the Routes section lists, opens and moves the
+ *    map's routes; a never-saved map asks to be saved first; a contributor can't change someone else's route.
+ * 3. Regions tab: a map's card counts its routes; changing its id, deleting it and restoring it take its routes along.
  *
  * Screenshots and report.json go to .e2e/routes/. Exits non-zero if any check fails.
  */
@@ -18,9 +21,10 @@ import { mkdir } from "node:fs/promises";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { makeFixture, SLOT, DISC } from "./fixture.mjs";
+import { makeFixture, SLOT, DISC, edTab } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { port } from "./ports.mjs";
+import { pickRegion } from "./regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { adminPages, branchReader, commitWaiter, launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
 
@@ -31,24 +35,38 @@ await mkdir(OUT, { recursive: true });
 
 const { check, step, finish } = recorder({ grouped: true });
 
-/* ── Fixture: five routes on the alignment slot (one across ±180°), a pin map with one of them, a pin to snap to ── */
+/* ── Fixture: routes on the alignment slot (one across ±180°) on three maps, a region with one as a layer, a pin to snap to ── */
 const OWNER = { id: 45669787, login: "Flanz1" };
+const ANN = { id: 5002, login: "carto-ann" };
 const NOTE = "https://garmeley.example/Roads/Kings-Road";
-const route = (id, name, kind, coordinates, extra = {}) => ({
+const route = (id, name, kind, coordinates, region, extra = {}) => ({
   $schema: "../../schema/route.schema.json",
   type: "Feature",
   id,
-  properties: { slot: SLOT.slug, map: "landmarks", name, kind, createdBy: OWNER, created: "2026-12-01T10:00:00Z", updatedBy: OWNER, updated: "2026-12-01T10:00:00Z", ...extra },
+  properties: { slot: SLOT.slug, map: "landmarks", name, kind, region, createdBy: OWNER, created: "2026-12-01T10:00:00Z", updatedBy: OWNER, updated: "2026-12-01T10:00:00Z", ...extra },
   geometry: { type: Array.isArray(coordinates[0][0]) ? "MultiLineString" : "LineString", coordinates },
 });
 const SEED = [
-  route("kings-road", "The King's Road", "road", [[-60, 10], [-20, 10], [10, 20]], { description: "Paved in the old empire.", link: NOTE }),
-  route("silk-way", "Silk Way", "trade", [[100, 30], [140, 30]], { pinMap: "trade" }),
-  route("dateline-sea", "Dateline Sea Lane", "sea", [[165, -5], [-165, -5]]),
-  route("great-river", "Great River", "river", [[[-100, -40], [-80, -20]], [[-78, -18], [-70, -10]]]),
-  route("red-march", "Red March", "march", [[40, -30], [70, -35]], { color: "#ff3300" }),
+  route("kings-road", "The King's Road", "road", [[-60, 10], [-20, 10], [10, 20]], "landmark-disc", { description: "Paved in the old empire.", link: NOTE }),
+  route("silk-way", "Silk Way", "trade", [[100, 30], [140, 30]], "trade"),
+  route("dateline-sea", "Dateline Sea Lane", "sea", [[165, -5], [-165, -5]], "landmark-disc"),
+  route("great-river", "Great River", "river", [[[-100, -40], [-80, -20]], [[-78, -18], [-70, -10]]], "landmark-disc"),
+  route("red-march", "Red March", "march", [[40, -30], [70, -35]], "trade", { color: "#ff3300" }),
+  route("owner-on-ann", "Owner's Path", "pilgrimage", [[100, -40], [110, -45]], "ann-map"),
 ];
+/** A map with no parts (it holds pins and routes only). */
+const map = (id, name, by = OWNER) => ({
+  $schema: "../../schema/region.schema.json",
+  type: "Feature",
+  id,
+  properties: { name, slot: SLOT.slug, map: "landmarks", color: "#c0392b", createdBy: by, created: "2026-11-14T10:00:00Z", updatedBy: by, updated: "2026-11-14T10:00:00Z" },
+  geometry: { type: "MultiPolygon", coordinates: [] },
+});
 const dir = await makeFixture({ quiet: true });
+const put = (rel, data) => {
+  mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+  writeFileSync(path.join(dir, rel), JSON.stringify(data, null, 2) + "\n");
+};
 {
   const sf = path.join(dir, "content/slots.json");
   const slots = JSON.parse(readFileSync(sf, "utf8"));
@@ -56,15 +74,22 @@ const dir = await makeFixture({ quiet: true });
   slots.slots[SLOT.slug].travel = [{ label: "On foot", kmPerDay: 30 }];
   writeFileSync(sf, JSON.stringify(slots, null, 2) + "\n");
 }
-writeFileSync(path.join(dir, "content/pinmaps.json"), JSON.stringify({ $schema: "../schema/pinmaps.schema.json", folders: [], maps: [{ id: "trade", name: "Trade", slot: SLOT.slug }] }, null, 2) + "\n");
-mkdirSync(path.join(dir, "content/routes"), { recursive: true });
-for (const r of SEED) writeFileSync(path.join(dir, "content/routes", `${r.id}.json`), JSON.stringify(r, null, 2) + "\n");
-mkdirSync(path.join(dir, "content/pins"), { recursive: true });
-const HARBOUR = { $schema: "../../schema/pin.schema.json", type: "Feature", id: "harbour", properties: { slot: SLOT.slug, map: "landmarks", name: "Harbour", kind: "port", createdBy: OWNER, updatedBy: OWNER }, geometry: { type: "Point", coordinates: [DISC.lon, DISC.lat] } };
-writeFileSync(path.join(dir, "content/pins/harbour.json"), JSON.stringify(HARBOUR, null, 2) + "\n");
+put("content/regions/trade.json", map("trade", "Trade"));
+put("content/regions/ann-map.json", map("ann-map", "Ann's map", ANN));
+{
+  // A region with the Trade map as a layer that starts on.
+  const gf = JSON.parse(readFileSync(path.join(dir, "content/regions/dateline-box.json"), "utf8"));
+  gf.id = "layered";
+  delete gf.properties.under;
+  gf.properties.name = "Layered";
+  gf.properties.layerGroups = [{ name: "Trade", regions: [{ id: "trade" }], on: true }];
+  put("content/regions/layered.json", gf);
+}
+for (const r of SEED) put(`content/routes/${r.id}.json`, r);
+put("content/pins/harbour.json", { $schema: "../../schema/pin.schema.json", type: "Feature", id: "harbour", properties: { slot: SLOT.slug, map: "landmarks", name: "Harbour", kind: "port", region: "landmark-disc", createdBy: OWNER, updatedBy: OWNER }, geometry: { type: "Point", coordinates: [DISC.lon, DISC.lat] } });
 const accessFile = path.join(dir, "content/access.json");
 const access = JSON.parse(readFileSync(accessFile, "utf8"));
-access.users.push({ id: 5002, login: "carto-ann", permissions: ["regions"] });
+access.users.push({ id: ANN.id, login: ANN.login, permissions: ["regions"] });
 writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
@@ -77,10 +102,17 @@ const browser = await launchBrowser();
 const E = "embed";
 await step(E, "route file", async () => {
   const f = JSON.parse(readFileSync(path.join(DIST, "routes", `${SLOT.slug}.json`), "utf8"));
-  check(E, "the build writes routes/<slot>.json with every route", f.routes.length === SEED.length && f.routes.some((r) => r.id === "great-river" && r.lines.length === 2), JSON.stringify(f).slice(0, 200));
+  check(E, "the build writes routes/<slot>.json with every route and its map", f.routes.length === SEED.length && f.routes.some((r) => r.id === "great-river" && r.lines.length === 2 && r.region === "landmark-disc"), JSON.stringify(f).slice(0, 200));
+  check(E, "…the names of the maps they belong to", JSON.stringify(f.regions.map((m) => m.id)) === '["ann-map","landmark-disc","trade"]', JSON.stringify(f.regions));
   check(E, "…without who drew them", !JSON.stringify(f).includes("createdBy") && !JSON.stringify(f).includes("Flanz1"));
   const page = readFileSync(path.join(DIST, "v", SLOT.slug, "index.html"), "utf8");
-  check(E, "the slot page inlines which kinds and pin maps have routes", page.includes('"routes":{"k":["road","trade","river","sea","march"],"m":["trade"]}'));
+  check(E, "the slot page inlines which kinds and maps have routes", page.includes('"routes":{"k":["road","trade","river","sea","march","pilgrimage"],"m":["ann-map","landmark-disc","trade"]}'));
+  // The region index entry: from `"<id>":{"c":` to the next one.
+  const entry = (id) => {
+    const at = page.indexOf(`"${id}":{"c":`);
+    return at < 0 ? "" : page.slice(at, at + 2000).split(/,"[\w-]+":\{"c":/)[0];
+  };
+  check(E, "a map with routes but no pins shows them with itself (rp)", entry("trade").includes('"rp":["trade"]') && entry("layered").includes('"rp":["trade"]'), entry("layered").slice(0, 300));
 });
 
 /** Routes with a visible keyboard handle, and the ids of all routes drawn (handles exist for every route shown). */
@@ -164,7 +196,7 @@ for (const view of ["flat", "globe"]) {
 
     // The legend's kind switches.
     const chip = page.locator('.wrl-chip[data-kind="sea"]');
-    check(E, `${view}: the legend lists the kinds`, (await page.locator(".wrl-chip").count()) === 5);
+    check(E, `${view}: the legend lists the kinds`, (await page.locator(".wrl-chip").count()) === 6);
     await chip.click();
     await page.waitForTimeout(200);
     check(E, `${view}: switching a kind off hides its routes`, (await chip.getAttribute("aria-pressed")) === "false" && (await page.locator('.wrt-btn[data-route="dateline-sea"]').isHidden()));
@@ -177,11 +209,47 @@ for (const view of ["flat", "globe"]) {
     // On the globe the lane may be on the far side, so only the flat map is checked for ink.
     check(E, `${view}: routes=sea draws only sea lanes (across ±180°)`, JSON.stringify(await shownIds(page)) === '["dateline-sea"]' && (view === "globe" || (await inked(page)) > 50));
 
-    await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&pins=trade`);
+    for (const q of ["pins=trade", "pins=region:trade"]) {
+      await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&${q}`);
+      await ready(page);
+      await page.waitForSelector(".wrt-cv", { timeout: 15000 });
+      await page.waitForTimeout(300);
+      check(E, `${view}: ${q} draws that map's routes`, JSON.stringify(await shownIds(page)) === '["red-march","silk-way"]', String(await shownIds(page)));
+    }
+    await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&pins=1`);
+    await ready(page);
+    await page.waitForTimeout(600);
+    check(E, `${view}: pins=1 doesn't turn routes on`, (await page.locator(".wrt-cv").count()) === 0);
+
+    // A map's own embed: its routes by default; pins=0 hides them.
+    await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&region=trade`);
     await ready(page);
     await page.waitForSelector(".wrt-cv", { timeout: 15000 });
     await page.waitForTimeout(300);
-    check(E, `${view}: pins=<pin map> also draws that pin map's routes`, JSON.stringify(await shownIds(page)) === '["silk-way"]');
+    check(E, `${view}: a map's embed shows its own routes`, JSON.stringify(await shownIds(page)) === '["red-march","silk-way"]', String(await shownIds(page)));
+    await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&region=trade&pins=0`);
+    await ready(page);
+    await page.waitForTimeout(600);
+    check(E, `${view}: …and pins=0 hides them`, (await page.locator(".wrt-cv").count()) === 0);
+
+    // A region with the map as a layer: its routes show, and hide with the layer's switch.
+    await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&region=layered&lon=120&lat=30&zoom=1`);
+    await ready(page);
+    await page.waitForSelector(".wrt-cv", { timeout: 15000 });
+    await page.waitForSelector(".rlayers label", { timeout: 15000 });
+    await page.waitForTimeout(300);
+    const silk = page.locator('.wrt-btn[data-route="silk-way"]');
+    check(E, `${view}: a region shows its layer map's routes`, JSON.stringify(await shownIds(page)) === '["red-march","silk-way"]' && !(await silk.evaluate((b) => b.hidden)), String(await shownIds(page)));
+    await page.locator(".rlayers label", { hasText: "Trade" }).locator("input").uncheck();
+    await page.waitForTimeout(300);
+    check(E, `${view}: switching the layer off hides its routes`, await silk.evaluate((b) => b.hidden));
+    await page.locator(".rlayers label", { hasText: "Trade" }).locator("input").check();
+    await page.waitForTimeout(300);
+    check(E, `${view}: …and on again shows them`, !(await silk.evaluate((b) => b.hidden)));
+    await silk.focus();
+    await page.keyboard.press("Enter");
+    await card.waitFor({ state: "visible", timeout: 5000 });
+    check(E, `${view}: the card names the route's map`, /Trade/.test((await card.locator(".kind").textContent()) ?? ""), await card.locator(".kind").textContent());
 
     for (const scheme of ["light", "dark"]) {
       await page.setViewportSize({ width: 375, height: 640 });
@@ -197,99 +265,113 @@ for (const view of ["flat", "globe"]) {
   });
 }
 
-/* ═════════════ 2. Admin ═════════════ */
+/* ═════════════ 2. Admin: the region editor's Route tool ═════════════ */
 const A = "admin";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
-const openAdmin = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
-async function adminPage(as) {
-  const o = await openAdmin(as, { tab: "pins", wait: "#tab-pins .pn-pane" });
-  await o.page.selectOption("#tab-pins select[aria-label=Slot]", SLOT.slug);
-  await o.page.waitForSelector(".rt-row", { timeout: 15000 });
-  await o.page.waitForTimeout(500);
-  return o;
-}
+const adminPage = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 const waitCommit = commitWaiter(mock);
 const onBranch = branchReader(mock, BRANCH);
 const points = (f) => (f?.geometry.type === "LineString" ? f.geometry.coordinates : f?.geometry.coordinates.flat() ?? []);
+async function openEditor(page, id) {
+  await pickRegion(page, id);
+  await page.click(`#r-inspector .rcard[data-region="${id}"] [data-action="edit"]`);
+  await page.waitForSelector("dialog.editor[open]");
+  await page.waitForTimeout(400);
+}
+const canvasBox = (page) => page.locator("dialog.editor canvas.ed-canvas").boundingBox();
+const pop = (page) => page.locator("dialog.editor .ed-route-pop");
+const tool = (page) => page.locator('dialog.editor [data-act="route-tool"]');
+/** Where the open route's points and midpoints are, in page pixels. */
+const handles = (page) =>
+  page.evaluate(() => {
+    const c = document.querySelector("dialog.editor canvas.ed-canvas");
+    const r = c.getBoundingClientRect();
+    const w = c.wgeRoutes;
+    return { points: w.points().map(([x, y]) => [r.left + x, r.top + y]), mids: w.mids().map(([x, y]) => [r.left + x, r.top + y]) };
+  });
 
-await step(A, "owner draws, edits and deletes a route", async () => {
+await step(A, "the Route tool draws, edits and deletes a route on the open map", async () => {
   const { ctx, page, errors } = await adminPage("Flanz1");
-  check(A, "the list shows the slot's routes", (await page.locator(".rt-row").count()) === SEED.length, String(await page.locator(".rt-row").count()));
-  check(A, "…the trade route under its pin map", (await page.locator('[data-pinmap="trade"] .rt-row[data-route-row="silk-way"]').count()) === 1);
-  const draw = page.locator('#tab-pins button[data-action="draw-route"]');
-  check(A, "Draw a route sits next to Place pins", (await page.locator("#tab-pins .pn-actions button").allTextContents()).join("|").includes("Place pins|Draw a route"));
-  const pane = await page.locator(".pn-pane").boundingBox();
-  const at = (fx, fy) => [pane.x + pane.width * fx, pane.y + pane.height * fy];
+  await openEditor(page, "landmark-disc");
+  const acts = await page.$$eval("dialog.editor .ed-rail button[data-act]", (bs) => bs.map((b) => b.dataset.act));
+  check(A, "the rail has a Route tool right after Pin, off at first", acts.indexOf("route-tool") === acts.indexOf("pin-tool") + 1 && (await tool(page).getAttribute("aria-pressed")) === "false", acts.join(","));
+  await tool(page).click();
+  check(A, "turning it on presses it", (await tool(page).getAttribute("aria-pressed")) === "true");
+  await page.waitForFunction(() => /^Route · /.test(document.querySelector("dialog.editor .ed-status")?.textContent ?? ""), null, { timeout: 3000 }).catch(() => {});
+  check(A, "the status line names the Route mode", /^Route · click the map/.test((await page.textContent("dialog.editor .ed-status")) ?? ""), await page.textContent("dialog.editor .ed-status"));
+  const cv = await canvasBox(page);
+  const at = (fx, fy) => [cv.x + cv.width * fx, cv.y + cv.height * fy];
 
   // Esc cancels a new line.
-  await draw.click();
-  check(A, "Draw a route shows as pressed while drawing", (await draw.getAttribute("aria-pressed")) === "true");
-  await page.mouse.click(...at(0.3, 0.55));
+  await page.mouse.click(...at(0.2, 0.3));
+  await pop(page).waitFor({ state: "visible", timeout: 5000 });
+  check(A, "clicking the map starts a route and shows how to draw it", /Double-click or Enter finishes/.test((await pop(page).textContent()) ?? ""));
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);
-  check(A, "Esc cancels the new route", (await page.locator(".rt-form").count()) === 0 && (await draw.getAttribute("aria-pressed")) === "false");
+  check(A, "Esc cancels the new route and keeps the tool on", !(await pop(page).isVisible()) && (await tool(page).getAttribute("aria-pressed")) === "true");
 
-  // Click, click, Backspace, click, double-click: three points.
-  await draw.click();
-  await page.mouse.click(...at(0.3, 0.55));
-  await page.mouse.click(...at(0.4, 0.5));
-  await page.mouse.click(...at(0.45, 0.7));
+  // Click, click, Backspace, click, double-click: four points.
+  await page.mouse.click(...at(0.2, 0.3));
+  await page.mouse.click(...at(0.28, 0.25));
+  await page.mouse.click(...at(0.3, 0.45));
   await page.keyboard.press("Backspace");
-  await page.mouse.click(...at(0.5, 0.55));
-  await page.mouse.dblclick(...at(0.6, 0.5));
-  await page.waitForSelector(".rt-form input[name=route-name]");
-  check(A, "double-click finishes the line and the form counts its points", /^4 points/.test((await page.textContent(".rt-form .rt-len")) ?? ""), await page.textContent(".rt-form .rt-len"));
-  check(A, "…and shows its length (the slot has a radius)", /km \([\d,.]+\s*mi\)/.test((await page.textContent(".rt-form .rt-len")) ?? ""));
+  await page.mouse.click(...at(0.35, 0.3));
+  await page.mouse.dblclick(...at(0.42, 0.25));
+  await page.waitForSelector("dialog.editor .rt-form input[name=route-name]");
+  const len = () => page.textContent("dialog.editor .rt-form .rt-len");
+  check(A, "double-click finishes the line and the form counts its points", /^4 points/.test((await len()) ?? ""), await len());
+  check(A, "…and shows its length (the slot has a radius)", /km \([\d,.]+\s*mi\)/.test((await len()) ?? ""));
   check(A, "Name has focus after finishing", (await page.evaluate(() => document.activeElement?.getAttribute("name"))) === "route-name");
-  check(A, "kinds are a radiogroup of the seven kinds", (await page.locator(".rt-form [role=radiogroup] [role=radio]").count()) === 7);
-  await page.fill(".rt-form input[name=route-name]", "Test Road");
-  await page.click('.rt-form [data-kind="trade"]');
-  await page.selectOption('.rt-form select[name="route-pinmap"]', "trade");
-  await page.fill('.rt-form input[type=url]', "http://not-https.example/x");
+  check(A, "kinds are a radiogroup of the seven kinds", (await pop(page).locator("[role=radiogroup] [role=radio]").count()) === 7);
+  check(A, "there is no choice of map: the route goes on the open map", (await pop(page).locator("select").count()) === 0);
+  await pop(page).locator("input[name=route-name]").fill("Test Road");
+  await pop(page).locator('[data-kind="trade"]').click();
+  await pop(page).locator('input[name="route-link"]').fill("http://not-https.example/x");
   const n0 = mock.log.length;
-  await page.click('.rt-form button[data-action="save-route"]');
-  check(A, "a link that isn't https is refused", /https/.test((await page.textContent(".rt-form .error")) ?? "") && mock.log.length === n0);
-  await page.fill('.rt-form input[type=url]', NOTE);
-  await page.click('.rt-form button[data-action="save-route"]');
+  await pop(page).locator('[data-action="save-route"]').click();
+  await page.waitForTimeout(200);
+  check(A, "a link that isn't https is refused", /https/.test((await pop(page).locator(".error").textContent()) ?? "") && mock.log.length === n0);
+  await pop(page).locator('input[name="route-link"]').fill(NOTE);
+  // The years: a wrong order is refused, then fixed.
+  await pop(page).locator('input[name="from"]').fill("1300");
+  await pop(page).locator('input[name="to"]').fill("1200");
+  check(A, "years in the wrong order are flagged", /must come after/.test((await pop(page).locator(".dates-error").textContent()) ?? ""));
+  await pop(page).locator('input[name="from"]').fill("1200");
+  await pop(page).locator('input[name="to"]').fill("1300");
+  await pop(page).locator('[data-action="save-route"]').click();
   await waitCommit(page, n0);
   let c = mock.log.slice(n0);
-  check(A, "Save route is one commit changing only content/routes/test-road.json", c.length === 1 && c[0].branch === BRANCH && c[0].changes.length === 1 && c[0].changes[0].path === "content/routes/test-road.json", JSON.stringify(c).slice(0, 300));
+  check(A, "Save route is one commit changing only content/routes/test-road.json", c.length === 1 && c[0].branch === BRANCH && c[0].changes.length === 1 && c[0].changes[0].path === "content/routes/test-road.json", JSON.stringify(c.map((x) => x.changes.map((y) => y.path))));
   let f = onBranch("content/routes/test-road.json");
-  check(A, "the file has the form's values", f?.properties.name === "Test Road" && f.properties.kind === "trade" && f.properties.pinMap === "trade" && f.properties.link === NOTE && f.geometry.type === "LineString" && f.geometry.coordinates.length === 4, JSON.stringify(f?.properties));
+  check(A, "the file has the form's values and the open map", f?.properties.name === "Test Road" && f.properties.kind === "trade" && f.properties.region === "landmark-disc" && f.properties.link === NOTE && f.properties.from === 1200 && f.properties.to === 1300 && f.geometry.type === "LineString" && f.geometry.coordinates.length === 4, JSON.stringify(f?.properties));
   check(A, "…drawn by and saved by the signed-in person", f?.properties.createdBy?.login === "Flanz1" && f?.properties.updatedBy?.login === "Flanz1");
+  check(A, "the route stays open after saving", (await pop(page).isVisible()) && (await pop(page).locator('[data-action="delete-route"]').count()) === 1);
   const before = points(f);
 
-  // Edit: drag the second point, drag a midpoint to insert one, Alt+click to delete the last. The form opening can
-  // resize the pane, so ask the page where the handles are now.
-  const box = await page.locator(".pn-pane").boundingBox();
-  const handles = () => page.evaluate(() => {
-    const r = document.querySelector(".pn-pane").wgeRoutes;
-    return { points: r.points(), mids: r.mids() };
-  });
-  let hs = await handles();
-  const p2 = [box.x + hs.points[1][0], box.y + hs.points[1][1]];
+  // Edit: drag the second point, drag a midpoint to insert one, Alt+click to delete the last.
+  let hs = await handles(page);
+  const p2 = hs.points[1];
   await page.mouse.move(...p2);
   await page.mouse.down();
   await page.mouse.move(p2[0] + 10, p2[1] - 30, { steps: 4 });
   await page.mouse.up();
   await page.waitForTimeout(100);
-  hs = await handles();
-  const lastMid = hs.mids[hs.mids.length - 1];
-  const mid = [box.x + lastMid[0], box.y + lastMid[1]];
+  hs = await handles(page);
+  const mid = hs.mids[hs.mids.length - 1];
   await page.mouse.move(...mid);
   await page.mouse.down();
   await page.mouse.move(mid[0], mid[1] + 40, { steps: 4 });
   await page.mouse.up();
-  check(A, "dragging a midpoint adds a point", /^5 points/.test((await page.textContent(".rt-form .rt-len")) ?? ""), await page.textContent(".rt-form .rt-len"));
+  check(A, "dragging a midpoint adds a point", /^5 points/.test((await len()) ?? ""), await len());
   await page.waitForTimeout(100);
-  hs = await handles();
+  hs = await handles(page);
   const last = hs.points[hs.points.length - 1];
   await page.keyboard.down("Alt");
-  await page.mouse.click(box.x + last[0], box.y + last[1]);
+  await page.mouse.click(...last);
   await page.keyboard.up("Alt");
-  check(A, "Alt+click deletes a point", /^4 points/.test((await page.textContent(".rt-form .rt-len")) ?? ""), await page.textContent(".rt-form .rt-len"));
+  check(A, "Alt+click deletes a point", /^4 points/.test((await len()) ?? ""), await len());
   const n1 = mock.log.length;
-  await page.click('.rt-form button[data-action="save-route"]');
+  await pop(page).locator('[data-action="save-route"]').click();
   await waitCommit(page, n1);
   c = mock.log.slice(n1);
   f = onBranch("content/routes/test-road.json");
@@ -302,61 +384,168 @@ await step(A, "owner draws, edits and deletes a route", async () => {
       await page.setViewportSize({ width: w, height: hgt });
       await page.emulateMedia({ colorScheme: scheme });
       await page.waitForTimeout(250);
-      await page.screenshot({ path: path.join(OUT, `admin-route-${w}-${scheme}.png`), fullPage: w < 1000 });
+      await page.screenshot({ path: path.join(OUT, `editor-route-${w}-${scheme}.png`) });
+      if (w === 375 && scheme === "light") {
+        const sv = await pop(page).locator('[data-action="save-route"]').boundingBox();
+        check(A, "at 375 the sheet's Save route button is in view", !!sv && sv.y + sv.height <= 800 && sv.y >= 0, JSON.stringify(sv));
+      }
     }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: "light" });
   await page.waitForTimeout(300);
   // Delete it.
   const n2 = mock.log.length;
-  await page.click('.rt-form button[data-action="delete-route"]');
-  await page.waitForSelector("dialog.small-dlg.danger[open]");
+  await pop(page).locator('[data-action="delete-route"]').click();
   await page.click("dialog.small-dlg.danger[open] button:has-text('Delete route')");
   await waitCommit(page, n2);
-  check(A, "Delete route removes the file in one commit", mock.log.length === n2 + 1 && onBranch("content/routes/test-road.json") === null && (await page.locator(".rt-form").count()) === 0);
+  check(A, "Delete route removes the file in one commit", mock.log.length === n2 + 1 && onBranch("content/routes/test-road.json") === null && !(await pop(page).isVisible()));
+  await page.keyboard.press("Escape");
+  check(A, "Escape turns the tool off", (await tool(page).getAttribute("aria-pressed")) === "false");
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
 
-await step(A, "points snap to pins; leaving an unsaved route asks first", async () => {
+await step(A, "points snap to pins; the Routes section lists, opens and moves the map's routes", async () => {
   const { ctx, page, errors } = await adminPage("Flanz1");
-  const marker = await page.locator('.pn-marker[data-id="harbour"]').boundingBox();
-  const pane = await page.locator(".pn-pane").boundingBox();
-  await page.click('#tab-pins button[data-action="draw-route"]');
-  await page.mouse.click(marker.x + marker.width / 2 + 4, marker.y + marker.height / 2 - 3);
-  await page.mouse.dblclick(pane.x + pane.width * 0.7, pane.y + pane.height * 0.4);
-  await page.waitForSelector(".rt-form input[name=route-name]");
-  await page.fill(".rt-form input[name=route-name]", "To the harbour");
-  check(A, "Snap to pins is on", await page.isChecked('.rt-form input[data-action="route-snap"]'));
-  await page.locator(".pn-row", { hasText: "Harbour" }).click();
+  await openEditor(page, "landmark-disc");
+  await edTab(page, "routes");
+  const rows = page.locator("dialog.editor [data-own-route]");
+  check(A, "the Routes section lists the map's own routes", JSON.stringify((await rows.evaluateAll((els) => els.map((e) => e.dataset.ownRoute))).sort()) === '["dateline-sea","great-river","kings-road"]');
+  await page.fill('dialog.editor input[name="ed-routes-search"]', "river");
+  check(A, "search narrows the list", (await rows.count()) === 1);
+  await page.fill('dialog.editor input[name="ed-routes-search"]', "");
+  // Snap: a point clicked next to the harbour pin lands on it.
+  await tool(page).click();
+  const [hx, hy] = await page.evaluate(([lon, lat]) => document.querySelector("dialog.editor").wgeEditor.toScreen(lon, lat), [DISC.lon, DISC.lat]);
+  const cv = await canvasBox(page);
+  await page.mouse.click(cv.x + hx + 4, cv.y + hy - 3);
+  await page.mouse.dblclick(cv.x + cv.width * 0.2, cv.y + cv.height * 0.3);
+  await page.waitForSelector("dialog.editor .rt-form input[name=route-name]");
+  check(A, "Snap to pins is on", await pop(page).locator('input[data-action="route-snap"]').isChecked());
+  await pop(page).locator("input[name=route-name]").fill("To the harbour");
+  // Opening another route with this one unsaved asks first.
+  await edTab(page, "routes");
+  await page.click('dialog.editor [data-own-route="kings-road"]');
   await page.waitForSelector("dialog.small-dlg.danger[open]");
-  check(A, "picking a pin with an unsaved route asks first", /Unsaved route/.test((await page.textContent("dialog.small-dlg.danger[open]")) ?? ""));
+  check(A, "picking another route with an unsaved one asks first", /Unsaved route/.test((await page.textContent("dialog.small-dlg.danger[open]")) ?? ""));
   await page.click("dialog.small-dlg.danger[open] button:has-text('Keep editing')");
+  await edTab(page, "routes");
   const n0 = mock.log.length;
-  await page.click('.rt-form button[data-action="save-route"]');
+  await pop(page).locator('[data-action="save-route"]').click();
   await waitCommit(page, n0);
   const f = onBranch("content/routes/to-the-harbour.json");
   check(A, "a point clicked next to a pin lands exactly on it", JSON.stringify(f?.geometry.coordinates[0]) === JSON.stringify([DISC.lon, DISC.lat]), JSON.stringify(f?.geometry.coordinates));
-  // Opening a saved route from the list.
-  await page.locator(".rt-row", { hasText: "The King's Road" }).click();
-  await page.waitForFunction(() => document.querySelector(".rt-form input[name=route-name]")?.value === "The King's Road");
-  check(A, "a route in the list opens in the form", (await page.inputValue(".rt-form textarea")) === "Paved in the old empire.");
-  await page.click('.rt-form button[data-action="route-embed"]');
+  await page.waitForFunction(() => document.querySelectorAll("dialog.editor [data-own-route]").length === 4, null, { timeout: 5000 }).catch(() => {});
+  check(A, "…and it joins the Routes section", (await rows.count()) === 4);
+  // A route in the list opens in the Route tool.
+  await edTab(page, "routes");
+  await page.click('dialog.editor [data-own-route="kings-road"]');
+  await page.waitForFunction(() => document.querySelector("dialog.editor .rt-form input[name=route-name]")?.value === "The King's Road");
+  check(A, "a route in the list opens in the form", (await pop(page).locator("textarea").inputValue()) === "Paved in the old empire.");
+  await pop(page).locator('[data-action="route-embed"]').click();
   await page.waitForSelector("dialog.embed-dlg[open]");
-  check(A, "Embed code offers ?routes=<kind>", /routes=road/.test(await page.inputValue("dialog.embed-dlg[open] textarea")));
+  const code = await page.inputValue("dialog.embed-dlg[open] textarea");
+  check(A, "Embed code offers ?routes=<kind>", /routes=road/.test(code), code);
+  await page.locator('dialog.embed-dlg[open] input[value="map"]').check();
+  check(A, "…and the map's pins and routes (?pins=<map>)", /pins=landmark-disc/.test(await page.inputValue("dialog.embed-dlg[open] textarea")));
   await page.keyboard.press("Escape");
+  await pop(page).locator('[data-action="close-route"]').click();
+  // Move one to another map.
+  await edTab(page, "routes");
+  await page.click('dialog.editor [data-act="routes-select"]');
+  await page.check('dialog.editor .pn-item[data-route="to-the-harbour"] input.bulk-box');
+  await page.click('dialog.editor [data-act="routes-move"]');
+  await page.waitForSelector('dialog[open] select[data-field="bulk-region"]');
+  await page.selectOption('dialog[open] select[data-field="bulk-region"]', "trade");
+  const n1 = mock.log.length;
+  await page.click('dialog[open] [data-action="confirm-bulk-move"]');
+  await waitCommit(page, n1);
+  check(A, "Move to another map… moves the route in one commit", onBranch("content/routes/to-the-harbour.json")?.properties.region === "trade" && mock.log.length === n1 + 1);
+  await page.screenshot({ path: path.join(OUT, "editor-routes-list.png") });
+  check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+});
+
+await step(A, "a never-saved map asks to be saved before a route goes on it", async () => {
+  const { ctx, page, errors } = await adminPage("Flanz1");
+  await page.selectOption("#r-new-slot", SLOT.slug);
+  await page.locator(".r-new-row .r-new").click();
+  await page.waitForSelector("dialog.editor[open]", { timeout: 10000 });
+  await page.waitForTimeout(400);
+  await tool(page).click();
+  const cv = await canvasBox(page);
+  await page.mouse.click(cv.x + cv.width * 0.3, cv.y + cv.height * 0.4);
+  await page.waitForTimeout(200);
+  check(A, "drawing a route on a never-saved map says to save the map first", /Save the map first/.test((await page.textContent("dialog.editor .ed-msg")) ?? "") && !(await pop(page).isVisible()), await page.textContent("dialog.editor .ed-msg"));
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
 
 await step(A, "a contributor can't change someone else's route", async () => {
   const { ctx, page, errors } = await adminPage("carto-ann");
-  await page.locator(".rt-row", { hasText: "Silk Way" }).click();
-  await page.waitForSelector(".rt-form");
-  check(A, "someone else's route opens read-only (no Save or Delete)", (await page.locator('.rt-form button[data-action="save-route"]').count()) === 0 && (await page.locator('.rt-form button[data-action="delete-route"]').count()) === 0 && (await page.isDisabled(".rt-form input[name=route-name]")));
-  await page.click('.rt-form button[data-action="close-route"]');
-  check(A, "…but they can draw their own", await page.isEnabled('#tab-pins button[data-action="draw-route"]'));
+  await openEditor(page, "ann-map");
+  await edTab(page, "routes");
+  await page.click('dialog.editor [data-own-route="owner-on-ann"]');
+  await pop(page).waitFor({ state: "visible", timeout: 5000 });
+  check(A, "someone else's route opens read-only (no Save or Delete)", (await pop(page).locator('[data-action="save-route"]').count()) === 0 && (await pop(page).locator('[data-action="delete-route"]').count()) === 0 && (await pop(page).locator("input[name=route-name]").isDisabled()));
+  await pop(page).locator('[data-action="close-route"]').click();
+  check(A, "…but they can turn the Route tool on to draw their own", await tool(page).isEnabled());
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+});
+
+/* ═════════════ 3. Regions tab: routes follow their map ═════════════ */
+await step(A, "a map's card counts its routes; changing its id, deleting and restoring it take them along", async () => {
+  const { ctx, page, errors } = await adminPage("Flanz1");
+  await pickRegion(page, "trade");
+  const cardText = (await page.textContent('#r-inspector .rcard[data-region="trade"]')) ?? "";
+  check(A, "the card counts the map's routes", /3 routes/.test(cardText), cardText);
+  await page.click('#r-inspector .rcard[data-region="trade"] [data-action="more"]');
+  await page.locator('.rmenu[data-region="trade"] button:has-text("Change id")').click();
+  const dlg = page.locator("dialog.rename-dlg[open]");
+  await dlg.waitFor();
+  check(A, "the rename dialog says the routes move to the new id", /3 routes on it move/.test(await dlg.locator('[data-role="rename-pins"]').textContent()));
+  await dlg.locator('[data-role="new-id"]').fill("trade-two");
+  await dlg.locator("#rename-ack").check();
+  const n0 = mock.log.length;
+  await dlg.locator('[data-action="rename-go"]').click();
+  await waitCommit(page, n0);
+  const ids = ["silk-way", "red-march", "to-the-harbour"];
+  check(A, "one commit moves the map and rewrites each of its routes", !!onBranch("content/regions/trade-two.json") && ids.every((id) => onBranch(`content/routes/${id}.json`)?.properties.region === "trade-two") && ids.every((id) => mock.log[n0].changes.some((x) => x.path === `content/routes/${id}.json`)), JSON.stringify(mock.log[n0]?.changes.map((x) => x.path)));
+  await page.waitForSelector('#r-tree .rrow[data-region="trade-two"]', { timeout: 15000 });
+  await pickRegion(page, "trade-two");
+  await page.click('#r-inspector .rcard[data-region="trade-two"] [data-action="more"]');
+  await page.locator('.rmenu[data-region="trade-two"] button:has-text("Delete")').click();
+  const del = page.locator("dialog.danger[open]");
+  await del.waitFor();
+  check(A, "the delete confirmation counts the routes that go with it", /and the 3 routes on it/.test(await del.textContent()), await del.locator('[data-role="delete-pins"]').textContent());
+  await page.fill('dialog input[aria-label="Type the region id to confirm"]', "trade-two");
+  const n1 = mock.log.length;
+  await page.click('dialog.danger[open] button:has-text("Delete region")');
+  await waitCommit(page, n1);
+  check(A, "one commit deletes the map and its routes", !onBranch("content/regions/trade-two.json") && ids.every((id) => !onBranch(`content/routes/${id}.json`)) && mock.log[n1]?.changes.length === 4, JSON.stringify(mock.log[n1]?.changes.map((x) => x.path)));
+  await page.click("#r-trash");
+  await page.waitForSelector("dialog .hist-list li", { timeout: 15000 });
+  const row = page.locator("dialog .hist-list li", { hasText: "trade-two" });
+  check(A, "Recently deleted lists the map with its routes", (await row.count()) === 1 && /with its 3 routes/.test(await row.textContent()) && (await page.locator("dialog .hist-list li", { hasText: "Route silk-way" }).count()) === 0, await row.textContent());
+  const n2 = mock.log.length;
+  await row.locator("button:has-text('Restore')").click();
+  await waitCommit(page, n2);
+  check(A, "Restore puts the map and its routes back in one commit", !!onBranch("content/regions/trade-two.json") && ids.every((id) => onBranch(`content/routes/${id}.json`)?.properties.region === "trade-two") && mock.log[n2]?.changes.length === 4, JSON.stringify(mock.log[n2]?.changes.map((x) => x.path)));
+  check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+});
+
+await step(A, "someone who can't delete a route on their map can't delete the map", async () => {
+  const { ctx, page, errors } = await adminPage("carto-ann");
+  await pickRegion(page, "ann-map");
+  await page.click('#r-inspector .rcard[data-region="ann-map"] [data-action="more"]');
+  const n0 = mock.log.length;
+  await page.locator('.rmenu[data-region="ann-map"] button:has-text("Delete")').click();
+  const dlg = page.locator("dialog[open]", { hasText: "Can't delete region" });
+  await dlg.waitFor({ timeout: 5000 });
+  check(A, "the delete is blocked, naming the route", /its routes go with it/.test(await dlg.textContent()) && mock.log.length === n0, await dlg.textContent());
+  check(A, "no errors in the contributor's page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
 

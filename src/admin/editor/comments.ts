@@ -25,7 +25,8 @@ export interface CommentToolOptions {
   local: (e: PointerEvent) => { x: number; y: number };
   lonLat: (x: number, y: number) => [number, number];
   toScreen: (lon: number, lat: number) => [number, number];
-  size: () => { w: number; h: number };
+  /** vw: the width left visible beside the floating inspector; popovers keep inside it when they fit. */
+  size: () => { w: number; h: number; vw?: number };
   offsets: () => number[];
   view: { pan: (dxPx: number, dyPx: number) => void; zoom: (factor: number, x: number, y: number) => void };
   /** Optional async gate before turning comments on (e.g. closing an active pin draft). */
@@ -142,10 +143,11 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
       popover.style.left = popover.style.top = "";
       return;
     }
-    const { w, h: hh } = o.size();
+    const { h: hh } = o.size();
     const [px, py] = nearest(a[0], a[1]) ?? o.toScreen(a[0], a[1]);
     const pw = popover.offsetWidth;
     const ph = popover.offsetHeight;
+    const w = popoverWidth(o.size(), pw);
     const gap = 22;
     let x = px + gap;
     if (x + pw > w - 8) x = px - gap - pw;
@@ -408,4 +410,9 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
       return true;
     },
   };
+}
+
+/** The width a popover keeps inside: beside the floating inspector when it fits there, else the whole canvas. */
+function popoverWidth(s: { w: number; vw?: number }, pw: number): number {
+  return s.vw && s.vw >= pw + 16 ? s.vw : s.w;
 }
