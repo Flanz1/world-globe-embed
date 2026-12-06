@@ -313,7 +313,11 @@ export const SHORTCUT_NOTES: [string, string][] = [
   ["Following a border", "Click two points on one border and the vertices in between are filled in; Tab takes the other way round, and clicking the first point to close follows the border too. A freehand stroke along a border follows its vertices exactly."],
   ["Combining", "C combines the picked parts into one and fills small gaps. With one part selected it combines that part and the parts touching it; click parts to add or remove them, then Enter to apply."],
   ["Extending", "E on a selected part: draw a shape that touches it, and it is added to the part."],
-  ["Layers", "Where parts overlap, the part drawn last is on top. ] and [ move the selected part past the next part it overlaps."],
+  ["Colours and parts", "Each colour is a folder of parts in the Parts tab. Give a colour a label and the embed lists it in the legend. Click a part's row (or the part on the map) to select it: its colour menu, Centre, Contested, Lock, Delete and its label switch appear at the bottom of the panel. Shift or Ctrl+click picks several parts; the colour menu then moves them all."],
+  ["Layers", "Where parts overlap, the part drawn last (the higher number) is on top. The Layer order bar at the map's top left, or ] and [, moves the selected part past the next part it overlaps."],
+  ["Contested areas", "Where parts of different colours overlap, the overlap is contested: equal stripes of every colour, with the borders through it dashed in each. A contested area (a colour's + Contested, or a part's Contested button) is an occupied area: striped and dash-bordered the same way, but the borders of the parts under it stay solid, as they were. The Parts tab's footer counts the overlaps; click the count to list them."],
+  ["Region groups", "In the Legend tab: other regions of this slot drawn under this one. Each group is one section of the embed's legend with one switch, its colours merged; its switch says whether it is shown when the embed opens. Clip groups to this region shows only what lies inside this region's outline."],
+  ["Pin map groups", "In the Legend tab: each group is one switch in the embed's pin legend. Pin maps are made in the Pins tab. A ?pins= in the embed code overrides the groups."],
   ["Locking", "A locked part can't be moved; its vertices and midpoints can still be edited."],
   ["Deleting", "Deleting a part always asks first."],
 ];
@@ -596,7 +600,7 @@ export function openEditor(o: EditorOptions): void {
     "Region groups",
     groupNewBtn("region", "Make a group of regions (a religion map, culture…) that readers switch on and off together", "group-new", () => addGroup(), () => underSec),
     [
-      h("p", { className: "muted small", textContent: "Other regions of this slot drawn under this one. Each group is one section of the embed's legend with one switch, its colours merged." }),
+      h("p", { className: "muted small", textContent: "Other regions drawn under this one; each group is one legend switch." }),
       lgList,
       switchRow("Clip groups to this region", underClipIn, { help: "Only what lies inside its outline shows." }),
     ],
@@ -620,7 +624,7 @@ export function openEditor(o: EditorOptions): void {
     "pins",
     "Pin map groups",
     groupNewBtn("pin map", "Make a group of pin maps (holy sites, battles…) that readers switch on and off together", "pin-group-new", () => addPinGroup(), () => pinSec),
-    [h("p", { className: "muted small", textContent: "Each group is one switch in the embed's pin legend. Pin maps are made in the Pins tab. A ?pins= in the embed code overrides this." }), pgList],
+    [h("p", { className: "muted small", textContent: "Each group is one switch in the pin legend (pin maps are made in the Pins tab)." }), pgList],
     () => (hist.state.props.pinGroups ?? []).length > 0,
   );
   const pinMapBox = pinSec.el;
@@ -671,8 +675,7 @@ export function openEditor(o: EditorOptions): void {
     className: "muted small ed-help-pop",
     id: "ed-parts-help",
     hidden: true,
-    textContent:
-      "Each colour is a folder of parts. Give a colour a label and the embed lists it in the legend. Move a part to another colour with its colour menu. Where parts overlap, the higher-numbered part is drawn on top: change that with Forward and Back on the map's Layer order bar, or ] and [.",
+    textContent: "Each colour is a folder of parts; a labelled colour is listed in the embed's legend. Select a part to get its actions at the bottom. More in Help → How it works.",
   });
   const partsHead = h(
     "div",
@@ -684,11 +687,7 @@ export function openEditor(o: EditorOptions): void {
   const overlapsBox = h(
     "div",
     { className: "ed-overlaps", id: "ed-overlaps", hidden: true, role: "region", ariaLabel: "Overlaps" },
-    h("p", {
-      className: "muted small",
-      textContent:
-        "Where parts of different colours overlap, the overlap is contested: equal stripes of every colour, with the borders through it dashed in each. A contested area (a colour's + Contested, or a part's Contested button) is an occupied area: striped and dash-bordered the same way, but the borders of the parts under it stay solid, as they were.",
-    }),
+    h("p", { className: "muted small", textContent: "Overlaps of different colours are striped (contested). Help → How it works explains more." }),
     clashList,
   );
   /** The overlaps chip: only while there are overlaps; it opens the list above it. */
