@@ -79,7 +79,16 @@ One line per source file: what it is for. The first comment in each file says mo
 |---|---|
 | `src/admin/account-menu.ts` | Account menu behind one header button (signed-in account / repository info and Sign out). |
 | `src/admin/activity.ts` | Activity: who saved, moved or deleted what, from the admin API's save log (GET /history). |
-| `src/admin/admin.css` | Stylesheet for the admin page and region editor, using Material You (M3) colour roles generated from `src/shared/hct.ts`. |
+| `src/admin/admin.css` | The admin page's one stylesheet link: imports the files under `src/admin/css/` in cascade order. |
+| `src/admin/css/tokens.css` | The Material You (M3) colour roles (Gold, light and dark, checked against `src/shared/hct.ts` by tests/theme.test.ts) and the `:root` helpers: state layers, the tick, the shadow, the map background. |
+| `src/admin/css/base.css` | Shared components: page basics, cards, buttons, text fields, menus, badges, dialogs, switches, Not live yet and usage lines, and the touch hit areas. |
+| `src/admin/css/shell.css` | The frame: header with the save chip, theme controls and Account; the navigation rail (a bottom bar on phones); the Activity · Deploys · Checks popup; Back to top, the snackbar and the error banner. |
+| `src/admin/css/maps.css` | The Maps tab: folder tree, inspector, map cards, bulk selection bar, Combine, history, suggestions, Recently deleted and Change id. |
+| `src/admin/css/editor.css` | The map editor: its dialog, tool rail, inspector sheet, panels on the map, pins, routes, comments, legend names and Help. |
+| `src/admin/css/base-maps.css` | The Base maps tab: slots, base maps, the upload form, the slot preview dialog and Warp. |
+| `src/admin/css/health.css` | The Health tab. |
+| `src/admin/css/users.css` | The Users tab. |
+| `src/admin/css/signin.css` | The sign-in and Waiting for access cards. |
 | `src/admin/back-to-top.ts` | "Back to top" pill on phones that appears after scrolling past the first screen of the Regions tab. |
 | `src/admin/bulk.ts` | Bulk-selection mode (state and bottom action bar) shared by the Regions tab and the region editor's Pins list. |
 | `src/admin/categories.ts` | Region folders (categories) on the admin page: the state (content/categories.json), who may change what, and the dialogs to add, rename, reorder, move and delete folders and to move regions between them. |
@@ -105,11 +114,12 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/region-eras.ts` | Dates and eras on the Regions tab: the years badge, eras listed indented under their base, and the card's era line. |
 | `src/admin/region-filter.ts` | Search, creator filter and sorting for lists of regions. |
 | `src/admin/region-history.ts` | Version history of one region: the saves that changed its file (who, when), a preview of an old outline dashed over the current one, and a one-click restore. |
+| `src/admin/router.ts` | Addresses inside the admin page (`#<tab>/<part>…` in the URL hash): `parseHash`, `routeHash`, `currentRoute`, `navigate` (a new history entry, or `replace`) and `onRoute` for the screens that follow them. |
 | `src/admin/regions.ts` | The Regions tab: a tree list of folders and saved regions beside an inspector (a sheet on phones and tablets) showing the selected folder or region's thumbnail, details and actions (edit, rename, duplicate, delete, preview, copy embed code), plus combining and editing several regions together. |
 | `src/admin/session-token.ts` | Reads expiry and the "Keep me signed in" flag from the signed session token so the admin page knows where to store it and when to renew it. |
 | `src/admin/session.ts` | Who is signed in to the admin page and what they may do. |
 | `src/admin/snackbar.ts` | Bottom-of-screen snackbar for brief action confirmations and Undo actions (pauses on hover or keyboard focus). |
-| `src/admin/status.ts` | The strip under the admin header (saved / saving / deploying / failed, branch tag) and its Activity · Deploys · Checks popup |
+| `src/admin/status.ts` | The save chip in the admin header (saved / saving / deploying / failed, branch tag; only its icon on phones) and its Activity · Deploys · Checks popup. |
 | `src/admin/suggestions.ts` | Suggested changes, on the Regions tab. |
 | `src/admin/theme.ts` | The account's colour theme: an accent colour (a seed the whole palette is made from, src/shared/hct.ts) and light / dark / follow the system. |
 | `src/admin/trash.ts` | "Recently deleted": regions and map pins deleted in the last few days, with a Restore button. |

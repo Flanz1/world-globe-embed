@@ -1,7 +1,7 @@
 /**
  * HCT colour space (hue and chroma from CAM16, tone = CIE L*) and the Material You (M3) colour scheme the admin page
  * and editor use. Written for this project, no dependency: the admin page computes a scheme from an account's seed
- * colour at runtime, and the default (Gold) scheme in admin.css is checked against it by tests/theme.test.ts.
+ * colour at runtime, and the default (Gold) scheme in src/admin/css/tokens.css is checked against it by tests/theme.test.ts.
  */
 
 type Vec3 = [number, number, number];
@@ -227,7 +227,7 @@ export const hexFromHct = (hue: number, chroma: number, tone: number): string =>
 /** Default seed for accounts that never picked a colour: Gold, the admin page's accent before the M3 restyle. */
 export const DEFAULT_SEED = "#8a6a1f";
 
-/** Colour roles, in the order admin.css lists them. `app-*` are project roles (warn, ok) built the same way as error. */
+/** Colour roles, in the order src/admin/css/tokens.css lists them. `app-*` are project roles (warn, ok) built the same way as error. */
 export const ROLES = [
   "primary",
   "on-primary",

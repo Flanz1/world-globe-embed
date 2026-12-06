@@ -1,0 +1,137 @@
+/* ── Shell: the header (title, save chip, theme controls, Account), the navigation rail (a bottom bar on phones), the
+   Activity · Deploys · Checks popup, the snackbar and the error banner ── */
+header { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 12px 8px 20px; background: var(--md-sys-color-surface-container); }
+header h1 { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; margin: 0 auto 0 0; min-width: 0; }
+header h1 .logo { width: 28px; height: 28px; flex: 0 0 auto; fill: none; stroke: var(--md-sys-color-primary); stroke-width: 1.6; }
+/* The frame: no width cap, so the Maps tab uses everything beside the rail. Base maps, Health and Users are forms and
+   short lists, so they keep a readable column in the middle. */
+main { min-width: 0; width: 100%; margin: 0; padding: 16px; display: grid; gap: 16px; align-content: start; }
+#main { display: grid; gap: 16px; }
+#tab-maps, #tab-health, #tab-users { width: 100%; max-width: 960px; justify-self: center; }
+/* Phones: Back to top is a small pill that appears after the first screen. */
+.to-top { display: none; }
+@media (max-width: 720px) {
+  .to-top:not([hidden]) { display: inline-flex; position: fixed; right: 16px; bottom: 16px; z-index: 6; box-shadow: var(--app-shadow); }
+  body.bulk-on .to-top { display: none; }
+}
+/* The rail's column is painted on the shell, so it runs the page's full height while the rail itself stays in view. */
+.shell { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-height: calc(100vh - 56px); }
+.shell:has(> .nav-rail:not([hidden])) { background: linear-gradient(to right, var(--md-sys-color-surface-container) 88px, var(--md-sys-color-outline-variant) 88px 89px, transparent 89px); }
+.content { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+/* Rail: icon in a pill over a short name. The selected item fills its pill and its name turns bold, so it isn't colour-only. */
+.nav-rail { position: sticky; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 89px; max-height: 100vh; overflow-y: auto; padding: 12px 1px 12px 0; }
+.nav-rail[hidden] { display: none; }
+.nav-rail button { position: relative; display: grid; justify-items: center; gap: 4px; width: 72px; min-height: 60px; padding: 6px 0 8px; border: 0; border-radius: 18px; background: none; color: var(--md-sys-color-on-surface-variant); font-size: 12px; font-weight: 500; line-height: 16px; }
+.nav-rail button:hover:not(:disabled), .nav-rail button:focus-visible:not(:disabled), .nav-rail button:active:not(:disabled) { background-image: var(--app-hover); }
+.nav-rail button:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.nav-pill { display: grid; place-items: center; width: 56px; height: 28px; }
+.nav-pill svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.nav-rail button[aria-selected="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+/* Health's count: a small pill on the icon's top right. */
+.nav-badge { position: absolute; top: 0; left: 50%; margin-left: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; background: var(--app-warn); color: var(--app-on-warn); }
+.nav-badge.error { background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); }
+/* The save chip, in the header: always says whether changes are saved and live. Saved has a tick, saving and
+   deploying a spinner, failed a "!" on the error container, and the words say which, so the state is never colour
+   alone. The branch is a tag inside it when the page writes to a test branch. The chip opens the Activity · Deploys ·
+   Checks popup. The full sentence is its tooltip and what a screen reader hears; the chip shows the short one. */
+.strip-bar { display: flex; align-items: center; min-width: 0; }
+.strip-bar[hidden] { display: none; }
+button.strip { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(460px, 42vw); min-height: 32px; padding: 0 6px 0 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px; font-size: 13px; font-weight: 500; line-height: 18px; text-align: left; background-color: transparent; color: var(--md-sys-color-on-surface); }
+.strip[data-state="saving"], .strip[data-state="deploying"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
+.strip[data-state="failed"] { background-color: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); border-color: transparent; }
+.strip-icon { flex: 0 0 16px; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--strip-icon) center / contain no-repeat; mask: var(--strip-icon) center / contain no-repeat; }
+.strip[data-state="saved"] .strip-icon { --strip-icon: var(--app-tick); background: var(--app-ok); }
+.strip[data-state="loading"] .strip-icon, .strip[data-state="saving"] .strip-icon, .strip[data-state="deploying"] .strip-icon { --strip-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.5 8A5.5 5.5 0 1 1 8 2.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); animation: strip-spin 1.2s linear infinite; }
+.strip[data-state="failed"] .strip-icon { --strip-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5v7' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='13' r='1.4'/%3E%3C/svg%3E"); }
+@keyframes strip-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .strip-icon { animation: none !important; } }
+.strip-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.strip-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.strip-branch { flex: 0 0 auto; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; line-height: 18px; }
+.strip-chev { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.strip[aria-expanded="true"] .strip-chev { transform: rotate(180deg); }
+@media (pointer: coarse) { button.strip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } }
+.strip-pop { position: fixed; inset: auto; margin: 0; width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 120px); overflow: auto; padding: 16px; border: 0; border-radius: 16px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
+.strip-pop:popover-open { display: grid; gap: 8px; align-content: start; }
+.strip-seg { display: flex; }
+.strip-seg button { flex: 1 1 0; justify-content: center; padding: 0 8px; white-space: nowrap; }
+.strip-seg .badge { margin-left: 4px; }
+.pop-pane { min-width: 0; }
+.pop-pane .runs, .pop-pane .checks { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.pop-pane #status { margin: 4px 0 8px; overflow-wrap: anywhere; }
+.pop-foot { justify-content: space-between; align-items: center; padding-top: 4px; }
+.activity .act-day { margin: 10px 0 0; padding: 0 0 4px; border-bottom: 1px solid var(--md-sys-color-outline-variant); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+.activity .act-day:first-child { margin-top: 4px; }
+.checks .warn { color: var(--app-warn); }
+/* Account: the avatar button opens who is signed in, and Sign out. */
+button.account-btn { font-weight: 700; font-size: 15px; background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); border-color: transparent; }
+.account-menu .small { padding: 8px 16px 4px; margin: 0; overflow-wrap: anywhere; }
+/* Phones: the rail becomes a bottom bar (the bulk selection bar takes its place while it's up), the popup a bottom sheet. */
+@media (max-width: 720px) {
+  .shell, .shell:has(> .nav-rail:not([hidden])) { display: block; min-height: 0; background: none; }
+  body:has(#tabs:not([hidden])) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .nav-rail { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; top: auto; flex-direction: row; justify-content: space-around; gap: 0; width: auto; max-height: none; overflow: visible; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); background: var(--md-sys-color-surface-container); border-top: 1px solid var(--md-sys-color-outline-variant); }
+  .nav-rail button { flex: 1 1 0; width: auto; min-width: 0; min-height: 64px; }
+  body.bulk-on .nav-rail { display: none; }
+  body.bulk-on { padding-bottom: 96px; }
+  .snackbar { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .to-top:not([hidden]) { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .strip-pop { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0; width: 100%; max-width: none; max-height: 75vh; border-radius: 28px 28px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 12px rgba(0, 0, 0, .25); }
+  /* A sheet: a scrim behind it (a tap on it still closes the popup) and a drag handle on top. */
+  .strip-pop::backdrop { background: rgba(0, 0, 0, .32); }
+  .strip-pop::before { content: ""; justify-self: center; width: 32px; height: 4px; margin: 0 0 8px; border-radius: 2px; background: var(--md-sys-color-on-surface-variant); opacity: .4; }
+}
+@media (max-width: 600px) {
+  header { padding-left: 16px; }
+  .h1-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  header h1 .logo { width: 32px; height: 32px; }
+  /* The chip keeps only its icon; its words (and the branch) stay for screen readers and in the tooltip. */
+  button.strip { justify-content: center; width: 40px; min-height: 40px; padding: 0; }
+  .strip-short, .strip-chev { display: none; }
+  .strip-branch { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* ── Activity tab ── */
+.activity { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 4px; }
+.act-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 1px solid var(--md-sys-color-outline-variant); padding: 6px 2px; }
+.act-text { min-width: 0; overflow-wrap: anywhere; }
+.act-row time { white-space: nowrap; }
+.activity.compact { margin: 6px 0 10px; gap: 0; font-size: 13px; }
+.activity.compact .act-row { flex-direction: column; gap: 0; padding: 5px 0; }
+.activity-dlg { width: min(900px, calc(100vw - 32px)); }
+.act-filters { gap: 12px 18px; flex-wrap: wrap; }
+.act-pager { justify-content: center; gap: 8px; align-items: center; }
+.act-gone { text-decoration: line-through; color: var(--md-sys-color-on-surface-variant); }
+/* ── Account colour theme: sun/moon switch and colour menu in the header (src/admin/theme.ts) ── */
+.theme-ctl { display: inline-flex; align-items: center; gap: 8px; }
+.theme-ctl[hidden] { display: none; }
+.theme-colour { display: inline-flex; }
+/* Outlined like .ghost, but not named ghost: the editor's tests (and Close) look for `.pv-head button.ghost`. */
+button.theme-mode, button.theme-swatch, button.account-btn { background-color: transparent; color: var(--md-sys-color-primary); border-color: var(--md-sys-color-outline); }
+button.icon { width: 40px; padding: 0; display: inline-grid; place-items: center; flex: 0 0 auto; }
+button.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+button.theme-mode[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
+.theme-swatch .dot, .theme-item .dot { width: 20px; height: 20px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+.theme-swatch .dot { background: var(--md-sys-color-primary); box-shadow: 0 0 0 2px var(--md-sys-color-surface), 0 0 0 3px var(--md-sys-color-outline); }
+.theme-menu, .account-menu { position: fixed; inset: auto; margin: 0; width: 248px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow: auto; padding: 4px 0; border: 0; border-radius: 12px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
+.theme-menu:popover-open, .account-menu:popover-open { display: flex; flex-direction: column; }
+.theme-head { padding: 8px 16px 4px; }
+.theme-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 16px; font-size: 14px; text-align: left; justify-content: flex-start; border-radius: 0; color: var(--md-sys-color-on-surface); }
+button.theme-item.ghost.text { color: var(--md-sys-color-on-surface); font-weight: 400; padding: 0 16px; }
+.theme-item:focus-visible, .theme-menu button:focus-visible, .account-menu button:focus-visible { outline-offset: -2px; }
+.theme-item[aria-checked="true"]::after { content: ""; margin-left: auto; width: 16px; height: 16px; background: currentColor; mask: var(--app-tick) center / contain no-repeat; -webkit-mask: var(--app-tick) center / contain no-repeat; }
+.theme-custom { cursor: pointer; }
+.theme-custom:hover { background-image: var(--app-hover); }
+.theme-custom input[type=color] { margin-left: auto; width: 36px; height: 28px; padding: 2px; border-radius: 8px; }
+.theme-custom[aria-checked="true"] input { margin-left: auto; }
+.theme-custom[aria-checked="true"]::after { margin-left: 8px; }
+.theme-seg { margin: 4px 16px 8px; }
+.theme-seg button { min-height: 32px; padding: 0 8px; white-space: nowrap; font-size: 13px; flex: 1; justify-content: center; }
+.head-sep { align-self: stretch; width: 1px; margin: 4px 4px; background: var(--md-sys-color-outline-variant); }
+/* ── Snackbar and error banner ── */
+.snackbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; min-height: 48px; max-width: min(560px, calc(100vw - 32px)); width: max-content; padding: 6px 8px 6px 16px; border-radius: 8px; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); box-shadow: var(--app-shadow); font-size: 14px; }
+.snackbar[hidden], .error-banner[hidden] { display: none; }
+.snackbar button { background-color: transparent; color: var(--md-sys-color-inverse-on-surface); border: 1px solid var(--md-sys-color-inverse-on-surface); min-height: 32px; font-weight: 600; flex: 0 0 auto; }
+.snackbar button:focus-visible { outline-color: var(--md-sys-color-inverse-on-surface); }
+body.bulk-on .snackbar { bottom: 88px; }
+.error-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); font-size: 14px; }
+.error-banner button { color: var(--md-sys-color-on-error-container); flex: 0 0 auto; }

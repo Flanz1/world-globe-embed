@@ -32,6 +32,7 @@ import { initUsage, loadUsage, usageLine } from "./usage.ts";
 import { initStrip, setBranch, setChecks, setDeploysBadge, setStrip, type Check } from "./status.ts";
 import { ago } from "../shared/activity.ts";
 import { initErrorBanner, initSnackbar, showError, showSnackbar } from "./snackbar.ts";
+import { currentRoute, navigate, onRoute, type Route } from "./router.ts";
 
 declare const __REPO__: string;
 /** The admin API (worker/). Set with VITE_ADMIN_API at build time; empty means it isn't set up yet. */
@@ -618,16 +619,21 @@ function wireNewSlot(): void {
   });
 }
 
-/* ── Tabs (kept in the URL hash so a reload stays on the same tab) ── */
+/* ── Tabs: the first part of the address (router.ts), so a reload, a link or Back lands on the same tab ── */
 
-const TABS = ["maps", "regions", "health", "users"] as const;
+/** In rail order. Maps (`regions`) comes first and is what an address without a tab opens. */
+const TABS = ["regions", "maps", "health", "users"] as const;
 type Tab = (typeof TABS)[number];
 /** The tabs this person may open: Base maps & slots and Users need their own permission. */
 const allowedTabs = (): Tab[] => TABS.filter((t) => t === "regions" || t === "health" || (t === "maps" ? can("maps") : can("users")));
+/** The tab an address names. #pins is where the Pins tab was: pins are on their maps now, in the Maps tab. */
+const tabOf = (r: Route): Tab => (r.tab === "pins" ? "regions" : (TABS.find((t) => t === r.tab) ?? "regions"));
+let shown: Tab = "regions";
 
 function showTab(name: Tab): void {
   const allowed = allowedTabs();
   if (!allowed.includes(name)) name = allowed[0];
+  shown = name;
   for (const t of TABS) {
     $(`#tab-${t}`).hidden = t !== name;
     const b = $(`#tab-btn-${t}`);
@@ -641,34 +647,31 @@ function showTab(name: Tab): void {
   if (name === "users") void loadUsers();
 }
 
-// #pins is where the Pins tab was: pins are on their maps now, in the Maps tab.
-const tabFromHash = (): Tab => (location.hash === "#pins" ? "regions" : (TABS.find((t) => location.hash === `#${t}`) ?? "maps"));
-
 function wireTabs(): void {
-  for (const t of TABS)
-    $(`#tab-btn-${t}`).addEventListener("click", () => {
-      history.replaceState(null, "", t === "maps" ? location.pathname + location.search : `#${t}`);
-      showTab(t);
-    });
+  // A new history entry per tab, so Back returns to the tab before. The route listener below shows it.
+  for (const t of TABS) $(`#tab-btn-${t}`).addEventListener("click", () => navigate(`#${t}`));
   $("#tabs").addEventListener("keydown", (e) => {
     // A rail on wide screens (up / down), a bottom bar on phones (left / right): both pairs work everywhere.
     const fwd = e.key === "ArrowRight" || e.key === "ArrowDown";
     if (!fwd && e.key !== "ArrowLeft" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const allowed = allowedTabs();
-    const i = allowed.indexOf(tabFromHash());
+    const i = allowed.indexOf(shown);
     const next = allowed[(Math.max(0, i) + (fwd ? 1 : allowed.length - 1)) % allowed.length];
     $(`#tab-btn-${next}`).click();
     $(`#tab-btn-${next}`).focus();
   });
-  window.addEventListener("hashchange", () => gh && showTab(tabFromHash()));
+  // Sub-addresses (#regions/<id>, #maps/slot/<slug>) keep their tab; screens that give them meaning listen with onRoute.
+  onRoute((r) => {
+    if (gh && tabOf(r) !== shown) showTab(tabOf(r));
+  });
 }
 
 /** The repository / signed-in line, in the account menu. */
 let account: ReturnType<typeof initAccountMenu> = { setWho: () => {}, setLogin: () => {}, show: () => {} };
 const setWho = (text: string): void => account.setWho(text);
 
-/** The rail's icons (24 x 24, stroked): maps, regions, health, users. */
+/** The rail's icons (24 x 24, stroked): base maps, maps, health, users. */
 const RAIL_ICONS: Record<Tab, string[]> = {
   maps: ["M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z", "M9 4v13.5", "M15 6.5V20"],
   regions: ["M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"],
@@ -746,7 +749,7 @@ async function signIn(token: string): Promise<void> {
     $("#waiting").hidden = true;
     $("#main").hidden = false;
     $("#tabs").hidden = false;
-    showTab(tabFromHash());
+    showTab(tabOf(currentRoute()));
     setStatus("Loading…");
     updateStrip();
     await loadAll();
@@ -829,10 +832,9 @@ if (framed) {
   // Embed usage (usage.json) and "Not live yet" both add to the cards; when either learns something the open tab redraws.
   const redraw = () => {
     if (!loaded) return;
-    const tab = tabFromHash();
     renderSlots();
-    if (tab === "regions") renderRegions();
-    else if (tab === "health") renderHealth();
+    if (shown === "regions") renderRegions();
+    else if (shown === "health") renderHealth();
     updateStrip();
   };
   initUsage(redraw);
