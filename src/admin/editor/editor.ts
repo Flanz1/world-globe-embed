@@ -140,7 +140,8 @@ import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
 import { carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { modeButton } from "../theme.ts";
-import { createSpotBar, drawSpotRing, snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
+import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
+import { createSpotBar, drawSpotRing } from "./spot-ui.ts";
 
 export interface EditorOptions {
   gh: GitHub;
