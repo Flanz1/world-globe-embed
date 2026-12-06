@@ -11,12 +11,43 @@ import type { RouteHost, RouteLayer } from "./routes.ts";
 export type { RouteHost, RouteLayer };
 
 /** Starts loading the routes if the embed shows any; `ready` gets the layer once it is drawn. */
-export function loadRoutes(cfg: ViewerConfig, host: RouteHost, ready: (layer: RouteLayer) => void, search = location.search): void {
+export function loadRoutes(cfg: ViewerConfig, host: RouteHost, ready: (layer: RouteLayer | null) => void, search = location.search): void {
+  // The admin preview has no routes file of its own: the admin page sends its routes with the pins.
+  if (cfg.slug === "preview") return watchPreviewRoutes(cfg, host, ready);
   const sel = routeSelection(search, cfg.pins);
-  // The admin preview has no routes file of its own.
-  if (cfg.slug === "preview" || !routesWanted(sel, cfg.routes)) return;
+  if (!routesWanted(sel, cfg.routes)) return;
   void import("./routes.ts")
     .then((m) => m.setupRoutes(cfg, host, sel!))
     .then((layer) => layer && ready(layer))
     .catch(() => {});
+}
+
+/**
+ * Admin preview: the routes the admin page sends along with the pins ({ type: "wge-pins", routes, show }), shown as the
+ * map's embed would show them (`show` is what ?pins= would say). Each message replaces the layer.
+ */
+function watchPreviewRoutes(cfg: ViewerConfig, host: RouteHost, ready: (layer: RouteLayer | null) => void): void {
+  let layer: RouteLayer | null = null;
+  let seq = 0;
+  window.addEventListener("message", (e: MessageEvent) => {
+    if (e.origin !== location.origin || e.source !== window.parent || e.data?.type !== "wge-pins") return;
+    const n = ++seq;
+    const sel = routeSelection(`?pins=${encodeURIComponent(typeof e.data.show === "string" ? e.data.show : "")}`);
+    const data: unknown = e.data.routes;
+    const want = !!sel && !!data && Array.isArray((data as { routes?: unknown }).routes) && (data as { routes: unknown[] }).routes.length > 0;
+    if (!want) {
+      layer?.destroy();
+      layer = null;
+      ready(null);
+      return;
+    }
+    void import("./routes.ts")
+      .then((m) => {
+        if (n !== seq) return;
+        layer?.destroy();
+        layer = m.previewRoutes(cfg, host, sel!, data);
+        ready(layer);
+      })
+      .catch(() => {});
+  });
 }

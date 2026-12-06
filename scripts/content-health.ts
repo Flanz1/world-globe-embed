@@ -11,6 +11,7 @@ import { checkHealth, healthMarkdown } from "../src/shared/health.ts";
 import type { CategoriesFile } from "../src/shared/categories.ts";
 import type { PinFeature } from "../src/shared/pins.ts";
 import type { RegionFeature } from "../src/shared/region.ts";
+import type { RouteFeature } from "../src/shared/routes.ts";
 
 const paths = contentPaths();
 const { content, errors } = loadContent(paths);
@@ -39,6 +40,7 @@ const categories = existsSync(categoriesFile) ? (JSON.parse(readFileSync(categor
 const issues = checkHealth({
   regions: readAll<RegionFeature>("regions"),
   pins: readAll<PinFeature>("pins"),
+  routes: readAll<RouteFeature>("routes"),
   categories,
   slots: content.slots,
 }, { spots: true });

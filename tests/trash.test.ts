@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEntry } from "../src/shared/history.ts";
-import { TRASH_DAYS, convertOldPin, timeLeft, trashItems, trashSince } from "../src/shared/trash.ts";
+import { TRASH_DAYS, convertOldPin, convertOldRegion, convertOldRoute, timeLeft, trashItems, trashSince } from "../src/shared/trash.ts";
 
 const NOW = Date.parse("2026-11-15T12:00:00Z");
 const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -63,5 +63,58 @@ describe("restoring a pin from before pin maps became maps", () => {
     expect(convertOldPin(now, exists)).toEqual({ file: now });
     const both = convertOldPin(old({ region: "north", pinMap: "gone" }), exists);
     expect("file" in both && both.file.properties).toEqual({ slot: "inara", name: "P", kind: "temple", region: "north" });
+  });
+});
+
+describe("routes in the trash", () => {
+  it("a region's routes deleted in the same save come back with it, listed under it like its pins", () => {
+    const items = trashItems([save("e", 1, [gone("lone-road", "routes")]), save("d", 2, [gone("north"), gone("north-pin", "pins"), gone("kings-road", "routes")])], NOW);
+    expect(items.map((i) => [i.kind, i.id])).toEqual([["route", "lone-road"], ["region", "north"]]);
+    expect(items[1].pins!.map((i) => [i.kind, i.id])).toEqual([["pin", "north-pin"], ["route", "kings-road"]]);
+  });
+  it("an old route's pin map becomes its map, when that map exists", () => {
+    const exists = (id: string) => id === "trade";
+    const old = { type: "Feature", id: "silk", properties: { slot: "s", map: "m", name: "Silk", kind: "trade", pinMap: "trade" }, geometry: { type: "LineString", coordinates: [[0, 0], [1, 1]] } };
+    const r = convertOldRoute(old, exists);
+    expect("file" in r && r.file.properties).toEqual({ slot: "s", map: "m", name: "Silk", kind: "trade", region: "trade" });
+    const no = convertOldRoute({ ...old, properties: { ...old.properties, pinMap: "gone" } }, exists);
+    expect("why" in no && no.why).toMatch(/This route is from before pin maps.*"gone"/);
+  });
+});
+
+describe("restoring a region from before pin maps became maps", () => {
+  const names: Record<string, string> = { "holy-sites": "Holy sites", battles: "Battles", misc: "Misc" };
+  const mapName = (id: string) => names[id];
+  const old = (props: Record<string, unknown>) => ({ type: "Feature", id: "zuhurism", properties: { slot: "s", map: "m", color: "#fff", ...props }, geometry: { type: "MultiPolygon", coordinates: [] } });
+  it("turns each pin group into a layer group of the maps with the same ids, as the migration did", () => {
+    const r = convertOldRegion(old({ pinGroups: [{ name: "Zuhurist holy sites", pinMaps: ["holy-sites"] }, { name: "War", pinMaps: ["battles", "gone"], on: false }] }), mapName);
+    expect(r.file.properties).toEqual({
+      slot: "s",
+      map: "m",
+      color: "#fff",
+      layerGroups: [
+        { name: "Zuhurist holy sites", regions: [{ id: "holy-sites" }], on: true },
+        { name: "War", regions: [{ id: "battles" }], on: false },
+      ],
+    });
+    expect(r.dropped).toEqual(['the pin map "gone" (there is no map with that id)']);
+  });
+  it("turns the older pinMaps list into one group per map, named after the map, after the layer groups it has", () => {
+    const r = convertOldRegion(old({ layerGroups: [{ name: "Religion", regions: [{ id: "misc" }] }], pinMaps: ["misc", "battles"], pinLegends: { battles: { title: "Fights" } } }), mapName);
+    expect(r.file.properties!.layerGroups).toEqual([
+      { name: "Religion", regions: [{ id: "misc" }] },
+      { name: "Battles", regions: [{ id: "battles" }], on: true },
+    ]);
+    expect(r.file.properties).not.toHaveProperty("pinMaps");
+    expect(r.file.properties).not.toHaveProperty("pinLegends");
+    expect(r.dropped).toEqual(["its own legend words for pin maps (each map has its own legend words now)"]);
+  });
+  it("drops what doesn't fit the layer group limits, and says so; a region without pin maps is left as it is", () => {
+    const many = Array.from({ length: 17 }, (_, i) => `m${i}`);
+    const r = convertOldRegion(old({ pinGroups: [{ name: "All", pinMaps: many.slice(0, 8) }, { name: "More", pinMaps: many.slice(8, 16) }, { name: "Last", pinMaps: many.slice(16) }] }), (id) => id);
+    expect(r.file.properties!.layerGroups).toHaveLength(2);
+    expect(r.dropped).toEqual(['the pin map "m16" (the layer groups are full: at most 16 maps)']);
+    const plain = old({ layerGroups: [{ name: "R", regions: [{ id: "misc" }] }] });
+    expect(convertOldRegion(plain, mapName)).toEqual({ file: plain, dropped: [] });
   });
 });

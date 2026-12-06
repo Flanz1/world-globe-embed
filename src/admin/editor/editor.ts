@@ -2449,7 +2449,7 @@ export function openEditor(o: EditorOptions): void {
   let pinsSig = "";
   function sendPinsPreview(force = false): void {
     const show = pinShow();
-    const sig = `${show}|${pinEntries().length}|${pinsVersion}|${JSON.stringify(legendsNow() ?? null)}`;
+    const sig = `${show}|${pinEntries().length}|${pinsVersion}|${routesVersion}|${JSON.stringify(legendsNow() ?? null)}`;
     if (!force && sig === pinsSig) return;
     pinsSig = sig;
     sendPins(frameEl, slotName, show, legendsNow());
