@@ -6,15 +6,25 @@
 import { groupPinMapIds, pinGroups } from "./groups.ts";
 import { MAX_VERTICES, WARN_VERTICES, pointInGeometry, polygonsOf, vertexCount } from "./geo.ts";
 import { placements, type CategoriesFile } from "./categories.ts";
+import type { Spot } from "./gaps.ts";
+import { spotIssues } from "./health-gaps.ts";
 import type { PinFeature } from "./pins.ts";
 import type { PinMapsFile } from "./pinmaps.ts";
 import { OWN_COLOUR, type RegionFeature } from "./region.ts";
 import type { SlotsFile } from "./types.ts";
 
-export type HealthCode = "unreadable" | "older-map" | "pin-outside" | "unused-pin-map" | "no-category" | "empty-colour" | "near-cap" | "missing-pin-map";
+export type HealthCode = "unreadable" | "older-map" | "pin-outside" | "unused-pin-map" | "no-category" | "empty-colour" | "near-cap" | "missing-pin-map" | "missing-region" | "gap" | "sliver";
 
 /** "problem" is something that is probably wrong, "notice" something worth a look. */
 export type HealthSeverity = "problem" | "notice";
+
+/** Where a gap or sliver is (the Health tab opens the editor there). */
+export interface HealthSpot extends Pick<Spot, "kind" | "regions" | "at" | "bounds" | "width"> {
+  /** Share of the whole globe (0–1). */
+  area: number;
+  /** In km² when the slot has a world radius. */
+  areaKm2?: number;
+}
 
 export interface HealthIssue {
   code: HealthCode;
@@ -23,6 +33,8 @@ export interface HealthIssue {
   subject: { kind: "region" | "pin" | "pin-map"; id: string };
   /** One plain sentence. */
   message: string;
+  /** Gaps and slivers: the place on the map. */
+  spot?: HealthSpot;
 }
 
 export interface HealthInput {
@@ -39,16 +51,24 @@ export const HEALTH_CHECKS: { code: HealthCode; title: string; help: string }[] 
   { code: "older-map", title: "Drawn on a different map", help: "Drawn or placed on another map than the one its slot shows now, so it may sit in the wrong place." },
   { code: "pin-outside", title: "Pins outside their region", help: "A pin of a pin map that a region shows, lying outside every region that shows that pin map." },
   { code: "missing-pin-map", title: "Pin map doesn't exist", help: "A region or pin names a pin map that isn't in the Pins tab." },
+  { code: "missing-region", title: "Map doesn't exist", help: "A pin names a map (region) as the one it belongs to, but that map isn't on the pin's slot." },
   { code: "unused-pin-map", title: "Unused pin maps", help: "A pin map with no pins in it that no region shows." },
   { code: "no-category", title: "Regions in no folder", help: "Regions that aren't in any folder of the Regions tab." },
   { code: "empty-colour", title: "Empty colour folders", help: "A colour (legend entry) that no part of the region is drawn in." },
   { code: "near-cap", title: "Close to the vertex limit", help: `Regions with ${WARN_VERTICES.toLocaleString("en")} or more of the ${MAX_VERTICES.toLocaleString("en")} vertices a region may have.` },
+  { code: "gap", title: "Gaps between regions", help: "Small or thin strips of unclaimed land between regions of the same folder tree, where the borders look as if they should meet. Regions of different top-level folders are never compared." },
+  { code: "sliver", title: "Slivers where regions overlap", help: "Thin or tiny overlaps of two different regions of the same folder tree, where the borders look as if they should meet. Big overlaps are left alone." },
 ];
 
 const name = (r: RegionFeature, id: string) => r.properties.name?.trim() || id;
 
-export function checkHealth(input: HealthInput): HealthIssue[] {
-  const out: HealthIssue[] = [];
+/**
+ * Every check. Gaps and slivers (health-gaps.ts) take a few hundred milliseconds, so they only run when asked:
+ * `spots: true` finds them now, or pass the issues `spotIssues` found earlier (the Health tab keeps them between
+ * renders and finds them after the first paint).
+ */
+export function checkHealth(input: HealthInput, opts: { spots?: boolean | readonly HealthIssue[] } = {}): HealthIssue[] {
+  const out: HealthIssue[] = opts.spots === true ? spotIssues(input) : [...(opts.spots || [])];
   const add = (code: HealthCode, severity: HealthSeverity, kind: HealthIssue["subject"]["kind"], id: string, message: string) =>
     out.push({ code, severity, subject: { kind, id }, message });
   const slotMap = (slug: string) => input.slots.slots[slug]?.map;
@@ -95,6 +115,15 @@ export function checkHealth(input: HealthInput): HealthIssue[] {
     if (pm && !pinMapIds.has(pm)) add("missing-pin-map", "problem", "pin", id, `Belongs to the pin map "${pm}", which doesn't exist.`);
   }
 
+  // A pin that belongs to a map (region): that map must exist, on the pin's own slot.
+  const regionSlot = new Map(input.regions.map((r) => [r.id, r.feature?.properties.slot]));
+  for (const { id, feature: f } of pins) {
+    const rid = f!.properties.region;
+    if (!rid) continue;
+    if (!regionSlot.has(rid)) add("missing-region", "problem", "pin", id, `Belongs to the map "${rid}", which doesn't exist.`);
+    else if (regionSlot.get(rid) !== undefined && regionSlot.get(rid) !== f!.properties.slot) add("missing-region", "problem", "pin", id, `Belongs to the map "${rid}", which is on another slot ("${regionSlot.get(rid)}", not "${f!.properties.slot}").`);
+  }
+
   const used = new Set(pins.map((p) => p.feature!.properties.pinMap).filter(Boolean));
   for (const m of input.pinMaps?.maps ?? []) if (!used.has(m.id) && !showers.has(m.id)) add("unused-pin-map", "notice", "pin-map", m.id, `"${m.name}" has no pins and no region shows it.`);
 
@@ -121,7 +150,8 @@ export function checkHealth(input: HealthInput): HealthIssue[] {
   }
 
   const order = new Map(HEALTH_CHECKS.map((c, i) => [c.code, i]));
-  return out.sort((a, b) => order.get(a.code)! - order.get(b.code)! || a.subject.id.localeCompare(b.subject.id));
+  // Gaps and slivers: the biggest first.
+  return out.sort((a, b) => order.get(a.code)! - order.get(b.code)! || (b.spot?.area ?? 0) - (a.spot?.area ?? 0) || a.subject.id.localeCompare(b.subject.id));
 }
 
 /** Issues grouped by check, in the Health tab's order; checks with nothing to report are left out. */
@@ -135,7 +165,7 @@ export function healthMarkdown(issues: readonly HealthIssue[]): string {
   const lines = ["## Content health", "", `${issues.length} thing${issues.length === 1 ? "" : "s"} to look at.`, ""];
   for (const g of groupIssues(issues)) {
     lines.push(`### ${g.check.title} (${g.issues.length})`, "", g.check.help, "");
-    for (const i of g.issues) lines.push(`- ${i.subject.kind === "pin-map" ? "pin map" : i.subject.kind} \`${i.subject.id}\`: ${i.message}`);
+    for (const i of g.issues) lines.push(i.spot ? `- ${i.message} At longitude ${i.spot.at[0].toFixed(3)}, latitude ${i.spot.at[1].toFixed(3)}.` : `- ${i.subject.kind === "pin-map" ? "pin map" : i.subject.kind} \`${i.subject.id}\`: ${i.message}`);
     lines.push("");
   }
   return lines.join("\n");
