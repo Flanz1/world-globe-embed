@@ -51,6 +51,7 @@ import { setupRegionCard } from "./region-card.ts";
 import { setupRuler } from "./ruler.ts";
 import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
 import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
+import { setupInset, type Inset } from "./inset.ts";
 
 const DEG = Math.PI / 180;
 /** Auto-spin speed in radians per second (about 2 minutes per turn, like the desktop app). */
@@ -570,6 +571,8 @@ export async function start(ctx: StartContext): Promise<void> {
   /** Short ease back to the selected position when the view is re-locked. */
   let ease: { from: typeof view; to: typeof view; t0: number } | null = null;
   let lock: Lock | null = null;
+  /** The locator inset (region embeds), made once the view is up. */
+  let inset: Inset | null = null;
   let touched = false;
   let fade: { mesh: Mesh; mat: MeshPhongMaterial; t0: number; done: () => void } | null = null;
   buildBand(cfg.north, cfg.south);
@@ -672,6 +675,7 @@ export async function start(ctx: StartContext): Promise<void> {
       ruler.redraw();
       card?.redraw();
       placePins();
+      inset?.update();
       labels?.settle(stage);
       dirty = false;
       // The view moved: once it settles, see whether it needs a sharper texture or other tiles.
@@ -865,6 +869,7 @@ export async function start(ctx: StartContext): Promise<void> {
     root.classList.add("ready");
     if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
     performance.mark("wge-interactive");
+    inset = setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame: mapFrame, view: () => ({ kind: "globe", yaw: view.yaw, pitch: view.pitch, distance: view.distance, w: stage.clientWidth, h: stage.clientHeight }) });
   });
 
   /* Then a sharper texture to match what's on screen: 2048, or 4096 when zoomed in or on a large, dense
