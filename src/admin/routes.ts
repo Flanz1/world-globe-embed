@@ -266,16 +266,21 @@ function edgeMid(a: Position, b: Position, frame: GlobeFrame): Position {
   return [m[0], Math.max(-90, Math.min(90, m[1]))];
 }
 
+/** Marks the pane while a route is drawn ("draw": pins let clicks through, to snap to them) or edited ("edit"). */
+function syncRouting(): void {
+  const pane = host.pane();
+  if (draft && drawing !== null) pane.dataset.routing = "draw";
+  else if (draft && editable()) pane.dataset.routing = "edit";
+  else delete pane.dataset.routing;
+}
+
 /** Draws the slot's routes (the open one as edited, with its handles). Called by the Pins tab's draw(), after the map and regions. */
 export function drawRoutes(g: CanvasRenderingContext2D): void {
   if (!host) return;
   const frame = host.frame();
   const { w } = host.paneSize();
   const span = 360 * host.zoom();
-  const pane = host.pane();
-  if (draft && drawing !== null) pane.dataset.routing = "draw";
-  else if (draft && editable()) pane.dataset.routing = "edit";
-  else delete pane.dataset.routing;
+  syncRouting();
   drawn = new Map();
   vertexHandles = [];
   midHandles = [];
@@ -928,6 +933,8 @@ export function syncRouteButton(): void {
   button.disabled = !can("regions") || !host.map() || host.selecting();
   button.title = host.selecting() ? "Finish selecting first (press Done)" : !can("regions") ? "You need the “Create regions” permission to draw routes." : "Draw a route: click the map to add points, double-click or Enter to finish";
   button.setAttribute("aria-pressed", String(drawing !== null));
+  // Now, not on the next frame: a click right after "Draw a route" must reach the pane, not a pin.
+  syncRouting();
 }
 
 /** Called once by the Pins tab when it builds its pane. */
