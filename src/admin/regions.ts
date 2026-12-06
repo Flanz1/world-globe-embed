@@ -29,6 +29,8 @@ import { openTrash, restoredFile } from "./trash.ts";
 import { showSnackbar } from "./snackbar.ts";
 import { Selection, blockedList, bulkDeleteDialog, bulkMoveDialog, cardBox, entriesFor, groupBox, nameOf as nameOfMany, refreshBoxes, saveInBatches, screenOrder, selectionBar } from "./bulk.ts";
 import { alertBox, confirmBox, modal, nameDialog, openDelete, openEmbedDialog, openRegionPreview } from "./region-dialogs.ts";
+import { notLiveBadge } from "./live.ts";
+import { usageLine, usageWarning } from "./usage.ts";
 import { initComments, loadComments, onCommentsChange, openCountFor } from "./comments.ts";
 import { declineSuggestion, initSuggestions, loadSuggestions, markAccepted, pendingFor } from "./suggestions.ts";
 import { OWNER_ID, account, can, canDelete, canEdit, canTransfer, currentUser, ownerOf, refusal } from "./session.ts";
@@ -201,7 +203,7 @@ function card(e: RegionEntry): HTMLElement {
     h(
       "div",
       { className: "rinfo" },
-      h("div", {}, swatch(safeColor(p.color)), h("strong", { className: "rname", textContent: regionTitle(e), title: e.id }), " ", h("span", { className: "badge rcreator", textContent: creatorName(e), title: "Created by" })),
+      h("div", {}, swatch(safeColor(p.color)), h("strong", { className: "rname", textContent: regionTitle(e), title: e.id }), " ", h("span", { className: "badge rcreator", textContent: creatorName(e), title: "Created by" }), notLiveBadge("region", e.id)),
       linked
         ? h(
             "div",
@@ -227,6 +229,7 @@ function card(e: RegionEntry): HTMLElement {
         differs ? h("span", { className: "badge warn", textContent: "drawn on a different map", title: `Drawn on "${p.map}"; the slot now shows "${slot!.map}".` }) : null,
         e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
       ),
+      usageLine("region", e.id),
       h("div", { className: "muted small", dataset: { regionMeta: e.id }, textContent: metaText(e) }),
       renamedNotes.has(e.id) ? h("div", { className: "small warn", role: "status", ariaLive: "polite", dataset: { renamed: e.id }, textContent: renamedNotes.get(e.id) }) : null,
       categorySelect(e),
@@ -498,6 +501,7 @@ function row(e: RegionEntry, k: Category | null): HTMLElement {
       e.problem || !e.feature ? h("span", { className: "badge error", textContent: e.feature ? "invalid shape" : "can't be read" }) : null,
       rowSlotBadge(e),
       datesBadge(e),
+      notLiveBadge("region", e.id),
       e.feature && canEdit(e.feature) && pendingFor(e.id) ? h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}` }) : null,
       h("span", { className: "rrow-meta", textContent: e.feature ? partsText(e) : "" }),
     ),
@@ -981,6 +985,7 @@ function changeId(e: RegionEntry): void {
       " (an iframe in an Obsidian note, a pasted link) shows the plain globe with a “Region not found” note until you change it to the new id.",
     ),
   );
+  const usageNote = usageWarning("region", [e.id], "Change their embeds to the new id after renaming. You can still go ahead.");
   const limit = regionsPerCommit(owner) - 2;
   const tooMany = refs.length > limit ? `${refs.length} other regions refer to it; one save can change at most ${limit}.` : "";
   const refsNote = refs.length
@@ -1052,6 +1057,7 @@ function changeId(e: RegionEntry): void {
     err,
     pathEl,
     callout,
+    ...(usageNote ? [usageNote] : []),
     ...(refsNote ? [refsNote] : []),
     h("label", { className: "check", htmlFor: "rename-ack" }, ack, h("span", { textContent: "I understand the old embed links will break" })),
   );
@@ -1390,7 +1396,7 @@ function del(e: RegionEntry): void {
       render: renderRegions,
       commit: () => deps.gh().commit(`Delete region ${e.id}`, async () => [{ path: e.path, content: "", delete: true }]),
     });
-  });
+  }, usageWarning("region", [e.id], "Their embeds fall back to the plain globe. You can still go ahead."));
 }
 
 /** The saved regions' features (for drawing their outlines elsewhere, e.g. behind the pins). */
@@ -1503,7 +1509,7 @@ const recolour = (ids: string[], color: string): Promise<void> =>
   saveInBatches<RegionFeature, RegionEntry>({ ...batches, all: byIds(ids), size: perCommit(), label: (part) => `Change colour of ${nameOf(part)} to ${color}`, change: (f) => withColour(f, color), verb: "change the colour of" });
 
 function bulkDelete(ids: string[]): void {
-  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: "They fall back to the plain globe with a small “Region not found” note.", run: removeMany });
+  bulkDeleteDialog({ ids, noun: "region", perSave: perCommit(), effect: "They fall back to the plain globe with a small “Region not found” note.", run: removeMany, extra: usageWarning("region", ids, "Their embeds fall back to the plain globe. You can still go ahead.") });
 }
 
 const removeMany = (ids: string[]): Promise<void> =>
