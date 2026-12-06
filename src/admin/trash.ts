@@ -2,7 +2,7 @@
  * "Recently deleted": regions and map pins deleted in the last few days, with a Restore button. Nothing extra
  * is stored: the list is read from the repository's save log (src/shared/trash.ts) and a restore is a normal
  * save that puts the file back as it was before the delete, created by the same person as before. After
- * TRASH_DAYS days an item just drops off the list.
+ * TRASH_DAYS days an item just drops off the list. A region deleted with its own pins comes back with them, in one save.
  */
 import { serialize } from "../shared/json.ts";
 import { TRASH_DAYS, timeLeft, trashItems, trashSince, type TrashItem } from "../shared/trash.ts";
@@ -59,6 +59,32 @@ export function openTrash(o: TrashOptions): void {
   const list = h("ul", { className: "hist-list", ariaLabel: "Recently deleted" });
   m.body.append(h("p", { className: "muted small", textContent: `Deleted regions and map pins can be restored for ${TRASH_DAYS} days. After that they are gone for good from this page.` }), status, list);
 
+  /**
+   * The pins deleted in the same save as region `it` that belong to it, as files to put back (each as it was, still placed
+   * by the same person). A pin that is back already (restored on its own) is left alone. Throws when one can't be restored.
+   */
+  const pinsAlong = async (it: TrashItem): Promise<{ path: string; content: string }[]> => {
+    const out: { path: string; content: string }[] = [];
+    for (const p of it.pins ?? []) {
+      if ((await o.gh.fileSha(p.path)) !== null) continue;
+      const old = await o.gh.readFileAt(p.path, p.parent);
+      let region: unknown;
+      try {
+        region = old === null ? undefined : (JSON.parse(old) as { properties?: { region?: unknown } }).properties?.region;
+      } catch {
+        region = undefined;
+      }
+      // Several regions deleted in one save: each one takes back only its own pins.
+      if (region !== it.id) continue;
+      const text = restoredFile(old!);
+      if (text === null) continue;
+      const why = refusal({ path: p.path, before: null, after: text });
+      if (why) throw new Error(`The pin "${p.id}" on ${it.id} can't come back with it: ${/createdBy/.test(why) ? "only whoever placed it, or someone who may edit and delete other people's regions, can restore it." : why}`);
+      out.push({ path: p.path, content: text });
+    }
+    return out;
+  };
+
   const restore = async (it: TrashItem, btn: HTMLButtonElement, note: HTMLElement) => {
     btn.disabled = true;
     note.textContent = "";
@@ -69,8 +95,10 @@ export function openTrash(o: TrashOptions): void {
       if (text === null) throw new Error("The deleted version can't be read any more.");
       const why = refusal({ path: it.path, before: null, after: text });
       if (why) throw new Error(/createdBy/.test(why) ? `Only ${it.kind === "pin" ? "whoever placed" : "whoever created"} it, or someone who may edit and delete other people's regions, can restore "${it.id}".` : why);
+      const pins = await pinsAlong(it);
       m.close();
-      await o.act(`Restoring ${it.kind} ${it.id}…`, () => o.gh.commit(`Restore ${it.kind} ${it.id}`, async () => [{ path: it.path, content: text }]));
+      const label = `${it.kind} ${it.id}${pins.length ? ` and ${pins.length === 1 ? "its pin" : `its ${pins.length} pins`}` : ""}`;
+      await o.act(`Restoring ${label}…`, () => o.gh.commit(`Restore ${label}`, async () => [{ path: it.path, content: text }, ...pins]));
     } catch (e) {
       note.className = "error small";
       note.textContent = (e as Error).message;
@@ -91,7 +119,7 @@ export function openTrash(o: TrashOptions): void {
           h(
             "li",
             {},
-            h("div", { className: "hist-item" }, h("strong", { textContent: `${it.kind === "pin" ? "Pin" : "Region"} ${it.id}` }), h("span", { className: "muted small", textContent: `deleted by ${it.deletedBy} · ${when(it.deletedAt)} · ${timeLeft(it.expires, now)} left` }), h("div", { className: "actions" }, btn, note)),
+            h("div", { className: "hist-item" }, h("strong", { textContent: `${it.kind === "pin" ? "Pin" : "Region"} ${it.id}` }), it.pins?.length ? h("span", { className: "small", dataset: { role: "trash-pins" }, textContent: items.filter((x) => x.sha === it.sha).length > 1 ? "with its pins" : `with its ${it.pins.length === 1 ? "pin" : `${it.pins.length} pins`}` }) : null, h("span", { className: "muted small", textContent: `deleted by ${it.deletedBy} · ${when(it.deletedAt)} · ${timeLeft(it.expires, now)} left` }), h("div", { className: "actions" }, btn, note)),
           ),
         );
       }

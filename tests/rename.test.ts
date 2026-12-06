@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { renameInCategories, renameInRegion, newIdProblem } from "../src/shared/rename.ts";
+import { renameInCategories, renameInPin, renameInRegion, newIdProblem } from "../src/shared/rename.ts";
+import type { PinFeature } from "../src/shared/pins.ts";
 import { REGION_ID, type RegionFeature } from "../src/shared/region.ts";
 
 const feat = (props: object): RegionFeature => ({ type: "Feature", id: "x", properties: { slot: "s", map: "m", color: "#fff", ...props }, geometry: { type: "Polygon", coordinates: [] } } as unknown as RegionFeature);
@@ -15,6 +16,20 @@ describe("renameInRegion", () => {
   it("returns null when nothing refers to the id", () => {
     expect(renameInRegion(feat({ linked: ["a"] }), "old", "new")).toBeNull();
     expect(renameInRegion(feat({}), "old", "new")).toBeNull();
+  });
+});
+
+describe("renameInPin", () => {
+  const pin = (props: object): PinFeature => ({ type: "Feature", id: "p", properties: { slot: "s", map: "m", name: "P", kind: "city", ...props }, geometry: { type: "Point", coordinates: [0, 0] } }) as PinFeature;
+  it("moves a pin of the renamed map to the new id and leaves the original alone", () => {
+    const f = pin({ region: "old" });
+    expect(renameInPin(f, "old", "new")?.properties.region).toBe("new");
+    expect(f.properties.region).toBe("old");
+  });
+  it("returns null for pins of other maps, of a pin map, or of none", () => {
+    expect(renameInPin(pin({ region: "other" }), "old", "new")).toBeNull();
+    expect(renameInPin(pin({ pinMap: "old" }), "old", "new")).toBeNull();
+    expect(renameInPin(pin({}), "old", "new")).toBeNull();
   });
 });
 
