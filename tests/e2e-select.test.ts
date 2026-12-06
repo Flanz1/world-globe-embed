@@ -30,6 +30,7 @@ describe("e2e suite selection", () => {
     expect(select(["scripts/e2e/ci-timeouts.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/regions-ui.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/harness.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/temp.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/select.mjs", "tests/e2e-select.test.ts"])).toEqual([]);
   });
   it("e2e.yml changes run the smoke suites matching run.mjs", () => {
