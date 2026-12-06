@@ -98,10 +98,12 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   - One header row: the tabs (icon and name) share it with Embed code and Fold. No visible "Inspector" title; the
     panel keeps it as its accessible name. The sheet shows the same row without Fold. Editing regions together there is
     no Embed code button at all.
-  - Tabs: **Region** (a plain form: Name, Id as one quiet line, Description, then *Appearance* as one grouped block of
+  - With four tabs (the Pins tab shows when the map has pins) only the open tab shows its name; the others are
+    icon-only, keeping the name as hidden text and tooltip.
+  - Tabs: **Region** (a plain form: Name, Id as one quiet line, Description, Dates and eras, then *Appearance* as one grouped block of
     rows: Fill, Part labels, National borders, label left and control right, at most one short help line; the
-    *Slot · map* line only at 1100 px and below, where the title bar's subtitle hides), **Parts** and **Legend**
-    (everything that changes the embed's legend). "Layers" means only the stacking order of parts.
+    *Slot · map* line only at 1100 px and below, where the title bar's subtitle hides), **Parts**, **Pins** and
+    **Legend** (everything that changes the embed's legend). "Layers" means only the stacking order of parts.
   - Parts: a toolbar that doesn't scroll (counts, Collapse all, + Colour, ?), then the colour folders. A part row is
     always one line: number badge, label field, small state icons (locked, label hidden, contested) with text
     alternatives; selecting a part never changes the list's height. A click on the row selects (Shift/Ctrl picks
@@ -112,6 +114,9 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
     icon-only and share a line with the switch; at peek the dock and the toolbar are hidden.
   - Footer line under the dock: short statistics (full sentence as the tooltip) and an overlaps chip ("2 overlaps")
     that only appears when there are overlaps and opens the list above it.
+  - **Pins** (between Parts and Legend): the map's own pins (icon, name, kind) with a search field and a Select mode
+    (bulk Move / Delete); the tab hides itself when the map has no pins. Other pins of the slot draw dimmed (45%) under
+    the *Show other pins* switch.
   - Legend: Legend title, then foldable sections with a count and their own *+ Group* button (Region groups, Pin map
     groups, This region's own switch). A group card's header holds its name, count, a *Shown when the embed opens*
     switch (named, with the full wording as its tooltip) and a ⋯ menu (Move up, Move down, Delete group).

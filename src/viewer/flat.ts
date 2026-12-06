@@ -21,6 +21,7 @@ import { setupRuler } from "./ruler.ts";
 import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
 import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
 import { setupInset, type Inset } from "./inset.ts";
+import { initTimeline } from "./timeline.ts";
 
 type Img = ImageBitmap | HTMLImageElement;
 
@@ -31,6 +32,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const R = ctx.region;
   const root = document.documentElement;
   const stage = document.getElementById("stage")!;
+  initTimeline(stage, ctx.cfg, R);
   const g = canvas.getContext("2d", { alpha: true })!;
   const aspect = cfg.aspect ?? 2;
   const ky = 2 / aspect;

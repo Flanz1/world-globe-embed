@@ -450,6 +450,8 @@ dialog.editor .ed-folder-head button.ed-plus, dialog.editor .ed-folder-head butt
 dialog.editor .ed-tab { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 0 8px; border-radius: 16px; border-color: transparent; background-color: transparent; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
 .ed-tab .ed-ic { width: 16px; height: 16px; }
 .ed-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+dialog.editor .ed-tabs[data-count="4"] .ed-tab:not([aria-selected="true"]) { flex: 0 0 auto; padding: 0 10px; }
+.ed-tabs[data-count="4"] .ed-tab:not([aria-selected="true"]) .ed-tab-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 dialog.editor .ed-tab[aria-selected="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 600; }
 .ed-tab-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
 .ed-tab-badge[hidden] { display: none; }
@@ -500,7 +502,7 @@ dialog.editor button.ed-dock-btn { display: inline-flex; align-items: center; ga
 .ed-sec-body > fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ed-sec-body > fieldset > legend { padding: 0; }
 .ed-sec-body > .ed-colours > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.ed-sec-body > .ed-overlaps > legend, .ed-sec-body > .ed-lgroups > legend { margin-bottom: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+.ed-sec-body > .ed-overlaps > legend, .ed-sec-body > .ed-lgroups > legend, .ed-sec-body > .ed-pins > legend { margin-bottom: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
 /* The minimap: the globe preview as a rounded square over the map's bottom left, so the embed's buttons stay inside it. */
 .ed-mini { position: absolute; left: 12px; bottom: 34px; z-index: 2; width: 148px; height: 148px; }
 .ed-mini.big { width: min(340px, 60vh); height: min(340px, 60vh); }
@@ -592,6 +594,18 @@ dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
 .ed-pin-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
 .ed-pin-foot .grow { flex: 1; }
 .ed-pin-kindfield { display: grid; gap: 2px; }
+.ed-pin-color { display: flex; align-items: center; gap: 10px; }
+.ed-pin-body .ed-pin-color label.sw-row { display: flex; flex: 1 1 auto; min-width: 0; }
+/* The editor's Pins section: this map's own pins, a search, and Select for moving or deleting several. */
+.ed-pins { display: grid; gap: 8px; }
+.ed-pins-tools { flex-wrap: nowrap; }
+.ed-pins-tools input[type="search"] { flex: 1 1 auto; min-width: 0; }
+.ed-pins-tools button { flex: 0 0 auto; }
+.ed-pins-bulk { display: grid; gap: 6px; }
+.ed-pins-bulk .row { flex-wrap: nowrap; overflow-x: auto; }
+.ed-pins-bulk button { flex: 0 0 auto; white-space: nowrap; }
+.ed-pins-list { display: grid; gap: 4px; }
+.ed-pins-list .pn-row { width: 100%; }
 .ed-pin-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
 .ed-pin-kinds .ed-kind { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 36px; min-width: 36px; min-height: 36px; padding: 0; box-shadow: inset 0 -3px 0 var(--kind); }
 @media (pointer: coarse) { .ed-pin-kinds .ed-kind { position: relative; } .ed-pin-kinds .ed-kind::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); } }

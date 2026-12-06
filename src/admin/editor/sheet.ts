@@ -63,7 +63,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   const secs = opts.sections.map((s) => {
     const bodyId = `ed-sec-${s.id}`;
     const badge = h("span", { className: "ed-tab-badge", hidden: true });
-    const tab = h("button", { type: "button", className: "ed-tab", id: `${bodyId}-tab` }, icon(s.icon), h("span", { className: "ed-tab-name", textContent: s.title }), badge);
+    const tab = h("button", { type: "button", className: "ed-tab", id: `${bodyId}-tab`, title: s.title }, icon(s.icon), h("span", { className: "ed-tab-name", textContent: s.title }), badge);
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", bodyId);
     tab.dataset.sec = s.id;
@@ -168,6 +168,8 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
       if (!v && x.head) x.head.hidden = true;
       if (!v && x.foot) x.foot.hidden = true;
     }
+    // Four tabs don't fit with their names: then only the open one shows its name (the others keep it as hidden text and tooltip).
+    tabs.dataset.count = String(secs.filter(visible).length);
     const first = secs.find(visible);
     if (first && !secs.some((x) => x.s.id === active && visible(x))) show(first.s.id);
     else show(active);
