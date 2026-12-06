@@ -10,6 +10,7 @@ import { isYear } from "./timeline.ts";
 import { cleanLegends } from "./pins.ts";
 import { cleanName } from "./groups.ts";
 import { DEFAULT_VIEW, TEXTURE_WIDTHS } from "./types.ts";
+import { COMPACT_QUERY } from "./compact.ts";
 import { THEME_CSS } from "./embed-theme.ts";
 import { TILE_LEVELS } from "./tiles.ts";
 
@@ -65,7 +66,7 @@ transition:opacity .4s ease}
 #btn-lock[aria-pressed=false]::before{content:"";position:absolute}
 #btn-lock[aria-pressed=false]::before{width:2px;height:20px;right:13px;bottom:4px;border-radius:1px;background:var(--wge-on);box-shadow:0 0 0 1px var(--wge-bg);transform:rotate(45deg)}
 @media (pointer:coarse){#ui{gap:4px;border-radius:14px}#ui button{width:44px;height:44px;border-radius:10px}#ui button::after{display:none}}
-#hint{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);padding:6px 12px;border-radius:14px;background:var(--wge-panel);color:var(--wge-on);font:600 13px/1.3 system-ui,sans-serif;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .4s}
+#hint{position:fixed;left:50%;bottom:max(64px,calc(var(--wge-tl,0px) + 8px));transform:translateX(-50%);padding:6px 12px;border-radius:14px;background:var(--wge-panel);color:var(--wge-on);font:600 13px/1.3 system-ui,sans-serif;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .4s}
 #hint.on{opacity:1}
 @media (prefers-reduced-motion:reduce){#hint{transition:none}#ui button::after{transition:none}}
 #ui:not(:has(button:not([hidden]))){display:none}
@@ -88,7 +89,7 @@ background-image:var(--lqip);background-size:var(--fw) var(--fh);background-posi
 .rkey i{flex:none;width:18px;height:18px;border-radius:4px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wge-on) 35%,transparent)}
 .rkey i.dash{box-shadow:none;border:1px solid var(--wge-on);box-sizing:border-box;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--wge-on) 35%,transparent) 0 1px,transparent 1px 5px)}
 @media (max-width:520px){[data-ruler=on] .rstack{display:none}}
-@media (max-width:480px){.rstack{top:8px;left:8px;transform:none;max-height:min(35%,calc(100% - 52px))}.rkey{font-size:14px}.rkey ul{grid-template-columns:1fr}}
+@media ${COMPACT_QUERY}{.rstack{top:8px;left:8px;transform:none;max-height:min(35%,calc(100% - 52px))}}
 .rkey[hidden],.rkey ul[hidden],.rlayers[hidden]{display:none}
 .rlayers{display:grid;gap:3px;padding:2px 8px 6px}.rlayers label{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0}.rlayers-head{font-weight:600;opacity:.85}.rlayers input{margin:0;flex:none}.rlayers span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rgroup{padding:2px 14px 6px}.rgroup+.rgroup{border-top:1px solid var(--wge-line);padding-top:6px}.rgroup-head,.wpl-group{cursor:pointer}.rgroup-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;font-weight:600;min-width:0}.rgroup-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rgroup-keys{padding:2px 0 6px!important}@media (pointer:coarse){.rgroup-head{min-height:44px}}
