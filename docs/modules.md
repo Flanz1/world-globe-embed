@@ -15,7 +15,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/globe.ts` | The 3D globe, ported from GlobePanel in Fantasy-World-Visualizer (src/App.jsx) as plain TypeScript with no React. |
 | `src/viewer/overlay-worker.ts` | Paints the globe's region overlay off the main thread (`OffscreenCanvas`), so rasterising fills, hatching and borders never blocks dragging or zooming. |
 | `src/viewer/inset.ts` | The locator inset: a small orthographic globe in the corner of a region embed (or any embed with ?inset=1) showing where the region lies and what the main view shows, drawn on a 2D canvas from the 1024 px texture the embed already has; shared by the globe and flat viewers through one hook each. |
-| `src/viewer/pins.ts` | Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map, or a region's id for that region's own pins; a region embed shows its own pins by itself) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. |
+| `src/viewer/pins.ts` | Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or a region's id, ?pins=holy-sites, for that map's own pins; a region embed shows its own pins and its layers' by itself, stacked regions each one's own) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. |
 | `src/viewer/region-ui.ts` | Region embed UI shared by the globe and flat viewers: the view lock, the region label and the "Region not found" note. |
 | `src/viewer/region-card.ts` | Region cards: clicking a part of a region embed opens a small card with its area (km² and share of the world), the regions it borders and the pins inside it, read from the build-time facts/<region>.json. |
 | `src/viewer/ruler.ts` | The embed's ruler: a reader tool (corner button) that measures distance along the globe's surface and the area of a shape, in km or miles, using the world radius an admin set for the slot. |
@@ -37,9 +37,9 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/flat-tiles.ts` | The close-up tile layer of a flat map on a 2D canvas (tile levels above 8192, see tiles.ts), for the flat embed and the admin region editor. |
 | `src/shared/gaps.ts` | Gaps and slivers between neighbouring regions of one group: unclaimed strips and small pockets, thin overlaps. Draws only the blocks of the map where two borders nearly meet, at half a map pixel, and measures how thick each unclaimed or overlapping stretch is. Pure; also runs in small steps for the page. |
 | `src/shared/geo.ts` | Small geometry toolkit for regions, shared by the validator, the page generator, the viewer and the admin editor. |
-| `src/shared/groups.ts` | Layer groups: hand-picked sets of underlay regions or pin maps shown as one legend section with one switch (replacing the older flat `under` and `pinMaps` lists while still loading them). |
+| `src/shared/groups.ts` | Layer groups: hand-picked sets of underlay regions shown as one legend section with one switch, each bringing its own pins (replacing the older flat `under` list while still loading it). |
 | `src/shared/hct.ts` | HCT colour space (hue and chroma from CAM16, tone = CIE L*) and the Material You (M3) colour scheme the admin page and editor use. |
-| `src/shared/health.ts` | Content health check: finds regions on another map than their slot shows, pins outside the regions that show their pin map, unused pin maps, regions in no folder, empty colour folders and regions near the vertex limit; gaps and slivers when asked for. Pure; the Health tab and scripts/content-health.ts both use it. |
+| `src/shared/health.ts` | Content health check: finds regions on another map than their slot shows, pins that belong to no map or to a map that doesn't exist, regions in no folder, empty colour folders and regions near the vertex limit; gaps and slivers when asked for. Pure; the Health tab and scripts/content-health.ts both use it. |
 | `src/shared/health-gaps.ts` | The gap and sliver check of the health check: which regions are compared (same slot, map and top-level folder; linked regions left out) and how a finding is worded, with km² from the slot's radius. |
 | `src/shared/history.ts` | The save log: who changed what in content/, and when, as the admin API's GET /history serves it. |
 | `src/shared/inset.ts` | The locator inset's maths: its size for an embed, the orthographic projection, a region's rings on the disc, and the outline of what the globe or flat view shows. |
@@ -50,7 +50,6 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/page.ts` | Renders the static HTML for one slot (/v/<slug>/index.html). |
 | `src/shared/params.ts` | Reads and normalises the embed's query parameters (`grid`, `bg`, `zoom`, pole padding, …) and the slot defaults they override. |
 | `src/shared/pin-icons.ts` | Pin icons: line drawings in a 24×24 box, built as SVG elements (never from strings of markup). |
-| `src/shared/pinmaps.ts` | Pin maps: named, embeddable sets of pins ("Holy sites", "Battles"), kept in folders that nest like the Regions tab's (content/pinmaps.json). |
 | `src/shared/pins.ts` | Map pins: single places (a city, a ruin, a battle site…) on a slot's map. |
 | `src/shared/raster.ts` | Draws a region onto a 2D canvas. |
 | `src/shared/region-paint.ts` | Turns a region into what raster.ts paints: a colour per part, which parts overlap which, and the contested land where parts of different colours overlap. |
@@ -72,7 +71,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/activity.ts` | Activity: who saved, moved or deleted what, from the admin API's save log (GET /history). |
 | `src/admin/admin.css` | Stylesheet for the admin page and region editor, using Material You (M3) colour roles generated from `src/shared/hct.ts`. |
 | `src/admin/back-to-top.ts` | "Back to top" pill on phones that appears after scrolling past the first screen of the Regions tab. |
-| `src/admin/bulk.ts` | Bulk-selection mode (state and bottom action bar) shared by the Regions and Pins tabs. |
+| `src/admin/bulk.ts` | Bulk-selection mode (state and bottom action bar) shared by the Regions tab and the region editor's Pins list. |
 | `src/admin/categories.ts` | Region folders (categories) on the admin page: the state (content/categories.json), who may change what, and the dialogs to add, rename, reorder, move and delete folders and to move regions between them. |
 | `src/admin/comments.ts` | Reviewer comments on the admin page: one list read once and kept up to date by the person's own actions (never polled). |
 | `src/admin/dom.ts` | Tiny DOM helpers for the admin page. |
@@ -80,16 +79,15 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/folder-dialogs.ts` | What region folders and pin-map folders share: reading and optimistically saving their file, the name and move-folder dialogs, the delete confirmation text. |
 | `src/admin/github.ts` | Minimal GitHub REST client for the admin page. |
 | `src/admin/health.ts` | Health tab: lists what the content health check finds, from the regions, pins and folders already loaded (no extra requests); the gap and sliver search runs in slices after the tab is drawn, and each finding has Open in editor. |
-| `src/admin/helpers.ts` | Small helpers with no DOM in them that several admin tabs share: the `updated` stamp, plural counts, the region colour fallback, a bounded-parallel loop and the blob-SHA parse cache the Regions and Pins tabs load through. |
+| `src/admin/helpers.ts` | Small helpers with no DOM in them that several admin tabs share: the `updated` stamp, plural counts, the region colour fallback, a bounded-parallel loop and the blob-SHA parse cache regions and pins load through. |
 | `src/admin/images.ts` | Same-origin map images for the admin page's canvases (thumbnails and the region editor), cached. |
-| `src/admin/legend-names.ts` | "Legend names" dialog for customising a pin map's embed legend title and per-kind labels on a region. |
+| `src/admin/legend-names.ts` | "Legend names" dialog for a map's own `pinLegend` (the embed legend's title and per-kind labels), opened from the region editor's Pins section. |
 | `src/admin/live.ts` | "Not live yet": reads the live site's version.txt and the save log, keeps what is waiting (re-checking version.txt while something waits), and gives the badges and the strip's "N changes waiting to go live · about 4 min". |
 | `src/admin/main.ts` | Admin page: list maps and slots, upload a map, switch a slot's map, draw regions, manage users. |
-| `src/admin/more-menu.ts` | Shared "More…" popover menu used by region, pin map and folder rows (keyboard navigation and viewport flipping). |
+| `src/admin/more-menu.ts` | Shared "More…" popover menu used by region and folder rows (keyboard navigation and viewport flipping). |
 | `src/admin/optimistic.ts` | Optimistic saves for the admin page. |
-| `src/admin/pinmaps.ts` | Pin maps and their folders on the admin page's Pins tab (content/pinmaps.json): the state, the dialogs to add, rename, move, reorder and delete folders and pin maps, and the folder tree itself. |
-| `src/admin/pins.ts` | The Pins tab: places (cities, ruins, battle sites…) marked on a slot's map. |
-| `src/admin/preview-pins.ts` | Sends this slot's pins to a same-origin preview iframe, so the preview shows what the embed will (the pins aren't deployed yet), and works out which pins a map's preview shows (its own, its layers', its pin maps'). |
+| `src/admin/pins.ts` | Map pins on the admin page: places (cities, ruins, battle sites…) that belong to a map; loads them and saves, moves and deletes them (one commit per pin, batched for several) for the region editor, the Regions tab and Health. |
+| `src/admin/preview-pins.ts` | Sends this slot's pins to a same-origin preview iframe, so the preview shows what the embed will (the pins aren't deployed yet), and works out which pins a map's preview shows (its own, and its layers' that start on). |
 | `src/admin/preview.ts` | The admin page's preview dialog: shows the real viewer (preview/?map=<id>) in a same-origin iframe and adjusts pole padding live with postMessage, then optionally saves to a slot. |
 | `src/admin/region-dialogs.ts` | Small dialogs for regions: embed code, rename, delete, preview, and a generic confirm. |
 | `src/admin/region-filter.ts` | Search, creator filter and sorting for lists of regions. |
@@ -103,7 +101,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/theme.ts` | The account's colour theme: an accent colour (a seed the whole palette is made from, src/shared/hct.ts) and light / dark / follow the system. |
 | `src/admin/trash.ts` | "Recently deleted": regions and map pins deleted in the last few days, with a Restore button. |
 | `src/admin/upload-image.ts` | Getting an upload ready in the browser. |
-| `src/admin/usage-health.ts` | Health tab section "Broken embeds": embeds in published notes that point at a slot, region or pin map that no longer exists. |
+| `src/admin/usage-health.ts` | Health tab section "Broken embeds": embeds in published notes that point at a slot or region that no longer exists. |
 | `src/admin/usage.ts` | Embed usage on the admin page: reads usage.json, gives cards "Used in N notes" and the delete / change-id dialogs their "These N notes will show a broken embed" warning. |
 | `src/admin/users.ts` | The Users tab: who may use the admin page and what they may do (content/access.json), plus the people who signed in but aren't on the list yet. |
 | `src/admin/warp.ts` | "Warp regions…" (a slot's More… menu in Maps & slots): match points on the old and new map, preview, and move every region and pin of the slot onto the redrawn map in batched saves. |
@@ -122,7 +120,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/merge.ts` | Combining parts and extending a part with a drawn shape: polygon unions that also close small gaps between the shapes. |
 | `src/admin/editor/model.ts` | The region editor's data model: pure functions on an immutable-ish state, plus an undo/redo command stack. |
 | `src/admin/editor/overlay-filter.ts` | The editor's "Other regions" tool: a button at the right end of the toolbar that opens a panel (top right of the map) to choose which other regions are drawn as outlines (and used as snap targets). |
-| `src/admin/editor/pin-tool.ts` | The region editor's Pin tool: click the map to drop a pin, click to edit, or drag to move pins from inside the editor (saved independently via the Pins tab's save code). A new pin belongs to the open map by default ("Belongs to": this map, a pin map, or the slot only; the last choice is remembered). |
+| `src/admin/editor/pin-tool.ts` | The region editor's Pin tool: click the map to drop a pin, click to edit, or drag to move pins from inside the editor (each pin saved on its own through admin/pins.ts). A new pin belongs to the open map; the last kind is remembered. |
 | `src/admin/editor/pins-layer.ts` | Pins overlay painted on the editor canvas beneath region handles: the open map's own pins always, the slot's other pins dimmed under the "Show other pins" switch. |
 | `src/admin/editor/presence.ts` | "Someone is editing this": an editor tab tells the admin API's editing room which regions it has open (../editing.ts keeps a WebSocket to it), and hears straight away who else has regions open. |
 | `src/admin/editor/sheet-math.ts` | Pure height and snap-point calculations (`peek`, `half`, `full`) for the editor's responsive bottom sheet. |
@@ -147,7 +145,7 @@ One line per source file: what it is for. The first comment in each file says mo
 
 | File | Purpose |
 |---|---|
-| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, pinmaps, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval). |
+| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval). |
 | `scripts/coast.ts` | Builds (or rebuilds) the coast file of maps that are already processed, from their textures: npm run coast                 every map npm run coast -- my-map    one map npm run coast -- my-map --mask out/mask.png   also write the… |
 | `scripts/content-health.ts` | CLI: the content health check over content/, with gaps and slivers, as a Markdown report (also to the Actions job summary): npm run health, add --fail to exit 1 when a problem is found (notices, such as gaps and slivers, never fail it). |
 | `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
