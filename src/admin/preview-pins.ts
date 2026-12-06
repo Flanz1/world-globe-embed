@@ -1,12 +1,23 @@
 /** Sends this slot's pins to a same-origin preview iframe, so the preview shows what the embed will (the pins aren't deployed yet). */
 import { mapsOfSlot } from "../shared/pinmaps.ts";
-import { pinsJson, type PinFeature, type PinLegends } from "../shared/pins.ts";
+import { REGION_SEL, pinsJson, type PinFeature, type PinLegends } from "../shared/pins.ts";
 import { SITE } from "./dom.ts";
 import { pinEntries } from "./pins.ts";
 import { pinMaps } from "./pinmaps.ts";
 
 /**
- * `show` is what ?pins= would say: pin map ids, comma separated ("" shows none).
+ * What a region's embed shows by default, as ?pins= would say it: the own pins of the region (`own`: its id, or the ids
+ * of regions edited together) and of its layer groups' regions (`layers`), then its pin maps. A region with no pins
+ * of its own is left out, as the build leaves it out of the region index (`rp`).
+ */
+export function regionPinShow(slot: string, own: readonly string[], layers: readonly string[], pinMapIds: readonly string[]): string {
+  const hasPins = new Set(pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slot && e.feature.properties.region ? [e.feature.properties.region] : [])));
+  const regions = [...new Set([...own, ...layers])].filter((id) => hasPins.has(id)).map((id) => REGION_SEL + id);
+  return [...regions, ...pinMapIds].join(",");
+}
+
+/**
+ * `show` is what ?pins= would say: pin map ids, `region:<id>` for a region's own pins, comma separated ("" shows none).
  * The pins are the ones in the admin page's memory, saved or still being saved.
  */
 export function sendPins(frame: HTMLIFrameElement, slot: string, show: string, legends?: PinLegends, groups?: { n: string; ids: string[]; off?: true }[]): void {

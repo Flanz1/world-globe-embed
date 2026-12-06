@@ -5,6 +5,7 @@
 import { defaultEmbedOptions, regionEmbedCode, type EmbedOptions } from "../shared/embed.ts";
 import type { EmbedTheme } from "../shared/embed-theme.ts";
 import type { RegionData } from "../shared/region.ts";
+import { polygonsOf } from "../shared/geo.ts";
 import { DEFAULT_VIEW, type Slot } from "../shared/types.ts";
 import type { RegionMessage } from "../viewer/contract.ts";
 import { SITE, copyText, h, switchRow } from "./dom.ts";
@@ -94,7 +95,8 @@ export function askText(title: string, text: string, ok: string, o: { placeholde
 /* ── Embed code ── */
 
 export interface EmbedTarget {
-  region: { id: string; name: string; label?: boolean; hasLegend?: boolean };
+  /** `hasParts` false: a map that only holds pins (no outline to label or dim around). */
+  region: { id: string; name: string; label?: boolean; hasLegend?: boolean; hasParts?: boolean };
   slot: string;
   slotTitle: string;
 }
@@ -146,7 +148,16 @@ export function openEmbedDialog(t: EmbedTarget): void {
       h("label", {}, "Colours", theme),
       h("label", {}, "Accent", accent),
     ),
-    h("div", { className: "sw-list" }, check("label", "Show label"), check("dim", "Dim outside the region"), check("lock", "Start locked"), ...(t.region.hasLegend ? [check("key", "Show legend")] : []), check("pins", "Show map pins"), switchRow("Own accent colour", ownAccent)),
+    h(
+      "div",
+      { className: "sw-list" },
+      ...(t.region.hasParts === false ? [] : [check("label", "Show label"), check("dim", "Dim outside the region")]),
+      check("lock", "Start locked"),
+      ...(t.region.hasLegend ? [check("key", "Show legend")] : []),
+      // The region's own pins (and its layers') show by themselves; this adds every other pin of the slot.
+      check("pins", "Show all of the slot's pins"),
+      switchRow("Own accent colour", ownAccent),
+    ),
     code,
     h("p", { className: "muted small", textContent: "“Follow the page” matches the reader's light or dark setting, and the Obsidian theme's own colours once the site's publish.js sends them." }),
     h("p", { className: "muted small", textContent: "Paste this into an Obsidian note. Changing the region's id (More… → Change id…) or deleting the region breaks this embed." }),
@@ -165,12 +176,15 @@ export function openEmbedDialog(t: EmbedTarget): void {
 
 /* ── Delete ── */
 
-export function openDelete(id: string, onDelete: () => void): void {
+/** `pins`: how many pins belong to the region; they are deleted with it, in the same commit. */
+export function openDelete(id: string, onDelete: () => void, pins = 0): void {
   const m = modal("Delete region", "danger");
   const input = h("input", { type: "text", autocomplete: "off", spellcheck: false, ariaLabel: "Type the region id to confirm" });
   const btn = h("button", { type: "button", className: "danger", textContent: "Delete region", disabled: true });
   m.body.append(
-    h("p", {}, "This deletes ", h("code", { textContent: id }), " in one commit."),
+    pins
+      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${pins === 1 ? "pin" : `${pins} pins`} on it in one commit. Restoring the region from Recently deleted brings ${pins === 1 ? "the pin" : "them"} back too.`)
+      : h("p", {}, "This deletes ", h("code", { textContent: id }), " in one commit."),
     h("p", { className: "error", textContent: "Embeds that show this region will stop showing it: they fall back to the plain globe with a small “Region not found” note." }),
     h("label", {}, "Type the region's id to confirm", input),
   );
@@ -206,9 +220,11 @@ export function sendRegion(frame: HTMLIFrameElement, region: RegionData, centre 
   frame.contentWindow?.postMessage(msg, SITE.origin);
 }
 
-export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: string, pinMaps: string[] = [], pinLegends?: PinLegends, pinGroups?: { n: string; ids: string[]; off?: true }[]): void {
+/** `pinShow` is what the embed shows by default (?pins=, see preview-pins.ts regionPinShow): the region's own pins, its layers' and its pin maps. */
+export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: string, pinShow = "", pinLegends?: PinLegends, pinGroups?: { n: string; ids: string[]; off?: true }[]): void {
   const m = modal(`Preview: ${region.id}`, "rpreview");
   const frame = h("iframe", { title: "Region embed preview", className: "rp-frame" });
+  const hasParts = polygonsOf(region.geometry).length > 0;
   const state = { view: "globe" as "globe" | "flat", label: region.label, dim: false };
   const load = () => {
     frame.src = previewUrl(slot, {
@@ -222,8 +238,8 @@ export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: str
   frame.addEventListener("load", () => {
     sendRegion(frame, region);
   });
-  // The pin maps the region includes, as its embed shows them.
-  const stopPins = pinMaps.length ? keepPinsSent(frame, region.slot, () => pinMaps.join(","), () => pinLegends, () => pinGroups ?? []) : null;
+  // The pins the region's embed shows: its own, its layers' and its pin maps'.
+  const stopPins = pinShow ? keepPinsSent(frame, region.slot, () => pinShow, () => pinLegends, () => pinGroups ?? []) : null;
   if (stopPins) m.dlg.addEventListener("close", stopPins, { once: true });
   const seg = (v: "globe" | "flat", text: string) =>
     h("button", {
@@ -246,10 +262,10 @@ export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: str
     switchRow(text, h("input", { type: "checkbox", checked: state[key], onchange: (e: Event) => ((state[key] = (e.target as HTMLInputElement).checked), load()) }));
   m.body.append(
     h("div", { className: "row" }, h("div", { className: "seg" }, seg("globe", "Globe"), seg("flat", "Flat map"))),
-    h("div", { className: "sw-list" }, check("label", "Show label"), check("dim", "Dim outside")),
+    ...(hasParts ? [h("div", { className: "sw-list" }, check("label", "Show label"), check("dim", "Dim outside"))] : []),
     frame,
     h("p", { className: "muted small", textContent: `Exactly what the embed shows on ${slotTitle}: it starts locked; press the padlock to move it.` }),
   );
-  m.foot.append(h("button", { type: "button", textContent: "Embed code…", onclick: () => openEmbedDialog({ region: { ...region, name: region.id, hasLegend: region.legend.length > 0 }, slot: region.slot, slotTitle }) }));
+  m.foot.append(h("button", { type: "button", textContent: "Embed code…", onclick: () => openEmbedDialog({ region: { ...region, name: region.id, hasLegend: region.legend.length > 0, hasParts }, slot: region.slot, slotTitle }) }));
   load();
 }
