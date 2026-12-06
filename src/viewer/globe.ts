@@ -555,7 +555,7 @@ export async function start(ctx: StartContext): Promise<void> {
     invalidate();
     return true;
   };
-  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups).then((l) => {
+  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups, (id) => visible.hidden.has(id)).then((l) => {
     if (!l) return;
     pinLayer = l;
     invalidate();

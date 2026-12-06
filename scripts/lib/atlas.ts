@@ -30,6 +30,8 @@ function polygons(r: RegionFeature): Ring[][] {
 /** The region's outline as one SVG path in a 160×100 box, fitted to its bounding box and simplified to a few points per ring. */
 export function outlinePath(r: RegionFeature): string {
   const polys = polygons(r);
+  // A map with no parts (only pins) has no outline.
+  if (!polys.length) return "";
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const p of polys) for (const [x, y] of p[0]) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   // Longitude is stretched by 1/cos(lat) shrink at the middle latitude, so shapes look right away from the equator.
