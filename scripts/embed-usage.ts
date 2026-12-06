@@ -5,7 +5,7 @@
  *
  *   npx tsx scripts/embed-usage.ts --out dist/usage.json --previous https://editor.garmeley.com/usage.json --max-age-hours 12
  *
- *   --site <url>           the Publish site (default https://publish.obsidian.md/garmeley, or $EMBED_USAGE_SITE)
+ *   --site <url>           the Publish site (default https://wiki.garmeley.com, or $EMBED_USAGE_SITE)
  *   --out <file>           where to write it (default dist/usage.json)
  *   --previous <url>       the live usage.json: kept when younger than --max-age-hours, and used when the scan fails
  *   --max-age-hours <n>    0 (default) always reads the notes
@@ -20,7 +20,7 @@ const arg = (name: string): string | undefined => {
 };
 
 async function main(): Promise<void> {
-  const site = arg("site") ?? process.env.EMBED_USAGE_SITE ?? "https://publish.obsidian.md/garmeley";
+  const site = arg("site") ?? process.env.EMBED_USAGE_SITE ?? "https://wiki.garmeley.com";
   const out = arg("out") ?? "dist/usage.json";
   const previousUrl = arg("previous");
   const maxAgeHours = Number(arg("max-age-hours") ?? 0) || 0;
