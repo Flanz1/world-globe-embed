@@ -1,0 +1,134 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { checkEras, eraAt, eraGroup, eraId, splitEra, type EraInfo } from "../src/shared/eras.ts";
+import type { RegionFeature } from "../src/shared/region.ts";
+import { renameInRegion } from "../src/shared/rename.ts";
+import { loadContent } from "../scripts/lib/content.ts";
+import { contentPaths } from "../scripts/lib/paths.ts";
+import { tempDir } from "./temp.ts";
+
+const feature = (id: string, props: Partial<RegionFeature["properties"]> = {}): RegionFeature => ({
+  type: "Feature",
+  id,
+  properties: { slot: "s", map: "m", color: "#123456", ...props },
+  geometry: { type: "Polygon", coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] },
+});
+
+describe("era groups", () => {
+  const index: Record<string, EraInfo> = {
+    kingdom: { from: 1000, to: 1300 },
+    "kingdom-1500": { from: 1500, eraOf: "kingdom" },
+    "kingdom-1300": { from: 1300, to: 1500, eraOf: "kingdom" },
+    other: { from: 1000 },
+    orphan: { eraOf: "gone" },
+    chained: { eraOf: "kingdom-1300" },
+  };
+  const all = (id: string) => index[id];
+  const ids = Object.keys(index);
+  it("finds the whole group from the base or any era, the base first, then by start year", () => {
+    const want = ["kingdom", "kingdom-1300", "kingdom-1500"];
+    expect(eraGroup(all, ids, "kingdom").map((e) => e.id)).toEqual(want);
+    expect(eraGroup(all, ids, "kingdom-1500").map((e) => e.id)).toEqual(want);
+  });
+  it("has no group for a region without eras, an era whose base is gone, or a chain", () => {
+    expect(eraGroup(all, ids, "other")).toEqual([]);
+    expect(eraGroup(all, ids, "orphan")).toEqual([]);
+    expect(eraGroup(all, ids, "chained")).toEqual([]);
+    expect(eraGroup(all, ids, "missing")).toEqual([]);
+  });
+  it("resolves a region id at a year to the era of that year", () => {
+    const g = eraGroup(all, ids, "kingdom-1500");
+    expect(eraAt(g, 1000)).toBe("kingdom");
+    expect(eraAt(g, 1299)).toBe("kingdom");
+    expect(eraAt(g, 1300)).toBe("kingdom-1300");
+    expect(eraAt(g, 1499)).toBe("kingdom-1300");
+    expect(eraAt(g, 99999)).toBe("kingdom-1500");
+    expect(eraAt(g, 999)).toBeNull();
+  });
+  it("prefers the later-starting era where two overlap", () => {
+    expect(eraAt([{ id: "a", from: 0 }, { id: "b", from: 10 }], 20)).toBe("b");
+  });
+});
+
+describe("New era from year", () => {
+  const cur = feature("duchy", { from: 1000, to: 1400, createdBy: { id: 1, login: "ann" }, created: "2026-01-01T00:00:00Z", linked: ["x"] });
+  it("ends the region in the year and starts a copy there, an era of the base", () => {
+    const r = splitEra(cur, 1250, "duchy-1250", new Set(["duchy"]));
+    if (typeof r === "string") throw new Error(r);
+    expect(r.current.properties).toMatchObject({ from: 1000, to: 1250 });
+    expect(r.next.id).toBe("duchy-1250");
+    expect(r.next.properties).toMatchObject({ from: 1250, to: 1400, eraOf: "duchy" });
+    expect(r.next.properties.createdBy).toBeUndefined();
+    expect(r.next.properties.linked).toBeUndefined();
+    expect(r.next.geometry).toEqual(cur.geometry);
+    expect(cur.properties.to).toBe(1400);
+  });
+  it("keeps the group's base when splitting a later era", () => {
+    const r = splitEra(feature("duchy-1250", { from: 1250, eraOf: "duchy" }), 1300, "duchy-1300", new Set());
+    expect(typeof r !== "string" && r.next.properties.eraOf).toBe("duchy");
+  });
+  it("refuses a year outside the region's own years, a bad id or one that's taken", () => {
+    expect(splitEra(cur, 1000, "x", new Set())).toMatch(/after this one does/);
+    expect(splitEra(cur, 1400, "x", new Set())).toMatch(/before this one ends/);
+    expect(splitEra(cur, 1.5, "x", new Set())).toMatch(/whole year/);
+    expect(splitEra(cur, 1200, "Bad Id", new Set())).toMatch(/lowercase/);
+    expect(splitEra(cur, 1200, "taken", new Set(["taken"]))).toMatch(/already/);
+  });
+  it("names the new era <base>-<year>", () => {
+    expect(eraId("duchy", 1250)).toBe("duchy-1250");
+    expect(eraId("duchy", -40)).toBe("duchy-minus-40");
+    expect(eraId("x".repeat(64), 1250)).toHaveLength(64);
+  });
+  it("follows a renamed base", () => {
+    expect(renameInRegion(feature("duchy-1250", { eraOf: "duchy" }), "duchy", "grand-duchy")?.properties.eraOf).toBe("grand-duchy");
+  });
+});
+
+describe("validation", () => {
+  it("checks eraOf across regions", () => {
+    const m = new Map([
+      ["base", feature("base")],
+      ["era", feature("era", { eraOf: "base" })],
+      ["chain", feature("chain", { eraOf: "era" })],
+      ["far", feature("far", { slot: "t", eraOf: "base" })],
+      ["self", feature("self", { eraOf: "self" })],
+      ["orphan", feature("orphan", { eraOf: "gone" })],
+    ]);
+    const r = checkEras(m);
+    expect(r.errors.join("\n")).toMatch(/chain\.json: "eraOf" points at "era", which is itself an era of "base"/);
+    expect(r.errors.join("\n")).toMatch(/far\.json: "eraOf" points at "base", which is on slot "s", not "t"/);
+    expect(r.errors.join("\n")).toMatch(/self\.json: "eraOf" points at the region itself/);
+    expect(r.errors).toHaveLength(3);
+    expect(r.warnings).toEqual(['content/regions/orphan.json: "eraOf" points at "gone", which doesn\'t exist, so it shows as a region of its own.']);
+  });
+
+  it("validates dates, eras and the slot timeline in content/", () => {
+    const paths = contentPaths(tempDir("wge-eras-"));
+    mkdirSync(paths.mapsDir, { recursive: true });
+    mkdirSync(paths.regionsDir, { recursive: true });
+    mkdirSync(path.join(paths.publicDir, "maps/m"), { recursive: true });
+    writeFileSync(path.join(paths.publicDir, "maps/m/abcdef012345-1024.webp"), "x");
+    writeFileSync(
+      path.join(paths.mapsDir, "m.json"),
+      JSON.stringify({ id: "m", name: "m", uploadedBy: "t", date: "2026-01-01T00:00:00.000Z", aspect: 2, width: 2048, height: 1024, hash: "abcdef012345", sizes: { "1024": "maps/m/abcdef012345-1024.webp" }, lqip: "data:image/webp;base64,UklGRg==" }),
+    );
+    const slots = (timeline: unknown) => writeFileSync(paths.slotsFile, JSON.stringify({ slots: { s: { map: "m", timeline } } }));
+    const region = (f: RegionFeature) => writeFileSync(path.join(paths.regionsDir, `${f.id}.json`), JSON.stringify(f));
+    slots({ start: 1000, end: 1500, year: 1100, label: "AR" });
+    region(feature("base", { from: 1000, to: 1200 }));
+    region(feature("era", { from: 1200, eraOf: "base" }));
+    expect(loadContent(paths).errors).toEqual([]);
+
+    region(feature("era", { from: 1200, to: 1200, eraOf: "base" }));
+    expect(loadContent(paths).errors.join("\n")).toMatch(/era\.json: "from" \(1200\) must be before "to" \(1200\)/);
+    region(feature("era", { from: 1.5, eraOf: "base" }));
+    expect(loadContent(paths).errors.join("\n")).toMatch(/era\.json.*from/);
+    region(feature("era", { from: 1200, eraOf: "base" }));
+
+    slots({ start: 1500, end: 1000, year: 1100 });
+    expect(loadContent(paths).errors.join("\n")).toMatch(/timeline's start \(1500\) must be before its end/);
+    slots({ start: 1000, end: 1500 });
+    expect(loadContent(paths).errors.join("\n")).toMatch(/timeline.*year/);
+  });
+});

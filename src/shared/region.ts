@@ -21,6 +21,7 @@ import {
   type Ring,
 } from "./geo.ts";
 import type { Account } from "./access.ts";
+import { isYear } from "./timeline.ts";
 
 export const REGION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** #rgb or #rrggbb, nothing else (so it can never break out of a CSS or style context). */
@@ -161,6 +162,12 @@ export interface RegionProperties {
    * that touch just touch.
    */
   nationalBorders?: boolean;
+  /** The first year the region exists (inclusive). Missing: it always has. See shared/timeline.ts. */
+  from?: number;
+  /** The first year it no longer exists (exclusive). Missing: it never ends. */
+  to?: number;
+  /** On a later era of a region: the id of the group's first region (the base, which has no eraOf). See shared/eras.ts. */
+  eraOf?: string;
   updated?: string;
   /** When the region was first saved. */
   created?: string;
@@ -206,6 +213,9 @@ export interface RegionData {
   provinceBorders?: Position[][];
   /** Draw national borders where parts share a line (see RegionProperties.nationalBorders). Missing: no. */
   nationalBorders?: boolean;
+  /** The years it exists (RegionProperties.from / to). Missing: always. */
+  from?: number;
+  to?: number;
   /**
    * Set only by mergeRegions (an embed with ?regions=a,b,c): the regions this one stacks. Each is painted,
    * labelled and listed in the legend as its own map; `geometry` is all their parts, for framing.
@@ -255,6 +265,11 @@ export interface RegionIndexEntry {
   ul?: string;
   /** ownToggle, when true. */
   ot?: true;
+  /** from and to (the years it exists), when set. */
+  f?: number;
+  t?: number;
+  /** eraOf: the base of its era group, on a later era. */
+  e?: string;
 }
 
 export function regionData(f: RegionFeature): RegionData {
@@ -277,6 +292,8 @@ export function regionData(f: RegionFeature): RegionData {
     geometry: f.geometry,
     ...(p.provinceBorders?.length ? { provinceBorders: p.provinceBorders.map((l) => l.map(([x, y]) => [x, y] as Position)) } : {}),
     ...(p.nationalBorders === true ? { nationalBorders: true } : {}),
+    ...(isYear(p.from) ? { from: p.from } : {}),
+    ...(isYear(p.to) ? { to: p.to } : {}),
   };
 }
 
@@ -535,7 +552,7 @@ export function parseGeometry(v: unknown): RegionGeometry | null {
  */
 export function parseRegionData(v: unknown): RegionData | null {
   if (!isObj(v)) return null;
-  const { id, slot, name, color, colorLabel, fillOpacity, label, geometry, legend, legendTitle, parts, labels, occupied, provinceBorders, nationalBorders, labelHidden } = v;
+  const { id, slot, name, color, colorLabel, fillOpacity, label, geometry, legend, legendTitle, parts, labels, occupied, provinceBorders, nationalBorders, labelHidden, from, to } = v;
   if (typeof id !== "string" || !REGION_ID.test(id)) return null;
   if (typeof slot !== "string" || !REGION_ID.test(slot)) return null;
   if (typeof name !== "string" || name.length > NAME_MAX) return null;
@@ -588,6 +605,9 @@ export function parseRegionData(v: unknown): RegionData | null {
     // Malformed province borders are dropped (the region still loads).
     ...(provinceBorders !== undefined && parseProvinceBorders(provinceBorders)?.length ? { provinceBorders: parseProvinceBorders(provinceBorders)! } : {}),
     ...(nationalBorders === true ? { nationalBorders: true } : {}),
+    // Dates that aren't whole years in range are dropped (the region then always shows).
+    ...(isYear(from) ? { from } : {}),
+    ...(isYear(to) ? { to } : {}),
   };
 }
 

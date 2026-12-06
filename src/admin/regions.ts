@@ -13,6 +13,7 @@ import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta, SlotsFile } from "../shared/types.ts";
 import { categories, canAddCategory, initCategories, loadCategories, moveFolder, moveFolderTo, moveRegions, newCategory, pin as pinRegion, reorderPin, remove as removeCategory, rename as renameCategory, shift as shiftCategory } from "./categories.ts";
 import { $, SITE, copyText, folderIcon, h, inspBtn, inspHead, svg, swatch } from "./dom.ts";
+import { datesBadge, eraLine, eraOrder, markEra } from "./region-eras.ts";
 import { loadParsed, plural, pool, safeColor, stamp, type Parsed } from "./helpers.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { openEditor, type EditorOptions } from "./editor/editor.ts";
@@ -213,6 +214,7 @@ function card(e: RegionEntry): HTMLElement {
             e.linkMissing?.length ? h("span", { className: "badge warn", textContent: `missing: ${e.linkMissing.join(", ")}` }) : null,
           )
         : null,
+      eraLine(e, entries),
       (() => {
         const b = h("div", { className: "small rediting", dataset: { editingFor: e.id }, role: "status" });
         setEditingBadge(b, e.id);
@@ -223,6 +225,7 @@ function card(e: RegionEntry): HTMLElement {
         "div",
         { className: "muted small" },
         `Slot ${p.slot} · ${vertexCount(f.geometry)} vertices${p.legend?.length ? ` · ${p.legend.length + 1} colours` : ""}`,
+        datesBadge(e),
         !slot ? h("span", { className: "badge error", textContent: "slot missing" }) : null,
         differs ? h("span", { className: "badge warn", textContent: "drawn on a different map", title: `Drawn on "${p.map}"; the slot now shows "${slot!.map}".` }) : null,
         e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
@@ -498,11 +501,13 @@ function row(e: RegionEntry, k: Category | null): HTMLElement {
       pinnedHere ? h("span", { className: "badge rrow-pin", title: "Pinned to the top of this folder", textContent: "pinned" }) : null,
       e.problem || !e.feature ? h("span", { className: "badge error", textContent: e.feature ? "invalid shape" : "can't be read" }) : null,
       rowSlotBadge(e),
+      datesBadge(e),
       notLiveBadge("region", e.id),
       e.feature && canEdit(e.feature) && pendingFor(e.id) ? h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}` }) : null,
       h("span", { className: "rrow-meta", textContent: e.feature ? partsText(e) : "" }),
     ),
   );
+  markEra(el, e, entries);
   return el;
 }
 
@@ -546,7 +551,7 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
   dropTarget(head, k ? id : null);
   const empty = !members.length && !inner.length;
   const ordered = k ? pinFirst(k, members) : members;
-  el.append(head, h("div", { className: "rfolder-body" }, ...ordered.map((e) => row(e, k)), ...inner, ...(empty ? [h("p", { className: "muted small rfolder-empty", textContent: k ? "Empty. Drag a region here, or use a region's Folder menu." : "" })] : [])));
+  el.append(head, h("div", { className: "rfolder-body" }, ...eraOrder(ordered).map((e) => row(e, k)), ...inner, ...(empty ? [h("p", { className: "muted small rfolder-empty", textContent: k ? "Empty. Drag a region here, or use a region's Folder menu." : "" })] : [])));
   setFolderOpen(el, forceOpen || !collapsed.has(id));
   return el;
 }
@@ -703,7 +708,10 @@ interface FolderNode {
  */
 function folderNodes(shown: RegionEntry[], filtering: boolean, make: (n: FolderNode) => HTMLElement): HTMLElement[] {
   const cats = categories();
-  const home = placements(cats);
+  const placed = placements(cats);
+  // An era that isn't in a folder of its own sits in its base's, right under it.
+  const baseOf = new Map(entries.flatMap((x) => (x.feature?.properties.eraOf ? [[x.id, x.feature.properties.eraOf] as const] : [])));
+  const home = { get: (id: string) => placed.get(id) ?? placed.get(baseOf.get(id) ?? "") };
   const known = new Set(cats.categories.map((k) => k.id));
   const tree = (parent: string | null): { el: HTMLElement; total: number }[] => {
     const sibs = childrenOf(cats, parent);
@@ -769,7 +777,7 @@ export function renderRegions(): void {
   folderInfo.clear();
   let out: HTMLElement[];
   if (entries.length && !shown.length) out = [h("p", { className: "muted", textContent: "No regions match." })];
-  else if (!cats.length) out = shown.map((e) => row(e, null));
+  else if (!cats.length) out = eraOrder(shown).map((e) => row(e, null));
   else out = folderNodes(shown, filtering, ({ id, title, k, members, kids, total, pos }) => folder(id, title, members, k, pos, filtering, kids, total));
   $("#r-tree").replaceChildren(...out);
   const nFolders = folderInfo.size - (folderInfo.has(UNCATEGORIZED) ? 1 : 0);
