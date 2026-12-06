@@ -138,11 +138,11 @@ await step(A, "Discard throws the draft away", async () => {
   check(A, "nothing is offered the next time", (await ed.barText()) === null);
 });
 
-await step(A, "drafts are per region", async () => {
+await step(A, "drafts are per map", async () => {
   await openRegion("rec-a");
   await moveA();
   await openRegion("rec-b");
-  check(A, "another region doesn't get region A's draft", (await ed.barText()) === null);
+  check(A, "another map doesn't get map A's draft", (await ed.barText()) === null);
 });
 
 await step(A, "saving clears the draft", async () => {
@@ -170,7 +170,7 @@ await step(A, "closing on purpose clears the draft", async () => {
   check(A, "discarding at Close leaves nothing to recover", (await ed.barText()) === null);
 });
 
-await step(A, "a draft of a region that changed on GitHub says so", async () => {
+await step(A, "a draft of a map that changed on GitHub says so", async () => {
   await moveA();
   const cur = JSON.parse(mock.read(BRANCH, "content/regions/rec-a.json"));
   cur.properties.description = "Edited by someone else";

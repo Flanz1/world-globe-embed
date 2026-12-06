@@ -151,7 +151,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 for (const view of ["globe", "flat"]) {
   const q = `v/tiers/?region=small-isle${view === "flat" ? "&view=flat" : ""}`;
   const r = await open(q, { shots: [4096, 8192] });
-  check(`${view}: zoomed-in region loads 1024, then 4096, then 8192`, eq(r.requested, [1024, 4096, 8192]), `requested ${r.requested.join(" → ")}`);
+  check(`${view}: zoomed-in map loads 1024, then 4096, then 8192`, eq(r.requested, [1024, 4096, 8192]), `requested ${r.requested.join(" → ")}`);
   check(`${view}: and shows each stage in turn`, eq(r.shown, [1024, 4096, 8192]), `shown ${r.shown.join(" → ")}`);
   check(`${view}: no errors`, r.errors.length === 0, r.errors.join("; "));
 

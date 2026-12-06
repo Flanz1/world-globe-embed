@@ -1,6 +1,6 @@
 /**
  * Years on the admin page (see src/shared/timeline.ts): the From / To fields of a region (editor side panel) and a
- * pin (Pins tab form), and the slot's Timeline settings in the Maps & slots preview dialog. Only existing classes are
+ * pin (Pins tab form), and the slot's Timeline settings in the Base maps & slots preview dialog. Only existing classes are
  * used, so admin.css stays untouched.
  */
 import { checkDates, checkTimeline, isYear, TIMELINE_LABEL_MAX, type Dated, type SlotTimeline } from "../shared/timeline.ts";
@@ -90,7 +90,7 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     h("div", { className: "row" }, h("label", { className: "grow" }, "Start", start), h("label", { className: "grow" }, "End", end)),
     h("div", { className: "row" }, h("label", { className: "grow" }, "Starts at", year), h("label", { className: "grow" }, "Era label", label)),
   );
-  const box = h("fieldset", { className: "pv-travel", id: "pv-timeline" }, h("legend", { textContent: "Timeline" }), switchRow("Year slider", on, { help: "Regions and pins with dates show only in their years; readers move a slider." }), body, hint);
+  const box = h("fieldset", { className: "pv-travel", id: "pv-timeline" }, h("legend", { textContent: "Timeline" }), switchRow("Year slider", on, { help: "Maps and pins with dates show only in their years; readers move a slider." }), body, hint);
   anchor.after(box);
   const read = (): { timeline: SlotTimeline | null; problem: string } => {
     if (!on.checked) return { timeline: null, problem: "" };

@@ -119,6 +119,6 @@ describe("content health", () => {
     i.regions.push(region("old", { map: "m1" }, 40));
     const g = groupIssues(checkHealth(i));
     expect(g.map((x) => x.check.code)).toEqual(["unreadable", "older-map", "no-category"]);
-    expect(healthMarkdown(checkHealth(i))).toContain("### Drawn on a different map (1)");
+    expect(healthMarkdown(checkHealth(i))).toContain("### Drawn on a different base map (1)");
   });
 });

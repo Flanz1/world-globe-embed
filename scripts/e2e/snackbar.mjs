@@ -53,16 +53,16 @@ try {
   await pickRegion(page, ID);
   await page.click(`#regions .rcard[data-region="${ID}"] [data-action="more"]`);
   await page.locator(`.rmenu[data-region="${ID}"] button:has-text("Delete")`).click();
-  await page.fill('dialog input[aria-label="Type the region id to confirm"]', ID);
-  await page.click('dialog.danger[open] button:has-text("Delete region")');
+  await page.fill('dialog input[aria-label="Type the map id to confirm"]', ID);
+  await page.click('dialog.danger[open] button:has-text("Delete map")');
   await page.waitForSelector("#snackbar:not([hidden])", { timeout: 5000 });
-  check("deleting shows 'Deleted region …' with Undo", /Deleted region big-ring/.test((await page.textContent("#snackbar-text")) ?? "") && (await page.locator("#snackbar-action").textContent()) === "Undo");
-  check("the snackbar is a polite live region", (await page.getAttribute("#snackbar", "role")) === "status" && (await page.getAttribute("#snackbar", "aria-live")) === "polite");
+  check("deleting shows 'Deleted map …' with Undo", /Deleted map big-ring/.test((await page.textContent("#snackbar-text")) ?? "") && (await page.locator("#snackbar-action").textContent()) === "Undo");
+  check("the snackbar is a polite live map", (await page.getAttribute("#snackbar", "role")) === "status" && (await page.getAttribute("#snackbar", "aria-live")) === "polite");
   await page.screenshot({ path: path.join(OUT, "snackbar-undo.png") });
   await waitCommit(page, n0);
   check("the delete was one commit", !onBranch(FILE) && mock.log.length === n0 + 1);
   await page.waitForTimeout(600);
-  check("the 'saved' message did not replace Undo", /Deleted region big-ring/.test((await page.textContent("#snackbar-text")) ?? ""), await page.textContent("#snackbar-text"));
+  check("the 'saved' message did not replace Undo", /Deleted map big-ring/.test((await page.textContent("#snackbar-text")) ?? ""), await page.textContent("#snackbar-text"));
 
   // Hovering pauses the timer.
   await page.hover("#snackbar");
@@ -72,9 +72,9 @@ try {
   await page.click("#snackbar-action");
   await waitCommit(page, n1);
   const f = onBranch(FILE);
-  check("Undo restores the file in one commit", !!f && mock.log.length === n1 + 1 && /^Restore region big-ring/.test(mock.log.at(-1).message), mock.log.slice(n1).map((c) => c.message).join(","));
+  check("Undo restores the file in one commit", !!f && mock.log.length === n1 + 1 && /^Restore map big-ring/.test(mock.log.at(-1).message), mock.log.slice(n1).map((c) => c.message).join(","));
   await page.waitForSelector(`#regions .rrow[data-region="${ID}"]`, { timeout: 15000 });
-  check("the region is back in the list", true);
+  check("the map is back in the list", true);
   await page.waitForFunction(() => /Saved/.test(document.querySelector("#snackbar-text")?.textContent ?? "") || document.querySelector("#snackbar")?.hidden === false, null, { timeout: 8000 }).catch(() => {});
   await page.mouse.move(5, 5);
   await page.waitForTimeout(7000);

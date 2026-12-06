@@ -47,15 +47,15 @@ export interface HealthInput {
 
 /** The checks, in the order the Health tab lists them. */
 export const HEALTH_CHECKS: { code: HealthCode; title: string; help: string }[] = [
-  { code: "unreadable", title: "Files that can't be read", help: "A region, pin or route file that is broken or has the wrong shape." },
-  { code: "older-map", title: "Drawn on a different map", help: "Drawn or placed on another map than the one its slot shows now, so it may sit in the wrong place." },
-  { code: "no-region", title: "Pins and routes in no map", help: "A pin or route that doesn't name the map (region) it belongs to, so no map's embed shows it. It can't be saved like this; open its file and set its region." },
-  { code: "missing-region", title: "Map doesn't exist", help: "A pin or route names a map (region) as the one it belongs to, but that map isn't on its slot." },
-  { code: "no-category", title: "Regions in no folder", help: "Regions that aren't in any folder of the Regions tab." },
-  { code: "empty-colour", title: "Empty colour folders", help: "A colour (legend entry) that no part of the region is drawn in." },
-  { code: "near-cap", title: "Close to the vertex limit", help: `Regions with ${WARN_VERTICES.toLocaleString("en")} or more of the ${MAX_VERTICES.toLocaleString("en")} vertices a region may have.` },
-  { code: "gap", title: "Gaps between regions", help: "Small or thin strips of unclaimed land between regions of the same folder tree, where the borders look as if they should meet. Regions of different top-level folders are never compared." },
-  { code: "sliver", title: "Slivers where regions overlap", help: "Thin or tiny overlaps of two different regions of the same folder tree, where the borders look as if they should meet. Big overlaps are left alone." },
+  { code: "unreadable", title: "Files that can't be read", help: "A map, pin or route file that is broken or has the wrong shape." },
+  { code: "older-map", title: "Drawn on a different base map", help: "Drawn or placed on another base map than the one its slot shows now, so it may sit in the wrong place." },
+  { code: "no-region", title: "Pins and routes in no map", help: "A pin or route that doesn't name the map it belongs to (its region field), so no map's embed shows it. It can't be saved like this; open its file and set its region field." },
+  { code: "missing-region", title: "Map doesn't exist", help: "A pin or route names a map (its region field) as the one it belongs to, but that map isn't on its slot." },
+  { code: "no-category", title: "Maps in no folder", help: "Maps that aren't in any folder of the Maps tab." },
+  { code: "empty-colour", title: "Empty colour folders", help: "A colour (legend entry) that no part of the map is drawn in." },
+  { code: "near-cap", title: "Close to the vertex limit", help: `Maps with ${WARN_VERTICES.toLocaleString("en")} or more of the ${MAX_VERTICES.toLocaleString("en")} vertices a map may have.` },
+  { code: "gap", title: "Gaps between borders", help: "Small or thin strips of unclaimed land between the borders of maps in the same folder tree, where they look as if they should meet. Maps of different top-level folders are never compared." },
+  { code: "sliver", title: "Slivers where borders overlap", help: "Thin or tiny overlaps of the borders of two different maps in the same folder tree, where they look as if they should meet. Big overlaps are left alone." },
 ];
 
 /**
@@ -72,7 +72,7 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
   const pins = input.pins.filter((p) => p.feature);
   const routes = (input.routes ?? []).filter((p) => p.feature);
 
-  for (const r of input.regions) if (!r.feature) add("unreadable", "problem", "region", r.id, r.problem ?? "This region file can't be read.");
+  for (const r of input.regions) if (!r.feature) add("unreadable", "problem", "region", r.id, r.problem ?? "This map file can't be read.");
   for (const p of input.pins) if (!p.feature) add("unreadable", "problem", "pin", p.id, p.problem ?? "This pin file can't be read.");
   for (const p of input.routes ?? []) if (!p.feature) add("unreadable", "problem", "route", p.id, p.problem ?? "This route file can't be read.");
 
@@ -80,19 +80,19 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
     const p = f!.properties;
     const now = slotMap(p.slot);
     if (now === undefined) add("older-map", "problem", "region", id, `The slot "${p.slot}" it belongs to doesn't exist.`);
-    else if (now !== p.map) add("older-map", "problem", "region", id, `Drawn on map "${p.map}", but slot "${p.slot}" now shows "${now}".`);
+    else if (now !== p.map) add("older-map", "problem", "region", id, `Drawn on base map "${p.map}", but slot "${p.slot}" now shows "${now}".`);
   }
   for (const { id, feature: f } of pins) {
     const p = f!.properties;
     const now = slotMap(p.slot);
     if (now === undefined) add("older-map", "problem", "pin", id, `The slot "${p.slot}" it belongs to doesn't exist.`);
-    else if (now !== p.map) add("older-map", "problem", "pin", id, `Placed on map "${p.map}", but slot "${p.slot}" now shows "${now}".`);
+    else if (now !== p.map) add("older-map", "problem", "pin", id, `Placed on base map "${p.map}", but slot "${p.slot}" now shows "${now}".`);
   }
   for (const { id, feature: f } of routes) {
     const p = f!.properties;
     const now = slotMap(p.slot);
     if (now === undefined) add("older-map", "problem", "route", id, `The slot "${p.slot}" it belongs to doesn't exist.`);
-    else if (now !== p.map) add("older-map", "problem", "route", id, `Drawn on map "${p.map}", but slot "${p.slot}" now shows "${now}".`);
+    else if (now !== p.map) add("older-map", "problem", "route", id, `Drawn on base map "${p.map}", but slot "${p.slot}" now shows "${now}".`);
   }
 
   // Every pin and route belongs to a map; one without (a hand edit, or a file from before pin maps became maps) shows nowhere by default.
@@ -122,7 +122,7 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
     const parts = polygonsOf(f!.geometry).length;
     const inUse = new Set((p.partLegend ?? []).slice(0, parts));
     if (!p.partLegend) inUse.add(OWN_COLOUR);
-    if (p.colorLabel?.trim() && !inUse.has(OWN_COLOUR) && p.partLegend) add("empty-colour", "notice", "region", id, `The folder "${p.colorLabel.trim()}" (the region's own colour) has no parts.`);
+    if (p.colorLabel?.trim() && !inUse.has(OWN_COLOUR) && p.partLegend) add("empty-colour", "notice", "region", id, `The folder "${p.colorLabel.trim()}" (the map's own colour) has no parts.`);
     (p.legend ?? []).forEach((e, i) => {
       if (!inUse.has(i)) add("empty-colour", "notice", "region", id, `The colour folder "${e.label || e.color}" has no parts.`);
     });
@@ -150,7 +150,7 @@ export function healthMarkdown(issues: readonly HealthIssue[]): string {
   const lines = ["## Content health", "", `${issues.length} thing${issues.length === 1 ? "" : "s"} to look at.`, ""];
   for (const g of groupIssues(issues)) {
     lines.push(`### ${g.check.title} (${g.issues.length})`, "", g.check.help, "");
-    for (const i of g.issues) lines.push(i.spot ? `- ${i.message} At longitude ${i.spot.at[0].toFixed(3)}, latitude ${i.spot.at[1].toFixed(3)}.` : `- ${i.subject.kind} \`${i.subject.id}\`: ${i.message}`);
+    for (const i of g.issues) lines.push(i.spot ? `- ${i.message} At longitude ${i.spot.at[0].toFixed(3)}, latitude ${i.spot.at[1].toFixed(3)}.` : `- ${i.subject.kind === "region" ? "map" : i.subject.kind} \`${i.subject.id}\`: ${i.message}`);
     lines.push("");
   }
   return lines.join("\n");

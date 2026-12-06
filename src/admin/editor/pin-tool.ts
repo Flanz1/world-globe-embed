@@ -218,7 +218,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
         dates.el,
         coords,
         err,
-        ok ? null : h("p", { className: "muted small", textContent: "You can look at this pin, but only the person who placed it (or someone allowed to edit others' regions) can change it." }),
+        ok ? null : h("p", { className: "muted small", textContent: "You can look at this pin, but only the person who placed it (or someone allowed to edit others' maps) can change it." }),
       ),
       h("div", { className: "ed-pin-foot" }, !isNew && canDelete(f) ? del : null, h("span", { className: "grow" }), cancel, ok ? save : null),
     );

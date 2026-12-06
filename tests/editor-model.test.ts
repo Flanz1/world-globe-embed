@@ -386,7 +386,7 @@ describe("editor model: locked parts", () => {
 
   it("the whole region refuses to move while any part is locked", () => {
     const r = planMove([false, false, true], ["", "", ""], 3, null);
-    expect("refused" in r && r.refused).toMatch(/Part 3 is locked, so the whole region can't move/);
+    expect("refused" in r && r.refused).toMatch(/Part 3 is locked, so the whole map can't move/);
     expect(planMove([false, false, false], [], 3, null)).toEqual({ parts: null });
     // A lock past the last part (stale) doesn't count.
     expect(planMove([false, false, false, true], [], 3, null)).toEqual({ parts: null });

@@ -46,7 +46,7 @@ function sentence(c: Change, compact: boolean, afterOpen?: () => void): HTMLElem
     c.regions.forEach((id, i) => {
       if (i) text.append(", ");
       const name = deps.regionName(id);
-      if (name === null) text.append(h("span", { className: "act-gone", textContent: id, title: "This region no longer exists" }));
+      if (name === null) text.append(h("span", { className: "act-gone", textContent: id, title: "This map no longer exists" }));
       else
         text.append(
           h("button", {

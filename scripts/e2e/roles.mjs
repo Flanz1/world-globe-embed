@@ -153,17 +153,17 @@ await step(C, "tabs and buttons", async () => {
   const { ctx, page, errors } = await open("carto-ann");
   await page.goto(`${ADMIN}`);
   await page.waitForSelector("#regions .rrow", { timeout: 15000 });
-  check(C, "no Maps & slots tab; opens on Regions", !(await visible(page, "#tab-btn-maps")) && !(await visible(page, "#tab-maps")) && (await visible(page, "#tab-regions")));
+  check(C, "no Base maps tab; opens on Maps", !(await visible(page, "#tab-btn-maps")) && !(await visible(page, "#tab-maps")) && (await visible(page, "#tab-regions")));
   check(C, "no Users tab", !(await visible(page, "#tab-btn-users")));
   await page.goto(`${ADMIN}#users`);
   await page.waitForSelector("#regions .rrow", { timeout: 15000 });
-  check(C, "#users in the address still shows Regions", !(await visible(page, "#tab-users")) && (await visible(page, "#tab-regions")));
+  check(C, "#users in the address still shows Maps", !(await visible(page, "#tab-users")) && (await visible(page, "#tab-regions")));
   await pickRegion(page, "landmark-disc");
-  check(C, "own region: Edit and Delete enabled", !(await disabled(page, '[data-region="landmark-disc"] [data-action="edit"]')) && !(await disabled(page, '[data-region="landmark-disc"] [data-action="delete"]')));
+  check(C, "own map: Edit and Delete enabled", !(await disabled(page, '[data-region="landmark-disc"] [data-action="edit"]')) && !(await disabled(page, '[data-region="landmark-disc"] [data-action="delete"]')));
   await pickRegion(page, "provinces");
-  check(C, "someone else's region: Delete disabled, and Suggest changes instead of Edit", (await disabled(page, '[data-region="provinces"] [data-action="delete"]')) && (await page.locator('[data-region="provinces"] [data-action="edit"]').count()) === 0 && !(await disabled(page, '[data-region="provinces"] [data-action="suggest-changes"]')));
+  check(C, "someone else's map: Delete disabled, and Suggest changes instead of Edit", (await disabled(page, '[data-region="provinces"] [data-action="delete"]')) && (await page.locator('[data-region="provinces"] [data-action="edit"]').count()) === 0 && !(await disabled(page, '[data-region="provinces"] [data-action="suggest-changes"]')));
   await pickRegion(page, "provinces");
-  check(C, "…with the reason on hover", /created this region/.test((await page.getAttribute('[data-region="provinces"] [data-action="delete"]', "title")) ?? ""));
+  check(C, "…with the reason on hover", /created this map/.test((await page.getAttribute('[data-region="provinces"] [data-action="delete"]', "title")) ?? ""));
   await pickRegion(page, "landmark-disc");
   const annCreator = await page.textContent('[data-region="landmark-disc"] .rcreator');
   await pickRegion(page, "provinces");
@@ -171,7 +171,7 @@ await step(C, "tabs and buttons", async () => {
   // Filter and sort by creator.
   await page.selectOption("#r-creator", "me");
   const mine = await page.locator("#regions .rrow").evaluateAll((els) => els.map((e) => e.dataset.region));
-  check(C, "Created by: Me shows only their regions", mine.length === 1 && mine[0] === "landmark-disc", mine.join(","));
+  check(C, "Created by: Me shows only their maps", mine.length === 1 && mine[0] === "landmark-disc", mine.join(","));
   await page.selectOption("#r-creator", "45669787");
   const owners = await page.locator("#regions .rrow").evaluateAll((els) => els.map((e) => e.dataset.region));
   check(C, "Created by: the owner hides theirs", owners.length > 0 && !owners.includes("landmark-disc"), owners.join(","));
@@ -201,8 +201,8 @@ await step(C, "tabs and buttons", async () => {
 
   // The API refuses what the page hides.
   const tries = {
-    "edit someone else's region": { path: "content/regions/provinces.json", content: JSON.stringify({ ...regionOn("provinces"), properties: { ...regionOn("provinces").properties, color: "#000000", updatedBy: ANN } }) },
-    "delete someone else's region": { path: "content/regions/provinces.json", delete: true },
+    "edit someone else's map": { path: "content/regions/provinces.json", content: JSON.stringify({ ...regionOn("provinces"), properties: { ...regionOn("provinces").properties, color: "#000000", updatedBy: ANN } }) },
+    "delete someone else's map": { path: "content/regions/provinces.json", delete: true },
     "change a slot": { path: "content/slots.json", content: "{}" },
     "upload a map": { path: "content/incoming/sneaky.png", content: "PNG" },
     "give themselves more permissions": { path: "content/access.json", content: JSON.stringify({ users: [{ ...ANN, permissions: ["maps", "regions", "users"] }] }) },
@@ -221,12 +221,12 @@ await step(C, "tabs and buttons", async () => {
 
 /* ═════════════ 3. An editor ═════════════ */
 const E = "editor";
-await step(E, "edits other people's regions, can't delete them", async () => {
+await step(E, "edits other people's maps, can't delete them", async () => {
   const { ctx, page } = await open("drafter-bo");
   await page.goto(`${ADMIN}#regions`);
   await page.waitForSelector("#regions .rrow", { timeout: 15000 });
   await pickRegion(page, "landmark-disc");
-  check(E, "Edit enabled, Delete disabled on someone else's region", !(await disabled(page, '[data-region="landmark-disc"] [data-action="edit"]')) && (await disabled(page, '[data-region="landmark-disc"] [data-action="delete"]')));
+  check(E, "Edit enabled, Delete disabled on someone else's map", !(await disabled(page, '[data-region="landmark-disc"] [data-action="edit"]')) && (await disabled(page, '[data-region="landmark-disc"] [data-action="delete"]')));
   await pickRegion(page, "landmark-disc");
   check(E, "an editor can also Suggest changes (in More…), next to Edit; a contributor gets it instead of Edit", (await page.locator('[data-region="landmark-disc"] .actions > [data-action="suggest-changes"]').count()) === 0 && (await page.locator('[data-region="landmark-disc"] .rmenu [data-action="suggest-changes"]').count()) === 1);
   const n = mock.log.length;
@@ -244,7 +244,7 @@ await step(E, "edits other people's regions, can't delete them", async () => {
   await page.click("#pop-btn-activity");
   await page.waitForSelector('#activity-list [data-open="landmark-disc"]', { timeout: 10000 });
   const row = (await page.locator("#activity-list .act-row").first().innerText()).replace(/\s+/g, " ");
-  check(E, "Activity tab lists the save, newest first, with a link to the region", /saved landmark-disc/.test(row), row);
+  check(E, "Activity tab lists the save, newest first, with a link to the map", /saved landmark-disc/.test(row), row);
   await page.click("#activity-open");
   await page.waitForSelector("dialog.activity-dlg #act-range");
   check(E, "full activity defaults to the last 7 days, 50 per page, up to 500", (await page.inputValue("#act-range")) === "7" && (await page.inputValue("#act-size")) === "50" && (await page.locator("#act-size option").last().innerText()) === "500");
@@ -255,17 +255,17 @@ await step(E, "edits other people's regions, can't delete them", async () => {
   const only = await page.locator("dialog.activity-dlg .act-row strong").allInnerTexts();
   check(E, "full activity filters by person", only.length > 0 && only.every((n) => n === "drafter-bo"), only.join(","));
   await page.click('dialog.activity-dlg [data-open="landmark-disc"]');
-  check(E, "its region link opens the editor", await page.waitForSelector("dialog.editor[open]", { timeout: 10000 }).then(() => true, () => false));
+  check(E, "its map link opens the editor", await page.waitForSelector("dialog.editor[open]", { timeout: 10000 }).then(() => true, () => false));
   await ctx.close();
 });
 
-/* ═════════════ 4. A user manager without Maps & slots ═════════════ */
+/* ═════════════ 4. A user manager without Base maps & slots ═════════════ */
 const U = "users";
 await step(U, "Users tab", async () => {
   const { ctx, page, errors } = await open("e2e-user");
   await page.goto(`${ADMIN}#users`);
   await page.waitForSelector('#users [data-user="carto-ann"]', { timeout: 15000 });
-  check(U, "Users tab shown, Maps & slots not", (await visible(page, "#tab-users")) && !(await visible(page, "#tab-btn-maps")));
+  check(U, "Users tab shown, Base maps & slots not", (await visible(page, "#tab-users")) && !(await visible(page, "#tab-btn-maps")));
   // The permission switches live in a popup opened by the row's "Permissions" button.
   const openPerms = async (login) => {
     await page.locator(`#users [data-user="${login}"] button[data-perms]`).click();
@@ -280,17 +280,17 @@ await step(U, "Users tab", async () => {
   check(U, "their own row can't be changed", await disabled(page, '.sw-menu [data-perm="regions"]'));
   await closePerms();
   await openPerms("carto-ann");
-  check(U, "they can't hand out Maps & slots", await disabled(page, '.sw-menu [data-perm="maps"]'));
+  check(U, "they can't hand out Base maps & slots", await disabled(page, '.sw-menu [data-perm="maps"]'));
   await closePerms();
   await openPerms("LoopSimon");
-  check(U, "they can't take Maps & slots away either", (await disabled(page, '.sw-menu [data-perm="maps"]')) && (await disabled(page, '#users [data-user="LoopSimon"] [data-action="remove-user"]')));
+  check(U, "they can't take Base maps & slots away either", (await disabled(page, '.sw-menu [data-perm="maps"]')) && (await disabled(page, '#users [data-user="LoopSimon"] [data-action="remove-user"]')));
   await closePerms();
   check(U, "the presets offered are only ones they can give", JSON.stringify(await page.locator("#user-preset option").allTextContents()) === JSON.stringify(["Contributor", "Editor"]), (await page.locator("#user-preset option").allTextContents()).join(","));
   await page.screenshot({ path: path.join(OUT, "users.png"), fullPage: true });
 
   // Each person shows a role and a one-line summary; the permission boxes sit behind "Permissions…" until the role is Custom.
   const annRow = page.locator('#users [data-user="carto-ann"]');
-  check(U, "a role has a one-line summary and its switches are folded away", /^Create regions$/.test((await annRow.locator("[data-summary]").textContent()) ?? "") && (await page.locator(".sw-menu").count()) === 0);
+  check(U, "a role has a one-line summary and its switches are folded away", /^Create maps$/.test((await annRow.locator("[data-summary]").textContent()) ?? "") && (await page.locator(".sw-menu").count()) === 0);
   check(U, "the Save / Undo bar is hidden while nothing changed", !(await visible(page, "#users-bar")));
   await openPerms("carto-ann");
   check(U, "Permissions opens a popup of switches over the page", await page.locator('.sw-menu [data-perm="regions"]').isVisible() && (await page.locator('.sw-menu [role="switch"]').count()) === 6);
@@ -302,7 +302,7 @@ await step(U, "Users tab", async () => {
   await closePerms();
   // Make carto-ann an Editor and add someone new, in one save.
   await page.selectOption('#users [data-user="carto-ann"] select', "Editor");
-  check(U, "a change shows the Save / Undo bar and the new summary", (await visible(page, "#users-bar")) && /^Create regions, edit others'$/.test((await annRow.locator("[data-summary]").textContent()) ?? ""), await annRow.locator("[data-summary]").textContent());
+  check(U, "a change shows the Save / Undo bar and the new summary", (await visible(page, "#users-bar")) && /^Create maps, edit others'$/.test((await annRow.locator("[data-summary]").textContent()) ?? ""), await annRow.locator("[data-summary]").textContent());
   await page.fill("#user-login", "nobody-at-all");
   await page.click('#user-add button[type="submit"]');
   await waitFor(page, async () => /no GitHub account/.test((await page.textContent("#users-note")) ?? ""));
@@ -330,7 +330,7 @@ await step(U, "Users tab", async () => {
   check(U, "…and they leave the waiting list", (await page.locator('#waiting-list [data-waiting="new-face"]').count()) === 0);
   await waiter.page.reload();
   await waiter.page.waitForSelector("#main", { state: "visible", timeout: 15000 });
-  check(U, "after a reload they're in, on Regions", await waiter.page.isVisible("#tab-regions"));
+  check(U, "after a reload they're in, on Maps", await waiter.page.isVisible("#tab-regions"));
   await waiter.ctx.close();
   check(U, "no page errors", errors.length === 0, errors.join(" | ") || "none");
   await ctx.close();
@@ -369,7 +369,7 @@ await step(K, "the owner adds, renames, reorders, fills and deletes categories",
   await addCategory(page, "Seas");
   check(K, "two folders saved, with no creator", JSON.stringify(cats().map((k) => [k.id, k.name, k.createdBy])) === JSON.stringify([["kingdoms", "Kingdoms", undefined], ["seas", "Seas", undefined]]), JSON.stringify(cats()));
   const f1 = await folders(page);
-  check(K, "folders show in order, then Uncategorized with every region", f1.join() === "kingdoms,seas,~uncategorized" && (await inFolder(page, "~uncategorized")).length > 2, f1.join());
+  check(K, "folders show in order, then Uncategorized with every map", f1.join() === "kingdoms,seas,~uncategorized" && (await inFolder(page, "~uncategorized")).length > 2, f1.join());
   // Duplicate names are refused in the dialog.
   await page.click("#r-new-category");
   await page.fill('dialog [data-field="category-name"]', "seas");
@@ -379,7 +379,7 @@ await step(K, "the owner adds, renames, reorders, fills and deletes categories",
   // Move a region into Kingdoms with its Category menu.
   await pickRegion(page, "provinces");
   await commits(page, () => page.selectOption('[data-region="provinces"] [data-action="category"]', "kingdoms"));
-  check(K, "the region moved into the folder", (await inFolder(page, "kingdoms")).join() === "provinces" && !(await inFolder(page, "~uncategorized")).includes("provinces"), (await inFolder(page, "kingdoms")).join());
+  check(K, "the map moved into the folder", (await inFolder(page, "kingdoms")).join() === "provinces" && !(await inFolder(page, "~uncategorized")).includes("provinces"), (await inFolder(page, "kingdoms")).join());
   check(K, "…and is saved in categories.json", JSON.stringify(cats()[0].regions) === '["provinces"]');
   // Collapse and reopen.
   await page.click('.rfolder[data-category="kingdoms"] .rfolder-toggle');
@@ -412,12 +412,12 @@ await step(K, "the owner adds, renames, reorders, fills and deletes categories",
     await page.click('#r-inspector [data-insp-folder="kingdoms"] .r-insp-actions [data-action="delete"]');
     await page.click('dialog button:has-text("Delete folder")');
   });
-  check(K, "deleting a category keeps its regions, now uncategorized", cats().length === 1 && !!regionOn("provinces") && (await inFolder(page, "~uncategorized")).includes("provinces"));
+  check(K, "deleting a category keeps its maps, now uncategorized", cats().length === 1 && !!regionOn("provinces") && (await inFolder(page, "~uncategorized")).includes("provinces"));
   check(K, "no page errors", errors.length === 0, errors.join(" | ") || "none");
   await ctx.close();
 });
 
-await step(K, "folders nest: subfolders, dragging regions and folders, moving, deleting", async () => {
+await step(K, "folders nest: subfolders, dragging maps and folders, moving, deleting", async () => {
   mock.externalWrite(
     "main",
     "content/categories.json",
@@ -450,7 +450,7 @@ await step(K, "folders nest: subfolders, dragging regions and folders, moving, d
   });
   check(K, "a subfolder is saved with its parent and drawn inside it", parents().cities === "kingdoms" && (await page.locator('.rfolder[data-category="kingdoms"] > .rfolder-body > .rfolder[data-category="cities"]').count()) === 1, JSON.stringify(parents()));
   await commits(page, () => drag('.rrow[data-region="provinces"]', head("cities")));
-  check(K, "dragging a region onto a folder moves it there", (await direct("cities")).join() === "provinces" && JSON.stringify(cats().find((k) => k.id === "cities").regions) === '["provinces"]', (await direct("cities")).join());
+  check(K, "dragging a map onto a folder moves it there", (await direct("cities")).join() === "provinces" && JSON.stringify(cats().find((k) => k.id === "cities").regions) === '["provinces"]', (await direct("cities")).join());
   await commits(page, () => drag(head("seas"), head("kingdoms")));
   check(K, "dragging a folder onto another nests it", parents().seas === "kingdoms", JSON.stringify(parents()));
   check(K, "…and the folder it was dropped on stays at the top", parents().kingdoms === null);
@@ -467,7 +467,7 @@ await step(K, "folders nest: subfolders, dragging regions and folders, moving, d
     await page.click(`#r-inspector [data-insp-folder="kingdoms"] .r-insp-actions [data-action="delete"]`);
     await page.click('dialog button:has-text("Delete folder")');
   });
-  check(K, "deleting a folder moves the folders inside it up, with their regions", parents().cities === null && !!regionOn("provinces") && (await direct("cities")).join() === "provinces", JSON.stringify(parents()));
+  check(K, "deleting a folder moves the folders inside it up, with their maps", parents().cities === null && !!regionOn("provinces") && (await direct("cities")).join() === "provinces", JSON.stringify(parents()));
   check(K, "no page errors", errors.length === 0, errors.join(" | ") || "none");
   await ctx.close();
 });
@@ -492,7 +492,7 @@ await step(K, "a category change shows at once, and is undone with the reason if
   await pickRegion(page, "provinces");
   await page.selectOption('[data-region="provinces"] [data-action="category"]', "kingdoms");
   await waitFor(page, async () => (await inFolder(page, "kingdoms")).includes("provinces"), 3000);
-  check(K, "the region is in its new folder while the save is still pending", (await inFolder(page, "kingdoms")).includes("provinces") && cats()[0].regions.join() === before, (await inFolder(page, "kingdoms")).join());
+  check(K, "the map is in its new folder while the save is still pending", (await inFolder(page, "kingdoms")).includes("provinces") && cats()[0].regions.join() === before, (await inFolder(page, "kingdoms")).join());
   // The status is set as the save starts, which can land a moment after the folder moves under CI load: wait for it.
   await waitFor(page, async () => /saving/.test((await page.textContent("#status")) ?? ""), 5000);
   check(K, "the status says it's saving", /saving/.test((await page.textContent("#status")) ?? ""), (await page.textContent("#status")) ?? "");
@@ -501,12 +501,12 @@ await step(K, "a category change shows at once, and is undone with the reason if
   const msg = (await page.textContent("#status")) ?? "";
   check(K, "a failed save is undone with the reason", /GitHub is having a bad day/.test(msg) && /undone/.test(msg), msg);
   await waitFor(page, async () => !(await inFolder(page, "kingdoms")).includes("provinces"));
-  check(K, "…and the region is back where it was", !(await inFolder(page, "kingdoms")).includes("provinces") && (await inFolder(page, "~uncategorized")).includes("provinces"));
+  check(K, "…and the map is back where it was", !(await inFolder(page, "kingdoms")).includes("provinces") && (await inFolder(page, "~uncategorized")).includes("provinces"));
   check(K, "no page errors", errors.length === 0, errors.join(" | ") || "none");
   await ctx.close();
 });
 
-await step(K, "contributors and editors manage any folder and sort any region", async () => {
+await step(K, "contributors and editors manage any folder and sort any map", async () => {
   // Earlier checks made carto-ann an Editor: put the plain contributor back.
   const people = access();
   people.users.find((u) => u.login === "carto-ann").permissions = ["regions"];
@@ -529,17 +529,17 @@ await step(K, "contributors and editors manage any folder and sort any region", 
   await pickRegion(ann.page, "landmark-disc");
   const ownMove = !(await disabled(ann.page, '[data-region="landmark-disc"] [data-action="category"]'));
   await pickRegion(ann.page, "provinces");
-  check(K, "she can move her own region and someone else's", ownMove && !(await disabled(ann.page, '[data-region="provinces"] [data-action="category"]')));
+  check(K, "she can move her own map and someone else's", ownMove && !(await disabled(ann.page, '[data-region="provinces"] [data-action="category"]')));
   await pickRegion(ann.page, "landmark-disc");
   await commits(ann.page, () => ann.page.selectOption('[data-region="landmark-disc"] [data-action="category"]', "kingdoms"));
-  check(K, "her region goes into the owner's folder", (await inFolder(ann.page, "kingdoms")).includes("landmark-disc"), (await inFolder(ann.page, "kingdoms")).join());
+  check(K, "her map goes into the owner's folder", (await inFolder(ann.page, "kingdoms")).includes("landmark-disc"), (await inFolder(ann.page, "kingdoms")).join());
   // Pin to the top of a folder, and reorder the pins.
   const kPins = () => cats().find((k) => k.id === "kingdoms")?.pinned;
   await pickRegion(ann.page, "landmark-disc");
   await commits(ann.page, () => ann.page.click('[data-region="landmark-disc"] [data-action="pin"]'));
   await pickRegion(ann.page, "provinces");
   await commits(ann.page, () => ann.page.click('[data-region="provinces"] [data-action="pin"]'));
-  check(K, "Pin puts regions at the top of the folder, in the order pinned", JSON.stringify(kPins()) === '["landmark-disc","provinces"]' && (await inFolder(ann.page, "kingdoms")).join() === "landmark-disc,provinces", JSON.stringify([kPins(), await inFolder(ann.page, "kingdoms")]));
+  check(K, "Pin puts maps at the top of the folder, in the order pinned", JSON.stringify(kPins()) === '["landmark-disc","provinces"]' && (await inFolder(ann.page, "kingdoms")).join() === "landmark-disc,provinces", JSON.stringify([kPins(), await inFolder(ann.page, "kingdoms")]));
   await pickRegion(ann.page, "landmark-disc");
   const firstPinUp = await disabled(ann.page, '[data-region="landmark-disc"] [data-action="pin-up"]');
   await pickRegion(ann.page, "provinces");
@@ -572,7 +572,7 @@ await step(K, "contributors and editors manage any folder and sort any region", 
   await pickFolder(bo.page, "kingdoms");
   check(K, "an editor can rename and delete any category", !(await disabled(bo.page, '#r-inspector [data-insp-folder="kingdoms"] .r-insp-actions [data-action="rename"]')) && !(await disabled(bo.page, '#r-inspector [data-insp-folder="kingdoms"] .r-insp-actions [data-action="delete"]')));
   await pickRegion(bo.page, "provinces");
-  check(K, "…and move anyone's region", !(await disabled(bo.page, '[data-region="provinces"] [data-action="category"]')));
+  check(K, "…and move anyone's map", !(await disabled(bo.page, '[data-region="provinces"] [data-action="category"]')));
   await commits(bo.page, async () => {
     await pickFolder(bo.page, "kingdoms");
     await bo.page.click('#r-inspector [data-insp-folder="kingdoms"] .r-insp-actions [data-action="rename"]');
@@ -585,7 +585,7 @@ await step(K, "contributors and editors manage any folder and sort any region", 
 
 /* ═════════════ 5. Transferring who created a region ═════════════ */
 const T = "transfer";
-await step(T, "only the owner and admins can hand a region over", async () => {
+await step(T, "only the owner and admins can hand a map over", async () => {
   const ann = await open("carto-ann");
   await ann.page.goto(`${ADMIN}#regions`);
   await ann.page.waitForSelector("#regions .rrow", { timeout: 15000 });
@@ -597,7 +597,7 @@ await step(T, "only the owner and admins can hand a region over", async () => {
   await pickRegion(bo.page, "landmark-disc");
   check(T, "an editor has no Transfer button", (await bo.page.locator('[data-region="landmark-disc"] [data-action="transfer"]').count()) === 0);
   const r = await forceCommit(bo.page, { path: "content/regions/landmark-disc.json", content: JSON.stringify({ ...regionOn("landmark-disc"), properties: { ...regionOn("landmark-disc").properties, createdBy: { id: 5003, login: "drafter-bo" }, updatedBy: { id: 5003, login: "drafter-bo" } } }) + "\n" });
-  check(T, "API refuses an editor taking a region over", r.status === 403 && /owner or an admin/.test(r.body.message), `${r.status} ${r.body.message}`);
+  check(T, "API refuses an editor taking a map over", r.status === 403 && /owner or an admin/.test(r.body.message), `${r.status} ${r.body.message}`);
   await ann.ctx.close();
   await bo.ctx.close();
   const { ctx, page } = await open("e2e-user");
@@ -655,7 +655,7 @@ await step(G, "a contributor suggests a change; the owner reviews, accepts and d
   // Nothing changed yet: sending is refused with a hint.
   await ann.page.click("dialog.editor .ed-save");
   await ann.page.waitForSelector("dialog.editor .ed-msg.error");
-  check(G, "an unchanged region can't be sent", /Change something first/.test((await ann.page.textContent("dialog.editor .ed-msg")) ?? ""));
+  check(G, "an unchanged map can't be sent", /Change something first/.test((await ann.page.textContent("dialog.editor .ed-msg")) ?? ""));
   // Change the colour, then send.
   await ann.page.evaluate(() => {
     const c = document.querySelector('dialog.editor input[name="color"]');
@@ -678,7 +678,7 @@ await step(G, "a contributor suggests a change; the owner reviews, accepts and d
   const simon = await open("LoopSimon");
   await simon.page.goto(`${ADMIN}#regions`);
   await simon.page.waitForSelector("#regions .rrow", { timeout: 15000 });
-  check(G, "a person who can't edit that region doesn't see the suggestion", (await sugCount(simon.page, "review")) === 0 && (await sugCount(simon.page, "mine")) === 0);
+  check(G, "a person who can't edit that map doesn't see the suggestion", (await sugCount(simon.page, "review")) === 0 && (await sugCount(simon.page, "mine")) === 0);
   await simon.ctx.close();
 
   const owner = await open("Flanz1");
@@ -686,7 +686,7 @@ await step(G, "a contributor suggests a change; the owner reviews, accepts and d
   await owner.page.waitForSelector("#suggestions [data-list=\"review\"] [data-suggestion]", { timeout: 15000 });
   check(G, "the owner sees it to review, with the note", /carto-ann suggests changes to provinces/.test((await owner.page.textContent("#suggestions")) ?? "") && /greener please/.test((await owner.page.textContent("#suggestions")) ?? ""));
   await pickRegion(owner.page, "provinces");
-  check(G, "the region card shows a badge", /1 suggestion/.test((await owner.page.textContent('[data-region="provinces"]')) ?? ""));
+  check(G, "the map card shows a badge", /1 suggestion/.test((await owner.page.textContent('[data-region="provinces"]')) ?? ""));
   await owner.page.click('#suggestions [data-action="review"]');
   await owner.page.waitForSelector("dialog.editor[open]");
   check(G, "Review opens the editor on the suggestion, with Accept and Decline", /Suggestion from carto-ann/.test((await owner.page.textContent("dialog.editor h2")) ?? "") && /Accept suggestion/.test((await owner.page.textContent("dialog.editor .ed-save")) ?? "") && (await owner.page.locator('dialog.editor [data-act="decline-suggestion"]').count()) === 1);
@@ -697,7 +697,7 @@ await step(G, "a contributor suggests a change; the owner reviews, accepts and d
   await waitFor(owner.page, async () => mock.log.length > n);
   const acc = regionOn("provinces");
   check(G, "accepting saves the suggested version as the owner", acc.properties.color === "#12ab34" && acc.properties.updatedBy?.login === "Flanz1" && !acc.properties.createdBy, JSON.stringify([acc.properties.color, acc.properties.updatedBy, acc.properties.createdBy]));
-  check(G, "…in one commit that names the suggester", /carto-ann's suggestion for region provinces/.test(mock.commits.get(mock.refs.get("main")).message ?? ""));
+  check(G, "…in one commit that names the suggester", /carto-ann's suggestion for map provinces/.test(mock.commits.get(mock.refs.get("main")).message ?? ""));
   await waitFor(owner.page, async () => (await sugCount(owner.page, "review")) === 0);
   check(G, "…and the suggestion leaves the owner's list", (await sugCount(owner.page, "review")) === 0);
   await owner.page.click("dialog.editor .pv-head button.ghost");
@@ -732,7 +732,7 @@ await step(G, "a contributor suggests a change; the owner reviews, accepts and d
   await owner.page.fill("dialog.small-dlg textarea", "too pink");
   await owner.page.click("dialog.small-dlg .dlg-foot button:not(.ghost)");
   await waitFor(owner.page, async () => (await sugCount(owner.page, "review")) === 0);
-  check(G, "declining removes it from the owner's list and leaves the region alone", (await sugCount(owner.page, "review")) === 0 && regionOn("provinces").properties.color === "#12ab34");
+  check(G, "declining removes it from the owner's list and leaves the map alone", (await sugCount(owner.page, "review")) === 0 && regionOn("provinces").properties.color === "#12ab34");
   await ann.page.reload();
   await ann.page.waitForSelector("#regions .rrow", { timeout: 15000 });
   await waitFor(ann.page, async () => /declined by Flanz1: too pink/.test((await ann.page.textContent("#suggestions")) ?? ""));

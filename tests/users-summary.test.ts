@@ -3,9 +3,9 @@ import { summaryOf } from "../src/shared/access.ts";
 
 describe("summaryOf (the one line under a person's role)", () => {
   it("names what the role can do, in a fixed order", () => {
-    expect(summaryOf(["regions"])).toBe("Create regions");
-    expect(summaryOf(["editOthers", "regions"])).toBe("Create regions, edit others'");
-    expect(summaryOf(["users", "maps"])).toBe("Maps & slots, manage users");
+    expect(summaryOf(["regions"])).toBe("Create maps");
+    expect(summaryOf(["editOthers", "regions"])).toBe("Create maps, edit others'");
+    expect(summaryOf(["users", "maps"])).toBe("Base maps & slots, manage users");
   });
   it("says so when there is nothing or everything", () => {
     expect(summaryOf([])).toBe("No permissions");

@@ -104,7 +104,7 @@ try {
   await dlg.waitFor();
   const go = dlg.locator('[data-action="rename-go"]');
   check("the dialog warns that old embeds break", /stop working/.test(await dlg.locator('[role="note"]').textContent()));
-  check("it names the region that will be updated", /shows-ring/.test(await dlg.locator('[data-role="rename-refs"]').textContent()));
+  check("it names the map that will be updated", /shows-ring/.test(await dlg.locator('[data-role="rename-refs"]').textContent()));
   check("Rename is off while the id is unchanged", await go.isDisabled());
   const field = dlg.locator('[data-role="new-id"]');
   await field.fill("Bad Id");
@@ -121,15 +121,15 @@ try {
   await go.click();
   await waitCommit(page, n0 + 1);
   const moved = onBranch("content/regions/small-ring.json");
-  check("the region is saved under the new id, the old file is gone", moved?.id === "small-ring" && !onBranch(FILE) && moved.properties.updatedBy.login === "Flanz1" && moved.geometry.coordinates[0].length > 1000);
-  check("a region that showed it now shows the new id", onBranch("content/regions/shows-ring.json")?.properties.layerGroups?.[0]?.regions?.[0]?.id === "small-ring");
+  check("the map is saved under the new id, the old file is gone", moved?.id === "small-ring" && !onBranch(FILE) && moved.properties.updatedBy.login === "Flanz1" && moved.geometry.coordinates[0].length > 1000);
+  check("a map that showed it now shows the new id", onBranch("content/regions/shows-ring.json")?.properties.layerGroups?.[0]?.regions?.[0]?.id === "small-ring");
   check("the folder lists the new id", JSON.stringify(onBranch("content/categories.json")?.categories?.[0]?.regions) === '["small-ring"]');
   await page.waitForSelector('#regions .rrow[data-region="small-ring"]', { timeout: 15000 });
   check("the card shows under the new id with a note about the old embeds", (await card(ID).count()) === 0 && /Renamed from big-ring/.test(await card("small-ring").locator("[data-renamed]").textContent()));
   const ann = await adminPage("carto-ann");
   await pickRegion(ann.page, "small-ring");
   await ann.page.click(`#regions .rcard[data-region="small-ring"] [data-action="more"]`);
-  check("a contributor can't change someone else's region", await ann.page.locator(`.rmenu[data-region="small-ring"] button:has-text("Rename")`).isDisabled());
+  check("a contributor can't change someone else's map", await ann.page.locator(`.rmenu[data-region="small-ring"] button:has-text("Rename")`).isDisabled());
   await ann.ctx.close();
   check("no errors in the admin page", owner.errors.length === 0, owner.errors.join(" | "));
   await owner.ctx.close();

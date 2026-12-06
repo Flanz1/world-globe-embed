@@ -352,7 +352,7 @@ export function setupInset(host: InsetHost): Inset | null {
     if (unlocked) {
       el.setAttribute("role", "button");
       el.tabIndex = 0;
-      el.setAttribute("aria-label", `Back to ${shape?.names || "the region"}`);
+      el.setAttribute("aria-label", `Back to ${shape?.names || "the map"}`);
     } else {
       el.setAttribute("role", "img");
       el.removeAttribute("tabindex");

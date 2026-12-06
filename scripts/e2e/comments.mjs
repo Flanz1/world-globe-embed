@@ -69,7 +69,7 @@ const apiCalls = [];
 
 /** A comment made by Ann on the owner's region, from the suggestion editor. */
 const G = "comments";
-await step(G, "a contributor comments on someone else's region", async () => {
+await step(G, "a contributor comments on someone else's map", async () => {
   const ann = await open("carto-ann");
   ann.page.on("request", (r) => /\/comments/.test(r.url()) && apiCalls.push(`${r.method()} ${new URL(r.url()).pathname}`));
   await ann.page.goto(ADMIN);
@@ -99,7 +99,7 @@ await step(G, "a contributor comments on someone else's region", async () => {
   await ann.page.waitForSelector('dialog.editor .ed-cm-mark[data-comment]:not([data-comment="new"])', { timeout: 10000 });
   check(G, "posting leaves a numbered marker, and the button counts it", (await ann.page.textContent('dialog.editor .ed-cm-mark[data-comment]:not([data-comment="new"])')) === "1" && (await attrIs(ann.page, tool, "aria-label", "Comments, 1 open")));
   await ann.page.waitForSelector('dialog.editor [data-act="comment-delete"]', { timeout: 10000 }); // the popover shows the posted comment a beat after the marker
-  check(G, "the author can delete but not resolve their comment on another's region", (await ann.page.locator('dialog.editor [data-act="comment-delete"]').count()) === 1 && (await ann.page.locator('dialog.editor [data-act="comment-resolve"]').count()) === 0);
+  check(G, "the author can delete but not resolve their comment on another's map", (await ann.page.locator('dialog.editor [data-act="comment-delete"]').count()) === 1 && (await ann.page.locator('dialog.editor [data-act="comment-resolve"]').count()) === 0);
   await ann.page.screenshot({ path: path.join(OUT, "1440-posted.png") });
   await waitFor(ann.page, () => ann.page.evaluate(() => document.activeElement?.matches('dialog.editor [data-act="comment-close"]'))); // the popover takes focus once it shows the posted comment; keys only reach the editor while focus is inside it
   await ann.page.keyboard.press("Escape");
@@ -118,8 +118,8 @@ await step(G, "the owner sees it on the card, opens it and resolves it", async (
   await pickRegion(owner.page, REGION);
   const link = owner.page.locator(`${card(REGION)} [data-action="comments"]`);
   await link.waitFor({ timeout: 10000 });
-  check(G, "the region card shows '1 comment'", ((await link.textContent()) ?? "") === "1 comment");
-  check(G, "other regions' cards show none", (await owner.page.locator('[data-action="comments"]').count()) === 1);
+  check(G, "the map card shows '1 comment'", ((await link.textContent()) ?? "") === "1 comment");
+  check(G, "other maps' cards show none", (await owner.page.locator('[data-action="comments"]').count()) === 1);
   await link.click();
   await owner.page.waitForSelector("dialog.editor", { timeout: 15000 });
   const tool = owner.page.locator('dialog.editor [data-act="comment-tool"]');

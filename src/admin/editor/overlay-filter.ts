@@ -67,10 +67,10 @@ export function createOverlayFilter(o: { items: OverlayItem[]; categories: Overl
   const count = () => o.items.filter(on).length;
 
   const buttonLbl = h("span", { className: "ed-lbl" });
-  const button = h("button", { type: "button", className: "ghost ed-ov-btn", title: "Choose which other regions are shown on the map (all hidden until you turn them on)", ariaExpanded: "false" }, icon("layers"), buttonLbl);
+  const button = h("button", { type: "button", className: "ghost ed-ov-btn", title: "Choose which other maps are shown on the map (all hidden until you turn them on)", ariaExpanded: "false" }, icon("layers"), buttonLbl);
   button.dataset.act = "overlays";
   button.dataset.icon = "layers";
-  const search = h("input", { type: "search", placeholder: "Search id, label or creator", ariaLabel: "Search other regions", name: "ov-search" });
+  const search = h("input", { type: "search", placeholder: "Search id, label or creator", ariaLabel: "Search other maps", name: "ov-search" });
   const cat = h("select", { ariaLabel: "Folder", name: "ov-category" });
   const who = h("select", { ariaLabel: "Creator", name: "ov-creator" });
   const sort = h(
@@ -118,14 +118,14 @@ export function createOverlayFilter(o: { items: OverlayItem[]; categories: Overl
 
   function renderButton(): void {
     const n = count();
-    buttonLbl.textContent = n ? `Other regions (${n})` : "Other regions";
+    buttonLbl.textContent = n ? `Other maps (${n})` : "Other maps";
     button.classList.toggle("active", n > 0);
   }
 
   function render(): void {
     const shown = listed();
     info.textContent = !o.items.length
-      ? "There are no other regions on this map."
+      ? "There are no other maps on this slot."
       : `${count()} of ${o.items.length} shown on the map${shown.length !== o.items.length ? ` · ${shown.length} listed` : ""}`;
     list.replaceChildren(
       ...shown.map((i) => {
@@ -140,20 +140,20 @@ export function createOverlayFilter(o: { items: OverlayItem[]; categories: Overl
         );
       }),
     );
-    if (o.items.length && !shown.length) list.append(h("p", { className: "muted small", textContent: "No regions match." }));
+    if (o.items.length && !shown.length) list.append(h("p", { className: "muted small", textContent: "No maps match." }));
   }
 
   const panel = h(
     "div",
-    { className: "ed-ov-panel", hidden: true, role: "dialog", ariaLabel: "Other regions on the map" },
-    h("strong", { textContent: "Other regions" }),
+    { className: "ed-ov-panel", hidden: true, role: "dialog", ariaLabel: "Other maps shown on the map" },
+    h("strong", { textContent: "Other maps" }),
     search,
     h("div", { className: "row" }, cat, who, sort),
     h(
       "div",
       { className: "row" },
-      h("button", { type: "button", className: "ghost", textContent: "Show listed", title: "Turn on every region the search and filters list", dataset: { act: "overlays-show" }, onclick: () => set(listed(), true) }),
-      h("button", { type: "button", className: "ghost", textContent: "Hide listed", title: "Turn off every region the search and filters list", dataset: { act: "overlays-hide" }, onclick: () => set(listed(), false) }),
+      h("button", { type: "button", className: "ghost", textContent: "Show listed", title: "Turn on every map the search and filters list", dataset: { act: "overlays-show" }, onclick: () => set(listed(), true) }),
+      h("button", { type: "button", className: "ghost", textContent: "Hide listed", title: "Turn off every map the search and filters list", dataset: { act: "overlays-hide" }, onclick: () => set(listed(), false) }),
       h("button", { type: "button", className: "ghost", textContent: "Hide all", dataset: { act: "overlays-hide-all" }, onclick: () => set(o.items, false) }),
     ),
     info,

@@ -68,7 +68,7 @@ function comparison(now: RegionFeature, old: RegionFeature | null, map: MapMeta 
   const W = 520;
   const H = 300;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const c = h("canvas", { className: "hist-canvas", width: W * dpr, height: H * dpr, ariaLabel: old ? "The old outline (dashed) over the current region" : "The current region" });
+  const c = h("canvas", { className: "hist-canvas", width: W * dpr, height: H * dpr, ariaLabel: old ? "The old outline (dashed) over the current map" : "The current map" });
   const draw = (img: HTMLImageElement | null) => {
     const g = c.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -128,7 +128,7 @@ export function openHistory(o: HistoryOptions): void {
   const list = h("ul", { className: "hist-list", ariaLabel: "Saves" });
   const more = h("button", { type: "button", className: "ghost", textContent: "Older saves" });
   const status = h("p", { className: "muted small", textContent: "Loading…" });
-  const side = h("div", { className: "hist-side" }, h("p", { className: "muted", textContent: "Pick a save to see how the region looked then." }));
+  const side = h("div", { className: "hist-side" }, h("p", { className: "muted", textContent: "Pick a save to see how the map looked then." }));
   m.body.append(status, h("div", { className: "hist-grid" }, h("div", {}, list, more), side));
   more.hidden = true;
   const now = serialize(o.feature);
@@ -156,7 +156,7 @@ export function openHistory(o: HistoryOptions): void {
     const same = text !== null && old !== null && serialize(old) === now;
     const head = h("p", { className: "small" }, h("strong", { textContent: title(e.message) }), ` · ${e.author.login} · ${when(e.date)}`);
     if (!old) {
-      side.replaceChildren(head, h("p", { className: "muted", textContent: text === null ? "The region didn't exist in this save." : "This version can't be read as a region, so it can't be restored." }));
+      side.replaceChildren(head, h("p", { className: "muted", textContent: text === null ? "The map didn't exist in this save." : "This version can't be read as a map, so it can't be restored." }));
       return;
     }
     const go = h("button", { type: "button", textContent: "Restore this version", disabled: same || !!o.noRestore, title: o.noRestore ?? (same ? "It's the same as now." : "") });
@@ -169,7 +169,7 @@ export function openHistory(o: HistoryOptions): void {
       }
       m.close();
       void o.act(`Restoring ${o.id} to the version from ${when(e.date)}…`, () =>
-        o.gh.commit(`Restore region ${o.id} to the version from ${when(e.date)}`, async () => {
+        o.gh.commit(`Restore map ${o.id} to the version from ${when(e.date)}`, async () => {
           // Build on the file as it is right now, so a save someone made meanwhile keeps its creator and ownership.
           const cur = parseVersion((await o.gh.readFile(o.path)).text) ?? o.feature;
           return [{ path: o.path, content: serialize(restoredFeature(old, cur, account())) }];
@@ -178,7 +178,7 @@ export function openHistory(o: HistoryOptions): void {
     });
     side.replaceChildren(
       head,
-      same ? h("p", { className: "muted", textContent: "This is how the region looks now." }) : h("p", { className: "small hist-key" }, h("span", { className: "hist-dash" }), " the old outline, over the region as it is now"),
+      same ? h("p", { className: "muted", textContent: "This is how the map looks now." }) : h("p", { className: "small hist-key" }, h("span", { className: "hist-dash" }), " the old outline, over the map as it is now"),
       comparison(o.feature, same ? null : old, o.map),
       h("div", { className: "actions" }, go),
     );
@@ -198,7 +198,7 @@ export function openHistory(o: HistoryOptions): void {
       add(r.entries);
       page = r.next ?? page;
       more.hidden = r.next === null;
-      status.textContent = list.children.length ? `${list.children.length} saves, newest first. The first one is the current version.` : "No saves found for this region yet.";
+      status.textContent = list.children.length ? `${list.children.length} saves, newest first. The first one is the current version.` : "No saves found for this map yet.";
     } catch (err) {
       status.className = "error small";
       status.textContent = `Couldn't load the history: ${(err as Error).message}`;

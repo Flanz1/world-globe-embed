@@ -321,7 +321,7 @@ function itemsOf(slug: string, fromMap: string): Item[] {
   for (const e of regionEntries()) {
     const f = e.feature;
     if (!f || f.properties.slot !== slug || f.properties.map !== fromMap) continue;
-    const why = canEdit(f) ? "" : "You can't edit this region (someone else made it).";
+    const why = canEdit(f) ? "" : "You can't edit this map (someone else made it).";
     out.push({ kind: "region", id: e.id, path: e.path, name: f.properties.name || e.id, why, on: !why, geometry: f.geometry, provinceBorders: f.properties.provinceBorders, color: f.properties.color || "#c33" });
   }
   for (const e of pinEntries()) {
@@ -364,7 +364,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   const choices = fromMaps(slug, toMap);
   let fromMap = choices[0].id;
 
-  const m = modal("Warp regions", "warp-dlg");
+  const m = modal("Warp maps", "warp-dlg");
   const dlg = m.dlg;
   dlg.classList.remove("small-dlg");
   dlg.classList.add("warp");
@@ -372,8 +372,8 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   // ── Head bar: maps and fit options ──
   const fromSel = h(
     "select",
-    { name: "from-map", ariaLabel: "Map the regions were drawn on" },
-    ...choices.map((c) => h("option", { value: c.id, textContent: `${mapOf(c.id)?.name ?? c.id} (${c.id})${c.id === toMap ? ", the slot's own map" : ""} · ${c.n}`, selected: c.id === fromMap })),
+    { name: "from-map", ariaLabel: "Base map the maps were drawn on" },
+    ...choices.map((c) => h("option", { value: c.id, textContent: `${mapOf(c.id)?.name ?? c.id} (${c.id})${c.id === toMap ? ", the slot's own base map" : ""} · ${c.n}`, selected: c.id === fromMap })),
   );
   const straight = h("button", { type: "button", className: "ghost", textContent: "Straight only", dataset: { action: "straight" }, title: "Only move, turn, scale and shear: no bending" });
   straight.setAttribute("aria-pressed", "false");
@@ -382,9 +382,9 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   const bar = h(
     "div",
     { className: "wp-bar" },
-    h("label", { className: "wp-field" }, h("span", { className: "small muted", textContent: "From map (drawn on)" }), fromSel),
+    h("label", { className: "wp-field" }, h("span", { className: "small muted", textContent: "From base map (drawn on)" }), fromSel),
     h("span", { className: "wp-arrow", ariaHidden: "true", textContent: "→" }),
-    h("div", { className: "wp-field" }, h("span", { className: "small muted", textContent: "To map (the slot shows)" }), h("strong", { textContent: `${mapOf(toMap)?.name ?? toMap} (${toMap})` })),
+    h("div", { className: "wp-field" }, h("span", { className: "small muted", textContent: "To base map (the slot shows)" }), h("strong", { textContent: `${mapOf(toMap)?.name ?? toMap} (${toMap})` })),
     straight,
     h("label", { className: "wp-smooth" }, h("span", { className: "small", textContent: "Smoothness" }), smooth, smoothVal),
   );
@@ -472,13 +472,13 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     }
   };
   const oldPane = new Pane({
-    label: "Old map",
+    label: "Old base map",
     paint: (ctx, x, y, s) => paintShapes(ctx, x, y, s, "old"),
     place: (p) => place("from", p),
   });
   let previewOnly = false;
   const newPane = new Pane({
-    label: "New map",
+    label: "New base map",
     paint: (ctx, x, y, s) => {
       if (fit) paintShapes(ctx, x, y, s, "new");
       if (overlay > 0) {
@@ -499,19 +499,19 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     overlayVal.textContent = `${overlayIn.value}%`;
     newPane.draw();
   });
-  const fitBtn = (p: Pane) => h("button", { type: "button", className: "ghost tiny", textContent: "Whole map", onclick: () => p.fit() });
-  const matchBtn = h("button", { type: "button", className: "ghost tiny", textContent: "Match old view", title: "Show the same part of the world as the old map pane", onclick: () => newPane.follow(oldPane) });
-  const oldHead = h("div", { className: "wp-pane-head" }, h("h3", { textContent: "Old map" }), h("span", { className: "small muted wp-old-name" }), fitBtn(oldPane));
+  const fitBtn = (p: Pane) => h("button", { type: "button", className: "ghost tiny", textContent: "Whole base map", onclick: () => p.fit() });
+  const matchBtn = h("button", { type: "button", className: "ghost tiny", textContent: "Match old view", title: "Show the same part of the world as the old base map pane", onclick: () => newPane.follow(oldPane) });
+  const oldHead = h("div", { className: "wp-pane-head" }, h("h3", { textContent: "Old base map" }), h("span", { className: "small muted wp-old-name" }), fitBtn(oldPane));
   const newHead = h(
     "div",
     { className: "wp-pane-head" },
-    h("h3", { textContent: "New map" }),
-    h("label", { className: "wp-overlay" }, h("span", { className: "small", textContent: "Old regions" }), overlayIn, overlayVal),
+    h("h3", { textContent: "New base map" }),
+    h("label", { className: "wp-overlay" }, h("span", { className: "small", textContent: "Old borders" }), overlayIn, overlayVal),
     matchBtn,
     fitBtn(newPane),
   );
-  const oldCol = h("section", { className: "wp-col wp-col-old", ariaLabel: "Old map" }, oldHead, oldPane.el);
-  const newCol = h("section", { className: "wp-col wp-col-new", ariaLabel: "New map" }, newHead, newPane.el);
+  const oldCol = h("section", { className: "wp-col wp-col-old", ariaLabel: "Old base map" }, oldHead, oldPane.el);
+  const newCol = h("section", { className: "wp-col wp-col-new", ariaLabel: "New base map" }, newHead, newPane.el);
 
   // ── Side strip: points and what moves ──
   const hint = h("p", { className: "small muted wp-hint" });
@@ -620,7 +620,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
         // Only worth naming when it's more than rounding (a perfect fit has every error at 0).
         const isWorst = c !== undefined && c !== null && c === worst && worst > 1e-4;
         const info = !done
-          ? h("span", { className: "small muted", textContent: s.from ? "Now click the same spot on the new map" : "Now click the same spot on the old map" })
+          ? h("span", { className: "small muted", textContent: s.from ? "Now click the same spot on the new base map" : "Now click the same spot on the old base map" })
           : c === undefined || c === null
             ? h("span", { className: "small muted", textContent: fit ? "Error shows from 4 pairs" : "" })
             : h(
@@ -642,9 +642,9 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     clear.disabled = !spots.length;
     hint.textContent = spots.length
       ? ps.length < MIN_PAIRS
-        ? `Place ${MIN_PAIRS - ps.length} more pair${MIN_PAIRS - ps.length > 1 ? "s" : ""}: click a spot on the old map, then the same spot on the new map.`
-        : "Add more pairs where the new map differs most. A pair with a much larger error than the others is probably misplaced."
-      : "Click a spot you can recognise on the old map (a cape, a river mouth, a city), then the same spot on the new map. Place at least 3 pairs, spread out.";
+        ? `Place ${MIN_PAIRS - ps.length} more pair${MIN_PAIRS - ps.length > 1 ? "s" : ""}: click a spot on the old base map, then the same spot on the new base map.`
+        : "Add more pairs where the new base map differs most. A pair with a much larger error than the others is probably misplaced."
+      : "Click a spot you can recognise on the old base map (a cape, a river mouth, a city), then the same spot on the new base map. Place at least 3 pairs, spread out.";
     fitNote.textContent = ps.length >= MIN_PAIRS && fitWhy ? fitWhy : "";
     fitNote.classList.toggle("error", !!fitWhy && ps.length >= MIN_PAIRS);
   }
@@ -671,7 +671,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
                   type: "button",
                   className: `wp-mark${i === selected ? " selected" : ""}`,
                   textContent: String(i + 1),
-                  ariaLabel: `Point ${i + 1} on the ${side === "from" ? "old" : "new"} map: arrow keys nudge it (Shift for 10 px), Delete removes the pair`,
+                  ariaLabel: `Point ${i + 1} on the ${side === "from" ? "old" : "new"} base map: arrow keys nudge it (Shift for 10 px), Delete removes the pair`,
                   dataset: { index: String(i), side },
                 }),
                 { left: `${x}px`, top: `${y}px`, "--wp-c": colourOf(i) },
@@ -773,12 +773,12 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
               ),
             );
           })
-        : [h("li", { className: "muted small", textContent: "Nothing on this slot was drawn on that map." })]),
+        : [h("li", { className: "muted small", textContent: "Nothing on this slot was drawn on that base map." })]),
     );
     const r = items.filter((i) => i.kind === "region");
     const p = items.filter((i) => i.kind === "pin");
     const rt = items.filter((i) => i.kind === "route");
-    (what.firstElementChild as HTMLElement).textContent = `What moves (${r.filter((i) => i.on).length} of ${r.length} regions, ${p.filter((i) => i.on).length} of ${p.length} pins${rt.length ? `, ${rt.filter((i) => i.on).length} of ${rt.length} routes` : ""})`;
+    (what.firstElementChild as HTMLElement).textContent = `What moves (${r.filter((i) => i.on).length} of ${r.length} maps, ${p.filter((i) => i.on).length} of ${p.length} pins${rt.length ? `, ${rt.filter((i) => i.on).length} of ${rt.length} routes` : ""})`;
   }
 
   function counts(): { regions: number; pins: number; held: string } {
@@ -791,10 +791,10 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     renderItems();
     const c = counts();
     const n = c.regions + c.pins;
-    const why = busy ? "Saving…" : !fit ? fitWhy || `Add at least ${MIN_PAIRS} point pairs.` : !n ? "Tick at least one region, pin or route under What moves." : "";
+    const why = busy ? "Saving…" : !fit ? fitWhy || `Add at least ${MIN_PAIRS} point pairs.` : !n ? "Tick at least one map, pin or route under What moves." : "";
     apply.disabled = !!why;
-    apply.title = why || "Move the ticked regions, pins and routes onto the new map";
-    if (!busy) status.textContent = fit ? `${plural(c.regions, "region")} and ${c.held} will move onto ${toMap}.` : why;
+    apply.title = why || "Move the ticked maps, pins and routes onto the new base map";
+    if (!busy) status.textContent = fit ? `${plural(c.regions, "map")} and ${c.held} will move onto ${toMap}.` : why;
   }
 
   fromSel.addEventListener("change", () => {
@@ -844,7 +844,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       // The old picture is gone (replaced under the same id) or never was: match the old outlines instead.
       oldPane.empty.hidden = false;
       oldPane.empty.textContent =
-        curFrom === toMap ? "These regions were drawn on this map's earlier image, which was replaced: match their outlines to the new picture." : "The old map's image isn't available: match the outlines instead.";
+        curFrom === toMap ? "These maps were drawn on this base map's earlier image, which was replaced: match their outlines to the new picture." : "The old base map's image isn't available: match the outlines instead.";
     }
     oldPane.setImage(img, meta?.aspect ?? toMeta?.aspect ?? 2);
   }
@@ -918,7 +918,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     const held = heldText(go);
     const ok = await confirmWarp(
       go.length
-        ? `Moves ${plural(nr, "region")} and ${held} from ${fromMap} onto ${toMap}, in ${plural(saves, "save")}. You can bring back any region's old outline from its History.`
+        ? `Moves ${plural(nr, "map")} and ${held} from ${fromMap} onto ${toMap}, in ${plural(saves, "save")}. You can bring back any map's old outline from its History.`
         : "Nothing can move with these points.",
       bad.map((b) => `${b.item.name}: ${b.problem}`),
       go.length > 0,
@@ -943,7 +943,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       let batchSkipped: string[] = [];
       try {
         let wrote: Item[] = [];
-        const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "region")} and ${heldText(batch)} from map "${fromMap}" onto "${toMap}" (${pairs().length} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
+        const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "map")} and ${heldText(batch)} from base map "${fromMap}" onto "${toMap}" (${pairs().length} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
           wrote = [];
           batchSkipped = [];
           const changes: FileChange[] = [];
@@ -1002,12 +1002,12 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       alert.hidden = false;
       alert.replaceChildren(h("p", { className: "small", textContent: `Not moved: ${[...bad.map((b) => `${b.item.name}: ${b.problem}`), ...skipped].join("; ")}.` }));
     }
-    status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "region")} and ${heldText(moved)} onto ${toMap}.` : failed ? "" : "Nothing needed moving.";
+    status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "map")} and ${heldText(moved)} onto ${toMap}.` : failed ? "" : "Nothing needed moving.";
     const cleared = moved.length > 0 && !failed && go.every((i) => movedSet.has(i.path));
     if (cleared) saveDraft(key, null);
     warped = new Map();
     changed(true, !cleared);
-    status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "region")} and ${heldText(moved)} onto ${toMap}.` : status.textContent;
+    status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "map")} and ${heldText(moved)} onto ${toMap}.` : status.textContent;
     if (last) await deps.afterCommit(last);
   }
 }
@@ -1022,7 +1022,7 @@ function confirmWarp(text: string, cant: string[], canGo: boolean): Promise<bool
     m.body.append(h("p", { textContent: text }));
     if (cant.length)
       m.body.append(
-        h("p", { className: "small", textContent: `${cant.length === 1 ? "One region" : `${cant.length} regions`} can't move with these points and will stay as they are:` }),
+        h("p", { className: "small", textContent: `${cant.length === 1 ? "One map" : `${cant.length} maps`} can't move with these points and will stay as they are:` }),
         h("ul", { className: "small wp-cant" }, ...cant.map((c) => h("li", { textContent: c }))),
         h("p", { className: "small muted", textContent: "Add a pair near them, or raise Smoothness, and try again for those." }),
       );

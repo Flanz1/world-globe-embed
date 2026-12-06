@@ -132,7 +132,7 @@ await step(A, "a locked part doesn't move", async () => {
   [x, y] = await ed.xy(124, -47);
   await mdrag(x, y, 2 * K, 0, ["Control"]);
   s = await ed.state();
-  check(A, "Ctrl+drag can't move the whole region while a part is locked", same(s.parts, start.parts) && /whole region/.test((await ed.msg()) ?? ""), await ed.msg());
+  check(A, "Ctrl+drag can't move the whole map while a part is locked", same(s.parts, start.parts) && /whole map/.test((await ed.msg()) ?? ""), await ed.msg());
   // The unlocked part still moves on its own.
   await mdrag(x, y, 2 * K, 0);
   s = await ed.state();
