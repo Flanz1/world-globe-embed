@@ -7,7 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadContent, type Content } from "../scripts/lib/content.ts";
 import { generateFactsFiles } from "../scripts/lib/facts.ts";
-import { outlinePath } from "../scripts/lib/atlas.ts";
+import { outlinePath } from "../src/shared/outline.ts";
 import { generatePinFiles, generateRegionFiles, generateSlotPages, regionIndex } from "../scripts/lib/pages.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
 import { ZOOM_MAX, ZOOM_MIN } from "../src/shared/params.ts";

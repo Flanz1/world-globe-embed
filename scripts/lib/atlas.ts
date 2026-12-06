@@ -4,10 +4,10 @@
  * loads the real embed when the reader clicks it. Static: no Worker calls. Not linked from anywhere.
  */
 import { createHash } from "node:crypto";
-import { openRing, simplifyRing } from "../../src/shared/geo.ts";
 import { defaultEmbedOptions, regionEmbedCode } from "../../src/shared/embed.ts";
 import { escapeHtml } from "../../src/shared/page.ts";
 import { childrenOf, pathName, type CategoriesFile } from "../../src/shared/categories.ts";
+import { OUTLINE_H, OUTLINE_W, displayName, outlinePath, tileTitle } from "../../src/shared/outline.ts";
 import type { RegionFeature } from "../../src/shared/region.ts";
 import type { Content } from "./content.ts";
 import type { GeneratedPage } from "./pages.ts";
@@ -15,58 +15,8 @@ import type { GeneratedPage } from "./pages.ts";
 /** Stands in for the site's address in embed codes; the page swaps in the real one when it runs. */
 export const SITE_TOKEN = "https://site.invalid/";
 
-const VIEW_W = 160;
-const VIEW_H = 100;
-const PAD = 8;
-
-type Ring = [number, number][];
-
-/** Outer and hole rings of a region, as [lon, lat]. */
-function polygons(r: RegionFeature): Ring[][] {
-  const g = r.geometry as { type: string; coordinates: unknown };
-  return (g.type === "MultiPolygon" ? g.coordinates : [g.coordinates]) as Ring[][];
-}
-
-/** The region's outline as one SVG path in a 160×100 box, fitted to its bounding box and simplified to a few points per ring. */
-export function outlinePath(r: RegionFeature): string {
-  const polys = polygons(r);
-  // A map with no parts (only pins) has no outline.
-  if (!polys.length) return "";
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const p of polys) for (const [x, y] of p[0]) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
-  // Longitude is stretched by 1/cos(lat) shrink at the middle latitude, so shapes look right away from the equator.
-  const k = Math.max(0.2, Math.cos((((y0 + y1) / 2) * Math.PI) / 180));
-  const w = Math.max((x1 - x0) * k, 1e-6);
-  const h = Math.max(y1 - y0, 1e-6);
-  const s = Math.min((VIEW_W - 2 * PAD) / w, (VIEW_H - 2 * PAD) / h);
-  const ox = (VIEW_W - w * s) / 2;
-  const oy = (VIEW_H - h * s) / 2;
-  const tol = 0.6 / s; // about 0.6 box units
-  const num = (n: number) => (Math.round(n * 10) / 10).toString();
-  const d: string[] = [];
-  for (const p of polys)
-    for (const ring of p) {
-      const open = openRing(ring);
-      if (open.length < 3) continue;
-      const pts = simplifyRing(open, tol);
-      if (pts.length < 3) continue;
-      d.push(`M${pts.map(([x, y]) => `${num(ox + (x - x0) * k * s)} ${num(oy + (y1 - y) * s)}`).join("L")}Z`);
-    }
-  return d.join("");
-}
-
-/** What the admin card shows for a region: its name, else its first part label, else its id. */
-export function displayName(r: RegionFeature): string {
-  const p = r.properties;
-  return p.name?.trim() || p.partLabels?.find((l) => l?.trim())?.trim() || r.id;
-}
-
-/** What a tile shows as its title: the region's name, else its first part label, else its id made readable ("niridya-religions" becomes "Niridya Religions"). */
-export function tileTitle(r: RegionFeature): string {
-  const p = r.properties;
-  const own = p.name?.trim() || p.partLabels?.find((l) => l?.trim())?.trim();
-  return own || r.id.split("-").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") || r.id;
-}
+const VIEW_W = OUTLINE_W;
+const VIEW_H = OUTLINE_H;
 
 interface Group {
   name: string;

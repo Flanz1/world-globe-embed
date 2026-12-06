@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ATLAS_JS, atlasGroups, displayName, tileTitle, generateAtlasPages, outlinePath, SITE_TOKEN } from "../scripts/lib/atlas.ts";
+import { ATLAS_JS, atlasGroups, generateAtlasPages, SITE_TOKEN } from "../scripts/lib/atlas.ts";
 import type { Content } from "../scripts/lib/content.ts";
 import type { CategoriesFile } from "../src/shared/categories.ts";
 import type { RegionFeature } from "../src/shared/region.ts";
@@ -29,27 +29,6 @@ describe("atlas", () => {
       { name: "Land / North", ids: ["b"] },
       { name: "Uncategorized", ids: ["c"] },
     ]);
-  });
-  it("names a region like the admin card: name, first part label, id", () => {
-    expect(displayName(regions.get("a")!)).toBe("a");
-    expect(displayName(regions.get("b")!)).toBe("Bee <b>");
-  });
-  it("titles a tile with the name, else the first part label, else the id made readable", () => {
-    expect(tileTitle(regions.get("b")!)).toBe("Bee <b>");
-    expect(tileTitle(region("niridya-religions"))).toBe("Niridya Religions");
-    expect(tileTitle(region("a"))).toBe("A");
-  });
-  it("draws a small closed outline", () => {
-    const d = outlinePath(regions.get("a")!);
-    expect(d).toMatch(/^M[\d. L-]+Z$/);
-  });
-  it("preserves a narrow triangular ring instead of collapsing and dropping it", () => {
-    const tri = {
-      ...region("tri"),
-      geometry: { type: "Polygon", coordinates: [[[0, 0], [10, 0], [5, 0.02], [0, 0]]] },
-    } as unknown as RegionFeature;
-    const d = outlinePath(tri);
-    expect(d).toMatch(/^M[\d. -]+L[\d. -]+L[\d. -]+Z$/);
   });
   it("renders a static, escaped page per slot with no iframe until clicked, and a CSP matching its script", () => {
     const pages = generateAtlasPages(content, cats);
