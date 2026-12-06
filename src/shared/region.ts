@@ -1,13 +1,17 @@
 /** Region types and helpers shared by the build, the viewer and the admin page. */
-import type { PinLegends } from "./pins.ts";
+import type { PinLegend, PinLegends } from "./pins.ts";
 import type { LayerGroup, LegendGroup, PinGroup } from "./groups.ts";
 import { BASE_DISTANCE, FOV_DEG, ZOOM_MAX, ZOOM_MIN, clamp } from "./params.ts";
 import { largestPart, partPlacements, type LabelPlacement } from "./label-place.ts";
 import {
   MAX_VERTICES,
+  angleBetween,
   boundingCap,
   geometryBounds,
   imageToGlobe,
+  lonBounds,
+  toLonLat,
+  toVec,
   mapGeometry,
   polygonsOf,
   sphericalCentroid,
@@ -135,6 +139,8 @@ export interface RegionProperties {
   pinMaps?: string[];
   /** Per pin map (ids in pinMaps): the words its pins' legend uses on this region's embed instead of the defaults (title and a label per kind). Set in the editor's Underlays section. */
   pinLegends?: PinLegends;
+  /** The words the embed's pin legend uses for this region's own pins (pins whose `region` is this region): a title and a label per kind. Own region first when legends are resolved, ahead of `pinLegends`. */
+  pinLegend?: PinLegend;
   /** With under: false to show the underlays outside this region's outline too. Missing: cut to the outline. */
   underClip?: boolean;
   /** With under: heading of the toggle list in the embed (default "Layers"). */
@@ -230,7 +236,13 @@ export interface RegionIndexEntry {
   u?: UnderEntry[];
   /** Ids of the pin maps (RegionProperties.pinMaps) that exist on this slot: their pins show unless the embed says otherwise. */
   pm?: string[];
-  /** RegionProperties.pinLegends, only for the pin maps in pm. */
+  /**
+   * Ids of regions that have own pins (pins whose `region` is that id) and show with this one: this region's own id (when it has pins),
+   * then the members of its layer groups that have pins. Their pins show unless the embed says otherwise (?pins=…); a layer
+   * member's pins go with its layer switch. The embed turns the ones in use into `region:<id>` entries of its default ?pins=.
+   */
+  rp?: string[];
+  /** RegionProperties.pinLegends, only for the pin maps in pm; the region's own `pinLegend` is in here too, under the region's own id. */
   pl?: PinLegends;
   /** The legend's sections: the layer groups (n = name, ids = member regions, all in u). */
   lg?: LegendGroup[];
@@ -443,7 +455,7 @@ export function regionLabelPoints(
   const at = partPlacements(r.geometry);
   if (r.labels.some((t) => t.trim()))
     return r.labels.flatMap((t, i) => (t.trim() && at[i] && r.labelHidden?.[i] !== true ? [{ text: t, ...at[i]! }] : []));
-  if (!r.name.trim()) return [];
+  if (!r.name.trim() || !polygonsOf(r.geometry).length) return [];
   // The name goes on the largest part, so it sits where most of the region is.
   const big = at[largestPart(r.geometry)];
   return [big ? { text: r.name, ...big } : { text: r.name, at: sphericalCentroid(r.geometry), angle: 0, length: 0, width: 0, tilted: false }];
@@ -503,7 +515,7 @@ export function parseGeometry(v: unknown): RegionGeometry | null {
     return c ? { type: "Polygon", coordinates: c } : null;
   }
   if (v.type === "MultiPolygon") {
-    // An empty MultiPolygon is allowed here (the editor sends one when every part was deleted); saved files need at least one part.
+    // An empty MultiPolygon (a map with no parts, only pins) is allowed everywhere: saved files, the editor's preview and the embed.
     if (!Array.isArray(v.coordinates) || v.coordinates.length > 1000) return null;
     const polys: Ring[][] = [];
     for (const p of v.coordinates) {
@@ -595,14 +607,61 @@ export function zoomForCap(radiusDeg: number): number {
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-/** Where the globe should face, and how far in, to frame the region (globe frame, after padding and shift). */
+/** Where the globe should face, and how far in, to frame the region (globe frame, after padding and shift). A region without parts is framed zoomed all the way out. */
 export function regionFit(g: RegionGeometry, frame: GlobeFrame): { lon: number; lat: number; zoom: number; centre: Position; radius: number } {
+  if (!polygonsOf(g).length) return { lon: 0, lat: 0, zoom: ZOOM_MIN, centre: [0, 0], radius: 180 };
   const onGlobe = mapGeometry(g, (p) => imageToGlobe(p, frame));
   const { centre, radius } = boundingCap(onGlobe);
   return { lon: r2(centre[0]), lat: r2(centre[1]), zoom: Math.round(zoomForCap(radius) * 1000) / 1000, centre, radius };
 }
 
-export function regionIndexEntry(g: RegionGeometry, frame: GlobeFrame): RegionIndexEntry {
+/** Least angular radius (degrees) a pins-only region is framed at, so one pin (or two close ones) doesn't zoom in to the limit. */
+export const PINS_FIT_MIN_RADIUS = 12;
+/** Least width and height (degrees of the map image) a pins-only region's flat bounds have, for the same reason. */
+export const PINS_FIT_MIN_SPAN = 20;
+
+/**
+ * Where the globe should face, and how far in, to frame some pins ([lon, lat] in the map image's frame): the middle of
+ * the pins and the cap that holds them, never tighter than PINS_FIT_MIN_RADIUS. No pins: the whole globe.
+ */
+export function pinsFit(pins: readonly Position[], frame: GlobeFrame): { lon: number; lat: number; zoom: number } {
+  if (!pins.length) return { lon: 0, lat: 0, zoom: ZOOM_MIN };
+  const vs = pins.map((p) => toVec(imageToGlobe(p, frame)));
+  const sum = vs.reduce<[number, number, number]>((a, v) => [a[0] + v[0], a[1] + v[1], a[2] + v[2]], [0, 0, 0]);
+  // Pins that cancel out (opposite sides of the globe): face the first one and zoom all the way out.
+  const centre = Math.hypot(...sum) > 1e-9 ? toLonLat(sum) : toLonLat(vs[0]);
+  const radius = Math.max(PINS_FIT_MIN_RADIUS, ...vs.map((v) => angleBetween(centre, toLonLat(v))));
+  return { lon: r2(centre[0]), lat: r2(centre[1]), zoom: Math.round(zoomForCap(radius) * 1000) / 1000 };
+}
+
+/** Flat bounds [west, south, east, north] (east may exceed 180) around some pins, at least PINS_FIT_MIN_SPAN wide and high. No pins: the whole map. */
+export function pinsBounds(pins: readonly Position[]): [number, number, number, number] {
+  if (!pins.length) return [-180, -90, 180, 90];
+  let [west, east] = lonBounds(pins.map((p) => p[0]));
+  let south = Math.min(...pins.map((p) => p[1]));
+  let north = Math.max(...pins.map((p) => p[1]));
+  const padLon = Math.max(0, PINS_FIT_MIN_SPAN - (east - west)) / 2;
+  const padLat = Math.max(0, PINS_FIT_MIN_SPAN - (north - south)) / 2;
+  west -= padLon;
+  east += padLon;
+  south = Math.max(-90, south - padLat);
+  north = Math.min(90, north + padLat);
+  return [r2(west), r2(south), r2(east), r2(north)];
+}
+
+/**
+ * The inline index entry of a region. A region without parts is framed on `ownPins` (its own pins, [lon, lat] in the
+ * map image's frame), and with no pins either on `whole` (the slot's own view; the whole map when not given).
+ */
+export function regionIndexEntry(g: RegionGeometry, frame: GlobeFrame, ownPins: readonly Position[] = [], whole?: { lon: number; lat: number; zoom: number }): RegionIndexEntry {
+  if (!polygonsOf(g).length) {
+    if (!ownPins.length) {
+      const w = whole ?? { lon: 0, lat: 0, zoom: ZOOM_MIN };
+      return { c: [w.lon, w.lat], z: w.zoom, b: [-180, -90, 180, 90] };
+    }
+    const fit = pinsFit(ownPins, frame);
+    return { c: [fit.lon, fit.lat], z: fit.zoom, b: pinsBounds(ownPins) };
+  }
   const fit = regionFit(g, frame);
   const b = geometryBounds(g).map(r2) as [number, number, number, number];
   return { c: [fit.lon, fit.lat], z: fit.zoom, b };

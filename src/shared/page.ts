@@ -167,8 +167,11 @@ function checkIndex(regions: Record<string, RegionIndexEntry>): Record<string, R
     if (!finite(...e.c, e.z, ...e.b) || e.c.length !== 2 || e.b.length !== 4) throw new Error(`region "${id}": bad index numbers`);
     const u = (e.u ?? []).filter((x) => REGION_ID.test(x.id)).map((x) => ({ id: x.id, ...(typeof x.label === "string" ? { label: x.label } : {}), ...(typeof x.on === "boolean" ? { on: x.on } : {}), ...(underFill(x.fill) !== undefined ? { fill: underFill(x.fill) } : {}) }));
     const pm = (e.pm ?? []).filter((x) => typeof x === "string" && REGION_ID.test(x));
-    const pl = pm.length ? cleanLegends(Object.fromEntries(Object.entries(e.pl ?? {}).filter(([k]) => pm.includes(k)))) : undefined;
     const uids = new Set(u.map((x) => x.id));
+    // Own pins: this region's id first (when it has pins), then layer members; nothing else may be named.
+    const rp = [...new Set((e.rp ?? []).filter((x) => typeof x === "string" && REGION_ID.test(x) && (x === id || uids.has(x))))];
+    // Legend words belong to a pin map shown here, or to this region's own pins.
+    const pl = pm.length || rp.includes(id) ? cleanLegends(Object.fromEntries(Object.entries(e.pl ?? {}).filter(([k]) => pm.includes(k) || (k === id && rp.includes(id))))) : undefined;
     const lg = (e.lg ?? []).map((g) => ({ n: cleanName(g.n), ids: (g.ids ?? []).filter((x) => uids.has(x)) })).filter((g) => g.n && g.ids.length);
     const pg = (e.pg ?? []).map((g) => ({ n: cleanName(g.n), ids: (g.ids ?? []).filter((x) => pm.includes(x)), ...(g.off === true ? { off: true as const } : {}) })).filter((g) => g.n && g.ids.length);
     out[id] = {
@@ -177,6 +180,7 @@ function checkIndex(regions: Record<string, RegionIndexEntry>): Record<string, R
       b: [e.b[0], e.b[1], e.b[2], e.b[3]],
       ...(u.length ? { u } : {}),
       ...(pm.length ? { pm } : {}),
+      ...(rp.length ? { rp } : {}),
       ...(pl ? { pl } : {}),
       ...(lg.length && u.length ? { lg } : {}),
       ...(pg.length ? { pg } : {}),

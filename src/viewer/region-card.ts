@@ -168,7 +168,7 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
       const more = names.length - NEIGHBOURS_SHOWN;
       list.append(...row("Borders with", names.slice(0, NEIGHBOURS_SHOWN).join(", ") + (more > 0 ? ` and ${more} more` : "")));
     }
-    const pins = pinSel ? (part.i ?? []).map((k) => f.i[k]).filter((p) => pinShown(pinSel, { kind: p.kind, pinMap: p.map })) : [];
+    const pins = pinSel ? (part.i ?? []).map((k) => f.i[k]).filter((p) => pinShown(pinSel, { kind: p.kind, pinMap: p.map, region: p.reg })) : [];
     if (pins.length) {
       const ul = el("ul");
       for (const p of pins.slice(0, PINS_SHOWN)) {
