@@ -46,7 +46,7 @@ function paint(): void {
   const root = document.documentElement;
   if (current.mode === "system") root.removeAttribute("data-theme");
   else root.dataset.theme = current.mode;
-  // Gold is what admin.css already declares for both modes; any other seed is set for the mode that shows now.
+  // Gold is what css/tokens.css already declares for both modes; any other seed is set for the mode that shows now.
   setVars(current.seed === DEFAULT_SEED ? null : themeVars(current.seed, isDark()));
   pruneViews();
   views.forEach((v) => v.sync());

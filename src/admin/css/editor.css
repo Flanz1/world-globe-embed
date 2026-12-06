@@ -1,0 +1,398 @@
+/* ── The map editor: its dialog, tool rail, inspector sheet, panels on the map, pins, routes, comments and Help ── */
+/* Help: keyboard shortcuts and what the icons mean. */
+.shortcuts { display: grid; grid-template-columns: minmax(auto, 12em) minmax(0, 1fr); align-items: baseline; gap: 6px 14px; margin: 0; font-size: 14px; }
+.shortcuts dd { margin: 0; }
+.sc-group h3 { margin: 4px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+.sc-group + .sc-group { border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 10px; }
+.sc-notes { margin: 0; display: grid; gap: 8px; font-size: 14px; }
+.sc-notes dt { font-weight: 600; }
+.sc-notes dd { margin: 0; color: var(--md-sys-color-on-surface-variant); }
+kbd { font: 12px ui-monospace, monospace; padding: 1px 6px; border: 1px solid var(--md-sys-color-outline-variant); border-bottom-width: 2px; border-radius: 6px; background: var(--md-sys-color-surface-container-lowest); }
+/* Nearly full screen, so a 16 px radius rather than the 28 px of small dialogs. */
+dialog.editor { width: calc(100vw - 16px); height: calc(100vh - 16px); max-width: none; max-height: none; padding: 0; border: 0; border-radius: 16px; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); overflow: hidden; }
+dialog.editor > .pv-head { padding: 8px 12px 8px 20px; background: var(--md-sys-color-surface-container); }
+dialog.editor > .pv-head .row { flex-wrap: nowrap; }
+dialog.editor[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+/* Canvas first: a slim title bar (name, Undo/Redo, the view group, Save/Close), a tool rail on the left, the map in the middle. */
+.ed-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.ed-title h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-subtitle { flex: 0 1 auto; min-width: 0; font-size: 13px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-head-row { flex: 0 0 auto; align-items: center; gap: 6px; }
+.ed-view-tools { display: flex; align-items: center; gap: 6px; }
+dialog.editor button.ed-hb { display: inline-flex; align-items: center; gap: 6px; background-color: transparent; color: var(--md-sys-color-primary); border-color: var(--md-sys-color-outline); }
+dialog.editor button.ed-hb.plain { border-color: transparent; color: var(--md-sys-color-on-surface-variant); }
+dialog.editor button.ed-hb.icon-only { position: relative; justify-content: center; min-width: 36px; padding: 0; }
+/* Pressed (toggled-on) editor tools: a lighter tint with an inset edge, so they never look like the filled Save button and are not colour-only. */
+dialog.editor button[aria-pressed="true"], .ed-ov-btn.active { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: var(--md-sys-color-outline); }
+/* In the title bar a pressed toggle is a filled primary-container pill (no tick marks anywhere). */
+dialog.editor button.ed-hb[aria-pressed="true"], dialog.editor .ed-ov-btn.active { background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); border-color: transparent; }
+/* The tool rail: icon over a short name; pressed = tonal fill. */
+.ed-rail { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; padding: 8px 4px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; background: var(--md-sys-color-surface-container); }
+dialog.editor .ed-rail button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; min-height: 52px; padding: 4px 0 4px; border: 0; border-radius: 16px; background: none; color: var(--md-sys-color-on-surface-variant); }
+/* M3 rail, as in the admin rail: the whole tool (icon and name) is one pill; the active tool fills it and its name turns bold, so it isn't colour-only. */
+dialog.editor .ed-rail button:hover:not(:disabled) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+dialog.editor .ed-rail button[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+.ed-rail .ed-lbl { font-size: 11px; line-height: 13px; white-space: nowrap; }
+.ed-rail .sep { flex: none; width: 32px; height: 1px; margin: 4px 0; background: var(--md-sys-color-outline-variant); }
+.ed-rail [data-act="comment-tool"] .ed-cm-count { position: absolute; top: 2px; right: 4px; min-width: 14px; height: 14px; margin: 0; padding: 0 3px; font-size: 10px; line-height: 14px; }
+.ed-body { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; }
+.ed-canvas-wrap { position: relative; min-height: 0; overflow: hidden; }
+.ed-canvas { width: 100%; height: 100%; display: block; touch-action: none; background: var(--app-map-bg); }
+.ed-canvas:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -3px; }
+.ed-status { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; font: 12px/1.3 ui-monospace, monospace; color: #e8dcc8; background: rgba(20, 18, 14, .72); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-menu { position: absolute; left: 0; top: 0; background: var(--md-sys-color-surface-container); border: 0; border-radius: 8px; padding: 4px 0; box-shadow: var(--app-shadow); }
+dialog.editor .ed-menu button { display: block; width: 100%; min-height: 36px; text-align: left; background-color: transparent; color: var(--md-sys-color-on-surface); border: 0; border-radius: 0; padding: 0 16px; font-weight: 400; }
+.ed-menu button:focus-visible { outline-offset: -2px; }
+.ed-menu button.danger-item { color: var(--md-sys-color-error); }
+/* Panels floating on the map: surface-container-high, 12 px, shadow. */
+.ed-simplify, .ed-combine { position: absolute; left: 8px; top: 8px; display: grid; gap: 8px; max-width: 340px; padding: 12px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); border: 0; box-shadow: var(--app-shadow); }
+.ed-combine label { display: flex; align-items: center; gap: 6px; }
+.ed-comb-info { margin: 0; }
+/* Compact fields in the side panel and map panels (32 px). */
+dialog.editor input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), dialog.editor select { min-height: 32px; padding: 4px 10px; font-size: 14px; }
+.ed-side label.inline { display: flex; align-items: center; gap: 8px; }
+.ed-side textarea { resize: vertical; }
+.ed-side input[type=color] { width: 44px; height: 32px; padding: 2px; }
+.ed-editing { margin: 0 0 4px; padding: 8px 12px; border-radius: 12px; font-size: 13px; background: var(--app-warn-container); color: var(--app-on-warn-container); border: 0; }
+.ed-editing[hidden] { display: none; }
+.ed-msg { margin: 0; min-height: 1.3em; font-size: 13px; }
+.ed-stats { margin: 0; }
+.ed-colours { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; min-width: 0; }
+.ed-colours > legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
+.ed-colours > button { justify-self: start; }
+/* Layer groups: one card per group, sections separated by a line. */
+.ed-lgroups { display: grid; gap: 8px; }
+.ed-lgroups[hidden] { display: none; }
+.ed-sec-body > .ed-lgroups + .ed-lgroups { padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+/* Legend tab sections: a fold button (arrow, title, count) and the section's own + Group button. */
+.ed-lsec-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+dialog.editor button.ed-lsec-fold { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 8px; background-color: transparent; color: var(--md-sys-color-on-surface-variant); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; text-align: left; }
+.ed-lsec-fold .rfolder-arrow { flex: none; width: 16px; text-align: center; font-size: 13px; letter-spacing: 0; }
+.ed-lsec.closed .rfolder-arrow { transform: rotate(-90deg); }
+.ed-lsec-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-lsec-count { flex: none; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; font-size: 11px; line-height: 18px; letter-spacing: 0; text-transform: none; text-align: center; color: var(--md-sys-color-on-surface); background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
+.ed-lsec-count:empty { display: none; }
+.ed-lsec-head > button.tiny { flex: none; }
+.ed-lsec-body { display: grid; gap: 8px; min-width: 0; padding-bottom: 4px; }
+.ed-lsec-body[hidden] { display: none; }
+.ed-groups-list { display: grid; gap: 8px; }
+.ed-group { display: grid; gap: 8px; padding: 8px; border-radius: 12px; background: var(--md-sys-color-surface-container-low); min-width: 0; }
+.ed-group-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ed-group-head input[type="text"] { flex: 1; min-width: 0; font-weight: 600; }
+.ed-group-head .muted { flex: none; white-space: nowrap; }
+.ed-group-fold { flex: none; display: grid; place-items: center; width: 32px; min-height: 32px; padding: 0; border-color: transparent; }
+.ed-group.closed .rfolder-arrow { transform: rotate(-90deg); }
+.ed-group-body { display: grid; gap: 8px; }
+.ed-group-body[hidden] { display: none; }
+.ed-group-rows { display: grid; gap: 4px; }
+.ed-group-row { display: grid; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 8px; background: var(--md-sys-color-surface-container); min-width: 0; }
+.ed-group-line { display: flex; align-items: center; gap: 6px; min-height: 36px; min-width: 0; }
+.ed-group-more { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 6px; }
+.ed-group-more[hidden] { display: none; }
+.ed-group-row .ed-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-group-row .muted { flex: none; white-space: nowrap; }
+.ed-group-row button { flex: none; min-width: 32px; min-height: 32px; padding: 0 6px; }
+.ed-group-swatch { flex: none; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
+/* In a group card's header: the "Shown when the embed opens" switch and the ⋯ menu. */
+.ed-group-on { flex: none; display: inline-flex; }
+.ed-group-menu { flex: none; display: inline-flex; }
+dialog.editor .ed-group-head button.ed-more { width: 32px; min-width: 32px; padding: 0; font-size: 16px; line-height: 1; }
+.ed-under-fill { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0; padding-top: 4px; min-width: 0; width: 100%; }
+.ed-under-fill > label { display: flex; align-items: center; gap: 8px; margin: 0; flex: 1; min-width: 0; }
+.ed-under-fill input[type="range"] { flex: 1; min-width: 0; }
+.ed-under-fill output { min-width: 3ch; text-align: right; }
+.ed-fill { display: flex; align-items: center; gap: 8px; }
+/* Region tab: Appearance is one grouped block of rows (label left, control right). */
+.ed-appear { display: grid; gap: 6px; min-width: 0; }
+.ed-appear[hidden] { display: none; }
+.ed-appear > .ed-sub { margin: 4px 0 0; }
+.ed-appear > .sw-list { margin: 0; padding: 0 12px; background: var(--md-sys-color-surface-container); }
+.ed-appear label.sw-row.ed-fill { justify-content: flex-start; }
+.ed-appear .ed-fill .sw-text { flex: 0 0 auto; min-width: 72px; }
+.ed-appear .ed-fill input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.ed-appear .ed-fill output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+/* Colour folders: one per colour, each holding its parts' rows. Shift/Ctrl+click picks rows, so no text selection there (inputs still select). */
+.ed-folders { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; user-select: none; -webkit-user-select: none; }
+.ed-folders input[type=text] { user-select: text; -webkit-user-select: text; }
+.ed-folder { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 4px; background: var(--md-sys-color-surface-container-high); border-radius: 12px; padding: 4px 6px; }
+.ed-folder.folded { padding-bottom: 4px; }
+/* One fixed line, never scrolls sideways: fold, colour, name (flexes), + and ⋯. Labels, contested, order and remove sit in the ⋯ line. */
+.ed-folder-head { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.ed-folder-head > * { flex: 0 0 auto; }
+.ed-folder-head input[type=text] { flex: 1 1 0; min-width: 120px; width: 0; font-weight: 600; }
+.ed-folder-head .ed-count, .ed-folder-head .ed-labels-off { white-space: nowrap; }
+.ed-folder:not(.folded) .ed-count { display: none; }
+.ed-folder-head .ed-labels-off[hidden] { display: none; }
+dialog.editor .ed-folder-head button { padding: 0 8px; }
+dialog.editor .ed-folder-head button.ed-plus, dialog.editor .ed-folder-head button.ed-more { width: 32px; min-width: 32px; padding: 0; font-size: 16px; line-height: 1; }
+.ed-folder-more { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 0 0 0 14px; min-width: 0; }
+.ed-folder-more[hidden] { display: none; }
+.ed-fold { width: 28px; padding: 0 !important; }
+.ed-folder-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 4px; padding-left: 14px; border-left: 2px solid var(--md-sys-color-outline-variant); margin-left: 12px; }
+.ed-folder-body[hidden] { display: none; }
+.ed-empty { margin: 2px 0; }
+/* A part row is always one line (selecting it never changes its height): badge, label, state icons. */
+.ed-part-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 36px; padding: 2px 6px; border-radius: 8px; cursor: pointer; }
+.ed-part-state { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 18px; color: var(--md-sys-color-on-surface-variant); }
+.ed-st { display: inline-grid; place-items: center; width: 18px; height: 18px; }
+.ed-st[hidden] { display: none; }
+.ed-st .ed-ic { width: 16px; height: 16px; }
+.ed-part-row.sel .ed-part-state { color: inherit; }
+/* Picked and selected rows: secondary container plus an outline, so not colour alone. */
+.ed-part-row.pick { background: color-mix(in srgb, var(--md-sys-color-secondary-container) 55%, transparent); box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant); }
+.ed-part-row.sel { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); box-shadow: inset 0 0 0 1px var(--md-sys-color-outline); }
+.ed-clashes { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+.ed-part-row input[type=text] { min-width: 0; }
+.ed-part-row:hover, .ed-part-row.hot { background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent); }
+.ed-part-row.hot .ed-badge { outline: 2px solid var(--md-sys-color-primary); outline-offset: 1px; }
+.ed-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, .3); }
+.ed-badge { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 11px/1 system-ui, sans-serif; font-style: normal; box-sizing: border-box; background: rgba(20, 18, 14, .85); color: #fff; border: 2.5px solid; }
+/* The inspector (sheet.ts). Wide: a card floating over the map's right side, tabs on top, folds to an icon strip.
+   Phones and tablets: see the media query below (bottom sheet with the same tabs). */
+.ed-side { position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 4; width: min(400px, calc(100% - 160px)); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; border-radius: 16px; background: var(--md-sys-color-surface-container-low); box-shadow: var(--app-shadow); }
+.ed-sheet-head { display: grid; gap: 8px; padding: 8px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.ed-handle { display: none; }
+/* One header row: the tabs (icon and name) fill it, then Embed code and Fold. */
+.ed-insp-head { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ed-tabs { flex: 1 1 auto; display: flex; gap: 2px; min-width: 0; padding: 4px; margin-right: 4px; border-radius: 20px; background: var(--md-sys-color-surface-container); }
+dialog.editor .ed-tab { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; padding: 0 8px; border-radius: 16px; border-color: transparent; background-color: transparent; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.ed-tab .ed-ic { width: 16px; height: 16px; }
+.ed-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+dialog.editor .ed-tabs[data-count="4"] .ed-tab:not([aria-selected="true"]) { flex: 0 0 auto; padding: 0 10px; }
+.ed-tabs[data-count="4"] .ed-tab:not([aria-selected="true"]) .ed-tab-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+dialog.editor .ed-tab[aria-selected="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 600; }
+.ed-tab-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
+.ed-tab-badge[hidden] { display: none; }
+.ed-side-body { display: grid; grid-auto-rows: max-content; gap: 12px; align-content: start; min-width: 0; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+.ed-side-body > .ed-msg:empty { display: none; }
+.ed-sec[hidden], .ed-tab[hidden], .ed-ib[hidden] { display: none !important; }
+.ed-sec { display: none; min-width: 0; }
+.ed-sec.active { display: grid; }
+.ed-sec-body { display: grid; gap: 10px; min-width: 0; }
+dialog.editor button.ed-ib { display: inline-grid; place-items: center; flex: none; width: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 18px; background-color: transparent; color: var(--md-sys-color-on-surface-variant); }
+dialog.editor button.ed-ib:hover { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+dialog.editor button.ed-ib[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.ed-insp-strip { display: none; }
+/* Folded: just the icon strip, top right. */
+.ed-side[data-folded="true"] { bottom: auto; width: auto; grid-template-rows: none; }
+.ed-side[data-folded="true"] > .ed-sheet-head, .ed-side[data-folded="true"] > .ed-side-body, .ed-side[data-folded="true"] > .ed-sec-heads, .ed-side[data-folded="true"] > .ed-sec-foots { display: none; }
+/* A tab's own toolbar above the scrolling body and its docked bar below it: they stay put. */
+.ed-sec-head[hidden], .ed-sec-foot[hidden] { display: none; }
+.ed-sec-head { padding: 8px 16px 0; }
+.ed-sec-foot { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.ed-parts-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.ed-parts-sum { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-parts-bar > button { flex: none; }
+dialog.editor button.ed-help-btn { width: 28px; min-width: 28px; padding: 0; }
+.ed-help-pop { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--md-sys-color-surface-container); }
+.ed-help-pop[hidden] { display: none; }
+.ed-parts-foot { display: grid; gap: 8px; padding: 8px 16px 10px; min-width: 0; }
+/* The dock: the selected part's colour, four actions and label switch, always in the same place. */
+.ed-dock { display: grid; gap: 6px; min-width: 0; padding: 8px 10px 4px; border-radius: 12px; background: var(--md-sys-color-surface-container); }
+.ed-dock[hidden] { display: none; }
+.ed-dock-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ed-dock-title { flex: 1 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-dock-line select { flex: 0 1 auto; min-width: 0; max-width: 45%; }
+.ed-dock-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+dialog.editor button.ed-dock-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; }
+.ed-dock-btn .ed-ic { width: 16px; height: 16px; }
+.ed-dock label.sw-row { min-height: 36px; }
+.ed-foot-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ed-foot-line > .ed-stats { flex: 1 1 auto; min-width: 0; }
+.ed-foot-line > button { flex: none; }
+.ed-overlaps { max-height: 30vh; overflow: auto; padding: 8px 10px; border-radius: 12px; background: var(--md-sys-color-surface-container); }
+.ed-overlaps[hidden] { display: none; }
+.ed-overlaps > p { margin: 0 0 6px; }
+.ed-side[data-folded="true"] > .ed-insp-strip { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; }
+.ed-insp-strip .sep { width: 28px; height: 1px; margin: 2px 0; background: var(--md-sys-color-outline-variant); }
+/* Inside a section the tab is the heading: no box or legend of its own for these fieldsets. */
+.ed-sec-body > fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ed-sec-body > fieldset > legend { padding: 0; }
+.ed-sec-body > .ed-colours > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ed-sec-body > .ed-overlaps > legend, .ed-sec-body > .ed-lgroups > legend, .ed-sec-body > .ed-pins > legend { margin-bottom: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+/* The minimap: the globe preview as a rounded square over the map's bottom left, so the embed's buttons stay inside it. */
+.ed-mini { position: absolute; left: 12px; bottom: 34px; z-index: 2; width: 148px; height: 148px; }
+.ed-mini.big { width: min(340px, 60vh); height: min(340px, 60vh); }
+.ed-mini-disc { position: absolute; inset: 0; overflow: hidden; border-radius: 16px; background: var(--app-map-bg); box-shadow: 0 4px 16px rgba(0, 0, 0, .4), 0 0 0 3px var(--md-sys-color-surface-container-high); }
+.ed-globe { position: absolute; left: 50%; top: 50%; width: 400px; height: 400px; border: 0; transform: translate(-50%, -50%) scale(var(--mini-k, .4)); background: var(--app-map-bg); }
+.ed-mini { --mini-k: .4; }
+.ed-mini.big { --mini-k: .9; }
+dialog.editor .ed-mini > .ed-ib { position: absolute; right: -2px; top: -2px; width: 32px; min-height: 32px; background-color: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
+/* Centre on region sits beside Bigger globe. */
+dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
+/* Top left of the map: the layer bar, Freehand's option and the Simplify / Combine panels, stacked. */
+.ed-map-tl { position: absolute; left: 12px; top: 12px; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100% - 24px); pointer-events: none; }
+.ed-map-tl > * { pointer-events: auto; }
+.ed-map-tl > .ed-layer-bar, .ed-map-tl > .ed-opt-bar, .ed-map-tl > .ed-simplify, .ed-map-tl > .ed-combine { position: static; }
+/* Other regions opens beside the inspector, not under it. */
+@media (min-width: 861px) {
+  .ed-body:has(> .ed-side:not([data-folded="true"])) .ed-ov-panel { right: 424px; }
+  .ed-body:has(> .ed-side[data-folded="true"]) .ed-ov-panel { right: 76px; }
+}
+.ed-sub { margin: 4px 0 -4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+@media (max-width: 860px) {
+  .ed-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) var(--ed-sheet, 136px); overflow: hidden; }
+  /* The tools run across the top of the bottom sheet, above its tabs, and scroll sideways. */
+  .ed-rail { flex-direction: row; gap: 2px; padding: 0 16px 6px 8px; overflow-x: auto; overflow-y: hidden; background: transparent; touch-action: pan-x; }
+  .ed-rail .sep { width: 1px; height: 32px; margin: 0 4px; }
+  .ed-rail { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  /* The bottom sheet: non-modal, no scrim, a hairline instead of a shadow. Heights: peek / half / full. */
+  .ed-side, .ed-side[data-folded="true"] { position: static; width: auto; display: flex; flex-direction: column; gap: 0; padding: 0; min-height: 0; overflow: hidden; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); border-radius: 28px 28px 0 0; box-shadow: none; background: var(--md-sys-color-surface-container-high); }
+  .ed-side > .ed-sheet-head, .ed-side[data-folded="true"] > .ed-sheet-head { display: block; flex: none; padding: 0; border: 0; touch-action: none; }
+  .ed-side > .ed-side-body, .ed-side[data-folded="true"] > .ed-side-body { display: grid; flex: 1; padding: 4px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .ed-side > .ed-sec-heads, .ed-side > .ed-sec-foots, .ed-side[data-folded="true"] > .ed-sec-heads, .ed-side[data-folded="true"] > .ed-sec-foots { display: block; flex: none; }
+  .ed-sec-head { padding: 0 12px 4px; }
+  .ed-parts-foot { padding: 6px 12px calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
+  /* Peek shows only the handle, the tools and the tabs: the toolbar and the dock wait for half height. */
+  .ed-side[data-snap="peek"] > .ed-sec-heads, .ed-side[data-snap="peek"] > .ed-sec-foots { display: none; }
+  /* The dock keeps to two lines on the sheet: the four actions go icon-only (their names stay as hidden text and the
+     tooltip) and share a line with the label switch. */
+  .ed-dock { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
+  .ed-dock > .ed-dock-line { grid-column: 1 / -1; }
+  .ed-dock-acts { flex-wrap: nowrap; }
+  dialog.editor button.ed-dock-btn { width: 36px; min-width: 36px; justify-content: center; padding: 0; }
+  .ed-dock-btn .ed-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ed-dock label.sw-row { min-width: 0; gap: 8px; }
+  .ed-dock label.sw-row .sw-text { font-size: 13px; }
+  /* The footer line (and its chip, which closes the list) must stay on screen at half height. */
+  .ed-overlaps { max-height: 96px; }
+  .ed-side > .ed-insp-strip, .ed-side[data-folded="true"] > .ed-insp-strip, dialog.editor .ed-insp-head button[data-act="inspector-fold"] { display: none; }
+  .ed-handle { display: grid; place-items: center; position: relative; width: 100%; min-height: 0; height: 24px; padding: 0; border: 0; border-radius: 28px 28px 0 0; background: transparent; }
+  .ed-handle::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 48px; transform: translateY(-50%); }
+  .ed-handle-bar { width: 32px; height: 4px; border-radius: 2px; background: var(--md-sys-color-on-surface-variant); }
+  .ed-handle:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -4px; }
+  .ed-insp-head { padding: 0 8px 8px 12px; }
+  .ed-tabs { overflow-x: auto; touch-action: pan-x; }
+  .ed-mini { left: 8px; bottom: 30px; width: 72px; height: 72px; --mini-k: .2; }
+  .ed-mini.big { width: 200px; height: 200px; --mini-k: .54; }
+  .ed-map-tl { left: 8px; top: 8px; max-width: calc(100% - 16px); }
+}
+@supports (height: 100dvh) { dialog.editor { height: calc(100dvh - 16px); } }
+/* Phones and tablets: the editor fills the screen, so the sheet sits on the bottom edge with nothing showing under it. */
+@media (max-width: 860px) {
+  dialog.editor { width: 100vw; height: 100vh; margin: 0; border-radius: 0; }
+  @supports (height: 100dvh) { dialog.editor { height: 100dvh; } }
+  .ed-side, .ed-side[data-folded="true"] { background: var(--md-sys-color-surface-container-low); }
+}
+.ed-part-row.label-off input[type=text] { opacity: .55; text-decoration: line-through; }
+.ed-switch-line { min-height: 36px; }
+/* Editor: "Other regions" tool (button at the toolbar's right end, panel at the top right of the map) */
+.ed-ov-panel { position: absolute; right: 8px; top: 8px; z-index: 3; display: grid; gap: 6px; width: min(340px, calc(100% - 16px)); max-height: min(70vh, 520px); grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto; padding: 12px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); border: 0; box-shadow: var(--app-shadow); }
+.ed-ov-layers { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.ed-pin-pop, .ed-route-pop, .ed-cm-pop { position: absolute; left: 8px; top: 8px; z-index: 5; width: min(320px, calc(100% - 16px)); max-height: calc(100% - 16px); display: flex; flex-direction: column; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
+.ed-pin-pop[hidden], .ed-route-pop[hidden], .ed-cm-pop[hidden] { display: none; }
+.ed-pin-form { display: flex; flex-direction: column; min-height: 0; max-height: inherit; }
+.ed-pin-head { padding: 12px 12px 0; }
+.ed-pin-body { display: grid; gap: 8px; padding: 8px 12px; overflow: auto; min-height: 0; }
+.ed-pin-body label:where(:not(.sw-row)) { display: grid; gap: 2px; }
+.ed-pin-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.ed-pin-foot .grow { flex: 1; }
+.ed-pin-kindfield { display: grid; gap: 2px; }
+.ed-pin-color { display: flex; align-items: center; gap: 10px; }
+.ed-pin-body .ed-pin-color label.sw-row { display: flex; flex: 1 1 auto; min-width: 0; }
+/* The editor's Pins section: this map's own pins, a search, and Select for moving or deleting several. */
+.ed-pins { display: grid; gap: 8px; }
+.ed-pins-tools { flex-wrap: nowrap; }
+.ed-pins-tools input[type="search"] { flex: 1 1 auto; min-width: 0; }
+.ed-pins-tools button { flex: 0 0 auto; }
+.ed-pins-bulk { display: grid; gap: 6px; }
+.ed-pins-bulk .row { flex-wrap: nowrap; overflow-x: auto; }
+.ed-pins-bulk button { flex: 0 0 auto; white-space: nowrap; }
+.ed-pins-list { display: grid; gap: 4px; }
+.ed-pins-list .pn-row { width: 100%; }
+.ed-pin-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.ed-pin-kinds .ed-kind { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 36px; min-width: 36px; min-height: 36px; padding: 0; box-shadow: inset 0 -3px 0 var(--kind); }
+@media (pointer: coarse) { .ed-pin-kinds .ed-kind { position: relative; } .ed-pin-kinds .ed-kind::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); } }
+.ed-pin-kinds .ed-kind[aria-checked="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border: 2px solid var(--md-sys-color-outline); }
+@media (max-width: 600px) { .ed-pin-pop, .ed-route-pop, .ed-cm-pop { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 70vh; border-radius: 16px 16px 0 0; z-index: 20; } }
+.ed-pin-tip { position: absolute; z-index: 4; pointer-events: none; padding: 4px 8px; border-radius: 8px; font-size: 12px; white-space: nowrap; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-outline-variant); box-shadow: var(--app-shadow); }
+.ed-pin-tip[hidden] { display: none; }
+.ed-ov-panel[hidden] { display: none; }
+.ed-layer-bar { position: absolute; right: 8px; top: 8px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); border: 0; box-shadow: var(--app-shadow); }
+.ed-layer-bar[hidden] { display: none; }
+/* Other regions and the Layer order bar both sit at the top of the map: while the bar shows, the panel opens below it. */
+/* (editor.ts placeOverlayPanel sets its top and max-height; it scrolls when the map is short.) */
+.ed-canvas-wrap:has(.ed-layer-bar:not([hidden])) > .ed-ov-panel { overflow-y: auto; }
+/* The Region tab's "Slot · map" line: only where the title bar's subtitle (the same words) is hidden. */
+@media (min-width: 1101px) { .ed-slot-line { display: none; } }
+.ed-opt-bar { position: absolute; left: 8px; top: 8px; z-index: 3; display: flex; padding: 4px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
+.ed-opt-bar[hidden] { display: none; }
+.ed-opt-bar label.sw-row { padding: 0 8px; gap: 12px; }
+.ed-layer-name { font-size: 12px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.ed-ov-panel .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-ov-panel select { flex: 1 1 90px; min-width: 0; }
+.ed-ov-list { overflow: auto; display: grid; align-content: start; gap: 2px; }
+.ed-ov-row { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; cursor: pointer; }
+.ed-ov-name { font-weight: 600; }
+.ed-ov-info { margin: 0; }
+/* Editor: several regions edited together */
+.ed-folder-more .ed-src { font-size: 11px; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-live-note { margin: 0; }
+.ed-draft { display: grid; gap: 6px; padding: 10px 12px; border: 0; border-radius: 12px; font-size: 13px; background: var(--md-sys-color-surface-container-high); }
+.ed-draft[hidden] { display: none; }
+/* Pin rows (the editor's Pins list). */
+.pn-row { display: flex; align-items: center; gap: 8px; min-height: 36px; text-align: left; background-color: transparent; color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; padding: 4px 12px 4px 8px; font-weight: 400; }
+.pn-row.on { border-color: var(--md-sys-color-outline); background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.pn-row .pn-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-sw { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; }
+.ed-fold-all { margin: 6px 0; }
+dialog.editor button.icon { width: 32px; padding: 0; }
+/* Editor icons (icons.ts): rail tools show a short name under the icon; title-bar toggles are icon-only below 1100 px (aria-label + tooltip). */
+.ed-ic { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.shortcuts kbd { white-space: normal; }
+dialog.help-dlg { width: min(640px, calc(100vw - 32px)); }
+.sc-icons { display: grid; grid-template-columns: minmax(auto, 14em) minmax(0, 1fr); gap: 6px 12px; align-items: center; margin: 0; }
+.sc-icons dt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: 500; }
+.sc-icons dd { overflow-wrap: anywhere; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
+.sc-icons dd { margin: 0; }
+@media (max-width: 560px) { .sc-icons { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } .sc-icons dd { margin-bottom: 8px; } .sc-icons dd:empty { display: none; } }
+/* A gap or sliver the Health tab opened the editor on: what it is, Snap to neighbour, Hide marker (top left of the map). */
+.ed-spot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px 6px 12px; max-width: 100%; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
+.ed-map-tl > .ed-spot-bar { position: static; }
+.ed-spot-text { font-size: 13px; color: var(--md-sys-color-on-surface); overflow-wrap: anywhere; }
+.ed-spot-act { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Reviewer comments (the editor's Comment tool): numbered markers over the map; the popover is the Pin tool's. */
+.ed-cm-markers { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.ed-cm-mark { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; min-height: 0; display: grid; place-items: center; border-radius: 50% 50% 50% 4px; border: 2px solid var(--md-sys-color-surface); background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); font-size: 12px; font-weight: 600; box-shadow: var(--app-shadow); pointer-events: auto; cursor: pointer; }
+.ed-cm-mark[hidden] { display: none; }
+.ed-cm-mark[aria-pressed="true"] { outline: 2px solid var(--md-sys-color-on-surface); outline-offset: 2px; }
+.ed-cm-mark.resolved { opacity: .6; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.ed-cm-mark.new { pointer-events: none; background: var(--md-sys-color-secondary); color: var(--md-sys-color-on-secondary); }
+.ed-cm-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ed-cm-pop textarea { width: 100%; resize: vertical; }
+.ed-cm-count { display: inline-block; min-width: 16px; height: 16px; margin-left: 6px; padding: 0 4px; border-radius: 8px; font-size: 11px; line-height: 16px; text-align: center; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.ed-cm-count[hidden] { display: none; }
+/* Narrower screens: Snap and Other regions become icon-only; the label stays as visually hidden text, so they keep their names. */
+@media (max-width: 1100px) {
+  .ed-subtitle { display: none; }
+  .ed-view-tools [data-act="snap"] .ed-lbl, .ed-view-tools [data-act="coast"] .ed-lbl, .ed-view-tools [data-act="grid"] .ed-lbl, .ed-view-tools .ed-ov-btn .ed-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  dialog.editor .ed-view-tools [data-act="snap"], dialog.editor .ed-view-tools [data-act="coast"], dialog.editor .ed-view-tools [data-act="grid"], dialog.editor .ed-view-tools .ed-ov-btn { position: relative; justify-content: center; min-width: 36px; padding: 0; }
+}
+/* Phones: the title bar keeps Undo, Redo, Save and Close; the view group floats over the top right of the map. */
+@media (max-width: 600px) {
+  dialog.editor > .pv-head { padding-left: 16px; gap: 6px; }
+  dialog.editor > .pv-head h2 { font-size: 18px; }
+  .ed-subtitle, .ed-head-sep { display: none; }
+  .ed-title-verb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ed-head-row { gap: 2px; }
+  .ed-view-tools.floating { position: absolute; right: 8px; top: 8px; z-index: 3; flex-direction: column; gap: 4px; padding: 4px; border-radius: 16px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
+  dialog.editor .ed-view-tools.floating .ed-hb { min-width: 40px; min-height: 40px; border-color: transparent; color: var(--md-sys-color-on-surface); }
+  dialog.editor .ed-view-tools.floating .ed-hb[aria-pressed="true"], dialog.editor .ed-view-tools.floating .ed-ov-btn.active { background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+  .ed-map-tl { max-width: calc(100% - 72px); }
+  .ed-ov-panel { right: 64px; width: calc(100% - 72px); }
+}
+/* Pins: a row you can tick (checkbox beside the row) */
+.pn-item { display: flex; align-items: center; gap: 4px; }
+.pn-item > .pn-row { flex: 1 1 auto; min-width: 0; }
+.pn-item.selected > .pn-row { border-color: var(--md-sys-color-primary); background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.pn-sel { width: 40px; height: 40px; display: grid; place-items: center; flex: 0 0 auto; cursor: pointer; }
+/* Legend names: the pin kinds' own words for the embed legend (region editor). */
+dialog.legend-dlg .lg-row { display: flex; align-items: center; gap: 10px; }
+dialog.legend-dlg .lg-row input { flex: 1; min-width: 0; }
+dialog.legend-dlg .lg-icon { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; }
+dialog.legend-dlg .dlg-body { max-height: min(60vh, 520px); overflow: auto; }
+dialog.legend-dlg .dlg-foot .grow { flex: 1 1 auto; }
+@media (max-width: 560px) {
+  dialog.legend-dlg { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0; }
+}
+dialog.legend-dlg::backdrop { background: rgba(0, 0, 0, .45); }

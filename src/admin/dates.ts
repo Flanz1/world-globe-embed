@@ -1,7 +1,7 @@
 /**
  * Years on the admin page (see src/shared/timeline.ts): the From / To fields of a region (editor side panel) and a
  * pin (Pins tab form), and the slot's Timeline settings in the Base maps & slots preview dialog. Only existing classes are
- * used, so admin.css stays untouched.
+ * used, so the stylesheets stay untouched.
  */
 import { checkDates, checkTimeline, isYear, TIMELINE_LABEL_MAX, type Dated, type SlotTimeline } from "../shared/timeline.ts";
 import { h, switchRow } from "./dom.ts";

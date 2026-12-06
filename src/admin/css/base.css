@@ -1,0 +1,174 @@
+/* Shared components: page basics, cards, buttons, text fields, menus, badges, dialogs, switches and the touch rules.
+   Loaded after tokens.css and before every area file, so an area's own rules win over these at equal specificity. */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); font: 15px/1.45 system-ui, sans-serif; }
+#main[hidden], [hidden] { display: none !important; }
+/* Cards: filled, on a surface container instead of a border. */
+.card { background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant); border-radius: 16px; padding: 16px; }
+.card h2 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+.muted { color: var(--md-sys-color-on-surface-variant); }
+.error { color: var(--md-sys-color-error); }
+.ok { color: var(--app-ok); }
+a { color: var(--md-sys-color-primary); }
+:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+/* ── Buttons (M3, our own CSS) ──
+   Filled (default <button>): the one main action of a view. Tonal (.tonal): Edit-type actions. Outlined (.ghost): the
+   default for everything else. Text (.text): low-emphasis (More…, Recently deleted…). Danger: .ghost.danger (error
+   text), .danger filled only in a confirm dialog. Pills, 40 px; 32 px in compact rows (see below). */
+button { font: inherit; font-size: 14px; font-weight: 500; line-height: 20px; min-height: 40px; padding: 0 20px; border-radius: 999px; border: 1px solid transparent; background-color: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); cursor: pointer; }
+button:hover:not(:disabled) { background-image: var(--app-hover); }
+button:focus-visible:not(:disabled), button:active:not(:disabled) { background-image: var(--app-press); }
+button.tonal { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
+button.ghost { background-color: transparent; color: var(--md-sys-color-primary); border-color: var(--md-sys-color-outline); }
+button.ghost.tonal { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
+button.text, button.ghost.text { background-color: transparent; color: var(--md-sys-color-primary); border-color: transparent; padding-left: 12px; padding-right: 12px; }
+button.danger { background-color: var(--md-sys-color-error); border-color: transparent; color: var(--md-sys-color-on-error); }
+button.ghost.danger { background-color: transparent; color: var(--md-sys-color-error); border-color: var(--md-sys-color-outline); }
+button:disabled { cursor: default; background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); color: color-mix(in srgb, var(--md-sys-color-on-surface) 50%, transparent); border-color: transparent; }
+button.ghost:disabled, button.text:disabled { background-color: transparent; border-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent); }
+button.text:disabled { border-color: transparent; }
+/* Segmented buttons and pressed toggles: secondary container plus a tick, never the primary fill. */
+.seg { display: inline-flex; gap: 0; }
+.seg button { min-height: 40px; padding: 0 16px; border-radius: 0; background-color: transparent; color: var(--md-sys-color-on-surface); border-color: var(--md-sys-color-outline); }
+.seg button + button { margin-left: -1px; }
+.seg button:first-child { border-radius: 20px 0 0 20px; }
+.seg button:last-child { border-radius: 0 20px 20px 0; }
+.seg button[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.seg button[aria-pressed="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 6px -3px -4px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
+/* Compact buttons (32 px): card rows, folder heads, list rows, the editor. */
+.slot .actions button, .map button, .rcard .actions button, .rfolder-head .actions button, .urow button, .sug-row button, dialog.editor button { min-height: 32px; padding: 0 12px; font-size: 13px; line-height: 18px; }
+button.tiny { min-height: 28px; padding: 0 10px; font-size: 12px; line-height: 16px; }
+/* ── Text fields: outlined, 8 px radius ── */
+input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea { font: inherit; min-height: 40px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--md-sys-color-outline); background: transparent; color: var(--md-sys-color-on-surface); max-width: 100%; }
+select { padding-right: 8px; }
+select option { background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); }
+input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]):hover, select:hover, textarea:hover { border-color: var(--md-sys-color-on-surface); }
+input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]):focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--md-sys-color-primary); outline: 1px solid var(--md-sys-color-primary); outline-offset: 0; }
+input[type=file] { font: inherit; font-size: 14px; max-width: 100%; }
+input[type=file]::file-selector-button { font: inherit; font-weight: 500; min-height: 36px; margin-right: 10px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--md-sys-color-outline); background: transparent; color: var(--md-sys-color-primary); cursor: pointer; }
+input[type=color] { min-height: 0; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; background: transparent; padding: 2px; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
+form.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 8px; }
+code { font-size: 12px; }
+details summary { cursor: pointer; color: var(--md-sys-color-primary); font-weight: 500; }
+label.check { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+label.check input { margin: 0; }
+.small { font-size: 12px; margin: 0; }
+.tabpanel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.grow { flex: 1 1 200px; }
+.empty { padding: 16px; border: 1px dashed var(--md-sys-color-outline); border-radius: 12px; margin-top: 10px; }
+.empty p { margin-top: 0; }
+/* Menus: M3 menu on surface-container, 40 px items. */
+.rmenu { position: fixed; inset: auto; margin: 0; min-width: 180px; padding: 4px 0; border: 0; border-radius: 8px; background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
+.rmenu:popover-open { display: flex; flex-direction: column; gap: 0; }
+.rmenu button { width: 100%; min-height: 40px; text-align: left; border: 0; border-radius: 0; padding: 0 16px; font-size: 14px; font-weight: 400; color: var(--md-sys-color-on-surface); }
+.rmenu button:focus-visible { outline-offset: -2px; }
+.rmenu button.danger { margin-top: 9px; position: relative; color: var(--md-sys-color-error); }
+.rmenu button.danger::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(0, 0, 0, .3); }
+/* Badges: small M3 chips (outlined, 8 px). Warn and error ones keep a coloured outline and their text. */
+.badge { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 8px; font-size: 12px; line-height: 20px; font-weight: 500; border: 1px solid var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant); }
+.badge.warn { color: var(--app-warn); border-color: currentColor; }
+.badge.error { color: var(--md-sys-color-error); border-color: currentColor; }
+.badge.rcreator { font-weight: 500; }
+/* ── Small dialogs ── */
+/* Dialogs: 28 px radius on surface-container-high (M3). */
+dialog.small-dlg { width: min(560px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 28px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
+dialog.small-dlg::backdrop, dialog.editor::backdrop { background: rgba(0, 0, 0, .45); }
+.dlg-body { padding: 4px 24px 16px; display: grid; gap: 12px; }
+.dlg-foot { padding: 12px 24px 20px; border-top: 1px solid var(--md-sys-color-outline-variant); display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.dlg-foot:empty { display: none; }
+.code { width: 100%; font: 12px/1.4 ui-monospace, monospace; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--md-sys-color-outline); background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface); resize: vertical; }
+.embed-opts { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.embed-opts fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 10px; align-items: center; }
+.embed-opts legend { font-size: 13px; color: var(--md-sys-color-on-surface-variant); float: left; margin-right: 6px; }
+.embed-opts input[type=number] { width: 6em; }
+/* Modal dialogs (editor, preview, small dialogs): lock the page behind them and keep wheel scrolling inside the panel under the cursor. */
+html:has(dialog[open]) { overflow: hidden; }
+dialog[open], dialog[open] * { overscroll-behavior: contain; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.warn { color: var(--app-warn); }
+button.link { background: none; border: 0; border-radius: 4px; min-height: 0; padding: 0; font: inherit; color: var(--md-sys-color-primary); text-decoration: underline; cursor: pointer; }
+/* Touch: keep the 28-32 px look, but give every small button a 44 px hit area (an invisible ::after centred on the
+   button). The editor toolbar buttons get 40 px for real. Fine pointers (mouse) are untouched. */
+@media (pointer: coarse) {
+  .slot .actions button, .map button, .rcard .actions button, .rfolder-head .actions button,
+  .urow button, .sug-row button, dialog.editor button, button.tiny, .rcard .rpin-btn, .theme-seg button,
+  .ed-folder-head button { position: relative; }
+  .slot .actions button::after, .map button::after, .rcard .actions button::after, .rfolder-head .actions button::after,
+  .urow button::after, .sug-row button::after,
+  dialog.editor button::after, button.tiny::after, .rcard .rpin-btn::after, .theme-seg button::after,
+  .ed-folder-head button::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  dialog.editor .pv-head .ed-hb { min-height: 40px; }
+  dialog.editor .ed-hb::after { height: 44px; }
+}
+/* ── Maps, Users, Health: card heads with the card's main button on the right, counts beside titles. ── */
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-head h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.card-head > button { flex: 0 0 auto; min-height: 36px; }
+.card-head + p { margin-top: 8px; }
+.dlg-form { display: grid; gap: 12px; }
+.dlg-form > p { margin: 0; }
+.dlg-form label { display: grid; gap: 4px; }
+.dlg-form input, .dlg-form select, .dlg-form progress { width: 100%; min-width: 0; }
+.dlg-form .form-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin: 4px -24px -16px; padding: 12px 24px 20px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+/* ── Switches (Material You): a real checkbox with role=switch. Switch = applies right away; a plain checkbox stays for
+   picking items for a later button (bulk select, Combine, warp list, Rename). No tick marks: on = filled colour. ── */
+.md-switch { appearance: none; -webkit-appearance: none; position: relative; flex: 0 0 auto; box-sizing: border-box; width: 52px; height: 32px; margin: 0; padding: 0; border-radius: 16px; border: 2px solid var(--md-sys-color-outline); background: var(--md-sys-color-surface-container-highest); cursor: pointer; vertical-align: middle; transition: background-color .15s, border-color .15s; }
+.md-switch::before { content: ""; position: absolute; top: 50%; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--md-sys-color-outline); transform: translateY(-50%); transition: left .15s, width .15s, height .15s, background-color .15s; }
+.md-switch:checked { background: var(--md-sys-color-primary); border-color: var(--md-sys-color-primary); }
+.md-switch:checked::before { left: 22px; width: 24px; height: 24px; background: var(--md-sys-color-on-primary); }
+.md-switch:hover:not(:disabled)::before { box-shadow: 0 0 0 8px color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+.md-switch:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.md-switch:disabled { opacity: .38; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .md-switch, .md-switch::before { transition: none; } }
+.sw-ctl { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+/* The On/Off word is drawn by CSS, only on standalone switches (the switch role announces the state). */
+.sw-state { display: none; font-size: 14px; font-weight: 600; min-width: 26px; color: var(--md-sys-color-on-surface); }
+.sw-ctl.word .sw-state { display: inline; }
+.md-switch:checked + .sw-state::before { content: "On"; }
+.md-switch:not(:checked) + .sw-state::before { content: "Off"; }
+/* A row: label (and muted help) on the left, switch on the right. */
+label.sw-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 0; font-size: 14px; color: var(--md-sys-color-on-surface); cursor: pointer; box-sizing: border-box; }
+.sw-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sw-help { font-size: 12px; line-height: 1.35; color: var(--md-sys-color-on-surface-variant); }
+.sw-list { display: flex; flex-direction: column; background: var(--md-sys-color-surface-container-low); border-radius: 12px; padding: 4px 16px; margin: 8px 0; }
+.sw-list > label.sw-row + label.sw-row { border-top: 1px solid var(--md-sys-color-outline-variant); }
+label.sw-row[hidden] { display: none; }
+label.sw-row.single { max-width: 440px; }
+/* A button that opens a popup of switches, with a count chip and a chevron. */
+.sw-dd { display: inline-flex; align-items: center; gap: 8px; }
+.sw-chev { display: inline-block; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); flex: none; }
+.sw-dd[aria-expanded="true"] .sw-chev { transform: translateY(2px) rotate(225deg); }
+.sw-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); font-size: 11px; font-weight: 700; }
+.sw-menu { position: fixed; z-index: 70; min-width: 280px; max-width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); border-radius: 12px; padding: 8px 0; box-shadow: var(--app-shadow); text-align: left; }
+.sw-menu .sw-menu-title { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); padding: 6px 16px 4px; margin: 0; }
+.sw-menu label.sw-row { padding: 6px 16px; min-height: 48px; }
+.sw-menu label.sw-row:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+.sw-scrim { position: fixed; inset: 0; z-index: 69; background: rgba(0, 0, 0, .32); }
+@media (max-width: 599px) {
+  .sw-menu.sheet { left: 0 !important; right: 0; bottom: 0; top: auto !important; max-width: none; min-width: 0; max-height: 80vh; border-radius: 28px 28px 0 0; padding: 8px 0 24px; background: var(--md-sys-color-surface-container-low); }
+  .sw-menu.sheet label.sw-row { min-height: 56px; }
+  .sw-grab { width: 32px; height: 4px; border-radius: 2px; background: var(--md-sys-color-on-surface-variant); opacity: .4; margin: 4px auto 8px; }
+  .sw-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 8px; }
+  .sw-sheet-head h3 { margin: 0; font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
+}
+@media (pointer: coarse) { label.sw-row { min-height: 48px; } }
+/* ── Not live yet and embed usage (src/admin/live.ts, usage.ts) ── */
+.badge.notlive { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); border-color: transparent; }
+.badge.notlive::before { content: "\25CC\00a0"; }
+.usage { margin: 4px 0; }
+.usage > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 24px; border-radius: 8px; }
+.usage > summary::-webkit-details-marker { display: none; }
+.usage > summary .badge { margin-left: 0; }
+.usage > summary .badge::after { content: "\00a0\25BE"; }
+.usage[open] > summary .badge::after { content: "\00a0\25B4"; }
+.usage-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 200px; overflow: auto; }
+.usage-list a { overflow-wrap: anywhere; }
+.usage-age { margin: 6px 0 0; }
+.usage-warning .usage-warn-list { list-style: disc; padding-left: 18px; margin: 8px 0 4px; max-height: 160px; }
+@media (pointer: coarse) { .usage > summary { min-height: 44px; } }
