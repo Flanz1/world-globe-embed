@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { THEME_CSS, contrastRatio, onColour, parseColour, parseTheme, parseThemeMessage, themeParams, themeVars } from "../src/shared/embed-theme.ts";
 import { CRITICAL_CSS } from "../src/shared/page.ts";
+import { LEGEND_CSS } from "../src/viewer/region-ui.ts";
 import { defaultEmbedOptions, regionEmbedUrl } from "../src/shared/embed.ts";
 
 describe("embed theme", () => {
@@ -58,7 +59,7 @@ describe("embed theme", () => {
     const panels = (css: string, sel: string[]) => css.split("}").filter((r) => sel.some((s) => r.includes(s)));
     const card = readFileSync(new URL("../src/viewer/region-card.ts", import.meta.url), "utf8");
     const ruler = readFileSync(new URL("../src/viewer/ruler.ts", import.meta.url), "utf8");
-    for (const rule of [...panels(CRITICAL_CSS, ["#ui", ".rkey", ".rlayers", ".rgroup", "#hint", ".rnote"]), ...panels(card, [".wfact "]), ...panels(ruler, [".rl{", ".rl button"])])
+    for (const rule of [...panels(CRITICAL_CSS, ["#ui", ".rkey", ".rlayers", ".rgroup", "#hint", ".rnote"]), ...panels(LEGEND_CSS, [".rkey"]), ...panels(card, [".wfact "]), ...panels(ruler, [".rl{", ".rl button"])])
       expect(rule).not.toMatch(/#[0-9a-f]{6}\b|rgba\(/i);
   });
 

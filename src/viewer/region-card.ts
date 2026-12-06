@@ -11,6 +11,8 @@ import { sphereAreaKm2, validRadius } from "../shared/measure.ts";
 import { pinIcon } from "../shared/pin-icons.ts";
 import { kindInfo, parsePinsParam, pinShown } from "../shared/pins.ts";
 import { REGION_ID, type RegionData } from "../shared/region.ts";
+import { SHEET_QUERY } from "../shared/compact.ts";
+import { watchQuery } from "./compact.ts";
 
 export interface RegionCardHost {
   canvas: HTMLCanvasElement;
@@ -24,11 +26,13 @@ export interface RegionCardHost {
 }
 
 const CSS = `
-.wfact{position:absolute;left:8px;bottom:8px;z-index:3;box-sizing:border-box;width:min(300px,calc(100% - 16px));max-height:60%;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--wge-solid);color:var(--wge-on);font:13px/1.4 system-ui,sans-serif;pointer-events:auto}
+.wfact{position:absolute;left:8px;bottom:max(8px,calc(var(--wge-tl,0px) + 8px));z-index:3;box-sizing:border-box;width:min(300px,calc(100% - 16px));max-height:60%;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--wge-solid);color:var(--wge-on);font:13px/1.4 system-ui,sans-serif;pointer-events:auto}
 .wfact[hidden]{display:none}
-/* On phones the corner buttons are a tall column at the right: the card takes the width left of it. */
-@media (max-width:420px){.wfact{width:calc(100% - 68px)}}
-@media (max-width:420px) and (pointer:coarse){.wfact{width:calc(100% - 84px)}}
+/* On phones (480 px or less) the card is a sheet from the bottom edge, as wide as what is left of the corner buttons' column. */
+@media ${SHEET_QUERY}{.wfact{left:0;bottom:0;width:calc(100% - 52px);max-height:55%;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));border-radius:16px 16px 0 0;animation:wf-up .18s ease-out}}
+@media ${SHEET_QUERY} and (pointer:coarse){.wfact{width:calc(100% - 68px)}.wfact h3{margin-right:46px}}
+@keyframes wf-up{from{transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.wfact{animation:none}}
 .wfact h3{margin:0 34px 2px 0;font:700 14px/1.3 system-ui,sans-serif;overflow-wrap:anywhere}
 .wfact .sub,.wfact .muted{margin:0 0 6px;font-size:12px;color:var(--wge-muted)}
 .wfact dl{margin:6px 0 0;display:grid;gap:6px;border-top:1px solid var(--wge-accent);padding-top:6px}
@@ -248,6 +252,16 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !card.hidden) close();
   });
+  // As a sheet (phones) a tap anywhere outside it closes it too. Taps on the map are handled above: they pick another part or close it.
+  const sheet = watchQuery(SHEET_QUERY);
+  document.addEventListener(
+    "click",
+    (e) => {
+      const t = e.target;
+      if (!card.hidden && sheet.matches && t instanceof Node && !card.contains(t) && t !== host.canvas) close();
+    },
+    true,
+  );
   host.stage.addEventListener(
     "click",
     (e) => {

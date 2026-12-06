@@ -5,6 +5,8 @@
 import type { Position } from "../shared/geo.ts";
 import { mergeRegions, type LabelPoint, type LegendEntry, type RegionData } from "../shared/region.ts";
 import { legendRowsFor } from "../shared/region-paint.ts";
+import { COMPACT_QUERY } from "../shared/compact.ts";
+import { dismissable, watchQuery } from "./compact.ts";
 import { leftStack } from "./stack.ts";
 import { activeAt, hasDates } from "../shared/timeline.ts";
 import { currentYear } from "./timeline.ts";
@@ -191,8 +193,28 @@ export function mergeRows(rows: readonly LegendEntry[]): LegendEntry[] {
 }
 
 /**
+ * The legend's chip and panel (the legend's base look is in shared/page.ts). The rows sit in `.rkey-body`: in the flow of
+ * the legend at normal sizes, the panel under the chip on a small embed (COMPACT_QUERY), where the header is the chip.
+ */
+export const LEGEND_CSS = `
+.rkey{--ch:36px}.rkey-body{display:contents}.rkey-body[hidden]{display:none}@media (pointer:coarse){.rkey{--ch:44px}}
+@media ${COMPACT_QUERY}{.rkey{overflow:visible;max-height:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-size:14px}.rkey-head{display:flex;align-items:center;gap:6px;width:auto;max-width:100%;min-height:var(--ch);padding:0 12px;border-radius:calc(var(--ch) / 2);background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);font-size:14px}.rkey-t{min-width:0;overflow:hidden;text-overflow:ellipsis}.rkey-head::before{content:"▾";content:"▾" / "";order:2;flex:none;opacity:.7}.rkey-head[aria-expanded=false]::before{content:"▸";content:"▸" / ""}.rkey-head[aria-expanded]::after{content:"· " attr(data-n);order:1;flex:none;margin-left:0;opacity:1}.rkey-body{display:block;position:absolute;left:0;top:calc(100% + 6px);z-index:1;box-sizing:border-box;width:max-content;min-width:min(200px,calc(100vw - 80px));max-width:calc(100vw - 16px - max(60px,var(--wge-ins,0px)));max-height:calc(70vh - var(--ch) - 14px);max-height:calc(70dvh - var(--ch) - 14px);overflow:auto;overscroll-behavior:contain;padding-top:6px;border-radius:10px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);box-shadow:0 0 0 1px var(--wge-line)}.rkey-body:focus-visible{outline:2px solid var(--wge-accent);outline-offset:-2px}}
+`.replace(/\n/g, "");
+
+let legendStyled = false;
+function styleLegend(): void {
+  if (legendStyled) return;
+  legendStyled = true;
+  const style = document.createElement("style");
+  style.textContent = LEGEND_CSS;
+  document.head.append(style);
+}
+
+/**
  * The region's legend: a colour swatch and a label per entry in the left-edge stack (.rstack), folded and
  * unfolded with its header button. Labels are set with textContent; colours are validated #rgb/#rrggbb before they get here.
+ * On a small embed (compact.ts) the header is a chip (title and row count) and the rows open as a panel over the map,
+ * which a press outside, Escape or the chip closes; focus moves into the panel and back.
  */
 export function makeLegend(stage: HTMLElement): {
   set(entries: readonly LegendEntry[], title: string, contested?: boolean): void;
@@ -201,39 +223,79 @@ export function makeLegend(stage: HTMLElement): {
    * underneath (folded away while it is off).
    */
   layers(sections: readonly LegendSection[], hidden: ReadonlySet<string>, onToggle: (ids: string[], show: boolean) => void): void;
+  /** `cb` runs whenever the open panel's size changes (the viewers lay the map labels out again, clear of it). */
+  onLayout(cb: () => void): void;
 } {
+  styleLegend();
   const box = document.createElement("div");
   box.className = "rkey";
   box.hidden = true;
   const head = document.createElement("button");
   head.type = "button";
   head.className = "rkey-head";
+  head.id = "rkey-head";
   head.setAttribute("aria-expanded", "true");
+  const titleEl = document.createElement("span");
+  titleEl.className = "rkey-t";
+  head.append(titleEl);
+  // The rows (and layer switches): in the flow of the legend, or the panel under the chip on a small embed.
+  const body = document.createElement("div");
+  body.className = "rkey-body";
+  body.setAttribute("role", "group");
+  body.setAttribute("aria-labelledby", head.id);
+  body.tabIndex = -1;
   const list = document.createElement("ul");
   list.id = "rkey-list";
-  head.setAttribute("aria-controls", list.id);
+  body.id = "rkey-body";
+  head.setAttribute("aria-controls", body.id);
   const layerBox = document.createElement("div");
   layerBox.className = "rlayers";
   layerBox.hidden = true;
-  box.append(head, list, layerBox);
+  body.append(list, layerBox);
+  box.append(head, body);
   leftStack(stage).append(box);
   let count = 0;
-  // Short embeds (the 360x240 Obsidian size) start folded so the legend doesn't cover the map.
-  let open = innerHeight >= 300;
+  const compact = watchQuery(COMPACT_QUERY, (c) => {
+    // The embed was resized across the threshold: start over the way a fresh page would.
+    open = !c;
+    apply();
+  });
+  // Small embeds (the 360x240 Obsidian size, a phone) start folded so the legend doesn't cover the map.
+  let open = !compact.matches;
   const apply = () => {
     head.setAttribute("aria-expanded", String(open));
     head.title = open ? "Hide legend" : "Show legend";
+    body.hidden = !open;
     list.hidden = !open;
     layerBox.hidden = !open || !layerBox.childElementCount;
+  };
+  /** The chip's row count: colour rows, layer switches and their colour rows. */
+  const refreshCount = () => {
+    head.dataset.n = String(list.childElementCount + layerBox.querySelectorAll(".rgroup-head, .rgroup-keys li").length);
   };
   head.addEventListener("click", () => {
     open = !open;
     apply();
+    // On a small embed the panel takes the focus; the chip itself is where it goes back to (it has it already).
+    if (open && compact.matches) body.focus({ preventScroll: true });
   });
+  dismissable(box, () => open && compact.matches, (why) => {
+    const inside = box.contains(document.activeElement);
+    open = false;
+    apply();
+    if (why === "escape" || inside) head.focus({ preventScroll: true });
+  });
+  const layoutWatchers: (() => void)[] = [];
+  let seen: ResizeObserver | null = null;
   // Clicks and drags on the legend shouldn't reach the viewer under it.
   for (const t of ["pointerdown", "wheel"] as const) box.addEventListener(t, (e) => e.stopPropagation());
   apply();
   return {
+    onLayout(cb) {
+      layoutWatchers.push(cb);
+      seen ??= new ResizeObserver(() => layoutWatchers.forEach((f) => f()));
+      seen.observe(body);
+    },
     layers(sections, hidden, onToggle) {
       const blocks = sections.map((sec) => {
         const block = document.createElement("div");
@@ -270,10 +332,11 @@ export function makeLegend(stage: HTMLElement): {
       });
       layerBox.replaceChildren(...blocks);
       apply();
+      refreshCount();
       box.hidden = !count && !blocks.length;
     },
     set(entries, title, contested = false) {
-      head.textContent = title || "Legend";
+      titleEl.textContent = title || "Legend";
       const rows = entries.map((e) => {
         const li = document.createElement("li");
         const sw = document.createElement("i");
@@ -296,6 +359,7 @@ export function makeLegend(stage: HTMLElement): {
       }
       list.replaceChildren(...rows);
       count = rows.length;
+      refreshCount();
       box.hidden = !count && !layerBox.childElementCount;
     },
   };
@@ -354,8 +418,11 @@ export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; pl
       };
       // The left panel stack (legend, pin panels) panel by panel, and the corner buttons.
       root.querySelectorAll(":scope > .rstack > *").forEach(add);
+      // The legend's open panel on a small embed hangs under its chip, outside the chip's own box.
+      root.querySelectorAll(":scope > .rstack .rkey-body").forEach(add);
       add(root.querySelector("#ui") ?? document.querySelector("#ui"));
       add(root.querySelector(".wge-inset"));
+      add(root.querySelector(".wtl"));
       root.querySelectorAll(".wpin").forEach(add);
       const W = root.clientWidth;
       const H = root.clientHeight;

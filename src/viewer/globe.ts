@@ -457,6 +457,7 @@ export async function start(ctx: StartContext): Promise<void> {
   let specFor: RegionData | null = null;
   const labels = R ? makeLabels(stage) : null;
   const regionKey = R ? makeLegend(stage) : null;
+  regionKey?.onLayout(invalidate);
   // The legend opening, collapsing or resizing changes what labels must stay clear of: lay them out again.
   const keyBox = stage.querySelector(".rstack");
   if (keyBox) new ResizeObserver(() => invalidate()).observe(keyBox);
