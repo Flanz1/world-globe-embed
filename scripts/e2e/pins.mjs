@@ -181,7 +181,8 @@ for (const view of ["flat", "globe"]) {
     const total = await page.locator(".wpin").count();
     check(E, `${view}: pins=1 draws every pin of the slot`, total === SEED.length, String(total));
     check(E, `${view}: markup in a name stays text`, (await page.locator("img[src='x']").count()) === 0 && dialogs.length === 0 && (await page.locator('.wpin[data-name="<img src=x onerror=alert(1)>"]').count()) === 1);
-    await page.locator('.wpin[data-name="<img src=x onerror=alert(1)>"]').click();
+    // (With five kinds the legend panel is taller and can sit over this pin on the flat map: open it directly.)
+    await page.locator('.wpin[data-name="<img src=x onerror=alert(1)>"]').evaluate((el) => el.click());
     check(E, `${view}: …in the card too`, (await page.locator(".wpin-card img, .wpin-card b").count()) === 0 && /bold\?/.test(await page.locator(".wpin-card").textContent()));
 
     // Kinds.
@@ -231,9 +232,18 @@ for (const view of ["flat", "globe"]) {
     await page.waitForSelector(".rlayers label", { timeout: 15000 });
     const shown = () => page.evaluate(() => [...document.querySelectorAll(".wpin:not(.wcl)")].filter((b) => !b.hidden).map((b) => b.dataset.name).sort());
     check(E, `${view}: a layer group that starts on shows its map's pins; one that starts off hides them`, JSON.stringify(await shown()) === JSON.stringify(["Old Ruin"]), (await shown()).join(", "));
+    // Facing the battle: hidden while its group is off, shown once it is switched on.
+    await page.goto(`${SITE}/v/${SLOT.slug}/?region=groupy&view=${view}&lon=65&lat=-35&zoom=1`);
+    await ready(page);
+    await page.waitForSelector(".rlayers label", { timeout: 15000 });
+    await page.waitForTimeout(400);
+    check(E, `${view}: …the off group's pin is hidden even in view`, (await page.locator('.wpin:not(.wcl)[data-name="Battle of the Red Field"]').evaluate((b) => b.hidden)) === true);
     await page.locator(".rlayers label", { hasText: "Battles" }).locator("input").check();
     await page.waitForTimeout(400);
     check(E, `${view}: switching the group on shows them`, (await page.locator('.wpin:not(.wcl)[data-name="Battle of the Red Field"]').count()) === 1 && !(await page.locator('.wpin:not(.wcl)[data-name="Battle of the Red Field"]').evaluate((b) => b.hidden)));
+    await page.goto(`${SITE}/v/${SLOT.slug}/?region=groupy&view=${view}&lon=-175&lat=-20&zoom=1`);
+    await ready(page);
+    await page.waitForSelector('.wpin:not(.wcl)[data-name="Old Ruin"]:not([hidden])', { timeout: 15000 });
     await page.locator('.wpin:not(.wcl)[data-name="Old Ruin"]').click();
     check(E, `${view}: a layer map's pin is called what that map's legend calls its kind`, /Holy sites · Relic/.test((await page.locator(".wpin-card .kind").textContent()) ?? ""), await page.locator(".wpin-card .kind").textContent());
     check(E, `${view}: no page errors`, errors.length === 0, errors.join(" | "));
