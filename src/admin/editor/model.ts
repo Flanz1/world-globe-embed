@@ -9,6 +9,7 @@
 import type { PinLegends } from "../../shared/pins.ts";
 import * as clip from "polygon-clipping";
 import { migrateGroups, type LayerGroup, type PinGroup } from "../../shared/groups.ts";
+import { isYear } from "../../shared/timeline.ts";
 import {
   MAX_VERTICES,
   chaikin,
@@ -84,6 +85,11 @@ export interface RegionProps {
   /** Give the region a toggle of its own in the embed's legend. */
   ownToggle?: boolean;
   layerLabel?: string;
+  /** The years it exists (RegionProperties.from / to, shared/timeline.ts). */
+  from?: number;
+  to?: number;
+  /** On a later era: the group's base (kept as it is; the editor never changes it). */
+  eraOf?: string;
 }
 
 export interface EditorState {
@@ -182,6 +188,9 @@ export function stateOf(f: RegionFeature | undefined, fallbackColour = "#c0392b"
       legendTitle: (fp?.legendTitle ?? "").slice(0, LEGEND_TITLE_MAX),
       legend,
       nationalBorders: fp?.nationalBorders === true,
+      ...(isYear(fp?.from) ? { from: fp!.from } : {}),
+      ...(isYear(fp?.to) ? { to: fp!.to } : {}),
+      ...(fp?.eraOf ? { eraOf: fp.eraOf } : {}),
       ...(fp?.pinGroups?.length ? { pinGroups: structuredClone(fp.pinGroups) } : {}),
       ...(fp?.pinLegends && fp?.pinGroups?.length ? { pinLegends: structuredClone(fp.pinLegends) } : {}),
       ...(fp?.layerGroups?.length ? { layerGroups: structuredClone(fp.layerGroups), underClip: fp.underClip !== false, layerLabel: fp.layerLabel ?? "", ...(fp.ownToggle === true ? { ownToggle: true } : {}) } : {}),
