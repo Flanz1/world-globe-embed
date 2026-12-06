@@ -77,9 +77,9 @@ const B = "build";
 await step(B, "facts files", async () => {
   const f = JSON.parse(readFileSync(path.join(DIST, "facts/evil-name.json"), "utf8"));
   check(B, "the build writes facts/<region>.json", f.v === 1 && f.p.length === 1 && f.p[0].a > 0, JSON.stringify(f).slice(0, 200));
-  check(B, "it lists the bordering region and the pin inside", f.r.some((r) => r.id === "east-reach") && f.i.length === 1 && f.i[0].name === "Hostile Harbour", JSON.stringify(f));
+  check(B, "it lists the bordering map and the pin inside", f.r.some((r) => r.id === "east-reach") && f.i.length === 1 && f.i[0].name === "Hostile Harbour", JSON.stringify(f));
   const t = JSON.parse(readFileSync(path.join(DIST, "facts/twin-isles.json"), "utf8"));
-  check(B, "…and the parts of a multi-part region", t.p.length === 2 && !t.p[0].n && Math.abs(t.t - t.p[0].a - t.p[1].a) < 1e-9);
+  check(B, "…and the parts of a multi-part map", t.p.length === 2 && !t.p[0].n && Math.abs(t.t - t.p[0].a - t.p[1].a) < 1e-9);
   check(B, "no personal data", !/createdBy|Flanz1/.test(JSON.stringify(f)));
 });
 
@@ -105,13 +105,13 @@ for (const view of ["flat", "globe"]) {
     await card(page).waitFor({ state: "visible" });
     await page.waitForSelector(".wfact dl");
     const title = await page.locator(".wfact h3").innerText();
-    check(E, "the card names the region (hostile text stays text)", title === HOSTILE && (await page.locator(".wfact script").count()) === 0 && dialogs.length === 0, title);
+    check(E, "the card names the map (hostile text stays text)", title === HOSTILE && (await page.locator(".wfact script").count()) === 0 && dialogs.length === 0, title);
     check(E, "it is a labelled dialog", (await card(page).getAttribute("role")) === "dialog" && /facts$/.test((await card(page).getAttribute("aria-label")) ?? ""));
     const r = await rows(page);
     const area = r[1] ?? "";
     check(E, "area matches an independent calculation", Math.abs(num(area) - boxKm2()) / boxKm2() < 0.02 && /of the world/.test(area), `${area} vs ${boxKm2().toFixed(0)} km²`);
-    check(E, "a one-part region has no 'Whole region' row", !r.includes("Whole region"), r.join(" | "));
-    check(E, "borders with the neighbouring region", r.includes("Borders with") && /East Reach/.test(r.join(" ")), r.join(" | "));
+    check(E, "a one-part map has no 'Whole map' row", !r.includes("Whole map"), r.join(" | "));
+    check(E, "borders with the neighbouring map", r.includes("Borders with") && /East Reach/.test(r.join(" ")), r.join(" | "));
     check(E, "lists the pin inside, with its kind", /Hostile Harbour/.test(r.join(" ")) && /Port/.test(r.join(" ")), r.join(" | "));
     check(E, "facts were fetched once, on the click", requests.filter((u) => u.includes("/facts/")).length === 1);
     await page.screenshot({ path: path.join(OUT, `embed-${view}-card.png`) });
@@ -135,7 +135,7 @@ for (const view of ["flat", "globe"]) {
     await page.mouse.click(c.x, c.y);
     await card(page).waitFor({ state: "visible" });
     await page.mouse.click(8, 8);
-    check(E, "a click off the region closes it", !(await card(page).isVisible()));
+    check(E, "a click off the map closes it", !(await card(page).isVisible()));
 
     // A pin card replaces it.
     await page.mouse.click(c.x, c.y);
@@ -165,7 +165,7 @@ for (const view of ["flat", "globe"]) {
 
 /* ═════════════ 3. Multi-part region ═════════════ */
 const M = "multi-part";
-await step(M, "part label and whole region", async () => {
+await step(M, "part label and whole map", async () => {
   const ctx = await browser.newContext({ viewport: { width: 900, height: 520 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   await page.goto(`${SITE}/v/${SLOT.slug}/?region=twin-isles&view=flat&rotate=0&lock=0`);
@@ -182,8 +182,8 @@ await step(M, "part label and whole region", async () => {
   await page.waitForSelector(".wfact dl");
   const t = await page.locator(".wfact h3").innerText();
   const r = await rows(page);
-  check(M, "the title is the part's own label, the region name under it", /Isle$/.test(t) && /Twin Isles/.test(await card(page).innerText()), `${t} (${px}px)`);
-  check(M, "the whole region's area is listed too", r.includes("Whole region") && num(r[r.indexOf("Whole region") + 1]) > num(r[1]), r.join(" | "));
+  check(M, "the title is the part's own label, the map name under it", /Isle$/.test(t) && /Twin Isles/.test(await card(page).innerText()), `${t} (${px}px)`);
+  check(M, "the whole map's area is listed too", r.includes("Whole map") && num(r[r.indexOf("Whole map") + 1]) > num(r[1]), r.join(" | "));
   check(M, "no neighbours or pins rows when there are none", !r.includes("Borders with") && !r.includes("Pins here"), r.join(" | "));
   await page.screenshot({ path: path.join(OUT, "embed-flat-multipart.png") });
   await ctx.close();

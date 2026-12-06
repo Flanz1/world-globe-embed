@@ -115,10 +115,10 @@ await step(E, "open together", async () => {
   await page.click("#r-combine");
   await page.waitForSelector("dialog.combine-dlg[open]");
   const go = page.locator('dialog.combine-dlg [data-action="edit-together"]');
-  check(E, "Edit together is disabled until two regions are ticked", await go.isDisabled());
+  check(E, "Edit together is disabled until two maps are ticked", await go.isDisabled());
   await page.check('dialog.combine-dlg input[value="live-a"]');
   await page.check('dialog.combine-dlg input[value="live-b"]');
-  check(E, "Edit together is enabled for two editable regions on one slot", !(await go.isDisabled()), await go.getAttribute("title"));
+  check(E, "Edit together is enabled for two editable maps on one slot", !(await go.isDisabled()), await go.getAttribute("title"));
   await page.screenshot({ path: path.join(OUT, "combine-dialog.png") });
   await go.click();
   await page.waitForSelector("dialog.editor[open]");
@@ -126,11 +126,11 @@ await step(E, "open together", async () => {
   await ed.setView(122, -51, K * 0.7);
   await page.waitForTimeout(200);
   const s = await ed.state();
-  check(E, "opens every part of both regions, tagged with its region", s.parts.length === 3 && JSON.stringify(s.owners) === JSON.stringify(["live-a", "live-a", "live-b"]), JSON.stringify(s.owners));
-  check(E, "the title names both regions", /Edit together: live-a, live-b/.test(await page.textContent("dialog.editor h2")));
+  check(E, "opens every part of both maps, tagged with its map", s.parts.length === 3 && JSON.stringify(s.owners) === JSON.stringify(["live-a", "live-a", "live-b"]), JSON.stringify(s.owners));
+  check(E, "the title names both maps", /Edit together: live-a, live-b/.test(await page.textContent("dialog.editor h2")));
   check(E, "region-wide settings are hidden", await page.locator('dialog.editor input[name="id"]').isHidden());
-  check(E, "the Legend tab hides itself (legend title and groups stay with each region)", await page.locator('dialog.editor .ed-tab[data-sec="legend"]').isHidden());
-  check(E, "no Embed code button anywhere (there is no one region to embed)", (await page.locator('dialog.editor [data-act="embed"], dialog.editor [data-act="inspector-embed"], dialog.editor [data-act="inspector-embed-strip"]').count()) === 0);
+  check(E, "the Legend tab hides itself (legend title and groups stay with each map)", await page.locator('dialog.editor .ed-tab[data-sec="legend"]').isHidden());
+  check(E, "no Embed code button anywhere (there is no one map to embed)", (await page.locator('dialog.editor [data-act="embed"], dialog.editor [data-act="inspector-embed"], dialog.editor [data-act="inspector-embed-strip"]').count()) === 0);
   check(E, "nothing to save before an edit", (await saveAndWait()).length === 0 && /Nothing to save/.test(await ed.msg()), await ed.msg());
 });
 
@@ -147,11 +147,11 @@ await step(E, "edit and save", async () => {
   await page.keyboard.press("Enter");
   await page.waitForTimeout(150);
   const s = await ed.state();
-  check(E, "the new part belongs to the picked region", s.parts.length === 4 && s.owners[3] === "live-a", JSON.stringify(s.owners));
+  check(E, "the new part belongs to the picked map", s.parts.length === 4 && s.owners[3] === "live-a", JSON.stringify(s.owners));
   await page.mouse.move(2, 2);
   await page.screenshot({ path: path.join(OUT, "editor-together.png") });
   const c = await saveAndWait();
-  check(E, "save is one commit changing just the two regions", c.length === 1 && c[0].branch === BRANCH && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-a.json", "content/regions/live-b.json"]), JSON.stringify(c) + " " + (await ed.msg()));
+  check(E, "save is one commit changing just the two maps", c.length === 1 && c[0].branch === BRANCH && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-a.json", "content/regions/live-b.json"]), JSON.stringify(c) + " " + (await ed.msg()));
   const a = read("live-a");
   const b = read("live-b");
   check(E, "live-a: its first part plus the new one, its settings kept", parts(a.geometry) === 2 && a.properties.description === "Alpha" && a.properties.color === "#c0392b" && JSON.stringify(a.properties.legend) === JSON.stringify([{ label: "Hills", color: "#28b463" }]), JSON.stringify(a.properties));
@@ -165,15 +165,15 @@ await step(E, "edit and save", async () => {
   check(E, "live-c and every other file untouched", mock.read(BRANCH, "content/regions/live-c.json") === before["live-c"]);
 });
 
-await step(E, "add and remove regions", async () => {
+await step(E, "add and remove maps", async () => {
   await edTab(page, "parts");
   await page.fill('dialog.editor input[data-part-label="0"]', "A edited");
   await edTab(page, "region");
   await page.click('dialog.editor [data-act="live-regions"]');
   await page.waitForSelector("dialog.combine-dlg[open]");
-  check(E, "the list marks the region with unsaved changes", (await page.locator('dialog.combine-dlg label:has(input[value="live-a"]) .badge').count()) === 1);
+  check(E, "the list marks the map with unsaved changes", (await page.locator('dialog.combine-dlg label:has(input[value="live-a"]) .badge').count()) === 1);
   await page.uncheck('dialog.combine-dlg input[value="live-a"]');
-  check(E, "taking out a region with unsaved changes warns", /discards/.test(await page.textContent("dialog.combine-dlg [role=status]")));
+  check(E, "taking out a map with unsaved changes warns", /discards/.test(await page.textContent("dialog.combine-dlg [role=status]")));
   await page.check('dialog.combine-dlg input[value="live-a"]');
   await page.check('dialog.combine-dlg input[value="live-c"]');
   await page.click('dialog.combine-dlg [data-action="live-apply"]');
@@ -205,7 +205,7 @@ await step(E, "conflict", async () => {
   const n = mock.log.length;
   await page.click("dialog.editor .ed-save");
   const title = await page.locator("dialog.small-dlg h2").textContent({ timeout: 5000 });
-  check(E, "save refuses to overwrite a region changed on GitHub", title === "Changed on GitHub" && mock.log.length === n && /live-b/.test(await page.textContent("dialog.small-dlg")));
+  check(E, "save refuses to overwrite a map changed on GitHub", title === "Changed on GitHub" && mock.log.length === n && /live-b/.test(await page.textContent("dialog.small-dlg")));
   await page.click('dialog.small-dlg button:has-text("Reload from GitHub")');
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(600);
@@ -213,7 +213,7 @@ await step(E, "conflict", async () => {
   check(E, "reload brings the latest version and drops the unsaved edit", s.labels[1] === "B renamed" && s.owners.length === 3, JSON.stringify(s.labels));
 });
 
-await step(E, "linked combined region", async () => {
+await step(E, "linked combined map", async () => {
   await page.click("dialog.editor .pv-head button.ghost");
   await page.waitForTimeout(300);
   await page.goto(`${SITE}/admin/#regions`);
@@ -227,10 +227,10 @@ await step(E, "linked combined region", async () => {
   await page.click('dialog.combine-dlg [data-action="combine"]');
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(600);
-  check(E, "opens as a new linked region over its regions", /New linked region live-link: live-a, live-c/.test(await page.textContent("dialog.editor h2")), await page.textContent("dialog.editor h2"));
+  check(E, "opens as a new linked map over its maps", /New linked map live-link: live-a, live-c/.test(await page.textContent("dialog.editor h2")), await page.textContent("dialog.editor h2"));
   let c = await saveAndWait();
   const link = read("live-link");
-  check(E, "saving creates just the linked region's file, listing its regions", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-link.json"]) && JSON.stringify(link?.properties.linked) === JSON.stringify(["live-a", "live-c"]) && parts(link.geometry) === parts(read("live-a").geometry) + parts(read("live-c").geometry), JSON.stringify(c) + (await ed.msg()));
+  check(E, "saving creates just the linked map's file, listing its maps", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-link.json"]) && JSON.stringify(link?.properties.linked) === JSON.stringify(["live-a", "live-c"]) && parts(link.geometry) === parts(read("live-a").geometry) + parts(read("live-c").geometry), JSON.stringify(c) + (await ed.msg()));
   await page.click("dialog.editor .pv-head button.ghost");
   await pickRegion(page, "live-link");
   check(E, "its card says what it links", /live-a, live-c/.test(await page.textContent('#regions .rcard[data-region="live-link"] .rlinked')));
@@ -240,13 +240,13 @@ await step(E, "linked combined region", async () => {
   await page.click('[data-region="live-link"] [data-action="edit"]');
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(600);
-  check(E, "Edit opens its regions together", /Edit linked region live-link: live-a, live-c/.test(await page.textContent("dialog.editor h2")));
+  check(E, "Edit opens its maps together", /Edit linked map live-link: live-a, live-c/.test(await page.textContent("dialog.editor h2")));
   check(E, "nothing to save when nothing changed", (await saveAndWait()).length === 0, await ed.msg());
   const s = await ed.state();
   const cPart = s.owners.indexOf("live-c");
   await page.fill(`dialog.editor input[data-part-label="${cPart}"]`, "C from link");
   c = await saveAndWait();
-  check(E, "a change in the linked region is saved into its region (and the snapshot)", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-c.json", "content/regions/live-link.json"]) && read("live-c").properties.partLabels[0] === "C from link" && read("live-link").properties.partLabels.includes("C from link"), JSON.stringify(c));
+  check(E, "a change in the linked map is saved into its map (and the snapshot)", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-c.json", "content/regions/live-link.json"]) && read("live-c").properties.partLabels[0] === "C from link" && read("live-link").properties.partLabels.includes("C from link"), JSON.stringify(c));
   await page.click("dialog.editor .pv-head button.ghost");
 
   // The linked region names its legend itself: only its own file changes, the regions keep their names.
@@ -261,9 +261,9 @@ await step(E, "linked combined region", async () => {
   await page.fill('dialog.editor .ed-folder[data-key="0"] .ed-folder-head input[type="text"]', "Highlands");
   c = await saveAndWait();
   const named = read("live-link").properties;
-  check(E, "renaming in a linked region writes only its own file", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-link.json"]), JSON.stringify(c));
-  check(E, "the linked region has its own heading and colour name", named.legendTitle === "Combined peoples" && named.legend?.some((e) => e.label === "Highlands") && named.linkedNames?.legendTitle === "Combined peoples", JSON.stringify(named));
-  check(E, "its regions keep their legend names", read("live-a").properties.legend?.[0]?.label === "Hills" && !read("live-a").properties.legendTitle, JSON.stringify(read("live-a").properties));
+  check(E, "renaming in a linked map writes only its own file", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-link.json"]), JSON.stringify(c));
+  check(E, "the linked map has its own heading and colour name", named.legendTitle === "Combined peoples" && named.legend?.some((e) => e.label === "Highlands") && named.linkedNames?.legendTitle === "Combined peoples", JSON.stringify(named));
+  check(E, "its maps keep their legend names", read("live-a").properties.legend?.[0]?.label === "Hills" && !read("live-a").properties.legendTitle, JSON.stringify(read("live-a").properties));
   await page.click("dialog.editor .pv-head button.ghost");
   await pickRegion(page, "live-link");
   await page.click('[data-region="live-link"] [data-action="edit"]');
@@ -273,11 +273,11 @@ await step(E, "linked combined region", async () => {
   check(E, "nothing to save after reopening", (await saveAndWait()).length === 0, await ed.msg());
   // The linked region has its own "show under": saved on it only (its regions get it when the site is built).
   await edTab(page, "legend");
-  check(E, "the linked region's editor has the show-under controls", await page.isVisible("dialog.editor .ed-lgroups"));
+  check(E, "the linked map's editor has the show-under controls", await page.isVisible("dialog.editor .ed-lgroups"));
   await page.click('dialog.editor [data-act="group-new"]');
   await page.selectOption('dialog.editor select[name="group-add"]', "live-b");
   c = await saveAndWait();
-  check(E, "adding a region to show under writes just the linked region's file", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-link.json"]) && read("live-link").properties.layerGroups?.[0]?.regions?.[0]?.id === "live-b" && !read("live-a").properties.layerGroups && !read("live-c").properties.under, JSON.stringify(c) + (await ed.msg()));
+  check(E, "adding a map to show under writes just the linked map's file", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-link.json"]) && read("live-link").properties.layerGroups?.[0]?.regions?.[0]?.id === "live-b" && !read("live-a").properties.layerGroups && !read("live-c").properties.under, JSON.stringify(c) + (await ed.msg()));
   await page.click("dialog.editor .pv-head button.ghost");
 
   // Editing one of its regions on its own changes the linked region.
@@ -288,14 +288,14 @@ await step(E, "linked combined region", async () => {
   await page.waitForTimeout(600);
   await page.fill('dialog.editor input[data-part-label="0"]', "A from source");
   c = await saveAndWait();
-  check(E, "saving a linked region's region on its own writes just that region", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-a.json"]), JSON.stringify(c));
+  check(E, "saving a linked map's map on its own writes just that map", c.length === 1 && JSON.stringify(changedPaths(c)) === JSON.stringify(["content/regions/live-a.json"]), JSON.stringify(c));
   await page.click("dialog.editor .pv-head button.ghost");
   await pickRegion(page, "live-link");
   await page.waitForFunction(() => /A from source/.test(document.querySelector('#regions .rcard[data-region="live-link"] .rlabels')?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
-  check(E, "the linked region's card shows the change", /A from source/.test((await page.textContent('#regions .rcard[data-region="live-link"] .rlabels')) ?? ""));
+  check(E, "the linked map's card shows the change", /A from source/.test((await page.textContent('#regions .rcard[data-region="live-link"] .rlabels')) ?? ""));
 });
 
-check(E, "no region file but the linked one was created or deleted", mock.log.every((c) => c.changes.every((ch) => ["content/regions/live-a.json", "content/regions/live-b.json", "content/regions/live-c.json", "content/regions/live-link.json"].includes(ch.path) && !ch.deleted)), JSON.stringify(mock.log.map((c) => c.changes)));
+check(E, "no map file but the linked one was created or deleted", mock.log.every((c) => c.changes.every((ch) => ["content/regions/live-a.json", "content/regions/live-b.json", "content/regions/live-c.json", "content/regions/live-link.json"].includes(ch.path) && !ch.deleted)), JSON.stringify(mock.log.map((c) => c.changes)));
 check(E, "main untouched", mock.refs.get("main") === mainAtStart);
 check(E, "no errors or dialogs in the admin page", errors.length === 0 && dialogs.length === 0, [...errors, ...dialogs].join(" | ") || "none");
 

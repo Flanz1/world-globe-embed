@@ -835,7 +835,7 @@ export async function start(ctx: StartContext): Promise<void> {
     const layerBar = layerSwitches(R, regionKey, visible, () => (drawRegion(), invalidate()));
     void R.data.then((r) => {
       if (!r) {
-        regionNote("Region not found");
+        regionNote("Map not found");
         lock?.remove();
         return invalidate();
       }

@@ -519,7 +519,7 @@ async function editingLive(req: Request, env: Env, up: Upstream): Promise<Respon
 async function regionInfo(env: Env, up: Upstream, id: string, ref = branchOf(env)): Promise<{ sha: string; owner: number } | null> {
   const r = await gh(env, up, `${repoPath(env)}/contents/content/regions/${id}.json?ref=${encodeURIComponent(ref)}`);
   if (r.status === 404) return null;
-  if (!r.ok) throw new HttpError(502, `Couldn't read the region ${id} (${r.status}).`);
+  if (!r.ok) throw new HttpError(502, `Couldn't read the map ${id} (${r.status}).`);
   const f = await readJson<{ content?: string; encoding?: string; sha: string }>(r);
   const text = await contentsText(env, up, f);
   try {
@@ -543,7 +543,7 @@ async function suggestions(req: Request, env: Env, up: Upstream, p: string): Pro
     kv: env.PROPOSALS ?? (env.WAITING as proposals.ProposalKV | undefined),
     actor,
     ownerId: ownerId(env),
-    schemaProblem: (data) => schemaError(validateRegion, data, "the region"),
+    schemaProblem: (data) => schemaError(validateRegion, data, "the map"),
     region: (id) => regionInfo(env, up, id),
   };
   try {
@@ -717,7 +717,7 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
   const problems: string[] = [];
   const reads = changes.filter((c) => SCHEMA_OF[pathKind(c.path)]);
   const maxReads = regionsPerCommit(actor.owner);
-  if (reads.length > maxReads) return [`That commit changes ${reads.length} regions; the admin page saves at most ${maxReads} at a time.`];
+  if (reads.length > maxReads) return [`That commit changes ${reads.length} maps; the admin page saves at most ${maxReads} at a time.`];
   const idProblem = checkIdChange(changes.map((c) => ({ path: c.path, before: !!c.before, after: !!c.after })), actor);
   if (idProblem) return [idProblem];
   for (const c of changes) {
@@ -739,7 +739,7 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
       if (kind === "categories" && !actor.owner) {
         const moved = movedRegions(d);
         if (moved.length > MAX_READ_FILES) {
-          problems.push(`That commit moves ${moved.length} regions between categories; the admin page does at most ${MAX_READ_FILES} at a time.`);
+          problems.push(`That commit moves ${moved.length} maps between categories; the admin page does at most ${MAX_READ_FILES} at a time.`);
           continue;
         }
         d.regionOwners = await regionOwners(env, up, parentSha, moved);

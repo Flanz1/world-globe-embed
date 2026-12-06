@@ -136,26 +136,26 @@ for (const view of ["flat", "globe"]) {
     const label = page.locator(".rlabel:not([hidden])").first();
     const d = dist(await centre(harbour), await centre(label));
     // The label is nudged clear of the pin (below, above or beside it), so it sits near the pin, not on it.
-    check(E, `${view}: the pin sits on the landmark it marks, with the region drawn there`, d < 70, `${d.toFixed(1)}px from the region's label`);
+    check(E, `${view}: the pin sits on the landmark it marks, with the map drawn there`, d < 70, `${d.toFixed(1)}px from the map's label`);
     const pb = await harbour.boundingBox();
     const lb = await label.boundingBox();
     const overlap = !!pb && !!lb && pb.x < lb.x + lb.width && lb.x < pb.x + pb.width && pb.y < lb.y + lb.height && lb.y < pb.y + pb.height;
-    check(E, `${view}: the region's label doesn't cover the pin`, !overlap, JSON.stringify({ pb, lb }));
+    check(E, `${view}: the map's label doesn't cover the pin`, !overlap, JSON.stringify({ pb, lb }));
     await page.screenshot({ path: path.join(OUT, `embed-${view}-region.png`) });
 
     // A region shows its own pins by itself; ?pins= overrides, ?pins=0 turns them off.
     await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&region=landmark-disc&lock=0`);
     await ready(page);
     await page.waitForSelector(".wpin", { state: "attached", timeout: 15000 });
-    check(E, `${view}: a region shows just its own pins`, (await page.locator(".wpin").count()) === 1 && (await page.locator('.wpin[data-name="Magenta Harbour"]').count()) === 1);
+    check(E, `${view}: a map shows just its own pins`, (await page.locator(".wpin").count()) === 1 && (await page.locator('.wpin[data-name="Magenta Harbour"]').count()) === 1);
     await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&region=landmark-disc&pins=0&lock=0`);
     await ready(page);
     await page.waitForTimeout(300);
-    check(E, `${view}: pins=0 turns a region's own pins off`, (await page.locator(".wpin").count()) === 0);
+    check(E, `${view}: pins=0 turns a map's own pins off`, (await page.locator(".wpin").count()) === 0);
     await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}&region=landmark-disc&pins=1&lock=0`);
     await ready(page);
     await page.waitForSelector(".wpin", { state: "attached", timeout: 15000 });
-    check(E, `${view}: pins=1 on a region embed shows every pin`, (await page.locator(".wpin").count()) === SEED.length);
+    check(E, `${view}: pins=1 on a map embed shows every pin`, (await page.locator(".wpin").count()) === SEED.length);
 
     // Opening a marker.
     await harbour.click();
@@ -332,13 +332,13 @@ async function openEditor(page, id) {
   await page.waitForTimeout(400);
 }
 
-await step(A, "the region editor can show the slot's pins over the map", async () => {
+await step(A, "the map editor can show the slot's pins over the map", async () => {
   const { ctx, page, errors } = await adminPage("Flanz1");
   await openEditor(page, "landmark-disc");
   check(A, "pins are hidden in the editor until switched on", !(await page.locator("dialog.editor .ed-pin-tip").isVisible()));
   await page.click('dialog.editor [data-act="overlays"]');
   const sw = page.locator('dialog.editor input[name="ed-pins-show"]');
-  check(A, "the Other regions panel has a Show pins switch", await sw.isEnabled());
+  check(A, "the Other maps panel has a Show pins switch", await sw.isEnabled());
   await sw.check();
   await page.waitForTimeout(300);
   await page.click('dialog.editor [data-act="overlays"]');
@@ -369,7 +369,7 @@ await step(A, "the region editor can show the slot's pins over the map", async (
   await ctx.close();
 });
 
-await step(A, "the region editor's Pin tool places, moves, edits and deletes pins on the open map", async () => {
+await step(A, "the map editor's Pin tool places, moves, edits and deletes pins on the open map", async () => {
   const { ctx, page, errors } = await adminPage("Flanz1");
   await openEditor(page, "landmark-disc");
   const tool = page.locator('dialog.editor [data-act="pin-tool"]');
@@ -443,7 +443,7 @@ await step(A, "the region editor's Pin tool places, moves, edits and deletes pin
   await pop.locator('[data-act="pin-save"]').click();
   await waitCommit(page, n0);
   const c = mock.log.slice(n0);
-  check(A, "Save pin is one commit of just that pin (the region isn't saved)", c.length === 1 && c[0].changes.length === 1 && c[0].changes[0].path === "content/pins/editor-port.json", JSON.stringify(c.map((x) => x.changes.map((y) => y.path))));
+  check(A, "Save pin is one commit of just that pin (the map isn't saved)", c.length === 1 && c[0].changes.length === 1 && c[0].changes[0].path === "content/pins/editor-port.json", JSON.stringify(c.map((x) => x.changes.map((y) => y.path))));
   const f = onBranch("content/pins/editor-port.json");
   const p = f?.properties;
   check(A, "the file has the popover's values", p?.name === "Editor Port" && p.kind === "port" && p.region === "landmark-disc" && p.link === NOTE && p.slot === SLOT.slug && p.createdBy?.login === "Flanz1" && p.updatedBy?.login === "Flanz1", JSON.stringify(p));
@@ -527,7 +527,7 @@ await step(A, "a contributor", async () => {
   await ctx.close();
 });
 
-await step(A, "the region preview shows the map's pins and those of its layers that start on", async () => {
+await step(A, "the map preview shows the map's pins and those of its layers that start on", async () => {
   const { ctx, page, errors } = await adminPage("Flanz1");
   await pickRegion(page, "landmark-disc");
   await page.waitForSelector('[data-region="landmark-disc"] [data-action="preview"]', { timeout: 15000 });
@@ -536,7 +536,7 @@ await step(A, "the region preview shows the map's pins and those of its layers t
   let frame = page.frameLocator("dialog[open] iframe.rp-frame");
   // The region's own pin shows, though the pins aren't part of the preview page.
   await frame.locator('.wpin[data-name="Magenta Harbour"]').waitFor({ state: "attached", timeout: 30000 });
-  check(A, "the region preview draws the map's own pins", (await frame.locator(".wpin:not(.wcl)").count()) === 1);
+  check(A, "the map preview draws the map's own pins", (await frame.locator(".wpin:not(.wcl)").count()) === 1);
   await page.click("dialog.rpreview .pv-head button");
   await pickRegion(page, "groupy");
   await page.click('#r-inspector .rcard[data-region="groupy"] [data-action="preview"]');

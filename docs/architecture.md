@@ -43,7 +43,7 @@ World globe embed is a static site plus one small API. Everything readers see is
 
 ## Content model in one paragraph
 
-A **slot** (`content/slots.json`) is an embeddable address (`/v/<slot>/`) bound to a **map** (`content/maps/<id>.json`, processed images in `public/maps/<id>/`). **Regions** (`content/regions/<id>.json`, GeoJSON Features) and **pins** (`content/pins/<id>.json`, each on a region) belong to a slot and use the map image's own lon/lat frame. **Categories** and **access** (`content/categories.json`, `access.json`) are admin-only organisation and permissions. Details: [content-model.md](content-model.md).
+A **slot** (`content/slots.json`) is an embeddable address (`/v/<slot>/`) bound to a **map** (`content/maps/<id>.json`, processed images in `public/maps/<id>/`). **Regions** (`content/regions/<id>.json`, GeoJSON Features) and **pins** (`content/pins/<id>.json`, each on a region) belong to a slot and use the map image's own lon/lat frame. **Categories** and **access** (`content/categories.json`, `access.json`) are admin-only organisation and permissions. In the admin page a **map** is a `region` file and a **base map** is a `map` file; the code and the files keep those names. Details: [content-model.md](content-model.md).
 
 ## Region rendering
 

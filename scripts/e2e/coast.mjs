@@ -191,7 +191,7 @@ await step(A, "the polygon tool follows the coast between two clicks", async () 
   await page.keyboard.press("v");
 });
 
-await step(A, "a region's vertex in reach wins over the coast", async () => {
+await step(A, "a map's vertex in reach wins over the coast", async () => {
   // Dropped 0.15° off the shore and 0.25° from the neighbour's corner: both in reach, the corner wins.
   const want = onShore(Math.PI / 4, 0.15);
   await look([5, 5], want);

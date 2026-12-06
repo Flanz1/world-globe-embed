@@ -24,7 +24,7 @@ const OWNER = { id: 45669787, login: "Flanz1" };
 const SIMON = { id: 138310181, login: "LoopSimon" };
 const ANN = { id: 5002, login: "carto-ann" }; // Contributor
 const BO = { id: 5003, login: "drafter-bo" }; // Editor
-const MANAGER = { id: 5001, login: "e2e-user" }; // Create regions + Manage users, no maps
+const MANAGER = { id: 5001, login: "e2e-user" }; // Create maps + Manage users, no maps
 const NAMER = { id: 5005, login: "namer-nia" }; // Create + change region ids
 const CURATOR = { id: 5004, login: "curator-cy" }; // Create + edit others' + delete others'
 const STRANGER = { id: 7777, login: "stranger" };
@@ -334,7 +334,7 @@ describe("admin API permissions", () => {
 
   it("changing a region's id (remove one file, add another) needs its own permission", async () => {
     const ann = await client(ANN);
-    expect(await tryCommit(ann, [put("content/regions/ann-new.json", region("ann-new", ANN)), del("content/regions/ann-land.json")])).toMatch(/permission to change a region's id/);
+    expect(await tryCommit(ann, [put("content/regions/ann-new.json", region("ann-new", ANN)), del("content/regions/ann-land.json")])).toMatch(/permission to change a map's id/);
     expect(await tryCommit(ann, [put("content/regions/ann-extra.json", region("ann-extra", ANN))])).toBeNull();
     const nia = await client(NAMER);
     expect(await tryCommit(nia, [put("content/regions/nia-a.json", region("nia-a", NAMER, NAMER))])).toBeNull();
@@ -397,7 +397,7 @@ describe("admin API permissions", () => {
     expect(await tryCommit(await client(OWNER), [put("content/regions/old-land.json", region("old-land", ANN, OWNER))])).toBeNull();
   });
 
-  it("keeps maps, uploads and slots to people with Maps & slots", async () => {
+  it("keeps maps, uploads and slots to people with Base maps & slots", async () => {
     const ann = await client(ANN);
     for (const c of [put("content/slots.json", "{}\n"), put("content/incoming/x.webp", "RIFF"), put("content/maps/globe-map.json", "{\"x\":1}\n"), del("content/maps/globe-map.json")])
       expect(await tryCommit(ann, [c])).toMatch(/permission to change maps or slots/);
@@ -406,7 +406,7 @@ describe("admin API permissions", () => {
     expect(mock.read("main", "content/regions/mixed.json")).toBeNull();
     const simon = await client(SIMON);
     expect(await tryCommit(simon, [put("content/incoming/x.webp", "RIFF"), put("content/slots.json", '{"slots":{}}\n')])).toBeNull();
-    // Deleting content/slots.json is refused even for people with Maps & slots or the owner.
+    // Deleting content/slots.json is refused even for people with Base maps & slots or the owner.
     expect(await tryCommit(simon, [del("content/slots.json")])).toMatch(/slots\.json can't be deleted/);
     expect(await tryCommit(await client(OWNER), [del("content/slots.json")])).toMatch(/slots\.json can't be deleted/);
   });
@@ -456,6 +456,41 @@ describe("admin API maps that hold pins", () => {
     expect(await tryCommit(ann, [put("content/pins/home.json", pin("home", { region: "only-pins", name: "Home" }))])).toBeNull();
   });
 
+  it("deletes a map together with its pins and routes in one commit, for someone who may delete all of them", async () => {
+    const route = (id: string, by: { id: number; login: string }) =>
+      JSON.stringify({ $schema: "../../schema/route.schema.json", type: "Feature", id, properties: { slot: "aerthos", map: "globe-map", name: id, kind: "road", region: "camp", createdBy: by, created: "2026-12-01T10:00:00Z", updatedBy: OWNER, updated: "2026-12-01T10:00:00Z" }, geometry: { type: "LineString", coordinates: [[0, 0], [10, 5]] } }, null, 2) + "\n";
+    const placed = (by: { id: number; login: string }) => ({ region: "camp", createdBy: by, updatedBy: OWNER });
+    // Ann's map "camp" holds her own pin and route, and a pin and a route that Bo (an editor) put on it. The owner sets the scene.
+    const seed = async (): Promise<void> => {
+      const files = [
+        put("content/regions/camp.json", withGeometry(region("camp", ANN, OWNER), { type: "MultiPolygon", coordinates: [] })),
+        put("content/pins/ann-pin.json", pin("ann-pin", placed(ANN))),
+        put("content/pins/bo-pin.json", pin("bo-pin", placed(BO))),
+        put("content/routes/ann-road.json", route("ann-road", ANN)),
+        put("content/routes/bo-road.json", route("bo-road", BO)),
+      ];
+      expect(await tryCommit(await client(OWNER), files)).toBeNull();
+    };
+    const everything = ["content/regions/camp.json", "content/pins/ann-pin.json", "content/pins/bo-pin.json", "content/routes/ann-road.json", "content/routes/bo-road.json"];
+    const exists = (paths: string[]) => paths.map((f) => mock.read("main", f) !== null);
+
+    // Someone who may delete other people's maps, pins and routes takes the lot in one commit.
+    await seed();
+    expect(exists(everything)).toEqual([true, true, true, true, true]);
+    expect(await tryCommit(await client(CURATOR), everything.map(del))).toBeNull();
+    expect(exists(everything)).toEqual([false, false, false, false, false]);
+
+    // The creator of the map, who didn't place or draw all of it: the whole commit is refused, naming the one that is someone else's.
+    await seed();
+    const ann = await client(ANN);
+    expect(await tryCommit(ann, everything.map(del))).toMatch(/You can't delete the pin "bo-pin": someone else placed it\./);
+    expect(await tryCommit(ann, everything.filter((f) => f !== "content/pins/bo-pin.json").map(del))).toMatch(/You can't delete the route "bo-road": someone else drew it\./);
+    expect(exists(everything)).toEqual([true, true, true, true, true]);
+    // Without those two, her own map, pin and route go in one commit.
+    expect(await tryCommit(ann, ["content/regions/camp.json", "content/pins/ann-pin.json", "content/routes/ann-road.json"].map(del))).toBeNull();
+    expect(exists(everything)).toEqual([false, false, true, false, true]);
+  });
+
   it("still refuses a pin that belongs to no map, a bad map id, and a region with an empty Polygon", async () => {
     const ann = await client(ANN);
     const none = JSON.parse(pin("none", { region: "ann-land" }));
@@ -481,8 +516,8 @@ describe("admin API user management", () => {
     await expect(gh.lookupUser("some-org")).rejects.toThrow(/not a person/);
     await expect(gh.lookupUser("nobody-here")).rejects.toThrow(/no GitHub account/);
     expect(await tryCommit(gh, [withUsers((a) => a.users.push({ id: 6001, login: "newbie", permissions: ["regions"] }))])).toBeNull();
-    expect(await tryCommit(gh, [withUsers((a) => a.users.push({ id: 6002, login: "uploader", permissions: ["maps"] }))])).toMatch(/can't give uploader "Maps & slots"/);
-    expect(await tryCommit(gh, [withUsers((a) => (a.users.find((u) => u.id === SIMON.id)!.permissions = ["regions"]))])).toMatch(/can't take "Maps & slots" from LoopSimon/);
+    expect(await tryCommit(gh, [withUsers((a) => a.users.push({ id: 6002, login: "uploader", permissions: ["maps"] }))])).toMatch(/can't give uploader "Base maps & slots"/);
+    expect(await tryCommit(gh, [withUsers((a) => (a.users.find((u) => u.id === SIMON.id)!.permissions = ["regions"]))])).toMatch(/can't take "Base maps & slots" from LoopSimon/);
     expect(await tryCommit(gh, [withUsers((a) => (a.users.find((u) => u.id === MANAGER.id)!.permissions = ["regions", "users", "maps"]))])).toMatch(/your own permissions/);
     expect(await tryCommit(gh, [withUsers((a) => (a.users = a.users.filter((u) => u.id !== OWNER.id)))])).toMatch(/owner's entry/);
     expect(await tryCommit(gh, [withUsers((a) => a.users.push({ ...ANN, permissions: ["regions"] }))])).toMatch(/listed twice/);
@@ -532,7 +567,7 @@ describe("admin API categories", () => {
     expect(await tryCommit(ann, [write([cat("a", undefined, ["simon-land", "old-land", "ann-land"]), cat("b", undefined)])])).toBeNull();
     expect(await tryCommit(ann, [write([cat("a", undefined, ["old-land"]), cat("b", undefined, ["simon-land"])])])).toBeNull();
     // Ids of regions that don't exist can't be reserved, but leftovers can be tidied away.
-    expect(await tryCommit(ann, [write([cat("a", undefined, ["old-land", "ghost"]), cat("b", undefined, ["simon-land"])])])).toMatch(/no region "ghost"/);
+    expect(await tryCommit(ann, [write([cat("a", undefined, ["old-land", "ghost"]), cat("b", undefined, ["simon-land"])])])).toMatch(/no map "ghost"/);
     seed([cat("a", undefined, ["ghost", "ann-land"])]);
     expect(await tryCommit(ann, [write([cat("a", undefined, ["ann-land"])])])).toBeNull();
   });
@@ -545,7 +580,7 @@ describe("admin API categories", () => {
     expect(await tryCommit(ann, [write([pins(["simon-land", "ann-land"])])])).toBeNull();
     expect(await tryCommit(ann, [write([pins(["ann-land", "simon-land"])])])).toBeNull();
     expect((JSON.parse(mock.read("main", CATS)!) as CategoriesFile).categories[0].pinned).toEqual(["ann-land", "simon-land"]);
-    expect(await tryCommit(ann, [write([pins(["nope"])])])).toMatch(/isn't a region in this folder/);
+    expect(await tryCommit(ann, [write([pins(["nope"])])])).toMatch(/isn't a map in this folder/);
   });
 
   it("deleting a category sends its regions to Uncategorized", async () => {
@@ -822,7 +857,7 @@ describe("admin API big saves", () => {
     expect(await tryCommit(gh, batch(32, OWNER, 1))).toBeNull();
     expect(await tryCommit(gh, batch(32, OWNER, 2))).toBeNull();
     expect(stats.busiest).toBeLessThanOrEqual(50);
-    expect(await tryCommit(gh, batch(33, OWNER, 3))).toMatch(/changes 33 regions; the admin page saves at most 32/);
+    expect(await tryCommit(gh, batch(33, OWNER, 3))).toMatch(/changes 33 maps; the admin page saves at most 32/);
   });
 
   it("lets an editor save 16 changed regions in one commit, within the subrequest limit", async () => {
@@ -831,7 +866,7 @@ describe("admin API big saves", () => {
     const bo = await client(BO);
     expect(await tryCommit(bo, batch(16, BO, 2))).toBeNull();
     expect(stats.busiest).toBeLessThanOrEqual(50);
-    expect(await tryCommit(bo, batch(17, BO, 3))).toMatch(/changes 17 regions; the admin page saves at most 16/);
+    expect(await tryCommit(bo, batch(17, BO, 3))).toMatch(/changes 17 maps; the admin page saves at most 16/);
   });
 
   it("still needs the old version for anyone but the owner (editors can't take over someone's region)", async () => {
@@ -1025,10 +1060,10 @@ describe("suggested changes", () => {
 
   it("refuses suggestions for missing regions, other ids, bad shapes and people without Create regions", async () => {
     const ann = await client(ANN);
-    await expect(send(ann, "nowhere", ANN)).rejects.toThrow(/no region "nowhere"/);
+    await expect(send(ann, "nowhere", ANN)).rejects.toThrow(/no map "nowhere"/);
     await expect(ann.suggest("simon-land", suggestion("ann-land", ANN), "")).rejects.toThrow(/must have the id/);
     await expect(ann.suggest("simon-land", { ...suggestion("simon-land", ANN), geometry: 5 }, "")).rejects.toThrow(/schema/);
-    await expect(ann.suggest("../x", suggestion("simon-land", ANN), "")).rejects.toThrow(/Bad region id/);
+    await expect(ann.suggest("../x", suggestion("simon-land", ANN), "")).rejects.toThrow(/Bad map id/);
     await expect(client(STRANGER)).rejects.toBeInstanceOf(NotListed);
     const viewer = { id: 5009, login: "viewer" };
     expect(await tryCommit(await client(OWNER), [put("content/access.json", JSON.stringify({ users: [...ACCESS.users, { ...viewer, permissions: ["maps"] }] }) + "\n")])).toBeNull();
@@ -1172,9 +1207,9 @@ describe("reviewer comments", () => {
   it("refuses empty text, missing regions, bad spots, strangers and more than 20 open", async () => {
     const ann = await client(ANN);
     await expect(ann.addComment("simon-land", "   ", 1, 1)).rejects.toThrow(/Write something/);
-    await expect(ann.addComment("nope", "x", 1, 1)).rejects.toThrow(/no region/);
+    await expect(ann.addComment("nope", "x", 1, 1)).rejects.toThrow(/no map/);
     await expect(ann.addComment("simon-land", "x", 999, 1)).rejects.toThrow(/spot/);
-    await expect(ann.addComment("../x", "x", 1, 1)).rejects.toThrow(/Bad region/);
+    await expect(ann.addComment("../x", "x", 1, 1)).rejects.toThrow(/Bad map/);
     expect((await ann.addComment("simon-land", "x".repeat(500), 1, 1)).text.length).toBe(240);
     for (let i = 0; i < 19; i++) await ann.addComment("simon-land", `c${i}`, 1, 1);
     await expect(ann.addComment("simon-land", "one too many", 1, 1)).rejects.toThrow(/20 open/);

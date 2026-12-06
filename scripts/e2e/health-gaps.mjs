@@ -134,14 +134,14 @@ await step(T, "Open in editor centres the editor on the spot; Snap to neighbour 
   await ctx.close();
 });
 
-await step(T, "a region id opens the other region at the spot", async () => {
+await step(T, "a map id opens the other map at the spot", async () => {
   const { ctx, page } = await open("Flanz1");
   await page.goto(ADMIN + "#health");
   await searched(page);
   await page.locator('details[data-check="sliver"] summary').click();
   await page.locator('details[data-check="sliver"] button.link', { hasText: "sliver-d" }).click();
   await page.waitForSelector("dialog.editor .ed-spot-bar", { timeout: 15000 });
-  check(T, "the editor is on that region", (await editorCall(page)("id")) === "sliver-d");
+  check(T, "the editor is on that map", (await editorCall(page)("id")) === "sliver-d");
   const view = await editorCall(page)("view");
   check(T, "centred on the overlap", Math.abs(view.cx - 110) < 0.1 && Math.abs(view.cy - -5.5) < 6, JSON.stringify(view));
   await ctx.close();

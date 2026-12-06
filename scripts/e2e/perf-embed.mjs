@@ -45,5 +45,5 @@ const byId = new Map(profile.nodes.map((n) => [n.id, n]));
 const self = new Map(); let busy = 0;
 profile.samples.forEach((id, i) => { const n = byId.get(id); const f = n.callFrame.functionName; if (f === "(idle)") return; const k = `${f || "(anon)"} ${n.callFrame.url.split("/").pop()}:${n.callFrame.lineNumber}`; const t = profile.timeDeltas[i] ?? 0; busy += t; self.set(k, (self.get(k) ?? 0) + t); });
 console.log([...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `  ${(v / 1000).toFixed(0)} ms ${k}`).join("\n"));
-console.log(`${process.env.VIEW ?? "default"} ${process.env.REGION ?? "no region"}: busy ${(busy / 60000).toFixed(1)} ms/move, wall ${(wall / 60).toFixed(0)} ms/move`);
+console.log(`${process.env.VIEW ?? "default"} ${process.env.REGION ?? "no map"}: busy ${(busy / 60000).toFixed(1)} ms/move, wall ${(wall / 60).toFixed(0)} ms/move`);
 await browser.close(); server.close();

@@ -87,6 +87,8 @@ put("content/regions/ann-map.json", map("ann-map", "Ann's map", ANN));
 }
 for (const r of SEED) put(`content/routes/${r.id}.json`, r);
 put("content/pins/harbour.json", { $schema: "../../schema/pin.schema.json", type: "Feature", id: "harbour", properties: { slot: SLOT.slug, map: "landmarks", name: "Harbour", kind: "port", region: "landmark-disc", createdBy: OWNER, updatedBy: OWNER }, geometry: { type: "Point", coordinates: [DISC.lon, DISC.lat] } });
+// A pin on another map: "Show other pins" (which brings other maps' routes along) is only on offer when the slot has one.
+put("content/pins/camp.json", { $schema: "../../schema/pin.schema.json", type: "Feature", id: "camp", properties: { slot: SLOT.slug, map: "landmarks", name: "Camp", kind: "town", region: "ann-map", createdBy: ANN, updatedBy: ANN }, geometry: { type: "Point", coordinates: [-120, 40] } });
 const accessFile = path.join(dir, "content/access.json");
 const access = JSON.parse(readFileSync(accessFile, "utf8"));
 access.users.push({ id: ANN.id, login: ANN.login, permissions: ["regions"] });
@@ -188,7 +190,7 @@ for (const view of ["flat", "globe"]) {
       await page.mouse.click(spot.x, spot.y);
       await card.waitFor({ state: "visible", timeout: 5000 });
       check(E, `${view}: clicking a route opens its card`, ((await card.textContent()) ?? "").includes(clicked.properties.name));
-      check(E, `${view}: …and not the region card under it`, (await page.locator(".wfact:not([hidden])").count()) === 0);
+      check(E, `${view}: …and not the map card under it`, (await page.locator(".wfact:not([hidden])").count()) === 0);
     }
     if (clicked?.properties.link) check(E, `${view}: the note link is https and opens in a new tab`, (await card.locator("a").getAttribute("href")) === NOTE && (await card.locator("a").getAttribute("target")) === "_blank");
     await page.screenshot({ path: path.join(OUT, `embed-${view}-card.png`) });
@@ -239,7 +241,7 @@ for (const view of ["flat", "globe"]) {
     await page.waitForSelector(".rlayers label", { timeout: 15000 });
     await page.waitForTimeout(300);
     const silk = page.locator('.wrt-btn[data-route="silk-way"]');
-    check(E, `${view}: a region shows its layer map's routes`, JSON.stringify(await shownIds(page)) === '["red-march","silk-way"]' && !(await silk.evaluate((b) => b.hidden)), String(await shownIds(page)));
+    check(E, `${view}: a map shows its layer map's routes`, JSON.stringify(await shownIds(page)) === '["red-march","silk-way"]' && !(await silk.evaluate((b) => b.hidden)), String(await shownIds(page)));
     await page.locator(".rlayers label", { hasText: "Trade" }).locator("input").uncheck();
     await page.waitForTimeout(300);
     check(E, `${view}: switching the layer off hides its routes`, await silk.evaluate((b) => b.hidden));
@@ -466,6 +468,52 @@ await step(A, "points snap to pins; the Routes section lists, opens and moves th
   await ctx.close();
 });
 
+await step(A, "routes of other maps are drawn dimmed behind the open map's own, like pins", async () => {
+  // Red March is on the Trade map. Its colour is fixed, so the same spot can be compared as the open map's own route and as another map's.
+  const [lon1, lat1, lon2, lat2] = [40, -30, 70, -35];
+  // The middle of the line (great circle), where the editor is centred before looking.
+  const rad = Math.PI / 180;
+  const v = [[lon1, lat1], [lon2, lat2]].map(([lo, la]) => [Math.cos(la * rad) * Math.cos(lo * rad), Math.cos(la * rad) * Math.sin(lo * rad), Math.sin(la * rad)]);
+  const [mx, my, mz] = [v[0][0] + v[1][0], v[0][1] + v[1][1], v[0][2] + v[1][2]];
+  const mid = [Math.atan2(my, mx) / rad, Math.atan2(mz, Math.hypot(mx, my)) / rad];
+  /** How red the strongest pixel in a narrow column through the middle of the line is (red minus green; the base map's colours are far lower). */
+  const redness = async (page) => {
+    await page.evaluate(([lon, lat]) => {
+      const w = document.querySelector("dialog.editor").wgeEditor;
+      w.setView(lon, lat, w.view().k);
+    }, mid);
+    await page.waitForTimeout(300);
+    return page.evaluate(([lon, lat]) => {
+      const ed = document.querySelector("dialog.editor");
+      const cv = ed.querySelector("canvas.ed-canvas");
+      const [sx, sy] = ed.wgeEditor.toScreen(lon, lat);
+      const k = cv.width / cv.clientWidth;
+      const data = cv.getContext("2d").getImageData(Math.round(sx * k) - 6, Math.max(0, Math.round(sy * k) - 90), 13, 180).data;
+      let best = 0;
+      for (let i = 0; i < data.length; i += 4) best = Math.max(best, data[i] - data[i + 1]);
+      return best;
+    }, mid);
+  };
+  const first = await adminPage("Flanz1");
+  await openEditor(first.page, "trade");
+  const own = await redness(first.page);
+  check(A, "the open map's own route is drawn at full strength", own > 160, String(own));
+  const errorsOwn = first.errors;
+  await first.ctx.close();
+  const { ctx, page, errors } = await adminPage("Flanz1");
+  await openEditor(page, "landmark-disc");
+  const hidden = await redness(page);
+  check(A, "another map's route is not drawn until Show other pins is on", hidden < 80, String(hidden));
+  await page.click('dialog.editor [data-act="overlays"]');
+  await page.locator('dialog.editor input[name="ed-pins-show"]').check();
+  await page.waitForTimeout(300);
+  await page.click('dialog.editor [data-act="overlays"]');
+  const other = await redness(page);
+  check(A, "…then it is drawn, dimmed (visible, but clearly weaker than the open map's own)", other > hidden + 30 && other < own * 0.8, `own ${own}, other ${other}`);
+  check(A, "no errors in the admin page", errors.length + errorsOwn.length === 0, [...errorsOwn, ...errors].join(" | "));
+  await ctx.close();
+});
+
 await step(A, "a never-saved map asks to be saved before a route goes on it", async () => {
   const { ctx, page, errors } = await adminPage("Flanz1");
   await page.selectOption("#r-new-slot", SLOT.slug);
@@ -519,9 +567,9 @@ await step(A, "a map's card counts its routes; changing its id, deleting and res
   const del = page.locator("dialog.danger[open]");
   await del.waitFor();
   check(A, "the delete confirmation counts the routes that go with it", /and the 3 routes on it/.test(await del.textContent()), await del.locator('[data-role="delete-pins"]').textContent());
-  await page.fill('dialog input[aria-label="Type the region id to confirm"]', "trade-two");
+  await page.fill('dialog input[aria-label="Type the map id to confirm"]', "trade-two");
   const n1 = mock.log.length;
-  await page.click('dialog.danger[open] button:has-text("Delete region")');
+  await page.click('dialog.danger[open] button:has-text("Delete map")');
   await waitCommit(page, n1);
   check(A, "one commit deletes the map and its routes", !onBranch("content/regions/trade-two.json") && ids.every((id) => !onBranch(`content/routes/${id}.json`)) && mock.log[n1]?.changes.length === 4, JSON.stringify(mock.log[n1]?.changes.map((x) => x.path)));
   await page.click("#r-trash");
@@ -542,7 +590,7 @@ await step(A, "someone who can't delete a route on their map can't delete the ma
   await page.click('#r-inspector .rcard[data-region="ann-map"] [data-action="more"]');
   const n0 = mock.log.length;
   await page.locator('.rmenu[data-region="ann-map"] button:has-text("Delete")').click();
-  const dlg = page.locator("dialog[open]", { hasText: "Can't delete region" });
+  const dlg = page.locator("dialog[open]", { hasText: "Can't delete map" });
   await dlg.waitFor({ timeout: 5000 });
   check(A, "the delete is blocked, naming the route", /its routes go with it/.test(await dlg.textContent()) && mock.log.length === n0, await dlg.textContent());
   check(A, "no errors in the contributor's page", errors.length === 0, errors.join(" | "));

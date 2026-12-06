@@ -738,7 +738,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
         dates.el,
         p.createdBy ? h("p", { className: "muted small", textContent: `Drawn by ${p.createdBy.login}${p.updated ? ` · saved ${new Date(p.updated).toLocaleString()}` : ""}` }) : null,
         err,
-        ok ? null : h("p", { className: "muted small", textContent: "You can look at this route, but only the person who drew it (or someone allowed to edit others' regions) can change it." }),
+        ok ? null : h("p", { className: "muted small", textContent: "You can look at this route, but only the person who drew it (or someone allowed to edit others' maps) can change it." }),
       ),
       h(
         "div",

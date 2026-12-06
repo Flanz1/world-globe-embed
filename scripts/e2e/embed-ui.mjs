@@ -101,7 +101,7 @@ await step(T, "44 px targets, no tooltip, one hint that goes at the first touch"
   await p3.goto(`${URL_REGION}`);
   await ready(p3.mainFrame());
   await p3.waitForTimeout(2000);
-  check(T, "a locked region embed shows no hint", (await p3.locator("#hint").count()) === 0);
+  check(T, "a locked map embed shows no hint", (await p3.locator("#hint").count()) === 0);
   const p4 = await ctx.newPage();
   await p4.goto(`${SITE}/v/${SLOT.slug}/?controls=0`);
   await ready(p4.mainFrame());

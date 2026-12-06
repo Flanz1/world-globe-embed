@@ -117,7 +117,7 @@ export function renderHealth(checked = false): void {
         h("h2", {}, "Content health", issues.length ? h("span", { className: "rcount-pill", textContent: String(issues.length) }) : null),
         h("button", { type: "button", className: "ghost", textContent: "Check again", onclick: () => ((spots = null), (spotsRunning = ""), renderHealth(true)) }),
       ),
-      h("p", { className: "muted small", textContent: "Things in regions, pins and folders worth a look. Nothing here blocks saving." }),
+      h("p", { className: "muted small", textContent: "Things in maps, pins and folders worth a look. Nothing here blocks saving." }),
       h(
         "div",
         { className: "row hl-head" },
@@ -160,7 +160,7 @@ function spotRow(i: HealthIssue): HTMLElement {
       className: "tonal tiny",
       textContent: "Open in editor",
       disabled: !editable.length,
-      title: editable.length ? `Open ${target} in the editor, centred on the spot` : "You can't edit these regions",
+      title: editable.length ? `Open ${target} in the editor, centred on the spot` : "You can't edit these maps",
       dataset: { act: "open-spot" },
       onclick: open(target),
     }),
@@ -186,7 +186,7 @@ function row(i: HealthIssue): HTMLElement {
   return h(
     "li",
     { className: "hl-row", dataset: { severity: i.severity } },
-    h("span", { className: "muted small", textContent: `${i.severity === "problem" ? "Problem" : "Notice"} · ${kind}` }),
+    h("span", { className: "muted small", textContent: `${i.severity === "problem" ? "Problem" : "Notice"} · ${kind === "region" ? "map" : kind}` }),
     open,
     h("span", { className: "muted", textContent: i.message }),
   );

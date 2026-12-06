@@ -99,21 +99,21 @@ async function find(c: CommentCtx, id: string): Promise<{ all: Comment[]; m: Com
 
 /** The comments this person may see (their own, and those on regions they may edit), newest first. One region, or all of them. */
 export async function listComments(c: CommentCtx, region?: string): Promise<Comment[]> {
-  if (region !== undefined && !REGION.test(region)) throw new StoreError(400, "Bad region id.");
+  if (region !== undefined && !REGION.test(region)) throw new StoreError(400, "Bad map id.");
   return prune(await readAll(c))
     .filter((m) => (!region || m.region === region) && seen(c.actor, m))
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
 export async function postComment(c: CommentCtx, body: { region?: unknown; text?: unknown; lon?: unknown; lat?: unknown }): Promise<Comment> {
-  if (typeof body.region !== "string" || !REGION.test(body.region)) throw new StoreError(400, "Bad region id.");
+  if (typeof body.region !== "string" || !REGION.test(body.region)) throw new StoreError(400, "Bad map id.");
   const text = cleanText(body.text);
   if (!text) throw new StoreError(422, "Write something in the comment.");
   const lon = coord(body.lon, 180);
   const lat = coord(body.lat, 90);
   if (lon === null || lat === null) throw new StoreError(422, "A comment needs a spot on the map.");
   const cur = await c.region(body.region);
-  if (!cur) throw new StoreError(404, `There's no region "${body.region}" to comment on.`);
+  if (!cur) throw new StoreError(404, `There's no map "${body.region}" to comment on.`);
   const all = prune(await readAll(c));
   if (all.length >= MAX_TOTAL) throw new StoreError(429, "There are too many comments on this site right now. Ask a reviewer to clear some.");
   const mine = all.filter((m) => m.by.id === c.actor.id && m.status === "open").length;
@@ -153,6 +153,6 @@ export async function setStatus(c: CommentCtx, id: string, status: "open" | "res
 export async function removeComment(c: CommentCtx, id: string): Promise<void> {
   const { all, m } = await find(c, id);
   const cur = await c.region(m.region);
-  if (m.by.id !== c.actor.id && !mayReview(c.actor, cur?.owner ?? m.owner)) throw new StoreError(403, "Only the person who wrote a comment, or someone who can edit the region, can delete it.");
+  if (m.by.id !== c.actor.id && !mayReview(c.actor, cur?.owner ?? m.owner)) throw new StoreError(403, "Only the person who wrote a comment, or someone who can edit the map, can delete it.");
   await writeAll(c, all.filter((x) => x.id !== id));
 }

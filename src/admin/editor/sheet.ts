@@ -111,8 +111,8 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   });
   grow.setAttribute("aria-pressed", "false");
   // Centre on region: turns the globe it sits on, so it lives here (not in the Region tab).
-  const centre = opts.centre ? iconBtn("centre", "Centre on region", "centre", opts.centre) : null;
-  if (centre) centre.title = "Centre on region: turn the globe to face it";
+  const centre = opts.centre ? iconBtn("centre", "Centre on map", "centre", opts.centre) : null;
+  if (centre) centre.title = "Centre on map: turn the globe to face it";
   const minimap = h("div", { className: "ed-mini" }, h("div", { className: "ed-mini-disc" }, opts.frame), centre, grow);
   for (const t of ["pointerdown", "mousedown", "wheel"] as const) minimap.addEventListener(t, (e) => e.stopPropagation());
 

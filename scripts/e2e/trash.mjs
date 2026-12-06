@@ -49,20 +49,20 @@ const adminPage = adminPages({ browser, mock, useAdminApi, site: SITE, branch: B
 try {
   const owner = await adminPage("Flanz1");
   const { page } = owner;
-  check("the region is in the list before it is deleted", (await page.locator(`#regions .rrow[data-region="${ID}"]`).count()) === 1);
+  check("the map is in the list before it is deleted", (await page.locator(`#regions .rrow[data-region="${ID}"]`).count()) === 1);
   const n0 = mock.log.length;
   await pickRegion(page, ID);
   await page.click(`#regions .rcard[data-region="${ID}"] [data-action="more"]`);
   await page.locator(`.rmenu[data-region="${ID}"] button:has-text("Delete")`).click();
-  await page.fill('dialog input[aria-label="Type the region id to confirm"]', ID);
-  await page.click('dialog.danger[open] button:has-text("Delete region")');
+  await page.fill('dialog input[aria-label="Type the map id to confirm"]', ID);
+  await page.click('dialog.danger[open] button:has-text("Delete map")');
   await waitCommit(page, n0);
   check("deleting removes the file in one commit", !onBranch(FILE) && mock.log.length === n0 + 1);
 
   await page.click("#r-trash");
   await page.waitForSelector("dialog .hist-list li", { timeout: 15000 });
   const row = page.locator("dialog .hist-list li", { hasText: ID });
-  check("the deleted region is in 'Recently deleted' with who deleted it and how long is left", (await row.count()) === 1 && /deleted by .*\b(2 days|3 days)\b|left/.test(await row.textContent()), await row.textContent());
+  check("the deleted map is in 'Recently deleted' with who deleted it and how long is left", (await row.count()) === 1 && /deleted by .*\b(2 days|3 days)\b|left/.test(await row.textContent()), await row.textContent());
   await page.screenshot({ path: path.join(OUT, "trash-list.png") });
   await page.keyboard.press("Escape");
 
@@ -73,7 +73,7 @@ try {
   const n1 = mock.log.length;
   await ann.page.locator("dialog .hist-list li", { hasText: ID }).locator("button:has-text('Restore')").click();
   await ann.page.waitForSelector("dialog .hist-list li .error", { timeout: 15000 });
-  check("a contributor can't restore the owner's region: the reason is shown and nothing is saved", mock.log.length === n1 && !onBranch(FILE), await ann.page.locator("dialog .hist-list li .error").textContent());
+  check("a contributor can't restore the owner's map: the reason is shown and nothing is saved", mock.log.length === n1 && !onBranch(FILE), await ann.page.locator("dialog .hist-list li .error").textContent());
   check("no errors in the contributor's page", ann.errors.length === 0, ann.errors.join(" | "));
   await ann.ctx.close();
 
@@ -87,12 +87,12 @@ try {
   check("restoring puts the file back in one commit", !!f && mock.log.length === n2 + 1 && mock.log.at(-1).branch === BRANCH, mock.log.slice(n2).map((c) => c.message).join(","));
   check("…as it was, saved by the person restoring", f?.id === ID && f.geometry.coordinates[0].length > 1000 && f.properties.updatedBy.login === "Flanz1" && f.properties.createdBy.login === "Flanz1", JSON.stringify(f?.properties));
   await page.waitForSelector(`#regions .rrow[data-region="${ID}"]`, { timeout: 15000 });
-  check("the region is back in the list of regions", true);
+  check("the map is back in the list of maps", true);
 
   // It was saved again, so it is no longer in the trash.
   await page.click("#r-trash");
   await page.waitForFunction(() => /Nothing was deleted/.test(document.querySelector("dialog[open]")?.textContent ?? ""), null, { timeout: 15000 });
-  check("a restored region leaves the list", (await page.locator("dialog .hist-list li", { hasText: ID }).count()) === 0);
+  check("a restored map leaves the list", (await page.locator("dialog .hist-list li", { hasText: ID }).count()) === 0);
   check("no errors in the admin page", owner.errors.length === 0, owner.errors.join(" | "));
   await owner.ctx.close();
 } catch (e) {
