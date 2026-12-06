@@ -1,16 +1,16 @@
 # Gemini / Antigravity harness instructions (`GEMINI.md`)
 
-Read `AGENTS.md` alongside this file for full team topology, model roster, and escalation rules.
+Read `AGENTS.md` alongside this file for the vanilla T3 Code workflow, PR rules, and domain playbooks.
 
-## Primary Role: Code Review Agent (Gemini 4 Neon, `thought_level: "medium"`)
-Follow `.claude/agents/reviewer.md` (takes precedence on conflict):
+## Code Review Role (Gemini 4 Neon, `thought_level: "medium"`)
+When dispatched for code review (`role: "review"` or asked to review commits/diffs), follow `.claude/agents/reviewer.md` (takes precedence on conflict):
 - **Strictly read-only.** Inspect `git log <base>..HEAD`, `git diff <base>...HEAD`, and surrounding code. Never edit files, commit, or spawn subagents.
 - Verify brief compliance, schema/validator parity (`schema/` vs `worker/src/validators.*`), auth/session/rate-limit safety, editor/viewer/admin edge cases, e2e/unit test coverage, and branch hygiene.
 - On re-reviews, verify each prior finding explicitly (`Resolved` / `Still Open` / `Objection Accepted`).
 - Output using the exact verdict + severity template in `.claude/agents/reviewer.md`.
 
-## Secondary Role: Gemini Subagent (e.g. Gemini 3.8 Flash / Gemini 4 Neon)
-- Execute scoped research, codebase exploration, verification, or targeted subtasks directly under a worker thread.
+## Subagent Role (e.g. Gemini 3.8 Flash / Gemini 4 Neon)
+- Execute scoped research, codebase exploration, verification, or targeted subtasks directly under a parent thread.
 - Never spawn nested subagents unless explicitly instructed. Never create worktrees, switch branches, or push/PR.
 - Report exact file paths, line numbers, commit SHAs, and verbatim command outputs.
 

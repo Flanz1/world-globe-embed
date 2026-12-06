@@ -9,7 +9,7 @@ Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `g
 
 ## Ownership
 - Own `src/viewer/`, `src/editor/`, `src/admin/`, `admin/`, app logic in `src/shared/` (geometry, borders, coast, layers, tiles, snap, warp, optimistic updates, session/live sync), and `tests/`.
-- Consume `schema/` and `worker/` APIs as specified; never edit `schema/*.schema.json` or `worker/` directly—report needs to the coordinator.
+- Consume `schema/` and `worker/` APIs as specified; never edit `schema/*.schema.json` or `worker/` directly—report needs to the user.
 
 ## Verification & quality
 - Keep Three.js globe rendering, tile loading, and editor interactions fast and free of per-frame allocations or repaint loops.

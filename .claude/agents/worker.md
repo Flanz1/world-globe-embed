@@ -9,7 +9,7 @@ Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `g
 
 ## Ownership
 - Own `worker/src/` (`handler.ts`, `index.ts`, `crypto.ts`, `presence.ts`, `proposals.ts`, `comments.ts`, `ratelimit.ts`) and worker-specific tests (`tests/session-token.test.ts`, `tests/presence.test.ts`, `tests/live*.test.ts`, etc.).
-- Implement the server side of `schema/` as specified; never edit `schema/*.schema.json` directly—report needed schema changes to the coordinator.
+- Implement the server side of `schema/` as specified; never edit `schema/*.schema.json` directly—report needed schema changes to the user.
 
 ## Security & correctness
 - Validate all incoming payloads against compiled `worker/src/validators.*`; never trust unvalidated client input.
