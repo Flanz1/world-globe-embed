@@ -683,7 +683,9 @@ function renderInspector(): void {
   const box = $("#r-inspector");
   const body = !picked ? null : picked.kind === "folder" ? folderInspector(picked.id) : regionInspector(picked.id);
   // The picked thing is gone (deleted, or filtered out of the list): nothing to show.
-  if (picked && !body) picked = null;
+  // A region whose id just changed stays picked until the reload brings it under its new id (the pins or routes may load
+  // first and redraw before the regions do).
+  if (picked && !body && !(picked.kind === "region" && renamedNotes.has(picked.id))) picked = null;
   box.replaceChildren(body ?? h("p", { className: "muted r-insp-empty", textContent: entries.length ? "Pick a folder or region to see its actions." : "" }));
   box.classList.toggle("open", !!body);
 }
