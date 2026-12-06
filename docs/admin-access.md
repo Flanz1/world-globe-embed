@@ -11,14 +11,14 @@ are enforced in the API (`src/shared/access.ts`, tested in `tests/admin-api.test
 | Permission | Lets someone |
 |---|---|
 | **Maps & slots** | open the Maps & slots tab: upload or replace map images, add slots, change slot settings |
-| **Create regions** | draw new regions, and edit or delete the regions they created; also add, rename, reorder and delete region categories, and sort any region into one (see below); place pins, and add, rename, move and delete pin maps and their folders (`content/pinmaps.json`, no owner, like region categories) |
+| **Create regions** | draw new regions, and edit or delete the regions they created; also add, rename, reorder and delete region categories, and sort any region into one (see below); place pins and draw routes, and add, rename, move and delete pin maps and their folders (`content/pinmaps.json`, no owner, like region categories) |
 | **Edit others' regions** | change regions other people created |
 | **Delete others' regions** | delete regions other people created |
 | **Manage users** | open the Users tab and add or change people, but only with permissions they hold themselves, and never their own entry or the owner's |
 
 The presets are shortcuts. **Contributor** gives Create regions. **Editor** gives Create regions and Edit others' regions. **Admin** gives everything. The repository owner (`OWNER_ID` in `worker/wrangler.toml`) can always do everything, whatever `access.json` says. Nobody else gets Maps & slots unless it's ticked for them.
 
-Map pins (the Pins tab, `content/pins/<id>.json`) follow the same rules as regions: Create regions places pins and edits or deletes your own, Edit others' regions edits anyone's, Delete others' regions deletes anyone's. A pin records `createdBy` and `updatedBy` just like a region does.
+Map pins (the Pins tab, `content/pins/<id>.json`) follow the same rules as regions: Create regions places pins and edits or deletes your own, Edit others' regions edits anyone's, Delete others' regions deletes anyone's. A pin records `createdBy` and `updatedBy` just like a region does. Routes (Draw a route in the Pins tab, `content/routes/<id>.json`) follow exactly the same rules as pins.
 
 Every region records who created it (`createdBy`), when (`created`) and who saved it last (`updatedBy`).
 The API fills nothing in by itself. It checks those fields instead: a new region must name the person
@@ -144,7 +144,7 @@ Once you've signed in through the new page:
 
 ## Trash (Recently deleted)
 
-Deleting a region or a map pin is a commit that removes its file, so nothing extra is stored for the trash: the Regions tab's "Recently deleted…" button lists the deletes of the last 3 days from the save log (`src/shared/trash.ts`, `src/admin/trash.ts`) and "Restore" saves the file back as it was in the commit before the delete (a normal save, so the usual rules apply). After 3 days an item just drops off the list; the file stays in git history, where the repository owner can still recover it. A restored region keeps its creator: its creator can restore it, and so can anyone who has both "Edit others' regions" and "Delete others' regions" (the owner too); the legacy-region case (no creator recorded) is the owner's. A new region with the same id, or one that was deleted and saved again, blocks the restore.
+Deleting a region, a map pin or a route is a commit that removes its file, so nothing extra is stored for the trash: the Regions tab's "Recently deleted…" button lists the deletes of the last 3 days from the save log (`src/shared/trash.ts`, `src/admin/trash.ts`) and "Restore" saves the file back as it was in the commit before the delete (a normal save, so the usual rules apply). After 3 days an item just drops off the list; the file stays in git history, where the repository owner can still recover it. A restored region keeps its creator: its creator can restore it, and so can anyone who has both "Edit others' regions" and "Delete others' regions" (the owner too); the legacy-region case (no creator recorded) is the owner's. A new region with the same id, or one that was deleted and saved again, blocks the restore.
 
 ## Save log (`GET /history`)
 
