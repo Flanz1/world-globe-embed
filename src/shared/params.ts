@@ -45,6 +45,14 @@ export function parseView(v: string | null | undefined): ViewDefaults["view"] | 
   return v === "globe" || v === "flat" ? v : undefined;
 }
 
+/**
+ * ?inset=1 shows the locator inset (a small globe in a corner of the embed) on any embed, ?inset=0 hides it, nothing
+ * leaves it to the embed: region embeds have one, plain slot embeds don't. Not part of the slot's defaults.
+ */
+export function parseInset(search: string): boolean | undefined {
+  return bool(new URLSearchParams(search).get("inset"));
+}
+
 /** Applies query-string overrides (view, grid, rotate, bg, lat, lon, zoom, controls, legend, north, south, pole, shift). */
 export function applyParams<T extends ViewDefaults>(base: T, search: string): T {
   const q = new URLSearchParams(search);

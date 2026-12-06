@@ -37,6 +37,7 @@ Query parameters override the slot's defaults:
 | `shift` | `-180` to `180` | Prime meridian: moves the map east (+) or west (−) by this many degrees |
 | `theme` | `auto` / `dark` / `light` | Colours of the buttons, legend and cards. `auto` (the default) follows the reader's light/dark setting, or the Obsidian theme itself with the publish.js snippet in [docs/obsidian-theme.md](docs/obsidian-theme.md) |
 | `accent`, `panel`, `text` | hex colour like `%23c9a94e` | Override the UI's accent, panel and text colours |
+| `inset` | `0` / `1` | The locator inset: a small globe in the top-right corner showing where the view is on the planet. On by default for region embeds (`region=`, `regions=`), off for plain slot embeds; `1` turns it on for any embed (it then shows once the view is zoomed in), `0` off. See [Locator inset](#locator-inset) |
 
 How it moves: on load the globe spins slowly from the slot's default view. As soon as someone drags, pinches or scrolls, the spin stops for the rest of that visit, and the globe then moves only while they move it, with no drift or momentum. Nothing is remembered between visits. With "reduce motion" turned on in the OS, the globe starts still.
 
@@ -142,11 +143,21 @@ Region embeds take these parameters on top of the ones above:
 | `dim` | `0` / `1` | Dim everything outside the region |
 | `lock` | `0` / `1` | `1` (default) starts locked on the region; `0` starts unlocked |
 | `key` | `0` / `1` | `0` hides the region's colour legend (shown by default when the region has one), Not the same as `legend`, which is the grid legend |
+| `inset` | `0` / `1` | `0` hides the locator inset (shown by default on region embeds) |
 | `lat`, `lon`, `zoom` | as above | Override the automatic framing (in the flat view: centre in map degrees and a zoom multiplier) |
 
 `rotate` defaults to off for region embeds.
 
 **View lock:** a region embed starts locked on the region. While locked, dragging, scrolling and pinching over it do nothing to the view and go to the page instead, so the note scrolls as usual. Press the padlock (bottom right) to unlock and move freely; press it again to glide back (in under 300 ms, instantly with "reduce motion") to the region and lock. Nothing is remembered: every load, reload or back-navigation starts locked again. The padlock shows even with `controls=0`.
+
+### Locator inset
+
+A region embed starts zoomed in on the region, so a small **locator inset** (top-right corner) keeps the wider picture: a mini globe of the whole world, turned to face the region, with the region filled in its own colour (a dot when it is too small to outline) and a white outline of what the main view shows right now. It follows the view as it moves, in the globe and the flat view alike, and uses the map's own pole padding and prime meridian shift, so it agrees with the main view.
+
+- **When it shows.** On every region embed (`region=` and `regions=`) unless `inset=0`; on a plain slot embed only with `inset=1`. It hides itself while the whole planet is already in view (a globe not cut off by the embed's edge, a flat map zoomed out all the way), and when the embed is under 320 × 240 px or the corner buttons leave no room for at least 48 px. It is 96 px in a roomy embed, 80 px in a medium one and 64 px (or what fits) in a narrow or short one.
+- **It stays out of the way.** The legend, the ruler panel and the region labels make room for it. While the view is locked it ignores the pointer and touch, so the note scrolls through it. While the view is unlocked it is a button (*Back to <region>*, also by keyboard) that presses the padlock: the view locks again and glides back to the region.
+- **No extra cost.** It is drawn on a 2D canvas from the 1024 px map texture the embed has already downloaded (no extra request, no Three.js in the flat view), after the map is up. It repaints only when the view moves.
+- **Looks.** Its panel, border and focus ring follow `theme`, `accent` and `panel`; the map, region and outline colours are data and do not change with the theme.
 
 ## Map pins
 
@@ -326,6 +337,7 @@ npm run e2e -- tiles      # close-up tiles at max zoom (synthetic 32768 map; env
 npm run e2e -- upload     # a big admin upload in 8 MB parts, with the progress bar (env UPLOAD_FILE=your.jpg for your own)
 npm run e2e -- view       # a slot's default view (globe or flat) in the embed and the admin preview
 npm run e2e -- ruler      # the real-size ruler in the embed, and the world size in the admin preview
+npm run e2e -- inset      # the locator inset of region embeds: params, globe and flat, corners, theme; .e2e/inset/
 ```
 
 ### Layout
@@ -370,6 +382,7 @@ docs/                   see below
    - Zoomed in further (a small region embed, or zooming in by hand), it loads in two stages: the 4096px texture first, then the 8192px one, if the map has it. The flat view (`view=flat`) does the same.
    - At (or near) the closest zoom, it then loads the close-up tiles under the view, if the map has them: the 16384 tiles first, then the 32768 ones on big or high-DPI screens. Only the few tiles on screen load (2048 px each, usually 50–300 KB), at most 16 are kept, and panning loads the next ones.
    - 8192 and the tiles are desktop only. Phones, devices that report under 4 GB of memory (Brave's randomized value is ignored), and GPUs whose largest texture is under 8192 stay at 4096. If the GPU runs out of memory, the embed keeps what it has.
+   - Once the map is up and the browser is idle, a region embed draws its [locator inset](#locator-inset) from the 1024px texture already downloaded (no extra request).
 4. It renders only while something moves, and pauses completely when it's scrolled out of view or the tab is hidden.
 5. Without WebGL, it shows the flat 2048px map.
 
