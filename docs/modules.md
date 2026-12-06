@@ -14,7 +14,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/globe-tiles.ts` | The globe's tile layers above 8192 (see shared/tiles.ts). |
 | `src/viewer/globe.ts` | The 3D globe, ported from GlobePanel in Fantasy-World-Visualizer (src/App.jsx) as plain TypeScript with no React. |
 | `src/viewer/overlay-worker.ts` | Paints the globe's region overlay off the main thread (`OffscreenCanvas`), so rasterising fills, hatching and borders never blocks dragging or zooming. |
-| `src/viewer/pins.ts` | Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. |
+| `src/viewer/pins.ts` | Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map, or a region's id for that region's own pins; a region embed shows its own pins by itself) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. |
 | `src/viewer/region-ui.ts` | Region embed UI shared by the globe and flat viewers: the view lock, the region label and the "Region not found" note. |
 | `src/viewer/region-card.ts` | Region cards: clicking a part of a region embed opens a small card with its area (km² and share of the world), the regions it borders and the pins inside it, read from the build-time facts/<region>.json. |
 | `src/viewer/ruler.ts` | The embed's ruler: a reader tool (corner button) that measures distance along the globe's surface and the area of a shape, in km or miles, using the world radius an admin set for the slot. |
