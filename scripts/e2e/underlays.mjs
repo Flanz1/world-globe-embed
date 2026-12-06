@@ -14,7 +14,7 @@ import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { SLOT, MAP, makeFixture, edTab } from "./fixture.mjs";
+import { SLOT, MAP, makeFixture, edTab, edLegendSection, groupMenuAct } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 
@@ -80,7 +80,7 @@ const G = `${D} .ed-group`;
 await step(A, "adding a group of regions", async () => {
   plain = await pixel(104, -46);
   outsideBefore = await pixel(95, -46);
-  await edTab(page, "underlays");
+  await edTab(page, "legend");
   check(A, "no groups before one is made", (await page.locator(G).count()) === 0);
   await page.click(`${D} [data-act="group-new"]`);
   // No wait: the card must be there straight away.
@@ -114,6 +114,8 @@ await step(A, "preview", async () => {
   await page.waitForTimeout(700);
   const on2 = await pv().locator(".rgroup input").evaluateAll((e) => e.map((x) => x.checked));
   check(A, "switching 'Shown when the embed opens' in the editor shows it in the preview", on2[1] === true, JSON.stringify(on2));
+  // "This region's own switch" starts folded while the switch is off.
+  await edLegendSection(page, "own");
   await page.check(`${D} input[name="own-toggle"]`);
   await page.fill(`${D} input[name="layer-label"]`, "Borders");
   await page.waitForTimeout(900);
@@ -135,7 +137,7 @@ await step(A, "screenshots", async () => {
   for (const [w, hgt] of [[1440, 900], [375, 800]]) {
     await page.setViewportSize({ width: w, height: hgt });
     await page.waitForTimeout(300);
-    const tab = page.locator(`${D} .ed-tab[data-sec="underlays"]`);
+    const tab = page.locator(`${D} .ed-tab[data-sec="legend"]`);
     if (await tab.isVisible()) await tab.click();
     await page.locator(`${G}[data-group="r0"]`).scrollIntoViewIfNeeded().catch(() => {});
     await page.screenshot({ path: path.join(OUT, `layers-menu-${w}.png`) });
@@ -145,15 +147,15 @@ await step(A, "screenshots", async () => {
 });
 
 await step(A, "order and delete", async () => {
-  await page.locator(`${G}[data-group="r1"] .ed-group-foot button`, { hasText: "↑" }).click();
+  await groupMenuAct(page, "r1", "group-up");
   await page.waitForTimeout(300);
   const names = await page.locator(`${G} input[name="group-name"]`).evaluateAll((e) => e.map((x) => x.value));
   check(A, "a group moves up the list", names.join(",") === "Culture,Faiths", names.join(","));
-  await page.locator(`${G}[data-group="r0"] .ed-group-foot button`, { hasText: "↓" }).click();
+  await groupMenuAct(page, "r0", "group-down");
   await page.waitForTimeout(300);
   await page.click(`${D} [data-act="group-new"]`);
   check(A, "a new group card starts empty and open", (await page.locator(`${G}[data-group="r2"] .ed-group-row`).count()) === 0 && (await page.locator(`${G}[data-group="r2"] .ed-group-body`).isVisible()));
-  await page.locator(`${G}[data-group="r2"] [data-act="group-delete"]`).click();
+  await groupMenuAct(page, "r2", "group-delete");
   check(A, "Delete group removes it", (await page.locator(G).count()) === 2);
 });
 

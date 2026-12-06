@@ -128,7 +128,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/editor.ts` | The region editor: a flat equirectangular canvas for drawing and editing, with the real globe (the preview page) beside it, updated live by postMessage. |
 | `src/admin/editor/era.ts` | The editor's Dates section (side panel): the region's years and the "New era from year…" dialog (editor.ts saves both files in one commit). |
 | `src/admin/editor/fill.ts` | The fill tool: click inside an area and get its outline, traced out to the coast and to the borders of other parts and regions. |
-| `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar and inspector tabs. |
+| `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |
 | `src/admin/editor/live.ts` | Editing several saved regions together ("Edit together" in the Combine regions dialog): their parts load into one editor state, each part tagged with the region it belongs to (`owners`), and saving splits the state back into one… |
 | `src/admin/editor/merge.ts` | Combining parts and extending a part with a drawn shape: polygon unions that also close small gaps between the shapes. |
 | `src/admin/editor/model.ts` | The region editor's data model: pure functions on an immutable-ish state, plus an undo/redo command stack. |
@@ -136,8 +136,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/pin-tool.ts` | The region editor's Pin tool: click the map to drop a pin, click to edit, or drag to move pins from inside the editor (saved independently via the Pins tab's save code). A new pin belongs to the open map by default ("Belongs to": this map, a pin map, or the slot only; the last choice is remembered). |
 | `src/admin/editor/pins-layer.ts` | Pins overlay painted on the editor canvas beneath region handles: the open map's own pins always, the slot's other pins dimmed under the "Show other pins" switch. |
 | `src/admin/editor/presence.ts` | "Someone is editing this": an editor tab tells the admin API's editing room which regions it has open (../editing.ts keeps a WebSocket to it), and hears straight away who else has regions open. |
-| `src/admin/editor/sheet-math.ts` | Pure height and snap-point calculations (`peek`, `half`, `full`) for the editor's responsive bottom sheet. |
-| `src/admin/editor/sheet.ts` | The editor's tabbed inspector (floating collapsible card on wide screens, bottom sheet on phones/tablets) and the bottom-left globe minimap. |
+| `src/admin/editor/sheet-math.ts` | Pure calculations for the editor's inspector: the bottom sheet's heights and snap points (`peek`, `half`, `full`) and the tab it opens on (`startTab`: a stale remembered tab falls back to the first). |
+| `src/admin/editor/sheet.ts` | The editor's tabbed inspector (one header row: tabs, Embed code, Fold; a floating card that folds to an icon strip on wide screens, a bottom sheet on phones/tablets; each tab can have a fixed toolbar above and a docked bar below its scrolling body) and the bottom-left globe minimap with Centre on region and Bigger globe. |
 | `src/admin/editor/spot.ts` | Gaps and slivers in the editor, the maths: where to look when the Health tab opens the editor on a spot, and Snap to neighbour (vertices near the spot onto the neighbour's border, the border's own vertices added along it). Pure. |
 | `src/admin/editor/spot-ui.ts` | The marker (a dashed ring or box on the canvas) and the bar (what it is, Snap to neighbour, Hide marker) for a spot. |
 | `src/admin/editor/snap.ts` | Snapping, border tracing and attached (glued) vertices for the region editor. |

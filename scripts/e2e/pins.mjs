@@ -326,7 +326,7 @@ await step(A, "the region editor lists pin maps in collapsible folders", async (
   await pickRegion(page, "landmark-disc");
   await page.click('[data-region="landmark-disc"] [data-action="edit"]');
   await page.waitForSelector("dialog.editor[open]");
-  await edTab(page, "underlays");
+  await edTab(page, "legend");
   await page.waitForSelector("dialog.editor[open] .ed-pinmaps");
   const box = page.locator("dialog.editor .ed-pinmaps");
   check(A, "an older pinMaps list opens as one group per pin map, named after it", (await box.locator(".ed-group").count()) === 1 && (await box.locator('.ed-group input[name="group-name"]').inputValue()) === "Cities" && (await box.locator('.ed-group-row[data-pinmap="cities"]').count()) === 1);
@@ -352,7 +352,7 @@ await step(A, "the region editor can show the slot's pins over the map", async (
   await pickRegion(page, "landmark-disc");
   await page.click('[data-region="landmark-disc"] [data-action="edit"]');
   await page.waitForSelector("dialog.editor[open]");
-  await edTab(page, "underlays");
+  await edTab(page, "legend");
   await page.waitForSelector("dialog.editor[open] .ed-pinmaps");
   check(A, "pins are hidden in the editor until switched on", !(await page.locator("dialog.editor .ed-pin-tip").isVisible()));
   await page.click('dialog.editor [data-act="overlays"]');
@@ -396,7 +396,7 @@ await step(A, "the region editor's Pin tool places, moves, edits and deletes pin
   await pickRegion(page, "landmark-disc");
   await page.click('[data-region="landmark-disc"] [data-action="edit"]');
   await page.waitForSelector("dialog.editor[open]");
-  await edTab(page, "underlays");
+  await edTab(page, "legend");
   await page.waitForSelector("dialog.editor[open] .ed-pinmaps");
   const tool = page.locator('dialog.editor [data-act="pin-tool"]');
   check(A, "the toolbar has a Pin toggle, off at first", (await tool.getAttribute("aria-pressed")) === "false");
@@ -791,7 +791,7 @@ await step(A, "legend names: set per pin map in the region editor's Underlays se
   await pickRegion(page, "landmark-disc");
   await page.click('[data-region="landmark-disc"] [data-action="edit"]');
   await page.waitForSelector("dialog.editor[open]");
-  await edTab(page, "underlays");
+  await edTab(page, "legend");
   await page.waitForSelector("dialog.editor[open] .ed-pinmaps");
   check(A, "no Legend names button in the Pins tab any more", true);
   const btn = page.locator('dialog.editor .ed-pinmaps [data-action="legend-names"][data-pinmap="cities"]');
@@ -800,7 +800,7 @@ await step(A, "legend names: set per pin map in the region editor's Underlays se
     for (const scheme of ["light", "dark"]) {
       await page.setViewportSize({ width: w, height: h });
       await page.emulateMedia({ colorScheme: scheme });
-      const tab = page.locator('dialog.editor .ed-tab[data-sec="underlays"]');
+      const tab = page.locator('dialog.editor .ed-tab[data-sec="legend"]');
       if (await tab.isVisible()) await tab.click();
       await page.waitForTimeout(300);
       await page.locator("dialog.editor .ed-pinmaps").scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
