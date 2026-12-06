@@ -8,6 +8,7 @@
 import type { Account } from "./access.ts";
 import { round } from "./geo.ts";
 import { clamp } from "./params.ts";
+import { checkDates, isYear } from "./timeline.ts";
 
 export const PIN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const PIN_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -64,6 +65,9 @@ export interface PinFeature {
     color?: string;
     description?: string;
     link?: string;
+    /** The years the place exists: `from` inclusive, `to` exclusive (shared/timeline.ts). Missing: always. */
+    from?: number;
+    to?: number;
     createdBy?: Account;
     created?: string;
     updatedBy?: Account;
@@ -86,6 +90,9 @@ export interface PinData {
   color?: string;
   description?: string;
   link?: string;
+  /** The years it exists (shared/timeline.ts). Missing: always. */
+  from?: number;
+  to?: number;
 }
 
 /** The https link of a pin as a clean URL, or null when it isn't a usable one. Never returns anything but https. */
@@ -114,6 +121,7 @@ export function checkPin(f: PinFeature, where = `pin "${f.id}"`): string[] {
   if (p.link !== undefined && safeLink(p.link) === null) out.push(`${where}: the link must be a full https:// address`);
   const [lon, lat] = f.geometry.coordinates;
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) out.push(`${where}: the position is outside the map`);
+  out.push(...checkDates(p, where));
   return out;
 }
 
@@ -130,6 +138,8 @@ export function pinData(f: PinFeature): PinData {
     ...(p.color ? { color: p.color } : {}),
     ...(p.description ? { description: p.description } : {}),
     ...(p.link ? { link: p.link } : {}),
+    ...(isYear(p.from) ? { from: p.from } : {}),
+    ...(isYear(p.to) ? { to: p.to } : {}),
   };
 }
 
@@ -189,6 +199,8 @@ export function parsePinsFile(j: unknown): PinsFile | null {
       ...(typeof r.color === "string" && PIN_COLOR.test(r.color) ? { color: r.color } : {}),
       ...(typeof r.description === "string" && r.description.length <= PIN_DESCRIPTION_MAX ? { description: r.description } : {}),
       ...(link ? { link } : {}),
+      ...(isYear(r.from) ? { from: r.from } : {}),
+      ...(isYear(r.to) ? { to: r.to } : {}),
     });
   }
   const raw = (j as { regions?: unknown }).regions;

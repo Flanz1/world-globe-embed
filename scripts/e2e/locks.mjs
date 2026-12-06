@@ -22,7 +22,7 @@ import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 
 import { port } from "./ports.mjs";
-import { pickRegion, partAct } from "./regions-ui.mjs";
+import { pickRegion, partAct, openPartRow } from "./regions-ui.mjs";
 import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/locks");
@@ -75,7 +75,10 @@ const ed = {
       return [r.left + x, r.top + y];
     }, [lon, lat]),
   msg: () => page.textContent("dialog.editor .ed-msg"),
-  lockBtn: (p) => page.locator(`dialog.editor .ed-part-row[data-row="${p}"] button[data-act="part-lock"]`),
+  /** The Lock button in the dock (it acts on the selected part). */
+  lockBtn: () => page.locator('dialog.editor .ed-dock button[data-act="part-lock"]'),
+  /** Part p's "Locked" icon in its Parts list row. */
+  lockIcon: (p) => page.locator(`dialog.editor .ed-part-row[data-row="${p}"] .ed-st[data-state="locked"]`),
 };
 async function mdrag(x, y, dx, dy, mods = []) {
   for (const m of mods) await page.keyboard.down(m);
@@ -101,9 +104,15 @@ await step(A, "open the editor", async () => {
   await page.waitForTimeout(200);
   start = await ed.state();
   check(A, "opens with part 1 locked from the saved partLocked", same(start.locked, [true, false]), JSON.stringify(start.locked));
-  const t0 = (await ed.lockBtn(0).textContent()) ?? "";
-  const t1 = (await ed.lockBtn(1).textContent()) ?? "";
-  check(A, "Parts list shows the lock state", /Locked/.test(t0) && (await ed.lockBtn(0).getAttribute("aria-pressed")) === "true" && t1 === "Lock", `${t0} | ${t1}`);
+  check(A, "Parts list shows the lock state (an icon named Locked on locked rows only)", (await ed.lockIcon(0).isVisible()) && (await ed.lockIcon(0).getAttribute("aria-label")) === "Locked" && (await ed.lockIcon(1).isHidden()));
+  await openPartRow(page, 0);
+  const t0 = (await ed.lockBtn().textContent()) ?? "";
+  const p0 = await ed.lockBtn().getAttribute("aria-pressed");
+  await openPartRow(page, 1);
+  const t1 = (await ed.lockBtn().textContent()) ?? "";
+  check(A, "the dock's Lock button shows the selected part's lock state", /Locked/.test(t0) && p0 === "true" && t1 === "Lock" && (await ed.lockBtn().getAttribute("aria-pressed")) === "false", `${t0} | ${t1}`);
+  // Select nothing again (a click on empty map), as the steps below expect.
+  await page.click("dialog.editor canvas.ed-canvas", { position: { x: 5, y: 5 } });
   await page.mouse.move(2, 2);
   await page.screenshot({ path: path.join(OUT, "editor-locked.png") });
 });
@@ -148,7 +157,7 @@ await step(A, "vertices and midpoints of a locked part still edit", async () => 
 await step(A, "toggle the lock", async () => {
   await partAct(page, 1, "part-lock");
   let s = await ed.state();
-  check(A, "the Lock button locks a part", same(s.locked, [true, true]) && /Locked/.test((await ed.lockBtn(1).textContent()) ?? ""), JSON.stringify(s.locked));
+  check(A, "the Lock button locks a part", same(s.locked, [true, true]) && /Locked/.test((await ed.lockBtn().textContent()) ?? "") && (await ed.lockIcon(1).isVisible()), JSON.stringify(s.locked));
   const before = s.parts;
   let [x, y] = await ed.xy(126, -47);
   await mdrag(x, y, K, 0);

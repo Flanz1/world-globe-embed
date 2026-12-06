@@ -1,6 +1,7 @@
 import { DEFAULT_VIEW } from "../../src/shared/types.ts";
 import { computeFacts, FACTS_NAME_MAX, nameFromId, type FactsFile, type FactsPin, type FactsRegion } from "../../src/shared/facts.ts";
 import { categoryRoots } from "../../src/shared/categories.ts";
+import { isYear } from "../../src/shared/timeline.ts";
 import type { Content } from "./content.ts";
 
 /** Kept here for the scripts that import it from this file (the function itself is shared with the health check). */
@@ -20,7 +21,11 @@ export function generateFactsFiles(content: Content): { path: string; json: stri
         name: (r.properties.name?.trim() || nameFromId(r.id)).slice(0, FACTS_NAME_MAX),
         geometry: r.geometry,
         // A combined region repeats its members' borders: it is its own group, so it neither shows up as a neighbour nor sees one.
-        group: r.properties.linked?.length ? `linked:${r.id}` : (roots.get(r.id) ?? ""),
+        // An era that isn't in a folder of its own is in its base's.
+        group: r.properties.linked?.length ? `linked:${r.id}` : (roots.get(r.id) ?? (r.properties.eraOf ? roots.get(r.properties.eraOf) : undefined) ?? ""),
+        // Regions whose years never overlap aren't neighbours.
+        ...(isYear(r.properties.from) ? { from: r.properties.from } : {}),
+        ...(isYear(r.properties.to) ? { to: r.properties.to } : {}),
       }));
     const pins: FactsPin[] = [...(content.pins?.values() ?? [])]
       .filter((p) => p.properties.slot === slug)

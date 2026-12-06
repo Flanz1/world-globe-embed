@@ -8,6 +8,8 @@
 import { lonDelta } from "../shared/geo.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
 import { leftStack } from "./stack.ts";
+import { activeAt, hasDates } from "../shared/timeline.ts";
+import { currentYear, onYear, register } from "./timeline.ts";
 import { PIN_ID, PIN_KINDS, kindInfo, cleanLegends, kindLabel, legendTitle, markerSize, resolveLegend, selectionIds, type LegendsByMap, parsePinsFile, parsePinsParam, pinColor, pinShown, safeLink, type PinData } from "../shared/pins.ts";
 
 /** Where a pin is on screen, or that it can't be seen (far side of the globe, outside the flat view). */
@@ -343,6 +345,25 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     if (spread < 1e-4 || !zoomTo || !zoomTo(pts)) showList(d.members, d.x, d.y);
   });
 
+  /* ── Years (timeline.ts): a pin shows only in the years it exists; the open card closes when its pin goes ── */
+  const dated = pins.some(hasDates);
+  register("pins", pins);
+  const aliveNow = (p: PinData) => {
+    const y = currentYear();
+    return y === null || activeAt(p, y);
+  };
+  const aliveKey = () => (dated ? pins.map((p) => (aliveNow(p) ? "1" : "0")).join("") : "");
+  let alive = aliveKey();
+  const stopYear = onYear(() => {
+    const k = aliveKey();
+    if (k === alive) return;
+    alive = k;
+    const o = open && markers.find((m) => m.b === open);
+    if (o && !aliveNow(o.p)) close();
+    closeList();
+    if (lastProject) cluster(lastProject);
+  });
+
   /** Positions every marker and merges those that would overlap. */
   function cluster(project: (at: [number, number]) => PinPoint): void {
     lastProject = project;
@@ -360,7 +381,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
     for (const m of markers) {
       const pt = project(m.p.at);
-      m.on = pt.visible && Number.isFinite(pt.x) && Number.isFinite(pt.y) && !off.has(m.p.kind) && !offByLayer(m.p);
+      m.on = pt.visible && Number.isFinite(pt.x) && Number.isFinite(pt.y) && !off.has(m.p.kind) && !offByLayer(m.p) && aliveNow(m.p);
       m.x = pt.x;
       m.y = pt.y;
       if (!m.on) continue;
@@ -420,6 +441,8 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   return {
     destroy() {
       gone.abort();
+      stopYear();
+      register("pins", []);
       layer.remove();
       card.remove();
       list.remove();

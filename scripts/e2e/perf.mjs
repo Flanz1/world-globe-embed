@@ -12,7 +12,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { SLOT, MAP, makeFixture } from "./fixture.mjs";
+import { SLOT, MAP, makeFixture, edTab } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
@@ -117,11 +117,13 @@ const typeInto = (selector) =>
   );
 const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 let typing = [0];
-for (const [name, sel] of [
-  ["description", 'dialog.editor textarea[name="description"]'],
-  ["legend title", 'dialog.editor input[name="legend-title"]'],
-  ["part label", 'dialog.editor input[data-part-label="0"]'],
+for (const [name, sel, tab] of [
+  ["description", 'dialog.editor textarea[name="description"]', "region"],
+  ["legend title", 'dialog.editor input[name="legend-title"]', "legend"],
+  ["part label", 'dialog.editor input[data-part-label="0"]', "parts"],
 ]) {
+  // Each field is typed into with its inspector tab open, as a person would.
+  await edTab(page, tab);
   const [times, b] = await typeInto(sel);
   if (!times) continue;
   console.log(`typing ${name}: ${(b / 40).toFixed(1)} ms/keystroke of main-thread work (incl. the paint that follows)`);

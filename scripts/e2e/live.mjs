@@ -129,6 +129,8 @@ await step(E, "open together", async () => {
   check(E, "opens every part of both regions, tagged with its region", s.parts.length === 3 && JSON.stringify(s.owners) === JSON.stringify(["live-a", "live-a", "live-b"]), JSON.stringify(s.owners));
   check(E, "the title names both regions", /Edit together: live-a, live-b/.test(await page.textContent("dialog.editor h2")));
   check(E, "region-wide settings are hidden", await page.locator('dialog.editor input[name="id"]').isHidden());
+  check(E, "the Legend tab hides itself (legend title and groups stay with each region)", await page.locator('dialog.editor .ed-tab[data-sec="legend"]').isHidden());
+  check(E, "no Embed code button anywhere (there is no one region to embed)", (await page.locator('dialog.editor [data-act="embed"], dialog.editor [data-act="inspector-embed"], dialog.editor [data-act="inspector-embed-strip"]').count()) === 0);
   check(E, "nothing to save before an edit", (await saveAndWait()).length === 0 && /Nothing to save/.test(await ed.msg()), await ed.msg());
 });
 
@@ -252,7 +254,10 @@ await step(E, "linked combined region", async () => {
   await page.click('[data-region="live-link"] [data-action="edit"]');
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(600);
+  // The legend title is in the Legend tab, the colour names in Parts.
+  await edTab(page, "legend");
   await page.fill('dialog.editor input[name="legend-title"]', "Combined peoples");
+  await edTab(page, "parts");
   await page.fill('dialog.editor .ed-folder[data-key="0"] .ed-folder-head input[type="text"]', "Highlands");
   c = await saveAndWait();
   const named = read("live-link").properties;
@@ -267,7 +272,7 @@ await step(E, "linked combined region", async () => {
   check(E, "reopening shows the names", (await page.inputValue('dialog.editor input[name="legend-title"]')) === "Combined peoples" && (await page.inputValue('dialog.editor .ed-folder[data-key="0"] .ed-folder-head input[type="text"]')) === "Highlands");
   check(E, "nothing to save after reopening", (await saveAndWait()).length === 0, await ed.msg());
   // The linked region has its own "show under": saved on it only (its regions get it when the site is built).
-  await edTab(page, "underlays");
+  await edTab(page, "legend");
   check(E, "the linked region's editor has the show-under controls", await page.isVisible("dialog.editor .ed-lgroups"));
   await page.click('dialog.editor [data-act="group-new"]');
   await page.selectOption('dialog.editor select[name="group-add"]', "live-b");

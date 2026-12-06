@@ -91,9 +91,37 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
 ## Editor
 - The drawing tools form one segmented button, followed by the [Pin][Comments] place-mode group. Pin and Comments use
   a shared popover at 768/1440 px and a bottom sheet at 375 px.
-- Side panel sections: Region / Parts / Pins / Underlays / Layers (sections on desktop, sheet tabs on phone). Pins
-  lists the map's own pins (icon, name, kind) with a search field and a Select mode (bulk Move / Delete); it is
-  hidden when the map has no pins. Other pins of the slot draw dimmed (45%) under the *Show other pins* switch.
+- Inspector (`sheet.ts`): a card floating over the map's right side on wide screens (folds to an icon strip: one
+  button per tab, Embed code, Open), a bottom sheet (peek / half / full) at 860 px and below.
+  - One header row: the tabs (icon and name) share it with Embed code and Fold. No visible "Inspector" title; the
+    panel keeps it as its accessible name. The sheet shows the same row without Fold. Editing regions together there is
+    no Embed code button at all.
+  - With four tabs (the Pins tab shows when the map has pins) only the open tab shows its name; the others are
+    icon-only, keeping the name as hidden text and tooltip.
+  - Tabs: **Region** (a plain form: Name, Id as one quiet line, Description, Dates and eras, then *Appearance* as one grouped block of
+    rows: Fill, Part labels, National borders, label left and control right, at most one short help line; the
+    *Slot · map* line only at 1100 px and below, where the title bar's subtitle hides), **Parts**, **Pins** and
+    **Legend** (everything that changes the embed's legend). "Layers" means only the stacking order of parts.
+  - Parts: a toolbar that doesn't scroll (counts, Collapse all, + Colour, ?), then the colour folders. A part row is
+    always one line: number badge, label field, small state icons (locked, label hidden, contested) with text
+    alternatives; selecting a part never changes the list's height. A click on the row selects (Shift/Ctrl picks
+    several); moving the keyboard into a row's label field selects that part too.
+  - The dock, at the bottom of the Parts tab while a part is selected: its badge and name, colour menu (and Region menu
+    editing together), Centre, Contested, Lock, Delete and the *Label shown in embed* switch. With several parts
+    picked, the menus change all of them and the buttons act on the selected one. On the sheet the four buttons go
+    icon-only and share a line with the switch; at peek the dock and the toolbar are hidden.
+  - Footer line under the dock: short statistics (full sentence as the tooltip) and an overlaps chip ("2 overlaps")
+    that only appears when there are overlaps and opens the list above it.
+  - **Pins** (between Parts and Legend): the map's own pins (icon, name, kind) with a search field and a Select mode
+    (bulk Move / Delete); the tab hides itself when the map has no pins. Other pins of the slot draw dimmed (45%) under
+    the *Show other pins* switch.
+  - Legend: Legend title, then foldable sections with a count and their own *+ Group* button (Region groups, Pin map
+    groups, This region's own switch). A group card's header holds its name, count, a *Shown when the embed opens*
+    switch (named, with the full wording as its tooltip) and a ⋯ menu (Move up, Move down, Delete group).
+  - Help text: one short hint or a *?* button; the detail lives in Help → How it works.
+- The minimap (bottom left of the map): the globe preview with *Centre on region* and *Bigger globe* buttons.
+- Forward/Back for parts live only on the map's *Layer order* bar (top left while a part is selected) and `]` / `[`;
+  the bar stays while *Other regions* is open, and that panel opens below it.
 - Toolbar labels (#163): drawing tools have labels; secondary tools are icon-only (title, `aria-label` and visually
   hidden text). Under 1600 px Undo/Redo/Snap go icon-only; under 1400 px Pin/Comments too. *Other regions* stays
   visible without scrolling at ≥1280 px. Counts on icon buttons are a small pill at the top right.

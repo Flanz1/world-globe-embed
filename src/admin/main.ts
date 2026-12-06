@@ -10,12 +10,14 @@ import { escapeHtml } from "../shared/page.ts";
 import { GitHub, GitHubError, NotListed, type FileChange, type WorkflowRun } from "./github.ts";
 import { hasPendingSaves, initOptimistic, optimistic } from "./optimistic.ts";
 import { openPreview } from "./preview.ts";
+import { sameTimeline } from "./dates.ts";
 import { modal, nameDialog } from "./region-dialogs.ts";
 import { $, SITE, h, svg } from "./dom.ts";
 import { initRegions, item, loadRegions, openRegionById, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
 import { moreMenu } from "./more-menu.ts";
 import { canWarp, openWarp } from "./warp.ts";
 import { initPins, loadPins } from "./pins.ts";
+import { initRoutes, loadRoutes } from "./routes.ts";
 import { initHealth, renderHealth } from "./health.ts";
 import { initActivity, loadActivity } from "./activity.ts";
 import { PART_BYTES, prepareImage } from "./upload-image.ts";
@@ -202,10 +204,11 @@ function renderSlots(): void {
               patch.pole.toLowerCase() === (slot.pole ?? "#e8dcc8").toLowerCase() &&
               patch.shift === (slot.shift ?? 0) &&
               patch.radius === (slot.radius ?? 0) &&
-              JSON.stringify(patch.travel) === JSON.stringify(slot.travel ?? []);
+              JSON.stringify(patch.travel) === JSON.stringify(slot.travel ?? []) &&
+              sameTimeline(patch.timeline, slot.timeline);
             if (unchanged) return setStatus("Nothing changed.");
             void act(`Saving ${slug}…`, () =>
-              gh!.commit(`Update slot "${slug}": map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}`, async () => [
+              gh!.commit(`Update slot "${slug}": map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline ${patch.timeline.start} to ${patch.timeline.end}` : ""}`, async () => [
                 await slotsChange((s) => {
                   const cur = s.slots[slug];
                   if (!cur) throw new Error(`Slot "${slug}" no longer exists.`);
@@ -220,6 +223,8 @@ function renderSlots(): void {
                   }
                   if (patch.travel.length) cur.travel = patch.travel;
                   else delete cur.travel;
+                  if (patch.timeline) cur.timeline = patch.timeline;
+                  else delete cur.timeline;
                   if (patch.north || patch.south || cur.pole) cur.pole = patch.pole;
                 }),
               ]),
@@ -388,6 +393,7 @@ async function loadAll(): Promise<void> {
   // categories and pins one after another, and each step waits for a round trip to the admin API.
   const regionsDone = loadRegions();
   const pinsDone = loadPins().catch((e) => setStatus(`Couldn't read the pins: ${(e as Error).message}`, "error"));
+  const routesDone = loadRoutes().catch((e) => setStatus(`Couldn't read the routes: ${(e as Error).message}`, "error"));
   // Don't leave these unhandled if the maps read below throws first.
   regionsDone.catch(() => {});
   const files = (await gh!.listDir("content/maps")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
@@ -402,6 +408,7 @@ async function loadAll(): Promise<void> {
   void loadActivity();
   await regionsDone;
   await pinsDone;
+  await routesDone;
   loaded = true;
   renderHealth();
 }
@@ -817,6 +824,7 @@ if (framed) {
   initActivity({ gh: () => gh!, openRegion: openRegionById, regionName: regionDisplayName });
   initRegions({ gh: () => gh!, maps: () => maps, slots: () => slots, act, afterCommit });
   initPins({ gh: () => gh!, regions: regionFeatures });
+  initRoutes({ gh: () => gh! });
   initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById });
   // Embed usage (usage.json) and "Not live yet" both add to the cards; when either learns something the open tab redraws.
   const redraw = () => {

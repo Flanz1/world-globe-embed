@@ -11,6 +11,8 @@
 import { applyParams, diameterFraction, distanceForZoom, posterVars } from "../shared/params.ts";
 import { REGION_ID, flatFit, mergeRegions, parseRegionData, parseRegionIds, underFill, type RegionData } from "../shared/region.ts";
 import { cleanTravel } from "../shared/measure.ts";
+import { parseTimeline, startYear } from "../shared/timeline.ts";
+import { eraAt, eraGroup } from "../shared/eras.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import { parseThemeMessage, themeParams, themeVars, type ThemeColours } from "../shared/embed-theme.ts";
 import type { BootData, FlatStartContext, RegionContext, StartContext, ViewMode } from "./contract.ts";
@@ -96,14 +98,27 @@ if (data.maps) {
   }
 }
 
+/* ── Year (?year=, else the slot timeline's): null means dates are ignored (see src/shared/timeline.ts) ── */
+cfg.timeline = parseTimeline(cfg.timeline) ?? undefined;
+cfg.year = startYear(cfg.timeline, q.get("year"));
+
 /* ── Region (?region=<id>) ── */
 let region: RegionContext | null = null;
 const preview = !!data.maps;
 // ?regions=a,b,c stacks several regions of the slot (the last on top); not in the admin preview, which shows one region.
 const stacked = !preview && q.has("regions") ? parseRegionIds(q.get("regions")) : null;
-const regionId = stacked ? (stacked[0] ?? "") : q.get("region");
+const asked = stacked ? (stacked[0] ?? "") : q.get("region");
+const inIndex = (id: string) => (data.regions && Object.prototype.hasOwnProperty.call(data.regions, id) ? data.regions[id] : undefined);
+// ?region=<id> of a region with eras: the era of its group active at the start year (the slider swaps them later).
+const eras =
+  asked && !stacked && !preview && data.regions
+    ? eraGroup((id) => {
+        const e = inIndex(id);
+        return e && { from: e.f, to: e.t, eraOf: e.e };
+      }, Object.keys(data.regions), asked)
+    : [];
+const regionId = asked !== null && eras.length && cfg.year != null ? (eraAt(eras, cfg.year) ?? asked) : asked;
 if (regionId !== null) {
-  const inIndex = (id: string) => (data.regions && Object.prototype.hasOwnProperty.call(data.regions, id) ? data.regions[id] : undefined);
   const entry = inIndex(regionId);
   // region=<id>: the region's own underlays go below it (under=0 leaves them out).
   const under = !stacked && !preview && entry?.u && q.get("under") !== "0" ? entry.u.filter((e) => e.id !== regionId && inIndex(e.id)) : [];
@@ -143,6 +158,7 @@ if (regionId !== null) {
     const label = q.get("label");
     const previewLayers: NonNullable<RegionContext["layers"]> = { names: {}, title: "", hidden: [] };
     let subscribe: RegionContext["subscribe"];
+    let eraCtx: RegionContext["eras"];
     let regionData: Promise<RegionData | null>;
     if (preview) {
       // The admin page sends the region it's editing; only same-origin messages from the parent count.
@@ -197,39 +213,80 @@ if (regionId !== null) {
         }
       };
     } else {
-      // Starts now, in parallel with the first texture.
-      const load = (id: string): Promise<RegionData | null> =>
-        fetch(`${data.root ?? "../../"}regions/${id}.json`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((j) => {
-            const r = parseRegionData(j);
-            if (!r || r.id !== id || r.slot !== cfg.slug) return null;
-            // An underlay can have its own fill (UnderEntry.fill), so it stands out.
-            const fill = underFill(under.find((e) => e.id === id)?.fill);
-            return fill === undefined ? r : { ...r, fillOpacity: fill };
-          })
-          .catch(() => null);
+      // Starts now, in parallel with the first texture. Each file is fetched once (era swaps reuse shared underlays).
+      const files = new Map<string, Promise<unknown>>();
+      const fillOf = (id: string) => underFill(under.find((e) => e.id === id)?.fill);
+      const load = (id: string, fill: number | undefined): Promise<RegionData | null> => {
+        let f = files.get(id);
+        if (!f) {
+          f = fetch(`${data.root ?? "../../"}regions/${id}.json`)
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null);
+          files.set(id, f);
+        }
+        return f.then((j) => {
+          const r = parseRegionData(j);
+          if (!r || r.id !== id || r.slot !== cfg.slug) return null;
+          // An underlay can have its own fill (UnderEntry.fill), so it stands out.
+          return fill === undefined ? r : { ...r, fillOpacity: fill };
+        });
+      };
+      if (eras.length) {
+        // Another era of the group, with its own underlays, loaded when the slider reaches it (once).
+        const subs: ((r: RegionData, centre: boolean, focus: number) => void)[] = [];
+        const bundles = new Map<string, Promise<RegionData | null>>();
+        const underOf = (id: string) => (q.get("under") !== "0" ? (inIndex(id)?.u ?? []).filter((u) => u.id !== id && inIndex(u.id)) : []);
+        const bundle = (id: string): Promise<RegionData | null> => {
+          const us = underOf(id);
+          return us.length
+            ? Promise.all([...us.map((u) => load(u.id, underFill(u.fill))), load(id, undefined)]).then((all) => {
+                if (all[all.length - 1] === null) return null;
+                return mergeRegions(all.filter((r): r is RegionData => !!r), inIndex(id)?.uc !== false);
+              })
+            : load(id, undefined);
+        };
+        subscribe = (cb) => void subs.push(cb);
+        eraCtx = {
+          list: eras,
+          shown: regionId,
+          load(id) {
+            let b = bundles.get(id);
+            if (!b) bundles.set(id, (b = bundle(id)));
+            return b;
+          },
+          show(id, r) {
+            const e = inIndex(id);
+            const us = underOf(id);
+            if (region)
+              region.layers = us.length
+                ? { names: { ...Object.fromEntries(us.map((u) => [u.id, u.label ?? ""])), [id]: e?.ul ?? "" }, title: "", ...(e?.lg?.length ? { groups: e.lg } : {}), own: e?.ot === true, hidden: us.filter((u, i) => (u.on === undefined ? i > 0 : !u.on)).map((u) => u.id) }
+                : undefined;
+            for (const cb of subs) cb(r, false, -1);
+          },
+        };
+      }
       regionData =
         stacked && stackUnder.length
-          ? Promise.all(stackPlan.map((s) => load(s.id).then((r) => (r && s.host ? { ...r, id: underId(s), underOf: s.host, underClipped: s.clip, ...(s.fill !== undefined ? { fillOpacity: s.fill } : {}) } : r)))).then((all) => {
+          ? Promise.all(stackPlan.map((s) => load(s.id, undefined).then((r) => (r && s.host ? { ...r, id: underId(s), underOf: s.host, underClipped: s.clip, ...(s.fill !== undefined ? { fillOpacity: s.fill } : {}) } : r)))).then((all) => {
               // An underlay without its region isn't shown.
               const found = all.filter((r): r is RegionData => !!r && (!r.underOf || all.some((h) => h?.id === r.underOf)));
               return found.length ? mergeRegions(found) : null;
             })
           : ids.length > 1
-          ? Promise.all(ids.map(load)).then((all) => {
+          ? Promise.all(ids.map((id) => load(id, fillOf(id)))).then((all) => {
               const found = all.filter((r): r is RegionData => !!r);
               // The region itself must be there; without it the underlays alone aren't what was asked for.
               if (under.length && all[all.length - 1] === null) return null;
               return found.length ? mergeRegions(found, under.length > 0 && entry?.uc !== false) : null;
             })
-          : load(ids[0]);
+          : load(ids[0], fillOf(ids[0]));
     }
     const entries = ids.map(inIndex).filter((e) => !!e);
     region = {
       id: ids.join(","),
       data: regionData,
       subscribe,
+      ...(eraCtx ? { eras: eraCtx } : {}),
       label: label === "1" ? true : label === "0" ? false : null,
       key: q.get("key") !== "0",
       dim: q.get("dim") === "1",
