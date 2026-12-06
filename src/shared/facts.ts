@@ -44,8 +44,8 @@ export interface FactsFile {
   p: FactsPart[];
   /** Neighbouring regions. */
   r: { id: string; name: string }[];
-  /** Pins inside the parts: pin map and kind are kept so the embed shows only the pins its ?pins= selects. */
-  i: { name: string; kind: PinKind; map?: string }[];
+  /** Pins inside the parts: pin map, region and kind are kept so the embed shows only the pins its ?pins= selects. */
+  i: { name: string; kind: PinKind; map?: string; reg?: string }[];
 }
 
 export { nameFromId };
@@ -63,6 +63,8 @@ export interface FactsPin {
   name: string;
   kind: PinKind;
   pinMap?: string;
+  /** The region (map) the pin belongs to. */
+  region?: string;
   at: Position;
 }
 
@@ -156,12 +158,13 @@ export function bordering(regions: readonly FactsRegion[]): number[][][] {
   return out;
 }
 
-/** Facts for every region. `pins` are the pins of the regions' slot, in the map image's frame like the regions. */
+/** Facts for every region that has parts (a map with only pins has no area or borders to report). `pins` are the pins of the regions' slot, in the map image's frame like the regions. */
 export function computeFacts(regions: readonly FactsRegion[], pins: readonly FactsPin[], frame: GlobeFrame): Map<string, FactsFile> {
   const borders = bordering(regions);
   const out = new Map<string, FactsFile>();
   regions.forEach((r, ri) => {
     const polys = polygonsOf(r.geometry);
+    if (!polys.length) return;
     const nbr: number[] = [];
     const pinIdx: number[] = [];
     const parts: FactsPart[] = polys.map((poly, pi) => {
@@ -189,7 +192,7 @@ export function computeFacts(regions: readonly FactsRegion[], pins: readonly Fac
       t: Number(parts.reduce((s, p) => s + p.a, 0).toPrecision(5)),
       p: parts,
       r: nbr.map((rj) => ({ id: regions[rj].id, name: regions[rj].name })),
-      i: pinIdx.map((pj) => ({ name: pins[pj].name, kind: pins[pj].kind, ...(pins[pj].pinMap ? { map: pins[pj].pinMap } : {}) })),
+      i: pinIdx.map((pj) => ({ name: pins[pj].name, kind: pins[pj].kind, ...(pins[pj].pinMap ? { map: pins[pj].pinMap } : {}), ...(pins[pj].region ? { reg: pins[pj].region } : {}) })),
     });
   });
   return out;
@@ -210,8 +213,8 @@ export function parseFacts(j: unknown, parts: number): FactsFile | null {
     .map((x) => (x && REGION_ID.test(String(x.id)) && str(x.name, FACTS_NAME_MAX) ? { id: x.id as string, name: x.name } : null));
   const i = f.i
     .slice(0, 2000)
-    .map((x) => x as { name?: unknown; kind?: unknown; map?: unknown })
-    .map((x) => (x && str(x.name, PIN_NAME_MAX) && isPinKind(x.kind) ? { name: x.name, kind: x.kind, ...(typeof x.map === "string" && PIN_ID.test(x.map) ? { map: x.map } : {}) } : null));
+    .map((x) => x as { name?: unknown; kind?: unknown; map?: unknown; reg?: unknown })
+    .map((x) => (x && str(x.name, PIN_NAME_MAX) && isPinKind(x.kind) ? { name: x.name, kind: x.kind, ...(typeof x.map === "string" && PIN_ID.test(x.map) ? { map: x.map } : {}), ...(typeof x.reg === "string" && PIN_ID.test(x.reg) ? { reg: x.reg } : {}) } : null));
   const p: FactsPart[] = [];
   for (const raw of f.p) {
     const q = raw as Partial<FactsPart> | null;
