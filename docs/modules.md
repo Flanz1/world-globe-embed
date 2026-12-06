@@ -14,6 +14,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/globe-tiles.ts` | The globe's tile layers above 8192 (see shared/tiles.ts). |
 | `src/viewer/globe.ts` | The 3D globe, ported from GlobePanel in Fantasy-World-Visualizer (src/App.jsx) as plain TypeScript with no React. |
 | `src/viewer/overlay-worker.ts` | Paints the globe's region overlay off the main thread (`OffscreenCanvas`), so rasterising fills, hatching and borders never blocks dragging or zooming. |
+| `src/viewer/inset.ts` | The locator inset: a small orthographic globe in the corner of a region embed (or any embed with ?inset=1) showing where the region lies and what the main view shows, drawn on a 2D canvas from the 1024 px texture the embed already has; shared by the globe and flat viewers through one hook each. |
 | `src/viewer/pins.ts` | Map pins in the embed, shared by the globe and flat viewers: ?pins=1 (or ?pins=holy-sites for one pin map) fetches pins/<slot>.json and draws each pin as a small round marker on top of the map and the regions. |
 | `src/viewer/region-ui.ts` | Region embed UI shared by the globe and flat viewers: the view lock, the region label and the "Region not found" note. |
 | `src/viewer/region-card.ts` | Region cards: clicking a part of a region embed opens a small card with its area (km² and share of the world), the regions it borders and the pins inside it, read from the build-time facts/<region>.json. |
@@ -39,6 +40,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/hct.ts` | HCT colour space (hue and chroma from CAM16, tone = CIE L*) and the Material You (M3) colour scheme the admin page and editor use. |
 | `src/shared/health.ts` | Content health check: finds regions on another map than their slot shows, pins outside the regions that show their pin map, unused pin maps, regions in no folder, empty colour folders and regions near the vertex limit. Pure; the Health tab and scripts/content-health.ts both use it. |
 | `src/shared/history.ts` | The save log: who changed what in content/, and when, as the admin API's GET /history serves it. |
+| `src/shared/inset.ts` | The locator inset's maths: its size for an embed, the orthographic projection, a region's rings on the disc, and the outline of what the globe or flat view shows. |
 | `src/shared/json.ts` | Region files as text: pretty-printed JSON, except that a position stays on one line. |
 | `src/shared/label-place.ts` | Where and how a region label sits: visual centre of each part (with size and long-axis direction for narrow parts) in flat lon/lat, projected by both viewers. |
 | `src/shared/live.ts` | "Not live yet": which saves came after the live commit (version.txt), what they changed (regions, pins, slots), the deploy-time estimate and the re-check delay. |
