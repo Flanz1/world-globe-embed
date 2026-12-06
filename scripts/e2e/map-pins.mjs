@@ -90,8 +90,8 @@ console.log(`Fixture: ${dir}`);
 const site = serveDir(DIST, port(4173));
 const browser = await launchBrowser();
 
-/** Opens an embed; resolves with the page and what it logged. `settle`: pins expected (waits until that many markers exist). */
-async function open(query, view, { pins = null, width = 900, height = 520 } = {}) {
+/** Opens an embed; resolves with the page and what it logged. `pins`: how many markers to wait for; `settle`: ms to wait afterwards (the locator inset starts when the browser is idle, up to 1.5 s). */
+async function open(query, view, { pins = null, width = 900, height = 520, settle = 300 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   const log = { errors: [], requests: [] };
@@ -100,7 +100,7 @@ async function open(query, view, { pins = null, width = 900, height = 520 } = {}
   await page.goto(`${SITE}/v/${SLOT.slug}/?${query}&view=${view}`);
   await ready(page);
   if (pins !== null) await page.waitForFunction((n) => document.querySelectorAll(".wpin:not(.wcl)").length >= n, pins, { timeout: 15000 });
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(settle);
   return { ctx, page, log };
 }
 /** Every marker's name (hidden ones too: clusters and layers hide a marker, they don't remove it). */
@@ -149,7 +149,7 @@ try {
     /* ═════════════ 2. A region with no parts ═════════════ */
     const P = `pins only [${view}]`;
     await step(P, "several pins", async () => {
-      const { ctx, page, log } = await open("region=pins-only", view, { pins: 3 });
+      const { ctx, page, log } = await open("region=pins-only", view, { pins: 3, settle: 2000 });
       check(P, "the embed loads and shows no 'Region not found'", (await page.locator(".rnote").count()) === 0);
       check(P, "its own pins are shown by default", same(await allPins(page), ["Pins Only A", "Pins Only B", "Pins Only C"]));
       const cs = await Promise.all(["Pins Only A", "Pins Only B", "Pins Only C"].map((n) => centreOf(page, n)));
@@ -168,7 +168,7 @@ try {
       await ctx.close();
     });
     await step(P, "single pin", async () => {
-      const { ctx, page, log } = await open("region=solo", view, { pins: 1 });
+      const { ctx, page, log } = await open("region=solo", view, { pins: 1, settle: 2000 });
       const c = await centreOf(page, "Solo Pin");
       check(P, "a single pin is centred", !!c && Math.hypot(c[0] - 450, c[1] - 260) < 60, JSON.stringify(c));
       const idx = await page.evaluate(() => JSON.parse(document.getElementById("wge-data").textContent).regions.solo);
@@ -177,7 +177,7 @@ try {
       await ctx.close();
     });
     await step(P, "nothing at all", async () => {
-      const { ctx, page, log } = await open("region=nothing", view);
+      const { ctx, page, log } = await open("region=nothing", view, { settle: 2000 });
       check(P, "no parts and no pins: the embed loads, frames the whole slot and shows no pins", (await page.locator(".rnote").count()) === 0 && (await allPins(page)).length === 0);
       const idx = await page.evaluate(() => JSON.parse(document.getElementById("wge-data").textContent).regions.nothing);
       check(P, "…the index frames the whole map", idx.b.join() === "-180,-90,180,90", JSON.stringify(idx));
@@ -224,7 +224,7 @@ try {
       check(L, "with ?pins=1 a layer's switch still hides its pins", !(await shownPins(all.page)).includes("A Pin") && (await shownPins(all.page)).includes("B Pin"), (await shownPins(all.page)).join(", "));
       await all.ctx.close();
       // A map with no parts of its own: its layers are shown whole (not cut to a missing outline), with their pins.
-      const lo = await open("region=layers-only", view, { pins: 1 });
+      const lo = await open("region=layers-only", view, { pins: 1, settle: 2000 });
       check(L, "a map with no parts brings its layers' pins too", same(await allPins(lo.page), ["A Pin"]) && lo.log.errors.length === 0, `${(await allPins(lo.page)).join(", ")} ${lo.log.errors.join(" | ")}`);
       await lo.page.screenshot({ path: path.join(OUT, `layers-only-${view}.png`) });
       await lo.ctx.close();
