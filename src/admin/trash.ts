@@ -5,7 +5,7 @@
  * TRASH_DAYS days an item just drops off the list. A region deleted with its own pins comes back with them, in one save.
  */
 import { serialize } from "../shared/json.ts";
-import { TRASH_DAYS, timeLeft, trashItems, trashSince, type TrashItem } from "../shared/trash.ts";
+import { TRASH_DAYS, convertOldPin, timeLeft, trashItems, trashSince, type TrashItem } from "../shared/trash.ts";
 import type { HistoryEntry } from "../shared/history.ts";
 import { h } from "./dom.ts";
 import { stamp } from "./helpers.ts";
@@ -85,12 +85,28 @@ export function openTrash(o: TrashOptions): void {
     return out;
   };
 
+  /** A pin file as it can be saved today: an older one's pin map becomes the map of the same id (throws when there is none). */
+  const currentPin = async (text: string): Promise<string> => {
+    let f: Json;
+    try {
+      f = JSON.parse(text) as Json;
+    } catch {
+      return text;
+    }
+    const old = f?.properties?.pinMap;
+    const exists = typeof old === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(old) && (await o.gh.fileSha(`content/regions/${old}.json`)) !== null;
+    const r = convertOldPin(f, () => exists);
+    if ("why" in r) throw new Error(r.why);
+    return r.file === f ? text : JSON.stringify(r.file);
+  };
+
   const restore = async (it: TrashItem, btn: HTMLButtonElement, note: HTMLElement) => {
     btn.disabled = true;
     note.textContent = "";
     try {
       if ((await o.gh.fileSha(it.path)) !== null) throw new Error(`There is already a ${it.kind} called "${it.id}": restoring would overwrite it.`);
-      const old = await o.gh.readFileAt(it.path, it.parent);
+      let old = await o.gh.readFileAt(it.path, it.parent);
+      if (old !== null && it.kind === "pin") old = await currentPin(old);
       const text = old === null ? null : restoredFile(old);
       if (text === null) throw new Error("The deleted version can't be read any more.");
       const why = refusal({ path: it.path, before: null, after: text });

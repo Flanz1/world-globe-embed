@@ -1,6 +1,6 @@
 /**
  * Health tab: the content health check (src/shared/health.ts) over what the page has already loaded
- * (regions, pins, folders, pin maps, slots). Read-only, and it costs no requests.
+ * (regions, pins, folders, slots). Read-only, and it costs no requests.
  * Groups with a problem come first and start open; groups with only notices start closed; checks that
  * found nothing are named in one closing line.
  */
@@ -10,8 +10,7 @@ import { HEALTH_CHECKS, checkHealth, groupIssues, type HealthInput, type HealthI
 import { finish, spotJobs, type SpotJob } from "../shared/health-gaps.ts";
 import { vertexCount } from "../shared/geo.ts";
 import { categories } from "./categories.ts";
-import { pinMaps } from "./pinmaps.ts";
-import { openPinById, pinEntries } from "./pins.ts";
+import { pinEntries } from "./pins.ts";
 import { openRegionById, regionEntries } from "./regions.ts";
 import { canEdit } from "./session.ts";
 import { brokenEmbedsSection } from "./usage-health.ts";
@@ -77,7 +76,7 @@ export function renderHealth(checked = false): void {
   const regions = regionEntries();
   const pins = pinEntries();
   const loaded = deps.loaded();
-  const input: HealthInput = { regions, pins, categories: categories(), pinMaps: pinMaps(), slots: deps.slots() };
+  const input: HealthInput = { regions, pins, categories: categories(), slots: deps.slots() };
   const key = loaded ? spotKey(input, regions) : "";
   if (loaded && spots?.key !== key) {
     spots = null;
@@ -169,17 +168,18 @@ function spotRow(i: HealthIssue): HTMLElement {
 
 function row(i: HealthIssue): HTMLElement {
   if (i.spot) return spotRow(i);
-  const kind = i.subject.kind === "pin-map" ? "pin map" : i.subject.kind;
-  const { kind: k, id } = i.subject;
+  const { kind, id } = i.subject;
+  // A pin opens in the editor of the map it belongs to (when that map is there).
+  const map = kind === "pin" ? pinEntries().find((e) => e.id === id)?.feature?.properties.region : undefined;
+  const target = kind === "region" ? id : map;
   const open = h("button", {
     type: "button",
     className: "link",
     textContent: id,
-    title: k === "region" ? `Open ${id}` : k === "pin" ? `Show ${id} on the Pins tab` : "Show the Pins tab",
+    title: target ? (kind === "pin" ? `Open the map ${target}, which holds this pin` : `Open ${id}`) : `content/pins/${id}.json`,
     onclick: () => {
-      if (k === "region" && deps.openRegion(id)) return;
-      if (k === "pin" && openPinById(id)) return;
-      location.hash = "#pins";
+      if (target && deps.openRegion(target)) return;
+      location.hash = "#regions";
     },
   });
   return h(

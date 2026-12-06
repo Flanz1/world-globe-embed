@@ -3,13 +3,13 @@
  * duplicate, delete, preview, copy embed code), and combining several regions into a new one. Each
  * action that writes is one commit.
  */
-import { groupPinMapIds, groupRegionIds, pinGroups, regionGroups } from "../shared/groups.ts";
+import { flatUnder, regionGroups } from "../shared/groups.ts";
 import { serialize } from "../shared/json.ts";
 import { LINKED_MAX, baseKey, combineRegions, combinedName, regionBases, resolveLinked, type RegionBase } from "../shared/combine.ts";
 import { checkGeometry, geometryBounds, polygonsOf, vertexCount } from "../shared/geo.ts";
 import { paintSpec } from "../shared/raster.ts";
 import { NAME_MAX, nameFromId, REGION_COLOR, REGION_ID, copyId, randomId, slugify, uniqueId, flatFit, migrateZoneColours, normalizePartLegend, pinsBounds, regionData, type RegionFeature } from "../shared/region.ts";
-import { pinColor, type PinFeature } from "../shared/pins.ts";
+import { pinColor, type PinFeature, type LegendsByMap } from "../shared/pins.ts";
 import { onPinsChange, ownPins } from "./pins.ts";
 import { regionPinShow } from "./preview-pins.ts";
 import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
@@ -256,7 +256,7 @@ function card(e: RegionEntry): HTMLElement {
       ...editButtons(e, f, noEdit, btn),
       !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small", textContent: `${openCountFor(e.id)} comment${openCountFor(e.id) > 1 ? "s" : ""}`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
       !canEdit(f) || !pendingFor(e.id) ? null : h("span", { className: "badge warn", textContent: `${pendingFor(e.id)} suggestion${pendingFor(e.id) > 1 ? "s" : ""}`, title: "Waiting in the list above the regions" }),
-      btn("Preview", () => slot && openRegionPreview(regionData(f), slot, slot.title ?? map?.name ?? p.slot, regionPinShow(p.slot, [e.id], groupRegionIds(regionGroups(p)), groupPinMapIds(pinGroups(p))), { ...p.pinLegends, ...(p.pinLegend ? { [e.id]: p.pinLegend } : {}) }, pinGroups(p).map((g) => ({ n: g.name, ids: g.pinMaps, ...(g.on === false ? { off: true as const } : {}) })))),
+      btn("Preview", () => slot && openRegionPreview(regionData(f), slot, slot.title ?? map?.name ?? p.slot, ...previewPins(e.id, p))),
       h("button", { type: "button", className: "ghost", textContent: "Embed code…", title: "Choose what to show and copy the embed code", dataset: { action: "embed" }, onclick: () => openEmbedDialog({ region: { id: e.id, name: regionTitle(e), label: p.label, hasLegend: !!p.legend?.length, hasParts: polygonsOf(f.geometry).length > 0 }, slot: p.slot, slotTitle: slot?.title ?? map?.name ?? p.slot }) }),
       regionMore(e, f, map, noEdit, noDelete),
     ),
@@ -881,6 +881,20 @@ export function openRegionById(id: string, spot?: SpotFocus): boolean {
 export function regionDisplayName(id: string): string | null {
   const e = entries.find((x) => x.id === id);
   return e ? regionTitle(e) : null;
+}
+
+/**
+ * The pins a region's preview shows, as its embed does at first: its own and those of its layers that start shown (the
+ * preview draws no layers, so there are no switches to turn the others on), with their maps' legend words.
+ */
+function previewPins(id: string, p: RegionFeature["properties"]): [show: string, legends: LegendsByMap | undefined] {
+  const layers = flatUnder(regionGroups(p)).filter((u) => u.on && u.id !== id).map((u) => u.id);
+  const legends: LegendsByMap = {};
+  for (const r of [id, ...layers]) {
+    const l = r === id ? p.pinLegend : entries.find((x) => x.id === r)?.feature?.properties.pinLegend;
+    if (l) legends[r] = l;
+  }
+  return [regionPinShow(p.slot, [id], layers), Object.keys(legends).length ? legends : undefined];
 }
 
 /** What a region is called in lists: its name as typed, else its id (an older region without a name looks as it always did). */

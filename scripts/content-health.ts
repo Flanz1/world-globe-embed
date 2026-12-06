@@ -40,7 +40,6 @@ const issues = checkHealth({
   regions: readAll<RegionFeature>("regions"),
   pins: readAll<PinFeature>("pins"),
   categories,
-  pinMaps: content.pinMaps ?? null,
   slots: content.slots,
 }, { spots: true });
 const report = healthMarkdown(issues);

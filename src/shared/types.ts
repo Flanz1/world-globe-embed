@@ -1,4 +1,4 @@
-import type { PinLegends } from "./pins.ts";
+import type { LegendsByMap } from "./pins.ts";
 /** Shapes shared by the viewer, the build scripts and the admin page. */
 import type { TileLevel, TileLevelWidth } from "./tiles.ts";
 
@@ -107,12 +107,10 @@ export interface MapMeta {
 
 /** What a generated slot page hands to the viewer (inlined as JSON). */
 export interface ViewerConfig extends ViewDefaults {
-  /** Default for ?pins= on a region embed: the region's pin maps (ids, comma separated). Set by the page, never by the slot. */
+  /** Default for ?pins= on a region embed: `region:<id>` for the region and each layer member with pins (comma separated). Set by the page, never by the slot. */
   pins?: string;
-  /** The legend words of those pin maps (RegionProperties.pinLegends), when the region sets any. */
-  pinLegends?: PinLegends;
-  /** The region's pin groups (name + pin map ids): one switch each in the pin legend; `off` ones start hidden. */
-  pinGroups?: { n: string; ids: string[]; off?: true }[];
+  /** The legend words of those maps (their RegionProperties.pinLegend), by map id, when any sets them. */
+  pinWords?: LegendsByMap;
   slug: string;
   title: string;
   /** Available textures, URLs relative to the slot page, smallest first. */

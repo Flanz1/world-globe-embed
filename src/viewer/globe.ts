@@ -555,7 +555,7 @@ export async function start(ctx: StartContext): Promise<void> {
     invalidate();
     return true;
   };
-  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinLegends, cfg.pinGroups, (id) => visible.hidden.has(id)).then((l) => {
+  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, (id) => visible.hidden.has(id)).then((l) => {
     if (!l) return;
     pinLayer = l;
     invalidate();
@@ -564,7 +564,7 @@ export async function start(ctx: StartContext): Promise<void> {
   watchPreviewPins(stage, canvas, (l) => {
     pinLayer = l;
     invalidate();
-  }, zoomToPins);
+  }, zoomToPins, (id) => visible.hidden.has(id));
 
   /* ── View state ── */
   const view = { yaw: 0, pitch: 0, distance: BASE_DISTANCE };

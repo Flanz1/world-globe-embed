@@ -69,7 +69,7 @@ export function hitPart(r: RegionData, at: Position): { region: RegionData; part
 
 export function setupRegionCard(cfg: { radius: number; pins?: string }, host: RegionCardHost, search = location.search): { redraw(): void } {
   const radius = validRadius(cfg.radius) ? cfg.radius : 0;
-  // Pins show in the card only if the embed shows them (?pins=…, or the region's own pin maps).
+  // Pins show in the card only if the embed shows them (?pins=…, or the region's own pins and its layers').
   const pinSel = parsePinsParam(new URLSearchParams(search).get("pins") ?? cfg.pins);
 
   const style = document.createElement("style");
@@ -168,7 +168,7 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
       const more = names.length - NEIGHBOURS_SHOWN;
       list.append(...row("Borders with", names.slice(0, NEIGHBOURS_SHOWN).join(", ") + (more > 0 ? ` and ${more} more` : "")));
     }
-    const pins = pinSel ? (part.i ?? []).map((k) => f.i[k]).filter((p) => pinShown(pinSel, { kind: p.kind, pinMap: p.map, region: p.reg })) : [];
+    const pins = pinSel ? (part.i ?? []).map((k) => f.i[k]).filter((p) => pinShown(pinSel, { kind: p.kind, region: p.reg })) : [];
     if (pins.length) {
       const ul = el("ul");
       for (const p of pins.slice(0, PINS_SHOWN)) {

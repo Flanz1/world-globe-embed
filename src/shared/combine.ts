@@ -231,9 +231,7 @@ export function resolveLinked(f: RegionFeature, lookup: (id: string) => RegionFe
     // The linked region's own layers, pins and border settings are its own, not its sources'.
     ...(p.under?.length ? { under: p.under } : {}),
     ...(p.layerGroups?.length ? { layerGroups: p.layerGroups } : {}),
-    ...(p.pinGroups?.length ? { pinGroups: p.pinGroups } : {}),
-    ...(p.pinMaps?.length ? { pinMaps: p.pinMaps } : {}),
-    ...(p.pinLegends && Object.keys(p.pinLegends).length ? { pinLegends: p.pinLegends } : {}),
+    ...(p.pinLegend ? { pinLegend: p.pinLegend } : {}),
     ...(p.underTitle ? { underTitle: p.underTitle } : {}),
     ...(p.underClip === false ? { underClip: false } : {}),
     ...(p.ownToggle ? { ownToggle: true } : {}),

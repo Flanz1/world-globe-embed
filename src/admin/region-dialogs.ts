@@ -9,7 +9,7 @@ import { polygonsOf } from "../shared/geo.ts";
 import { DEFAULT_VIEW, type Slot } from "../shared/types.ts";
 import type { RegionMessage } from "../viewer/contract.ts";
 import { SITE, copyText, h, switchRow } from "./dom.ts";
-import type { PinLegends } from "../shared/pins.ts";
+import type { LegendsByMap } from "../shared/pins.ts";
 import { keepPinsSent } from "./preview-pins.ts";
 
 /** A modal <dialog> that removes itself when closed. */
@@ -221,8 +221,8 @@ export function sendRegion(frame: HTMLIFrameElement, region: RegionData, centre 
   frame.contentWindow?.postMessage(msg, SITE.origin);
 }
 
-/** `pinShow` is what the embed shows by default (?pins=, see preview-pins.ts regionPinShow): the region's own pins, its layers' and its pin maps. */
-export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: string, pinShow = "", pinLegends?: PinLegends, pinGroups?: { n: string; ids: string[]; off?: true }[]): void {
+/** `pinShow` is what the embed shows by default (?pins=, see preview-pins.ts regionPinShow): the region's own pins and those of its layers that start shown. */
+export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: string, pinShow = "", legends?: LegendsByMap): void {
   const m = modal(`Preview: ${region.id}`, "rpreview");
   const frame = h("iframe", { title: "Region embed preview", className: "rp-frame" });
   const hasParts = polygonsOf(region.geometry).length > 0;
@@ -239,8 +239,8 @@ export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: str
   frame.addEventListener("load", () => {
     sendRegion(frame, region);
   });
-  // The pins the region's embed shows: its own, its layers' and its pin maps'.
-  const stopPins = pinShow ? keepPinsSent(frame, region.slot, () => pinShow, () => pinLegends, () => pinGroups ?? []) : null;
+  // The pins the region's embed shows: its own and its layers'.
+  const stopPins = pinShow ? keepPinsSent(frame, region.slot, () => pinShow, () => legends) : null;
   if (stopPins) m.dlg.addEventListener("close", stopPins, { once: true });
   const seg = (v: "globe" | "flat", text: string) =>
     h("button", {
