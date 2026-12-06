@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schema/region.schema.json",
+  "type": "Feature",
+  "id": "zuhurist-holy-sites",
+  "properties": {
+    "name": "Zuhurist holy sites",
+    "slot": "inara",
+    "map": "globe-map",
+    "color": "#c0392b",
+    "created": "2026-11-15T11:14:11Z",
+    "createdBy": {
+      "id": 138310181,
+      "login": "LoopSimon"
+    },
+    "updated": "2026-12-06T01:34:28Z",
+    "updatedBy": {
+      "id": 138310181,
+      "login": "LoopSimon"
+    }
+  },
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": []
+  }
+}
