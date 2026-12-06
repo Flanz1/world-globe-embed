@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadContent, type Content } from "../scripts/lib/content.ts";
 import { generateFactsFiles } from "../scripts/lib/facts.ts";
+import { outlinePath } from "../scripts/lib/atlas.ts";
 import { generatePinFiles, generateRegionFiles, generateSlotPages, regionIndex } from "../scripts/lib/pages.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
 import { ZOOM_MAX, ZOOM_MIN } from "../src/shared/params.ts";
@@ -237,6 +238,10 @@ describe("a region with no parts", () => {
     const fit = regionFit(empty.geometry, { north: 5, south: 5, shift: 20 });
     expect(fit).toMatchObject({ zoom: ZOOM_MIN });
     expect(Number.isFinite(fit.lon) && Number.isFinite(fit.lat)).toBe(true);
+  });
+  it("has an empty outline on the atlas page", () => {
+    expect(outlinePath(empty)).toBe("");
+    expect(outlinePath(region("a"))).toMatch(/^M/);
   });
   it("has no facts, and neither breaks the facts of the regions next to it", () => {
     const parts = [
