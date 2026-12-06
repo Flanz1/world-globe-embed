@@ -1,7 +1,6 @@
 /**
- * Gaps and slivers in the region editor: opening the editor on a spot the Health tab found (centred, zoomed, with a
- * marker ring and a small bar on the map) and "Snap to neighbour", the one-step fix. No DOM except the bar; the
- * maths (view, snapping) is pure so it's unit-tested directly.
+ * Gaps and slivers in the region editor: opening the editor on a spot the Health tab found (centred and zoomed; the
+ * marker and the bar are in spot-ui.ts) and "Snap to neighbour", the one-step fix. No DOM, so it's unit-tested directly.
  *
  * Snap to neighbour: every vertex of the open region near the spot that lies within a tolerance of a neighbour's
  * border moves onto that border (onto the neighbour's own vertex when one is about as near, so the two outlines
@@ -13,7 +12,6 @@
  */
 import { lonDelta, openRing, posKey, unwrapRing, type Position, type Ring } from "../../shared/geo.ts";
 import type { HealthSpot } from "../../shared/health.ts";
-import { h } from "../dom.ts";
 import type { Parts } from "./model.ts";
 
 /** What the editor needs to open on a spot: the Health tab's spot and the sentence that names it. */
@@ -102,13 +100,14 @@ export function snapToNeighbours(parts: Parts, neighbours: readonly (readonly Ri
   const lookup = (p: Position) => {
     const key = posKey(p);
     if (moves.has(key)) return moves.get(key)!;
+    // The nearest border that the vertex isn't on already: sitting on another region's border (a wall around the gap) doesn't count.
     let best: { d: number; hit: Hit; t: number } | null = null;
     targets.forEach((t, ti) => {
       const hit = nearestOn(shifted(t.ring, p[0]), p);
-      if (!best || hit.d < best.d) best = { d: hit.d, hit, t: ti };
+      if (hit.d > SAME && (!best || hit.d < best.d)) best = { d: hit.d, hit, t: ti };
     });
     const found = best as { d: number; hit: Hit; t: number } | null;
-    if (!found || found.d <= SAME || found.d > tol) return null;
+    if (!found || found.d > tol) return null;
     const ring = shifted(targets[found.t].ring, p[0]);
     const useVertex = found.hit.vertex.d <= found.d * VERTEX_BIAS && found.hit.vertex.d <= tol;
     const to: Position = useVertex ? [ring[found.hit.vertex.i][0], ring[found.hit.vertex.i][1]] : [found.hit.pos[0], found.hit.pos[1]];
@@ -190,57 +189,4 @@ function distToEdge(p: Position, a: Position, b: Position): number {
   const len2 = dx * dx + dy * dy;
   const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-}
-
-/** The marker: two rings round the spot, light on dark so it shows on any map colour. Drawn on the editor's canvas. */
-export function drawSpotRing(g: CanvasRenderingContext2D, spot: Pick<HealthSpot, "at" | "bounds">, sx: (lon: number) => number, sy: (lat: number) => number, offs: readonly number[], k: number, ky: number): void {
-  const [w, s, e, n] = spot.bounds;
-  const r = Math.max(22, 0.5 * Math.hypot((e - w) * k, (n - s) * k * ky)) + 14;
-  g.save();
-  for (const off of offs) {
-    const x = sx(spot.at[0] + off);
-    const y = sy(spot.at[1]);
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.lineWidth = 5;
-    g.strokeStyle = "rgba(0,0,0,.65)";
-    g.stroke();
-    g.lineWidth = 2.5;
-    g.strokeStyle = "#ffd54f";
-    g.setLineDash([8, 5]);
-    g.stroke();
-    g.setLineDash([]);
-  }
-  g.restore();
-}
-
-export interface SpotBar {
-  el: HTMLElement;
-  /** Whether the ring is still shown. */
-  shown: () => boolean;
-  /** Greys the Snap button out (with the reason) or re-enables it. */
-  setSnap: (why: string) => void;
-}
-
-/** The bar at the map's top left: what the spot is, Snap to neighbour and Hide marker. */
-export function createSpotBar(spot: SpotFocus, o: { snap: () => void; onHide: () => void }): SpotBar {
-  let shown = true;
-  const snap = h("button", { type: "button", className: "ghost", textContent: "Snap to neighbour", dataset: { act: "spot-snap" }, onclick: o.snap });
-  const hide = h("button", { type: "button", className: "ghost", textContent: "Hide marker", ariaPressed: "false", dataset: { act: "spot-hide" } });
-  const text = h("span", { className: "ed-spot-text", textContent: spot.text ?? (spot.kind === "gap" ? "A gap between regions." : "A thin overlap of regions.") });
-  const el = h("div", { className: "ed-spot-bar", role: "group", ariaLabel: spot.kind === "gap" ? "Gap to fix" : "Sliver to fix", dataset: { spot: spot.kind } }, text, h("span", { className: "ed-spot-act" }, snap, hide));
-  for (const t of ["pointerdown", "mousedown", "wheel"] as const) el.addEventListener(t, (e) => e.stopPropagation());
-  hide.addEventListener("click", () => {
-    shown = !shown;
-    hide.textContent = shown ? "Hide marker" : "Show marker";
-    o.onHide();
-  });
-  return {
-    el,
-    shown: () => shown,
-    setSnap: (why) => {
-      snap.disabled = !!why;
-      snap.title = why || "Moves the vertices near the spot onto the neighbour's border (one undo step)";
-    },
-  };
 }
