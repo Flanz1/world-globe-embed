@@ -133,6 +133,23 @@ describe("the embed's routes file", () => {
   });
 });
 
+describe("route dates", () => {
+  it("are checked like pins: whole years, from before to", () => {
+    expect(checkRoute(route("a", { from: 1200, to: 1300 }))).toEqual([]);
+    expect(checkRoute(route("a", { from: 1300, to: 1200 }))).not.toEqual([]);
+    expect(validateRoute(route("a", { from: -40 }))).toBe(true);
+    expect(validateRoute({ ...route("a"), properties: { ...route("a").properties, from: 1.5 } })).toBe(false);
+  });
+  it("travel to the embed and survive its re-check", () => {
+    const j = JSON.parse(routesJson([route("a", { from: 1200, to: 1300 }), route("b")]));
+    expect(j.routes[0]).toMatchObject({ from: 1200, to: 1300 });
+    expect(j.routes[1].from).toBeUndefined();
+    const back = parseRoutesFile(j)!;
+    expect(back.routes[0]).toMatchObject({ from: 1200, to: 1300 });
+    expect(parseRoutesFile({ routes: [{ ...j.routes[1], from: "1200" }] })!.routes[0].from).toBeUndefined();
+  });
+});
+
 describe("?routes= and ?pins=", () => {
   const sum = { k: ["road", "river"], m: ["holy-sites"] };
   it("routes=1 shows all, routes=0 (or nothing) none", () => {

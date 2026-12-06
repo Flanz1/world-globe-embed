@@ -25,6 +25,8 @@
         "pinMap": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Optional id of the pin map (content/pinmaps.json) this route belongs to. ?pins=<id> shows its routes with its pins." },
         "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "description": "Optional line colour, #rgb or #rrggbb. Leave it out for the kind's own colour." },
         "description": { "type": "string", "maxLength": 300, "description": "Optional short plain-text description, shown in the route's card." },
+        "from": { "type": "integer", "minimum": -1000000, "maximum": 1000000, "description": "The first year the route exists (inclusive). Leave it out for always. Must be before \"to\"." },
+        "to": { "type": "integer", "minimum": -1000000, "maximum": 1000000, "description": "The first year the route no longer exists (exclusive). Leave it out for never ending." },
         "link": { "type": "string", "maxLength": 400, "pattern": "^https://[^\\s\"'<>]+$", "description": "Optional https link, normally the route's note in the Obsidian vault. Opens in a new tab." },
         "createdBy": { "$ref": "#/$defs/account", "description": "Who drew the route: they (and anyone allowed to edit others' regions) can change it." },
         "created": { "type": "string", "maxLength": 40, "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },

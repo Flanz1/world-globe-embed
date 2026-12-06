@@ -53,6 +53,7 @@ import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regio
 import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
 import { setupInset, type Inset } from "./inset.ts";
 import { loadRoutes, type RouteLayer } from "./route-load.ts";
+import { initTimeline } from "./timeline.ts";
 
 const DEG = Math.PI / 180;
 /** Auto-spin speed in radians per second (about 2 minutes per turn, like the desktop app). */
@@ -124,6 +125,7 @@ export async function start(ctx: StartContext): Promise<void> {
   const R = ctx.region;
   const root = document.documentElement;
   const stage = document.getElementById("stage")!;
+  initTimeline(stage, ctx.cfg, R);
   const device = detectDevice();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 

@@ -43,6 +43,7 @@ import {
 import { drawArrows, lineSample, strokeCasing, strokeRuns } from "../shared/route-draw.ts";
 import type { MapMeta } from "../shared/types.ts";
 import { SITE, copyText, h, inspHead, switchRow } from "./dom.ts";
+import { applyDates, datesFields } from "./dates.ts";
 import type { GitHub } from "./github.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { loadParsed, stamp, type Parsed } from "./helpers.ts";
@@ -643,6 +644,8 @@ export function routeForm(box: HTMLElement, rebuild: boolean): boolean {
   const snap = h("input", { type: "checkbox", checked: snapPins, dataset: { action: "route-snap" }, ariaLabel: "Snap to pins" });
   snap.addEventListener("change", () => (snapPins = snap.checked));
   const err = h("p", { className: "error small", role: "alert" });
+  // The years the route exists (src/admin/dates.ts); only applied while they make sense.
+  const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the route" });
   const save = h("button", { type: "submit", textContent: "Save route", dataset: { action: "save-route" } });
   const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete route", dataset: { action: "delete-route" } });
   const cancel = h("button", { type: "button", className: "ghost", textContent: isNew ? "Cancel" : "Close", dataset: { action: "close-route" } });
@@ -659,6 +662,7 @@ export function routeForm(box: HTMLElement, rebuild: boolean): boolean {
     const l = link.value.trim();
     if (l) p.link = l;
     else delete p.link;
+    if (!dates.problem()) applyDates(p, dates.read());
     err.textContent = "";
     updateButtons();
     host.redraw();
@@ -693,12 +697,14 @@ export function routeForm(box: HTMLElement, rebuild: boolean): boolean {
     h("div", { className: "pn-color" }, switchRow("Custom colour", useColor, { className: "pn-usecolor" }), color),
     h("label", {}, `Description (optional, up to ${ROUTE_DESCRIPTION_MAX} characters)`, desc),
     h("label", {}, "Link to the note (optional)", link),
+    dates.el,
     p.createdBy ? h("p", { className: "muted small", textContent: `Drawn by ${p.createdBy.login}${p.updated ? ` · saved ${new Date(p.updated).toLocaleString()}` : ""}` }) : null,
     err,
     ok ? null : h("p", { className: "muted small", textContent: "You can look at this route, but only the person who drew it (or someone allowed to edit others' regions) can change it." }),
   );
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (dates.problem()) return void (err.textContent = dates.problem());
     void save_(err);
   });
   del.addEventListener("click", () => void remove_(err));

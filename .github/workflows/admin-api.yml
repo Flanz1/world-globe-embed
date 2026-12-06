@@ -12,6 +12,7 @@ on:
       - "src/shared/categories.ts"
       - "src/shared/pinmaps.ts"
       - "src/shared/routes.ts"
+      - "src/shared/timeline.ts"
       - "src/shared/history.ts"
       - "schema/*.schema.json"
       - ".github/workflows/admin-api.yml"

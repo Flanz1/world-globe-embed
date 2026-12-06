@@ -10,6 +10,7 @@ import { escapeHtml } from "../shared/page.ts";
 import { GitHub, GitHubError, NotListed, type FileChange, type WorkflowRun } from "./github.ts";
 import { hasPendingSaves, initOptimistic, optimistic } from "./optimistic.ts";
 import { openPreview } from "./preview.ts";
+import { sameTimeline } from "./dates.ts";
 import { modal, nameDialog } from "./region-dialogs.ts";
 import { $, SITE, h, svg } from "./dom.ts";
 import { initRegions, item, loadRegions, openRegionById, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
@@ -202,10 +203,11 @@ function renderSlots(): void {
               patch.pole.toLowerCase() === (slot.pole ?? "#e8dcc8").toLowerCase() &&
               patch.shift === (slot.shift ?? 0) &&
               patch.radius === (slot.radius ?? 0) &&
-              JSON.stringify(patch.travel) === JSON.stringify(slot.travel ?? []);
+              JSON.stringify(patch.travel) === JSON.stringify(slot.travel ?? []) &&
+              sameTimeline(patch.timeline, slot.timeline);
             if (unchanged) return setStatus("Nothing changed.");
             void act(`Saving ${slug}…`, () =>
-              gh!.commit(`Update slot "${slug}": map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}`, async () => [
+              gh!.commit(`Update slot "${slug}": map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline ${patch.timeline.start} to ${patch.timeline.end}` : ""}`, async () => [
                 await slotsChange((s) => {
                   const cur = s.slots[slug];
                   if (!cur) throw new Error(`Slot "${slug}" no longer exists.`);
@@ -220,6 +222,8 @@ function renderSlots(): void {
                   }
                   if (patch.travel.length) cur.travel = patch.travel;
                   else delete cur.travel;
+                  if (patch.timeline) cur.timeline = patch.timeline;
+                  else delete cur.timeline;
                   if (patch.north || patch.south || cur.pole) cur.pole = patch.pole;
                 }),
               ]),
