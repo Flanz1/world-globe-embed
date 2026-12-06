@@ -16,6 +16,8 @@ import { globePath, lineStyle, midpoint, parseRoutesFile, routeColor, routeKindI
 import { safeLink } from "../shared/pins.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import { leftStack } from "./stack.ts";
+import { activeAt } from "../shared/timeline.ts";
+import { currentYear, onYear, register } from "./timeline.ts";
 
 export interface RouteHost {
   canvas: HTMLCanvasElement;
@@ -157,7 +159,13 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
   const off = new Set<RouteKind>();
   let hovered: Item | null = null;
   let open: Item | null = null;
-  const shown = (it: Item) => !off.has(it.r.kind);
+  /* Years (timeline.ts): a route shows only in the years it exists, like pins. */
+  register("routes", routes);
+  const aliveNow = (r: RouteData) => {
+    const y = currentYear();
+    return y === null || activeAt(r, y);
+  };
+  const shown = (it: Item) => !off.has(it.r.kind) && aliveNow(it.r);
 
   /* ── Drawing ── */
   function draw(): void {
@@ -466,11 +474,14 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
   for (const t of ["pointerdown", "wheel"] as const) panel.addEventListener(t, (e) => e.stopPropagation());
   leftStack(stage).append(panel);
 
+  const stopYear = onYear(() => draw());
   draw();
   return {
     redraw: draw,
     destroy() {
       gone.abort();
+      stopYear();
+      register("routes", []);
       cv.remove();
       layer.remove();
       tip.remove();

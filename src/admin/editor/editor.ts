@@ -140,6 +140,11 @@ import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
 import { carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { modeButton } from "../theme.ts";
+import { askNewEra, eraPanel } from "./era.ts";
+import { splitEra } from "../../shared/eras.ts";
+import { isYear } from "../../shared/timeline.ts";
+import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
+import { createSpotBar, drawSpotRing } from "./spot-ui.ts";
 
 export interface EditorOptions {
   gh: GitHub;
@@ -159,6 +164,8 @@ export interface EditorOptions {
   takenIds: Set<string>;
   /** Open with the Comment tool on (the Regions tab's "N comments" link). */
   openComments?: boolean;
+  /** Open centred on a gap or sliver the Health tab found, with a marker and Snap to neighbour (spot.ts). Not with `live`. */
+  spot?: SpotFocus;
   afterCommit: (sha: string) => Promise<void>;
   /**
    * Suggested changes. "propose": the person can't edit this region, so Save sends their version to the people who can
@@ -358,6 +365,11 @@ export function openEditor(o: EditorOptions): void {
     sy: (lat) => pinPos.sy(lat),
     changed: () => draw(),
   });
+  /** A spot from the Health tab: the other regions it involves are drawn (and are snap targets) from the start. */
+  const spot = o.spot && !o.live ? o.spot : null;
+  const spotNb = new Set(spot ? neighbours.flatMap((n, i) => (spot.regions.includes(n.id as string) ? [i] : [])) : []);
+  const spotBar = spot ? createSpotBar(spot, { snap: () => snapToSpot(), onHide: () => draw() }) : null;
+  spotBar?.setSnap(spotNb.size ? "" : "The other region isn't on this slot, so there is nothing to snap to.");
   // The layer switches of the Other regions panel (the Comment tool adds its own below).
   const layerRows = h("div", { className: "ed-ov-extra" }, pinsLayer.row);
   const overlays = createOverlayFilter({
@@ -375,7 +387,7 @@ export function openEditor(o: EditorOptions): void {
     })),
     categories: o.neighbourMeta?.categories ?? [],
     meId: o.neighbourMeta?.meId,
-    pinned: review ? new Set([neighbours.length - 1]) : undefined,
+    pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
     onChange: () => {
       ringCache.version = -1;
       draw();
@@ -590,6 +602,16 @@ export function openEditor(o: EditorOptions): void {
     pgNew,
   );
   const descIn = h("textarea", { maxLength: 500, rows: 3, value: hist.state.props.description, name: "description" });
+  // Dates and eras (./era.ts): the years the region exists, and "New era from year…".
+  const eraUi = eraPanel(hist.state.props, {
+    id: () => id,
+    onDates: (d) => {
+      hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, from: d.from, to: d.to } }, "prop:dates");
+      changed("panel");
+    },
+    newEra: () => void newEra(),
+    why: () => (isNew ? "Save the region first." : live || link ? "Not while editing several regions together." : propose || review ? "Not in a suggestion." : ""),
+  });
   const stats = h("p", { className: "muted small ed-stats" });
   const keyTitleIn = h("input", { type: "text", maxLength: LEGEND_TITLE_MAX, placeholder: "Legend", value: hist.state.props.legendTitle, name: "legend-title" });
   /** One collapsible folder per colour (the region's own colour first), each holding its parts' rows. */
@@ -652,6 +674,7 @@ export function openEditor(o: EditorOptions): void {
           idLine,
           h("p", { className: "muted small", textContent: `Slot: ${slotName} · map: ${slot.map}` }),
           h("label", {}, "Description (plain text)", descIn),
+          eraUi.el,
           h("h4", { className: "ed-sub", textContent: "Appearance" }),
           h("label", { className: "inline grow ed-fill" }, "Fill", opacityIn, opacityOut),
           switchRow("Show part labels in embed", labelIn),
@@ -841,7 +864,7 @@ export function openEditor(o: EditorOptions): void {
     declineBtn,
     closeBtn,
   );
-  const canvasWrap = h("div", { className: "ed-canvas-wrap" }, canvas, pinsLayer.tip, commentTool.markers, pinTool.popover, commentTool.popover, overlays.panel, h("div", { className: "ed-map-tl" }, layerBar.el, optBar, simpPanel, combPanel), ctxMenu, tip, side.minimap, status);
+  const canvasWrap = h("div", { className: "ed-canvas-wrap" }, canvas, pinsLayer.tip, commentTool.markers, pinTool.popover, commentTool.popover, overlays.panel, h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, combPanel), ctxMenu, tip, side.minimap, status);
   const dlg = h(
     "dialog",
     { className: "editor", ariaLabel: "Region editor" },
@@ -1503,6 +1526,7 @@ export function openEditor(o: EditorOptions): void {
       }
     }
     pinsLayer.draw(g, offs);
+    if (spot && spotBar?.shown()) drawSpotRing(g, spot, sx, sy, offs, view.k, ky);
     pinTool.reposition();
     commentTool.reposition();
     if (combine) drawCombine(offs);
@@ -1990,6 +2014,7 @@ export function openEditor(o: EditorOptions): void {
     opacityOut.value = `${Math.round(s.fillOpacity * 100)}%`;
     labelIn.checked = s.label;
     borderIn.checked = s.nationalBorders === true;
+    eraUi.sync(s);
     renderGroups();
     if (document.activeElement !== descIn) descIn.value = s.description;
     if (document.activeElement !== keyTitleIn) keyTitleIn.value = s.legendTitle;
@@ -3448,6 +3473,20 @@ export function openEditor(o: EditorOptions): void {
     setMsg(`${name} deleted (undo brings it back).`);
     changed();
   }
+  /** Snap to neighbour (spot.ts): the vertices near the spot onto the border of the other regions it involves, one undo step. */
+  function snapToSpot(): void {
+    if (!spot) return;
+    const others = neighbours.filter((n) => spot.regions.includes(n.id as string));
+    const res = snapToNeighbours(parts(), others.flatMap((n) => polygonsOf(n.geometry)), spot);
+    if (!res) return setMsg("Nothing near the spot is close enough to the neighbouring border to snap. Draw the outline over the border by hand.", "error");
+    if (countVertices(res.parts) > vertexCap) return setMsg(`Snapping would go over the ${vertexCap.toLocaleString()}-vertex limit.`, "error");
+    const prob = ringProblem(res.parts);
+    if (prob && !ringProblem(parts())) return setMsg(`Can't snap: ${prob.message.toLowerCase()} Draw the outline over the border by hand.`, "error");
+    setParts("Snap to neighbour", res.parts);
+    const names = others.map((n) => `"${n.properties.name?.trim() || n.id}"`).join(" and ");
+    setMsg(`Snapped ${res.moved} vertices onto the border of ${names}${res.added ? `, with ${res.added} added along it` : ""}. Undo (Ctrl+Z) puts them back. Save, then Check again on the Health tab.`, "ok");
+    changed();
+  }
   function nudge(dxPx: number, dyPx: number): void {
     const dLon = dxPx / view.k;
     const dLat = -dyPx / (view.k * ky);
@@ -4306,6 +4345,9 @@ export function openEditor(o: EditorOptions): void {
         ...(partLocked.some((l) => !l) ? { partLocked } : {}),
         ...(provinceLines.length ? { provinceBorders: provinceLines } : {}),
         ...(props.nationalBorders ? { nationalBorders: true } : {}),
+        ...(isYear(props.from) ? { from: props.from } : {}),
+        ...(isYear(props.to) ? { to: props.to } : {}),
+        ...(props.eraOf ? { eraOf: props.eraOf } : {}),
         ...(keptPinGroups.length ? { pinGroups: keptPinGroups } : {}),
         ...(keptPinGroups.length && cleanLegends(Object.fromEntries(Object.entries(props.pinLegends ?? {}).filter(([id]) => pinIds.includes(id)))) ? { pinLegends: cleanLegends(Object.fromEntries(Object.entries(props.pinLegends ?? {}).filter(([id]) => pinIds.includes(id)))) } : {}),
         ...(keptGroups.length
@@ -4336,6 +4378,7 @@ export function openEditor(o: EditorOptions): void {
       }
     }
     if (!s.parts.length) return setMsg("Draw the region first.", "error");
+    if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
     const built = featureOf(s, id);
     if (typeof built === "string") return setMsg(built, "error");
     const feature: RegionFeature = { ...built, properties: { ...built.properties, updated: stamp(), ...creatorFields(isNew), updatedBy: account() } };
@@ -4377,6 +4420,60 @@ export function openEditor(o: EditorOptions): void {
       setMsg(`Saved in commit ${commitSha.slice(0, 7)} to ${o.gh.branch}.`, "ok");
       syncPanel();
       if (review) await review.accepted().catch(() => setMsg(`Saved in commit ${commitSha.slice(0, 7)}, but the suggestion couldn't be marked as accepted. Close it in the Regions tab.`, "error"));
+      void o.afterCommit(commitSha);
+    } catch (e) {
+      if (e instanceof Conflict) void conflict(e.message === "gone");
+      else setMsg((e as Error).message, "error");
+    } finally {
+      saving = false;
+      saveBtn.disabled = false;
+    }
+  }
+
+  /**
+   * New era from year…: this region (with any unsaved edits) ends in the year asked for, and a copy of it starts then as
+   * a new region of the same era group (shared/eras.ts). Both files are written in one commit; the editor stays on this one.
+   */
+  async function newEra(): Promise<void> {
+    if (saving || isNew || live || link || propose || review) return;
+    if (!(await pinTool.okToLeave())) return;
+    if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
+    if (!hist.state.parts.length) return setMsg("Draw the region first.", "error");
+    const built = featureOf(hist.state, id);
+    if (typeof built === "string") return setMsg(built, "error");
+    const base = built.properties.eraOf ?? id;
+    const ans = await askNewEra({ id, base, dates: built.properties, taken: o.takenIds });
+    if (!ans) return;
+    const split = splitEra(built, ans.year, ans.id, o.takenIds);
+    if (typeof split === "string") return setMsg(split, "error");
+    const me = account();
+    const now = stamp();
+    const cur: RegionFeature = { ...split.current, properties: { ...split.current.properties, updated: now, ...creatorFields(false), updatedBy: me } };
+    // The copy is a new region, owned by whoever makes it (the Worker's rules for new regions apply).
+    const next: RegionFeature = { ...split.next, properties: { ...split.next.properties, created: now, createdBy: me, updated: now, updatedBy: me } };
+    const path = regionPath(id);
+    const nextPath = regionPath(next.id);
+    const text = serialize(cur);
+    saving = true;
+    saveBtn.disabled = true;
+    setMsg("Saving both eras…");
+    try {
+      const commitSha = await o.gh.commit(`New era ${next.id} of region ${base} from ${ans.year}`, async () => {
+        const c = await o.gh.fileSha(path);
+        if (c !== sha) throw new Conflict(c ? "changed" : "gone");
+        if (await o.gh.fileSha(nextPath)) throw new Error(`There's already a region called "${next.id}".`);
+        return [
+          { path, content: text },
+          { path: nextPath, content: serialize(next) },
+        ];
+      });
+      sha = await gitBlobSha(text);
+      o.takenIds.add(next.id);
+      hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, to: ans.year } }, "prop:dates");
+      saved = JSON.stringify(hist.state);
+      draftSync(!dirty());
+      syncPanel();
+      setMsg(`Saved in commit ${commitSha.slice(0, 7)}: this region now ends in ${ans.year}, and the new era "${next.id}" starts then. Open it from the Regions tab to redraw its borders.`, "ok");
       void o.afterCommit(commitSha);
     } catch (e) {
       if (e instanceof Conflict) void conflict(e.message === "gone");
@@ -4722,6 +4819,10 @@ export function openEditor(o: EditorOptions): void {
   fitView();
   if (o.live?.view) {
     view = { ...o.live.view };
+    touched = true;
+  }
+  if (spot) {
+    view = spotView(spot, ky, size().vw, size().h);
     touched = true;
   }
   setTool(parts().length ? "select" : "freehand");

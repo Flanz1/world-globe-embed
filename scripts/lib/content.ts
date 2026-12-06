@@ -13,6 +13,8 @@ import { checkCategories, type CategoriesFile } from "../../src/shared/categorie
 import { checkPinMaps, type PinMapsFile } from "../../src/shared/pinmaps.ts";
 import { groupPinMapIds, pinGroups, regionGroups } from "../../src/shared/groups.ts";
 import { inheritLinkedUnder, resolveLinked } from "../../src/shared/combine.ts";
+import { checkDates, checkTimeline } from "../../src/shared/timeline.ts";
+import { checkEras } from "../../src/shared/eras.ts";
 import { ROOT, contentPaths, type ContentPaths } from "./paths.ts";
 
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
@@ -138,6 +140,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   if (slots) {
     const known = [...maps.keys()].sort();
     for (const [slug, slot] of Object.entries(slots.slots)) {
+      if (slot.timeline) errors.push(...checkTimeline(slot.timeline, `content/slots.json: slot "${slug}"`));
       if (maps.has(slot.map)) continue;
       const hint = hintFor(slot.map, known);
       const list = known.length ? ` Known maps: ${known.join(", ")}.` : " There are no processed maps yet.";
@@ -172,7 +175,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       errors.push(...geo);
       ok = false;
     }
-    const lg = [...checkLegend(region.properties, region.geometry, rel), ...checkParts(region.properties, region.geometry, rel)];
+    const lg = [...checkLegend(region.properties, region.geometry, rel), ...checkParts(region.properties, region.geometry, rel), ...checkDates(region.properties, rel)];
     if (lg.length) {
       errors.push(...lg);
       ok = false;
@@ -192,6 +195,13 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
     }
     if (!maps.has(map)) warnings.push(`${rel}: the map it was drawn on ("${map}") no longer exists.`);
     if (ok) regions.set(region.id, region);
+  }
+
+  // Eras: eraOf must name the group's base on the same slot (a missing base is only a warning, so deleting one never breaks a deploy).
+  {
+    const e = checkEras(regions);
+    errors.push(...e.errors);
+    warnings.push(...e.warnings);
   }
 
   // Linked combined regions are rebuilt from the regions they link, so every page and embed shows them as those regions are now.

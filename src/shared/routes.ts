@@ -9,6 +9,7 @@
  * and the embed and the admin page both draw them with `lineStyle`.
  */
 import type { Account } from "./access.ts";
+import { checkDates, isYear } from "./timeline.ts";
 import { imageToGlobe, lonDelta, round, type GlobeFrame, type Position } from "./geo.ts";
 import { geodesic, pathKm } from "./measure.ts";
 import { PIN_COLOR, PIN_ID, safeLink } from "./pins.ts";
@@ -86,6 +87,9 @@ export interface RouteFeature {
     color?: string;
     description?: string;
     link?: string;
+    /** The years the route exists: `from` inclusive, `to` exclusive (shared/timeline.ts). Missing: always. */
+    from?: number;
+    to?: number;
     createdBy?: Account;
     created?: string;
     updatedBy?: Account;
@@ -136,6 +140,7 @@ export function checkRoute(f: RouteFeature, where = `route "${f.id}"`): string[]
   if (p.pinMap !== undefined && !ROUTE_ID.test(p.pinMap)) out.push(`${where}: the pin map must be an id of lowercase letters, digits and dashes`);
   if (p.description !== undefined && !(typeof p.description === "string" && p.description.length <= ROUTE_DESCRIPTION_MAX)) out.push(`${where}: the description is too long`);
   if (p.link !== undefined && safeLink(p.link) === null) out.push(`${where}: the link must be a full https:// address`);
+  out.push(...checkDates(p, where));
   const shape = routeShapeProblem(f.geometry);
   if (shape) out.push(`${where}: ${shape}`);
   return out;
@@ -152,6 +157,8 @@ export interface RouteData {
   color?: string;
   description?: string;
   link?: string;
+  from?: number;
+  to?: number;
 }
 
 export function routeData(f: RouteFeature): RouteData {
@@ -165,6 +172,8 @@ export function routeData(f: RouteFeature): RouteData {
     ...(p.color ? { color: p.color } : {}),
     ...(p.description ? { description: p.description } : {}),
     ...(p.link ? { link: p.link } : {}),
+    ...(isYear(p.from) ? { from: p.from } : {}),
+    ...(isYear(p.to) ? { to: p.to } : {}),
   };
 }
 
@@ -216,6 +225,8 @@ export function parseRoutesFile(j: unknown): RoutesFile | null {
       ...(typeof r.color === "string" && PIN_COLOR.test(r.color) ? { color: r.color } : {}),
       ...(typeof r.description === "string" && r.description.length <= ROUTE_DESCRIPTION_MAX ? { description: r.description } : {}),
       ...(link ? { link } : {}),
+      ...(isYear(r.from) ? { from: r.from } : {}),
+      ...(isYear(r.to) ? { to: r.to } : {}),
     });
   }
   const rawMaps = (j as { maps?: unknown }).maps;
