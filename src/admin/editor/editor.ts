@@ -62,7 +62,8 @@ import {
 import { clampPadding } from "../../shared/params.ts";
 import { TEXTURE_WIDTHS, type MapMeta, type SlotsFile, type TextureWidth } from "../../shared/types.ts";
 import { deviceLimit, nextTier } from "../../shared/tiers.ts";
-import { h, switchRow } from "../dom.ts";
+import { h, switchCtl, switchRow } from "../dom.ts";
+import { moreMenu } from "../more-menu.ts";
 import { plural } from "../helpers.ts";
 import { iconify, withIcon, type IconName } from "./icons.ts";
 import { SHEET_QUERY, sidePanel } from "./sheet.ts";
@@ -560,37 +561,86 @@ export function openEditor(o: EditorOptions): void {
   const borderIn = h("input", { type: "checkbox", checked: hist.state.props.nationalBorders === true, name: "national-borders" });
   /* Layer groups: hand-picked sets of other regions of the slot drawn below this one, each one legend section with one switch; pin map groups likewise for the pin legend. */
   const lgList = h("div", { className: "ed-groups-list", dataset: { groups: "region" } });
-  const lgNew = btn("+ New region group", "Make a group of regions (a religion map, culture…) that readers switch on and off together", () => addGroup(), "group-new");
+  /** A "+ Group" button in a Legend section's header: opens the section and adds a group. */
+  const groupNewBtn = (what: string, title: string, act: string, add: () => void, sec: () => LegendSection) => {
+    const b = btn("+ Group", title, () => (sec().open(), add()), act);
+    b.classList.add("tiny");
+    b.setAttribute("aria-label", `New ${what} group`);
+    return b;
+  };
   const underClipIn = h("input", { type: "checkbox", checked: true, name: "under-clip" });
   const ownToggleIn = h("input", { type: "checkbox", name: "own-toggle" });
   const layerLabelIn = h("input", { type: "text", maxLength: LEGEND_LABEL_MAX, placeholder: "This region", name: "layer-label", ariaLabel: "Name of this region's own toggle" });
-  const underBox = h(
-    "fieldset",
-    { className: "ed-lgroups" },
-    h("legend", { textContent: "Region groups" }),
-    h("p", { className: "muted small", textContent: "Other regions of this slot drawn under this one. Each group is one section of the embed's legend with one switch, its colours merged." }),
-    lgList,
-    lgNew,
-    switchRow("Only show them inside this region", underClipIn, { help: "Cuts the groups to this region's outline, so only what lies inside it shows." }),
+  /** The Legend tab's sections fold; each remembers being open or closed while the editor is open. */
+  const legendOpen = new Map<string, boolean>();
+  type LegendSection = { el: HTMLElement; title: HTMLElement; count: HTMLElement; body: HTMLElement; open: () => void; sync: () => void };
+  function legendSection(key: string, title: string, add: HTMLButtonElement | null, body: (Node | null)[], openAtFirst: () => boolean): LegendSection {
+    const bodyId = `ed-lsec-${key}`;
+    const count = h("span", { className: "ed-lsec-count" });
+    const name = h("span", { className: "ed-lsec-title", textContent: title });
+    const fold = h("button", { type: "button", className: "ed-lsec-fold", dataset: { act: `lsec-${key}` } }, h("span", { className: "rfolder-arrow", ariaHidden: "true", textContent: "▾" }), name, count);
+    fold.setAttribute("aria-controls", bodyId);
+    const bodyEl = h("div", { className: "ed-lsec-body", id: bodyId }, ...body);
+    const el = h("section", { className: "ed-lsec ed-lgroups", dataset: { lsec: key } }, h("div", { className: "ed-lsec-head" }, fold, add), bodyEl);
+    const set = (open: boolean): void => {
+      legendOpen.set(key, open);
+      bodyEl.hidden = !open;
+      el.classList.toggle("closed", !open);
+      fold.setAttribute("aria-expanded", String(open));
+    };
+    fold.addEventListener("click", () => set(bodyEl.hidden === true));
+    return { el, title: name, count, body: bodyEl, open: () => set(true), sync: () => set(legendOpen.get(key) ?? openAtFirst()) };
+  }
+  const underSec: LegendSection = legendSection(
+    "region",
+    "Region groups",
+    groupNewBtn("region", "Make a group of regions (a religion map, culture…) that readers switch on and off together", "group-new", () => addGroup(), () => underSec),
+    [
+      h("p", { className: "muted small", textContent: "Other regions of this slot drawn under this one. Each group is one section of the embed's legend with one switch, its colours merged." }),
+      lgList,
+      switchRow("Clip groups to this region", underClipIn, { help: "Only what lies inside its outline shows." }),
+    ],
+    () => true,
   );
-  const ownBox = h(
-    "fieldset",
-    { className: "ed-lgroups ed-own" },
-    h("legend", { textContent: "This region in the legend" }),
-    switchRow("Readers can switch this region off too", ownToggleIn, { help: "Adds a switch for this region itself to the legend. Off: the region is always shown." }),
-    h("label", {}, "Name of this region's own switch", layerLabelIn),
+  const underBox = underSec.el;
+  const ownSec: LegendSection = legendSection(
+    "own",
+    "This region's own switch",
+    null,
+    [
+      switchRow("Readers can switch this region off too", ownToggleIn, { help: "Off: the region is always shown." }),
+      h("label", {}, "Name of this region's own switch", layerLabelIn),
+    ],
+    () => hist.state.props.ownToggle === true,
   );
+  const ownBox = ownSec.el;
+  ownBox.classList.add("ed-own");
   const pgList = h("div", { className: "ed-groups-list", dataset: { groups: "pins" } });
-  const pgNew = btn("+ New pin map group", "Make a group of pin maps (holy sites, battles…) that readers switch on and off together", () => addPinGroup(), "pin-group-new");
-  const pinMapBox = h(
-    "fieldset",
-    { className: "ed-lgroups ed-pinmaps" },
-    h("legend", { textContent: "Pin map groups" }),
-    h("p", { className: "muted small", textContent: "Each group is one switch in the embed's pin legend. Pin maps are made in the Pins tab. A ?pins= in the embed code overrides this." }),
-    pgList,
-    pgNew,
+  const pinSec: LegendSection = legendSection(
+    "pins",
+    "Pin map groups",
+    groupNewBtn("pin map", "Make a group of pin maps (holy sites, battles…) that readers switch on and off together", "pin-group-new", () => addPinGroup(), () => pinSec),
+    [h("p", { className: "muted small", textContent: "Each group is one switch in the embed's pin legend. Pin maps are made in the Pins tab. A ?pins= in the embed code overrides this." }), pgList],
+    () => (hist.state.props.pinGroups ?? []).length > 0,
   );
-  const descIn = h("textarea", { maxLength: 500, rows: 3, value: hist.state.props.description, name: "description" });
+  const pinMapBox = pinSec.el;
+  pinMapBox.classList.add("ed-pinmaps");
+  for (const x of [underSec, ownSec, pinSec]) x.sync();
+  const descIn = h("textarea", { maxLength: 500, rows: 3, value: hist.state.props.description, name: "description", placeholder: "Plain text" });
+  const labelRow = switchRow("Part labels", labelIn);
+  labelRow.title = "Show the parts' labels in the embed";
+  const appearBox = h(
+    "div",
+    { className: "ed-appear", role: "group", ariaLabel: "Appearance" },
+    h("h4", { className: "ed-sub", textContent: "Appearance", ariaHidden: "true" }),
+    h(
+      "div",
+      { className: "sw-list" },
+      h("label", { className: "sw-row ed-fill", title: "How strongly the parts are filled" }, h("span", { className: "sw-text" }, "Fill"), opacityIn, opacityOut),
+      labelRow,
+      switchRow("National borders", borderIn, { help: "Dark line where colours meet" }),
+    ),
+  );
   const stats = h("p", { className: "muted small ed-stats" });
   const keyTitleIn = h("input", { type: "text", maxLength: LEGEND_TITLE_MAX, placeholder: "Legend", value: hist.state.props.legendTitle, name: "legend-title" });
   /** One collapsible folder per colour (the region's own colour first), each holding its parts' rows. */
@@ -648,16 +698,13 @@ export function openEditor(o: EditorOptions): void {
         title: "Region",
         icon: "region",
         children: [
-          h("div", { className: "row" }, btn("Centre on region", "Turn the globe preview to face the region", () => sendPreview(true), "centre")),
+          // A plain form: Name, Id, Description, then Appearance as one grouped block (label left, control right).
           h("label", {}, "Name", nameIn),
           idLine,
           // The title bar's subtitle says the same on wide screens; this line stands in for it where that hides.
           h("p", { className: "muted small ed-slot-line", textContent: `Slot: ${slotName} · map: ${slot.map}` }),
-          h("label", {}, "Description (plain text)", descIn),
-          h("h4", { className: "ed-sub", textContent: "Appearance" }),
-          h("label", { className: "inline grow ed-fill" }, "Fill", opacityIn, opacityOut),
-          switchRow("Show part labels in embed", labelIn),
-          switchRow("Draw national borders", borderIn, { help: "A dark border where parts of different colours share a line. Off: parts just touch." }),
+          h("label", {}, "Description", descIn),
+          appearBox,
         ],
       },
       {
@@ -674,7 +721,6 @@ export function openEditor(o: EditorOptions): void {
             textContent:
               "Each colour is a folder of parts. Give a colour a label and the embed lists it in the legend. Move a part to another colour with its colour menu. Where parts overlap, the higher-numbered part is drawn on top: change that with Forward and Back on the map's Layer order bar, or ] and [.",
           }),
-          h("label", {}, "Legend title", keyTitleIn),
           foldAllBtn,
           folders,
           addKeyBtn,
@@ -693,10 +739,12 @@ export function openEditor(o: EditorOptions): void {
           stats,
         ],
       },
-      { id: "underlays", title: "Layers", icon: "layers", children: [underBox, ownBox, pinMapBox] },
+      // Everything that changes the embed's legend. ("Layers" keeps one meaning in the editor: the stacking order of parts.)
+      { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, pinMapBox, ownBox] },
     ],
     // Editing together there is no one region to embed, so no Embed code button anywhere (head, folded strip).
     embed: live ? undefined : () => embed(),
+    centre: () => sendPreview(true),
     start: o.isNew ? "region" : "parts",
     // Folding the inspector (or crossing into the bottom sheet) changes the visible map: re-centre in it.
     onLayout: () => {
@@ -875,15 +923,17 @@ export function openEditor(o: EditorOptions): void {
   if (live) {
     // Editing together: settings that belong to one region stay as each region has them, so they're not shown.
     idLine.hidden = true;
-    for (const el of link ? [nameIn, opacityIn, labelIn, borderIn, descIn] : [nameIn, opacityIn, labelIn, borderIn, descIn, keyTitleIn]) (el.closest("label") as HTMLElement).hidden = true;
+    for (const el of link ? [nameIn, descIn] : [nameIn, descIn, keyTitleIn]) (el.closest("label") as HTMLElement).hidden = true;
+    appearBox.hidden = true;
     // A linked region has underlays of its own (shown under each of its regions); anything else stays with each region.
     underBox.hidden = !link;
     if (link) {
       (underBox.querySelector("p.muted") as HTMLElement).textContent = "Drawn under every region in this combination. The toggle-list heading and clipping come from each region.";
-      (underBox.querySelector("legend") as HTMLElement).textContent = "Show under all its regions";
+      underSec.title.textContent = "Show under all its regions";
     }
     pinMapBox.hidden = true;
-    for (const e of dlg.querySelectorAll<HTMLElement>(".ed-sub")) e.hidden = true;
+    // Hidden before the first refresh, so a Legend tab with nothing in it (editing unlinked regions together) hides itself.
+    ownBox.hidden = true;
     (dlg.querySelector('button[data-act="province-border"]') as HTMLElement).hidden = true;
     const ownerIn = h(
       "select",
@@ -2059,15 +2109,19 @@ export function openEditor(o: EditorOptions): void {
     setPinGroups([...gs, { name: uniqueGroupName("New group", gs.map((g) => g.name)), pinMaps: [] }], "New pin map group");
     changed();
   }
-  /** One group card: fold arrow, name, count, and its body (hidden while folded). */
-  function groupCard(key: string, name: string, count: string, onName: (v: string) => void, body: HTMLElement[]): HTMLElement {
+  /**
+   * One group card: fold arrow, name, count, the "Shown when the embed opens" switch and a ⋯ menu (Move up, Move down,
+   * Delete group) in its header; its body (members, + Add, fill) hidden while folded.
+   */
+  function groupCard(key: string, name: string, count: string, onName: (v: string) => void, onIn: HTMLInputElement, menu: HTMLElement, body: HTMLElement[]): HTMLElement {
     const open = isOpen(key);
     const nameIn = h("input", { type: "text", maxLength: GROUP_NAME_MAX, value: name, placeholder: "Group name", name: "group-name", ariaLabel: "Group name" });
     nameIn.addEventListener("input", () => onName(nameIn.value));
     const fold = h("button", { type: "button", className: "ghost ed-group-fold", ariaExpanded: String(open), title: "Open or close this group", ariaLabel: "Open or close this group" }, h("span", { className: "rfolder-arrow", ariaHidden: "true", textContent: "▾" }));
     const bodyEl = h("div", { className: "ed-group-body" }, ...body);
     bodyEl.hidden = !open;
-    const card = h("section", { className: `ed-group${open ? "" : " closed"}`, dataset: { group: key } }, h("div", { className: "ed-group-head" }, fold, nameIn, h("span", { className: "muted small", textContent: count })), bodyEl);
+    const on = h("span", { className: "ed-group-on", title: "Shown when the embed opens: on, the group starts switched on in the embed's legend" }, switchCtl(onIn));
+    const card = h("section", { className: `ed-group${open ? "" : " closed"}`, dataset: { group: key } }, h("div", { className: "ed-group-head" }, fold, nameIn, h("span", { className: "muted small", textContent: count }), on, menu), bodyEl);
     fold.addEventListener("click", () => {
       const now = bodyEl.hidden === true;
       bodyEl.hidden = !now;
@@ -2077,6 +2131,19 @@ export function openEditor(o: EditorOptions): void {
     });
     return card;
   }
+  /** A group card's ⋯ menu: Move up, Move down (in the list) and Delete group. */
+  const groupMenu = (label: string, gi: number, len: number, hints: [string, string], move: (d: -1 | 1) => void, del: () => void, act: string): HTMLElement => {
+    const m = moreMenu(`More for ${label}`, [
+      { text: "Move up", action: `${act}-up`, onclick: () => move(-1), hint: hints[0], why: gi <= 0 ? "Already the first group" : "" },
+      { text: "Move down", action: `${act}-down`, onclick: () => move(1), hint: hints[1], why: gi >= len - 1 ? "Already the last group" : "" },
+      { text: "Delete group", action: `${act}-delete`, onclick: del, hint: `Delete this group (its ${act === "group" ? "regions" : "pin maps"} are not deleted)`, danger: true },
+    ], { wrap: "rmore ed-group-menu" });
+    const b = m.querySelector<HTMLButtonElement>("button[data-action=more]")!;
+    b.textContent = "⋯";
+    b.className = "ghost tiny ed-more";
+    b.title = "Move or delete this group";
+    return m;
+  };
   const arrowBtns = (i: number, len: number, titles: [string, string], move: (d: -1 | 1) => void): HTMLElement[] => [
     Object.assign(btn("↑", titles[0], () => move(-1)), { disabled: i <= 0 }),
     Object.assign(btn("↓", titles[1], () => move(1)), { disabled: i >= len - 1 }),
@@ -2114,9 +2181,14 @@ export function openEditor(o: EditorOptions): void {
     // On a linked region only the groups count: the other settings belong to each region.
     const any = lg.some((g) => g.regions.length);
     (underClipIn.closest("label") as HTMLElement).hidden = !any || !!link;
-    ownBox.hidden = !any || !!link;
+    // The region's own switch belongs to one region: not shown when editing together (linked or not).
+    ownBox.hidden = !any || !!live;
     ownToggleIn.checked = p.ownToggle === true;
     (layerLabelIn.closest("label") as HTMLElement).hidden = p.ownToggle !== true;
+    // Each section's header says how much is in it while it is folded.
+    underSec.count.textContent = lg.length ? String(lg.length) : "";
+    pinSec.count.textContent = pg.length ? String(pg.length) : "";
+    ownSec.count.textContent = p.ownToggle === true ? "On" : "Off";
   }
   function renderRegionGroups(lg: LayerGroup[]): void {
     const used = new Set(groupRegionIds(lg));
@@ -2163,7 +2235,7 @@ export function openEditor(o: EditorOptions): void {
           update((x) => ({ ...x, regions: [...x.regions, { id: add.value }] }), "Add to group");
           changed();
         });
-        const onIn = h("input", { type: "checkbox", checked: g.on ?? gi === 0, name: "group-on", ariaLabel: `${g.name} starts shown` });
+        const onIn = h("input", { type: "checkbox", checked: g.on ?? gi === 0, name: "group-on", ariaLabel: `Show ${g.name || "this group"} when the embed opens` });
         onIn.addEventListener("change", () => {
           fillIn.disabled = !onIn.checked;
           update((x) => ({ ...x, on: onIn.checked }), "Group starts shown");
@@ -2188,24 +2260,28 @@ export function openEditor(o: EditorOptions): void {
               changed();
             }),
           );
-        const order = arrowBtns(gi, lg.length, ["Move this group down a layer (drawn lower, listed first)", "Move this group up a layer (drawn higher, listed later)"], (d) => {
-          const cur = [...groupsNow()];
-          [cur[gi], cur[gi + d]] = [cur[gi + d], cur[gi]];
-          groupOpen.clear();
-          setGroups(cur, "Group order");
-          changed();
-        });
-        const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete group", title: "Delete this group (its regions are not deleted)", dataset: { act: "group-delete" } });
-        del.addEventListener("click", () => {
-          setGroups(groupsNow().filter((_, j) => j !== gi), "Delete group");
-          changed();
-        });
-        return groupCard(`r${gi}`, g.name, plural(g.regions.length, "region"), (v) => (update((x) => ({ ...x, name: v.slice(0, GROUP_NAME_MAX) }), "Group name"), typed()), [
+        const menu = groupMenu(
+          g.name || "this group",
+          gi,
+          lg.length,
+          ["Listed first in the legend, drawn lower", "Listed later in the legend, drawn higher"],
+          (d) => {
+            const cur = [...groupsNow()];
+            [cur[gi], cur[gi + d]] = [cur[gi + d], cur[gi]];
+            groupOpen.clear();
+            setGroups(cur, "Group order");
+            changed();
+          },
+          () => {
+            setGroups(groupsNow().filter((_, j) => j !== gi), "Delete group");
+            changed();
+          },
+          "group",
+        );
+        return groupCard(`r${gi}`, g.name, plural(g.regions.length, "region"), (v) => (update((x) => ({ ...x, name: v.slice(0, GROUP_NAME_MAX) }), "Group name"), typed()), onIn, menu, [
           ...(rows.length ? [h("div", { className: "ed-group-rows" }, ...rows)] : [h("p", { className: "muted small", textContent: "No regions yet." })]),
           add,
-          switchRow("Shown when the embed opens", onIn, { className: "ed-group-on" }),
           fillLine,
-          h("div", { className: "ed-group-foot" }, del, ...order),
         ]);
       }),
     );
@@ -2262,28 +2338,32 @@ export function openEditor(o: EditorOptions): void {
           update((x) => ({ ...x, pinMaps: [...x.pinMaps, add.value] }), "Add to group");
           changed();
         });
-        const onIn = h("input", { type: "checkbox", checked: g.on !== false, name: "pin-group-on", ariaLabel: `${g.name} starts shown` });
+        const onIn = h("input", { type: "checkbox", checked: g.on !== false, name: "pin-group-on", ariaLabel: `Show ${g.name || "this group"} when the embed opens` });
         onIn.addEventListener("change", () => {
           update((x) => ({ ...x, on: onIn.checked ? undefined : false }), "Group starts shown");
           changed();
         });
-        const order = arrowBtns(gi, pg.length, ["Move this group up the list", "Move this group down the list"], (d) => {
-          const cur = [...pinGroupsNow()];
-          [cur[gi], cur[gi + d]] = [cur[gi + d], cur[gi]];
-          groupOpen.clear();
-          setPinGroups(cur, "Pin group order");
-          changed();
-        });
-        const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete group", title: "Delete this group (its pin maps are not deleted)", dataset: { act: "pin-group-delete" } });
-        del.addEventListener("click", () => {
-          setPinGroups(pinGroupsNow().filter((_, j) => j !== gi), "Delete group");
-          changed();
-        });
-        return groupCard(`p${gi}`, g.name, plural(g.pinMaps.length, "pin map"), (v) => (update((x) => ({ ...x, name: v.slice(0, GROUP_NAME_MAX) }), "Group name"), typed()), [
+        const menu = groupMenu(
+          g.name || "this group",
+          gi,
+          pg.length,
+          ["Move this group up the list", "Move this group down the list"],
+          (d) => {
+            const cur = [...pinGroupsNow()];
+            [cur[gi], cur[gi + d]] = [cur[gi + d], cur[gi]];
+            groupOpen.clear();
+            setPinGroups(cur, "Pin group order");
+            changed();
+          },
+          () => {
+            setPinGroups(pinGroupsNow().filter((_, j) => j !== gi), "Delete group");
+            changed();
+          },
+          "pin-group",
+        );
+        return groupCard(`p${gi}`, g.name, plural(g.pinMaps.length, "pin map"), (v) => (update((x) => ({ ...x, name: v.slice(0, GROUP_NAME_MAX) }), "Group name"), typed()), onIn, menu, [
           ...(rows.length ? [h("div", { className: "ed-group-rows" }, ...rows)] : [h("p", { className: "muted small", textContent: "No pin maps yet." })]),
           add,
-          switchRow("Shown when the embed opens", onIn, { className: "ed-group-on" }),
-          h("div", { className: "ed-group-foot" }, del, ...order),
         ]);
       }),
     );

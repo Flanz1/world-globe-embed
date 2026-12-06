@@ -17,3 +17,11 @@ export function nearestSnap(px: number, total: number): SnapName {
   return SNAPS.reduce((best, n) => (Math.abs(s[n] - px) < Math.abs(s[best] - px) ? n : best), "peek" as SnapName);
 }
 
+/**
+ * The tab the inspector opens on: the one the bottom sheet remembered, else `start`. A remembered or start id that is no
+ * tab (any more: "underlays" became "legend") falls back to the first tab.
+ */
+export function startTab(stored: string | null, start: string | undefined, ids: readonly string[]): string {
+  const want = stored ?? start ?? ids[0];
+  return ids.includes(want) ? want : ids[0];
+}
