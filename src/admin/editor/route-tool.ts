@@ -144,7 +144,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
   let midHandles: { li: number; i: number; x: number; y: number; at: Position }[] = [];
 
   const button = h("button", { type: "button", className: "ghost", textContent: "Route", title: "Route (R): click the map to draw a route, click a route to edit it, drag the map to pan", ariaPressed: "false", dataset: { act: "route-tool", action: "draw-route" } });
-  const popover = h("div", { className: "ed-pin-pop ed-route-pop", hidden: true, role: "dialog", ariaLabel: "Route" });
+  const popover = h("div", { className: "ed-route-pop", hidden: true, role: "dialog", ariaLabel: "Route" });
   for (const t of ["pointerdown", "pointerup", "mousedown", "wheel", "dblclick", "contextmenu"] as const) popover.addEventListener(t, (e) => e.stopPropagation());
   // For the browser checks (scripts/e2e/routes.mjs): where the open route's points and midpoints are, in canvas pixels.
   (o.canvas as HTMLCanvasElement & { wgeRoutes?: unknown }).wgeRoutes = {
