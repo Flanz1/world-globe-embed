@@ -1,10 +1,18 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PRESETS, parsePrefs, roleProperty, themeVars } from "../src/shared/theme-prefs.ts";
 import { DEFAULT_SEED, ROLES, contrast, hctFromHex, hexFromHct, schemeFromSeed, type Role } from "../src/shared/hct.ts";
 
-const css = readFileSync(new URL("../src/admin/admin.css", import.meta.url), "utf8");
-/** The role values admin.css declares between two theme markers. */
+/** The theme block: src/admin/css/tokens.css. */
+const css = readFileSync(new URL("../src/admin/css/tokens.css", import.meta.url), "utf8");
+/** Every other admin stylesheet: the entry file, the area files beside tokens.css, and the ones a module imports. */
+const ADMIN = new URL("../src/admin/", import.meta.url);
+const sheets = [
+  "admin.css",
+  ...readdirSync(new URL("css/", ADMIN)).filter((f) => f.endsWith(".css") && f !== "tokens.css").map((f) => `css/${f}`),
+  ...readdirSync(ADMIN).filter((f) => f.endsWith(".css") && f !== "admin.css"),
+].map((f) => ({ f, text: readFileSync(new URL(f, ADMIN), "utf8") }));
+/** The role values tokens.css declares between two theme markers. */
 const declared = (from: string, to: string): Record<string, string> => {
   const block = css.slice(css.indexOf(from), css.indexOf(to));
   return Object.fromEntries([...block.matchAll(/--((?:md-sys-color|app)-[a-z-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1].replace(/^md-sys-color-/, ""), m[2]]));
@@ -53,7 +61,7 @@ describe("Material You scheme", () => {
         for (const bg of SURFACES.slice(0, 5)) expect(contrast(s.outline, s[bg]), `outline on ${bg}`).toBeGreaterThanOrEqual(3);
       });
 
-  it("admin.css declares the Gold scheme, light and dark", () => {
+  it("tokens.css declares the Gold scheme, light and dark", () => {
     expect(declared("/* theme:light */", "/* theme:dark */")).toEqual(schemeFromSeed(DEFAULT_SEED, false));
     const dark = schemeFromSeed(DEFAULT_SEED, true);
     const darkBlock = css.slice(css.indexOf("/* theme:dark */"), css.indexOf("/* theme:end */"));
@@ -67,8 +75,11 @@ describe("Material You scheme", () => {
   });
 
   it("uses no hard-coded UI colours outside the theme block", () => {
-    const rules = css.slice(css.indexOf("/* theme:end */"));
+    expect(sheets.map((s) => s.f)).toEqual(expect.arrayContaining(["admin.css", "css/base.css", "css/shell.css", "css/maps.css", "css/editor.css", "css/base-maps.css"]));
+    // Only tokens.css declares roles; the others use them.
+    for (const { f, text } of sheets) expect(text, f).not.toMatch(/theme:(light|dark|end)|--md-sys-color-[a-z-]+:/);
     // Hex colours left after the roles are data/map colours, each commented as such, or the map background token.
+    const rules = [css.slice(css.indexOf("/* theme:end */")), ...sheets.map((s) => s.text)].join("\n");
     const hexes = [...rules.matchAll(/#[0-9a-f]{3,8}\b/gi)].map((m) => m[0].toLowerCase());
     expect(hexes.filter((h) => !["#14120f", "#e8590c", "#e8dcc8", "#ece2d0", "#fff", "#000"].includes(h))).toEqual([]);
   });
@@ -87,7 +98,7 @@ describe("account theme", () => {
     expect(parsePrefs({ seed: "#8a6a1f", mode: "dark" })).toEqual({ seed: "#8a6a1f", mode: "dark" });
     for (const bad of [null, {}, { seed: "#8A6A1F", mode: "dark" }, { seed: "red", mode: "dark" }, { seed: "#8a6a1f", mode: "auto" }, { seed: "#8a6a1f" }]) expect(parsePrefs(bad)).toBeNull();
   });
-  it("names every role as admin.css declares it, and Gold's values are the stylesheet's", () => {
+  it("names every role as tokens.css declares it, and Gold's values are the stylesheet's", () => {
     const vars = themeVars(DEFAULT_SEED, false);
     expect(Object.keys(vars)).toHaveLength(ROLES.length);
     for (const [name, value] of Object.entries(vars)) {

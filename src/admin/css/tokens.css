@@ -1,0 +1,58 @@
+/* ── Theme: Material You (M3) colour roles ──
+   Every UI colour comes from these roles. The values are the scheme of the default seed (Gold, #8a6a1f) made by
+   schemeFromSeed() in src/shared/hct.ts; tests/theme.test.ts checks they match. An account's own seed (later) sets the
+   same properties on :root at runtime. Light and dark follow the system, and [data-theme=light|dark] on <html> overrides
+   it. Map, region, pin and canvas colours are data and never use these roles. */
+/* theme:light */
+:root {
+  color-scheme: light;
+    --md-sys-color-primary: #7a5900; --md-sys-color-on-primary: #ffffff; --md-sys-color-primary-container: #ffdf9c; --md-sys-color-on-primary-container: #261900;
+    --md-sys-color-secondary: #6b5c3f; --md-sys-color-on-secondary: #ffffff; --md-sys-color-secondary-container: #f5e0bb; --md-sys-color-on-secondary-container: #241a04;
+    --md-sys-color-surface: #fff8ee; --md-sys-color-surface-container-lowest: #ffffff; --md-sys-color-surface-container-low: #fbf2e7; --md-sys-color-surface-container: #f6ede2;
+    --md-sys-color-surface-container-high: #f0e7dc; --md-sys-color-surface-container-highest: #eae1d6; --md-sys-color-on-surface: #1f1b14; --md-sys-color-on-surface-variant: #4f4635;
+    --md-sys-color-outline: #817663; --md-sys-color-outline-variant: #d3c5af; --md-sys-color-inverse-surface: #353029; --md-sys-color-inverse-on-surface: #f8efe4;
+    --md-sys-color-error: #ba1b1b; --md-sys-color-on-error: #ffffff; --md-sys-color-error-container: #ffdad4; --md-sys-color-on-error-container: #410001;
+    --app-warn: #8f4d00; --app-on-warn: #ffffff; --app-warn-container: #ffdcbf; --app-on-warn-container: #2f1500;
+    --app-ok: #296c2a;
+}
+/* theme:dark */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --md-sys-color-primary: #edc061; --md-sys-color-on-primary: #402d00; --md-sys-color-primary-container: #5c4200; --md-sys-color-on-primary-container: #ffdf9c;
+    --md-sys-color-secondary: #d8c4a0; --md-sys-color-on-secondary: #3b2f16; --md-sys-color-secondary-container: #52452a; --md-sys-color-on-secondary-container: #f5e0bb;
+    --md-sys-color-surface: #16130d; --md-sys-color-surface-container-lowest: #110e08; --md-sys-color-surface-container-low: #1f1b14; --md-sys-color-surface-container: #231f18;
+    --md-sys-color-surface-container-high: #2e2922; --md-sys-color-surface-container-highest: #39342d; --md-sys-color-on-surface: #eae1d6; --md-sys-color-on-surface-variant: #d3c5af;
+    --md-sys-color-outline: #9b8f7c; --md-sys-color-outline-variant: #4f4635; --md-sys-color-inverse-surface: #eae1d6; --md-sys-color-inverse-on-surface: #353029;
+    --md-sys-color-error: #ffb4a9; --md-sys-color-on-error: #680003; --md-sys-color-error-container: #930006; --md-sys-color-on-error-container: #ffdad4;
+    --app-warn: #ffb775; --app-on-warn: #4d2700; --app-warn-container: #6d3a00; --app-on-warn-container: #ffdcbf;
+    --app-ok: #91d788;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --md-sys-color-primary: #edc061; --md-sys-color-on-primary: #402d00; --md-sys-color-primary-container: #5c4200; --md-sys-color-on-primary-container: #ffdf9c;
+    --md-sys-color-secondary: #d8c4a0; --md-sys-color-on-secondary: #3b2f16; --md-sys-color-secondary-container: #52452a; --md-sys-color-on-secondary-container: #f5e0bb;
+    --md-sys-color-surface: #16130d; --md-sys-color-surface-container-lowest: #110e08; --md-sys-color-surface-container-low: #1f1b14; --md-sys-color-surface-container: #231f18;
+    --md-sys-color-surface-container-high: #2e2922; --md-sys-color-surface-container-highest: #39342d; --md-sys-color-on-surface: #eae1d6; --md-sys-color-on-surface-variant: #d3c5af;
+    --md-sys-color-outline: #9b8f7c; --md-sys-color-outline-variant: #4f4635; --md-sys-color-inverse-surface: #eae1d6; --md-sys-color-inverse-on-surface: #353029;
+    --md-sys-color-error: #ffb4a9; --md-sys-color-on-error: #680003; --md-sys-color-error-container: #930006; --md-sys-color-on-error-container: #ffdad4;
+    --app-warn: #ffb775; --app-on-warn: #4d2700; --app-warn-container: #6d3a00; --app-on-warn-container: #ffdcbf;
+    --app-ok: #91d788;
+}
+/* theme:end */
+:root {
+  /* Old token names: aliases of the roles for one release. New rules use the role names. */
+  --bg: var(--md-sys-color-surface); --fg: var(--md-sys-color-on-surface); --muted: var(--md-sys-color-on-surface-variant);
+  --card: var(--md-sys-color-surface-container-low); --line: var(--md-sys-color-outline-variant); --accent: var(--md-sys-color-primary);
+  --err: var(--md-sys-color-error); --ok: var(--app-ok); --warn: var(--app-warn);
+  /* The dark map background: canvases and embeds use it in both themes. */
+  --app-map-bg: #14120f;
+  /* State layers: an overlay of the content colour (M3: hover 8%, focus and pressed 10%). */
+  --app-hover: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0);
+  --app-press: linear-gradient(color-mix(in srgb, currentColor 10%, transparent) 0 0);
+  /* Tick shown on pressed toggles and selected segments (a mask, so it takes the text colour and isn't part of the label). */
+  --app-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --app-shadow: 0 2px 6px rgba(0, 0, 0, .18), 0 8px 24px rgba(0, 0, 0, .18);
+  accent-color: var(--md-sys-color-primary);
+}

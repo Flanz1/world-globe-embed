@@ -1,0 +1,217 @@
+/* ── The Maps tab: the folder tree and its inspector, map cards, bulk selection, Combine, history, suggestions,
+   Recently deleted and Change id ── */
+.rcard .actions button.text { padding: 0 10px; }
+/* Folder heads: text buttons, so the folder chrome stays quieter than the cards in it. Delete in error colour. */
+.rfolder-head .actions button { background-color: transparent; border-color: transparent; color: var(--md-sys-color-primary); padding: 0 10px; }
+.rfolder-head .actions button.danger { color: var(--md-sys-color-error); }
+.rfolder-head .actions button:disabled { color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); }
+.rfolder-head .actions button[aria-label] { min-width: 32px; padding: 0 6px; }
+/* Tonal buttons inside region cards use primary-container: secondary-container is too close to the card's tone. */
+.rcard button.tonal { background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.r-tools { margin: 10px 0; }
+.r-search { margin: 10px 0 0; }
+.r-search label { display: block; }
+.r-search input { width: 100%; }
+/* Phones: the search row is the one sticky bar. */
+@media (max-width: 720px) {
+  .r-search-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .r-search { position: sticky; top: 0; z-index: 5; margin: 10px -16px 0; padding: 8px 16px; background: var(--md-sys-color-surface-container-low); border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+}
+.r-new-row { margin-bottom: 6px; }
+.r-new-row { flex-wrap: nowrap; min-width: 0; overflow-x: auto; }
+.r-new-row > * { flex: 0 0 auto; white-space: nowrap; }
+.r-new-row { align-items: end; }
+.r-tools .grow { flex: 1 1 140px; min-width: 0; }
+.r-tools label { min-width: 0; }
+.r-tools input, .r-tools select { min-width: 0; width: 100%; }
+.r-tools { align-items: end; }
+/* ── Region cards ── */
+.regions { display: grid; gap: 10px; margin-top: 10px; }
+.rcard { display: grid; grid-template-columns: 168px 1fr; gap: 12px; align-items: start; background: var(--md-sys-color-surface-container-high); border: 1px solid transparent; border-radius: 12px; padding: 10px; }
+.rcard.broken { grid-template-columns: 1fr; }
+.rthumb { width: 168px; height: 96px; border-radius: 8px; background: var(--md-sys-color-outline-variant); display: block; }
+.rinfo { display: grid; gap: 4px; min-width: 0; }
+.rname { overflow-wrap: anywhere; }
+/* The button row sits in its own full-width row, flush with the card's left edge, and never wraps.
+   On very narrow screens it scrolls sideways instead of breaking onto a second line. */
+.rcard .actions { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; margin-top: 4px; min-width: 0; overflow-x: auto; }
+.rcard .actions > * { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 480px) { .rcard .actions { gap: 4px; } .rcard .actions button { padding: 0 10px; } }
+.rmore { display: inline-flex; flex: 0 0 auto; }
+.rfolder { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; padding: 6px 10px 10px; }
+.rfolder-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+.rfolder-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0 10px 0 8px; font-size: 15px; font-weight: 600; text-align: left; color: var(--md-sys-color-on-surface); }
+button.rfolder-toggle.ghost { border-color: transparent; color: var(--md-sys-color-on-surface); }
+.rfolder-arrow { display: inline-block; transition: transform .12s; }
+.rfolder.closed .rfolder-arrow { transform: rotate(-90deg); }
+.rfolder-head .actions { display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0; overflow-x: auto; }
+.rfolder-head .actions > * { flex: 0 0 auto; white-space: nowrap; }
+.rfolder-body { display: grid; gap: 10px; margin-top: 8px; }
+.rfolder-body > .rfolder { margin-left: 14px; }
+.rfolder-head[draggable="true"] { cursor: grab; }
+.rcard[draggable="true"] { cursor: grab; }
+.rfolder-head.drop { outline: 2px dashed var(--md-sys-color-primary); outline-offset: 2px; background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent); border-radius: 8px; }
+.rfolder-body[hidden] { display: none; }
+.rcat { display: flex; align-items: center; gap: 6px; }
+.rcat select { width: auto; flex: 0 1 260px; min-width: 0; min-height: 32px; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
+@media (max-width: 560px) { .rcard, .rcard.broken { grid-template-columns: minmax(0, 1fr); } .rcat { flex-wrap: wrap; } .rcat select { min-width: 0; } .rfolder-head { flex-direction: column; align-items: flex-start; } .rfolder-head .actions { width: 100%; } .rcard { grid-template-columns: 1fr; } .rthumb { width: 100%; height: auto; aspect-ratio: 168 / 96; } }
+dialog.rpreview { width: min(980px, calc(100vw - 32px)); }
+.rp-frame { width: 100%; height: min(60vh, 520px); border: 0; border-radius: 12px; background: var(--app-map-bg); display: block; }
+.rediting { color: var(--md-sys-color-primary); font-weight: 600; }
+/* Combine regions dialog */
+.combine-list { display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; padding: 6px 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; }
+.combine-tools { margin: 6px 0; gap: 6px 10px; }
+.combine-folder { padding-left: 4px; }
+.combine-folder > summary { cursor: pointer; padding: 2px 0; }
+.combine-folder .combine-folder, .combine-folder > .check { margin-left: 14px; }
+.combine-base { display: grid; gap: 4px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; }
+.combine-out p { margin: 2px 0; }
+.rcard .rlinked { margin: 2px 0; }
+/* Region history */
+dialog.history { width: min(940px, calc(100vw - 32px)); }
+.hist-grid { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 14px; align-items: start; }
+.hist-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; max-height: 60vh; overflow: auto; }
+.hist-item { width: 100%; min-height: 0; text-align: left; display: grid; gap: 2px; background-color: transparent; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 400; color: var(--md-sys-color-on-surface); cursor: pointer; }
+.hist-list li.on .hist-item { border-color: var(--md-sys-color-outline); background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.hist-side { display: grid; gap: 8px; }
+.hist-canvas { width: 100%; max-width: 520px; height: auto; aspect-ratio: 520 / 300; border-radius: 12px; background: var(--md-sys-color-outline-variant); }
+.hist-dash { display: inline-block; width: 26px; border-top: 2px dashed #e8590c; /* data colour: matches the dashed line drawn in region-history.ts */ vertical-align: middle; }
+@media (max-width: 700px) { .hist-grid { grid-template-columns: 1fr; } }
+/* Suggested changes (Regions tab) */
+.suggestions { margin: 0 0 16px; padding: 12px 16px; background: var(--md-sys-color-surface-container-high); border-radius: 12px; }
+.suggestions h3 { margin: 0 0 8px; font-size: 16px; }
+.suggestions h3 + .sug-list { margin-bottom: 12px; }
+.sug-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sug-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.sug-row .actions { display: flex; gap: 8px; }
+/* Regions pinned to the top of a folder. */
+.rcard.drop { outline: 2px dashed var(--md-sys-color-primary); outline-offset: 2px; }
+.rcard.has-pin { position: relative; }
+.rcard.has-pin .rinfo > div:first-child { padding-right: 96px; }
+.rpin-bar { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; align-items: center; }
+.rcard .rpin-btn { min-height: 28px; min-width: 28px; padding: 0 6px; font-size: 13px; line-height: 1; }
+.rcard .rpin-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; opacity: .7; }
+.rcard .rpin-toggle:hover:not(:disabled), .rcard .rpin-toggle.on { opacity: 1; color: var(--md-sys-color-primary); }
+.rcard .rpin-toggle.on { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
+.rcard .rpin-toggle svg { transform: rotate(0deg); }
+@media (max-width: 560px) { .rcard.has-pin .rinfo > div:first-child { padding-right: 0; } .rpin-bar { top: 6px; right: 6px; } }
+/* Grid tracks must be allowed to shrink, or a wide button row stretches the whole page on phones. */
+.regions, .rfolder-body, .content { grid-template-columns: minmax(0, 1fr); }
+.rfolder, .rfolder-head { min-width: 0; }
+/* Change a region's id (More… → Change id…) */
+.rename-note { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: 16px; background: var(--app-warn-container); color: var(--app-on-warn-container); font-size: 14px; }
+.rename-note-icon { font-size: 18px; line-height: 1.3; }
+.rename-path { display: grid; gap: 4px; }
+.rename-url { overflow-wrap: anywhere; word-break: break-all; font-size: 13px; }
+.rename-copy { display: flex; gap: 8px; align-items: center; }
+.rename-dlg input[aria-invalid="true"], .rename-dlg input[aria-invalid="true"]:focus-visible { border-color: var(--md-sys-color-error); outline: 2px solid var(--md-sys-color-error); outline-offset: 0; }
+/* ── Bulk selection (Regions, Pins): checkboxes on cards and a bar docked at the bottom ── */
+.bulk-box { width: 20px; height: 20px; margin: 0; accent-color: var(--md-sys-color-primary); cursor: pointer; flex: 0 0 auto; }
+.rcard.selected { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: var(--md-sys-color-primary); }
+.rsel { position: absolute; top: 6px; left: 6px; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 88%, transparent); cursor: pointer; }
+.rfolder-head > .bulk-box { margin-right: 4px; }
+body.bulk-on main { scroll-margin-bottom: 96px; }
+body.bulk-on { padding-bottom: 96px; }
+.bulk-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; gap: 8px 16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background-color: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); border-radius: 28px 28px 0 0; box-shadow: 0 -2px 12px rgba(0, 0, 0, .25); }
+.bulk-bar[hidden] { display: none; }
+.bulk-count { flex: 0 0 auto; }
+.bulk-actions { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; overflow-x: auto; }
+.bulk-actions > * { flex: 0 0 auto; white-space: nowrap; }
+.bulk-actions button { min-height: 32px; padding: 0 12px; font-size: 13px; line-height: 18px; }
+.bulk-sep { width: 1px; align-self: stretch; margin: 4px 6px; background: var(--md-sys-color-outline-variant); }
+@media (max-width: 560px) { .bulk-bar { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); } body.bulk-on { padding-bottom: 120px; } }
+.bulk-list { margin: 4px 0; padding-left: 20px; max-height: 40vh; overflow: auto; }
+.bulk-done { order: 2; flex: 0 0 auto; min-height: 32px; padding: 0 14px; font-size: 13px; }
+.bulk-bar .bulk-actions { order: 3; }
+@media (max-width: 560px) { .bulk-bar { flex-flow: row wrap; } .bulk-count { order: 1; flex: 1 1 auto; } .bulk-actions { flex: 1 1 100%; } }
+/* ── Regions: list + inspector ── (folders and region rows on the left, the picked one's details and actions on the right;
+   at 860 px and below the inspector is a sheet over the bottom of the screen). */
+.r-h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.r-narrow { display: none; }
+.regions { margin-top: 4px; }
+.r-listhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.r-listhead p { margin: 0; }
+.r-listhead button { min-height: 32px; font-size: 13px; }
+.r-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; margin-top: 8px; }
+.r-split[hidden] { display: none; }
+.r-tree { display: grid; gap: 2px; align-content: start; padding: 8px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 16px; min-width: 0; }
+.r-tree .rfolder { border: 0; border-radius: 0; padding: 0; }
+.r-tree .rfolder-head { flex-wrap: nowrap; justify-content: flex-start; gap: 0; min-height: 40px; padding: 0 8px 0 0; border-radius: 12px; }
+.r-tree .rfolder-head.picked, .r-tree .rrow.picked { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.r-tree .rfolder-body { gap: 2px; margin: 2px 0 0 20px; }
+.r-tree .rfolder-body > .rfolder { margin-left: 0; }
+.r-tree .rfolder-empty { margin: 4px 12px 8px; }
+button.rfolder-toggle { flex: 0 0 auto; width: 32px; min-height: 40px; padding: 0; justify-content: center; background: transparent; border: 0; color: var(--md-sys-color-on-surface-variant); }
+button.rfolder-pick, button.rrow-pick { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 4px; border: 0; border-radius: 12px; background: transparent; color: inherit; font-weight: 400; font-size: 15px; text-align: left; }
+button.rfolder-pick:focus-visible, button.rrow-pick:focus-visible { outline-offset: -2px; }
+.rfolder-name, .rrow-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-ficon { flex: 0 0 auto; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.rcount, .rrow-meta { margin-left: auto; flex: 0 0 auto; font-size: 12px; color: var(--md-sys-color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.picked .rcount, .picked .rrow-meta { color: inherit; }
+.rrow { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 8px 0 32px; border-radius: 12px; }
+.r-tree > .rrow { padding-left: 8px; }
+.rrow .swatch, .r-mini .swatch { flex: 0 0 auto; width: 14px; height: 14px; margin: 0; border-radius: 3px; }
+.rrow-pin { flex: 0 0 auto; margin-left: 2px; }
+.rrow .badge { flex: 0 0 auto; }
+.rrow.selected { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.rrow[draggable="true"] { cursor: grab; }
+.rrow-sel { display: grid; place-items: center; flex: 0 0 auto; width: 28px; height: 40px; margin-left: -24px; cursor: pointer; }
+.rrow-sel .bulk-box { margin: 0; }
+.r-tree > .rrow > .rrow-sel { margin-left: 0; }
+.r-tree .rfolder-head > .bulk-box { margin: 0 4px 0 6px; }
+/* The inspector: sticky beside the list. */
+.r-inspector { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; padding: 16px; border-radius: 16px; background: var(--md-sys-color-surface-container); box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 4px 12px rgba(0, 0, 0, .08); min-width: 0; }
+.r-insp-empty { margin: 8px 0; font-size: 14px; }
+.r-insp-body { display: grid; gap: 10px; min-width: 0; }
+.r-insp-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.r-insp-head .r-ficon { width: 24px; height: 24px; }
+.r-insp-head .swatch { flex: 0 0 auto; width: 18px; height: 18px; margin: 0; }
+.r-insp-title { margin: 0; min-width: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.r-insp-title:focus-visible { outline-offset: 2px; border-radius: 4px; }
+.r-insp-head .rcount { margin-left: 0; padding: 0 8px; border-radius: 10px; line-height: 20px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.r-insp-close { display: none; margin-left: auto; }
+.r-insp-sub { margin: -4px 0 0; }
+.r-insp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.r-insp-actions button { min-height: 36px; padding: 0 12px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-insp-h { margin: 6px 0 0; font-size: 14px; font-weight: 600; }
+.r-mini { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 4px 4px 8px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); }
+button.r-mini-name { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 0 4px; border: 0; background: transparent; color: var(--md-sys-color-on-surface); font-weight: 400; text-align: left; }
+.r-mini-name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-mini > button:not(.r-mini-name), .r-mini .rmore > button { flex: 0 0 auto; min-height: 32px; padding: 0 12px; font-size: 13px; }
+.r-mini button.tonal { background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+/* The region's card inside the inspector: one column, thumbnail on top. */
+.r-inspector .rcard { grid-template-columns: minmax(0, 1fr); padding: 0; background: transparent; }
+.r-inspector .rthumb { width: 100%; height: auto; aspect-ratio: 168 / 96; }
+.r-inspector .rcard .actions { flex-wrap: wrap; overflow: visible; }
+.r-inspector .rcard.has-pin .rinfo > div:first-child { padding-right: 0; }
+.r-inspector .rpin-bar { top: 6px; right: 6px; padding: 2px; border-radius: 16px; background: var(--md-sys-color-surface-container-high); }
+/* Phones and tablets: the inspector is a sheet over the bottom of the screen (above the bottom bar on phones). */
+@media (max-width: 860px) {
+  .r-split { grid-template-columns: minmax(0, 1fr); }
+  .r-inspector:not(.open) { display: none; }
+  .r-inspector.open { position: fixed; z-index: 15; left: 0; right: 0; bottom: 0; top: auto; max-height: 70vh; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; background: var(--md-sys-color-surface-container-high); box-shadow: 0 -2px 12px rgba(0, 0, 0, .25); }
+  .r-inspector.open::before { content: ""; display: block; width: 32px; height: 4px; margin: 0 auto 10px; border-radius: 2px; background: var(--md-sys-color-on-surface-variant); opacity: .4; }
+  .r-insp-close { display: inline-flex; }
+  .r-mini { background: var(--md-sys-color-surface-container-highest); }
+  /* Room under the list, so its last rows can scroll out from under the sheet. */
+  #tab-regions:has(.r-inspector.open) .r-tree { margin-bottom: 50vh; }
+}
+@media (max-width: 720px) {
+  .r-inspector.open { bottom: calc(77px + env(safe-area-inset-bottom)); max-height: calc(70vh - 77px); border-radius: 28px 28px 0 0; }
+  body.bulk-on .r-inspector.open { display: none; }
+}
+@media (max-width: 600px) {
+  .r-wide { display: none; }
+  .r-narrow { display: inline-flex; align-self: center; }
+  .r-new-row { flex-wrap: wrap; overflow: visible; }
+  .r-tree { padding: 4px; border-radius: 12px; }
+  .r-tree .rfolder-body { margin-left: 12px; }
+  .rrow { padding-left: 24px; }
+}
+/* The inspector already names the region in its heading: the card's own name line keeps only the creator badge. */
+.r-inspector .rcard .rname, .r-inspector .rcard .rinfo > div:first-child > .swatch { display: none; }
+.r-inspector .rcard .rinfo > div:first-child > .rcreator { margin-left: 0; }
+.r-insp-thumb { position: relative; max-width: 336px; }
+.r-insp-thumb > .rthumb { display: block; }
+.rcount-pill { padding: 0 8px; border-radius: 10px; font-size: 12px; font-weight: 500; line-height: 20px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-variant-numeric: tabular-nums; }
+.rcount-pill:empty { display: none; }
