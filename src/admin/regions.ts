@@ -16,6 +16,7 @@ import { $, SITE, copyText, folderIcon, h, inspBtn, inspHead, svg, swatch } from
 import { loadParsed, plural, pool, safeColor, stamp, type Parsed } from "./helpers.ts";
 import { hasPendingSaves, optimistic } from "./optimistic.ts";
 import { openEditor, type EditorOptions } from "./editor/editor.ts";
+import type { SpotFocus } from "./editor/spot.ts";
 import { joinNames } from "./editor/presence.ts";
 import { connectEditing } from "./editing.ts";
 import { MAX_LIVE } from "./editor/live.ts";
@@ -840,11 +841,11 @@ function overlayMeta(): EditorOptions["neighbourMeta"] {
   return { meta, categories: categories().categories.map((k) => ({ id: k.id, name: pathName(categories(), k.id), within: [...withDescendants(categories(), k.id)] })), meId: currentUser()?.id };
 }
 
-/** Opens a region from the Activity tab: in the editor when the person may edit it, else the Regions tab shows it. False if it no longer exists. */
-export function openRegionById(id: string): boolean {
+/** Opens a region from the Activity or Health tab: in the editor when the person may edit it (centred on `spot`, a gap or sliver from the Health tab, if given), else the Regions tab shows it. False if it no longer exists. */
+export function openRegionById(id: string, spot?: SpotFocus): boolean {
   const e = entries.find((x) => x.id === id);
   if (!e) return false;
-  if (e.feature && canEdit(e.feature)) edit(e);
+  if (e.feature && canEdit(e.feature)) edit(e, false, spot);
   else {
     location.hash = "#regions";
     pick({ kind: "region", id });
@@ -867,10 +868,10 @@ function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbourMeta"
   openEditor({ gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), neighbourMeta: overlayMeta(), takenIds: new Set(entries.map((x) => x.id)), afterCommit: deps.afterCommit, ...o });
 }
 
-function edit(e: RegionEntry, comments = false): void {
+function edit(e: RegionEntry, comments = false, spot?: SpotFocus): void {
   if (!e.feature || !canEdit(e.feature)) return;
   if (e.feature.properties.linked) return editLinked(e);
-  openIn({ ...(comments ? { openComments: true } : {}), feature: e.feature, sha: e.sha, isNew: false, neighbours: others(e) });
+  openIn({ ...(comments ? { openComments: true } : {}), ...(spot ? { spot } : {}), feature: e.feature, sha: e.sha, isNew: false, neighbours: others(e) });
 }
 
 /** Someone who can't edit this region changes it in the editor and sends the result to the people who can. */

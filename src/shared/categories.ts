@@ -46,6 +46,18 @@ export interface CategoriesFile {
   categories: Category[];
 }
 
+/** The top-level folder a region sits in (or "" for none): regions only border regions of their own kind (countries with countries, not with religions). */
+export function categoryRoots(c: CategoriesFile | undefined): Map<string, string> {
+  const byId = new Map((c?.categories ?? []).map((k) => [k.id, k]));
+  const out = new Map<string, string>();
+  for (const k of byId.values()) {
+    let root = k;
+    for (let depth = 0; root.parent && byId.has(root.parent) && depth < 10; depth++) root = byId.get(root.parent)!;
+    for (const r of k.regions) out.set(r, root.id);
+  }
+  return out;
+}
+
 export const emptyCategories = (): CategoriesFile => ({ categories: [] });
 
 /** Problems with a categories file's shape (beyond the JSON schema): duplicate ids or names, a region in two folders. */
