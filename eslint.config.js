@@ -17,4 +17,12 @@ export default tseslint.config(
     files: ["src/admin/**"],
     rules: { "no-console": "error" },
   },
+  {
+    // Tests and scripts get their temp folders from tempDir(), which removes them again (tests/temp.ts, scripts/e2e/temp.mjs).
+    files: ["tests/**", "scripts/**"],
+    ignores: ["scripts/e2e/temp.mjs"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: ["node:fs", "node:fs/promises"].map((name) => ({ name, importNames: ["mkdtemp", "mkdtempSync"], message: "Use tempDir() instead: it removes the folder afterwards." })) }],
+    },
+  },
 );

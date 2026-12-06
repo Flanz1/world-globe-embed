@@ -20,6 +20,7 @@ import { setupRegionCard } from "./region-card.ts";
 import { setupRuler } from "./ruler.ts";
 import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
 import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
+import { setupInset, type Inset } from "./inset.ts";
 
 type Img = ImageBitmap | HTMLImageElement;
 
@@ -48,6 +49,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   let pinLayer: PinLayer | null = null;
   let gridOn = cfg.grid;
   let lock: Lock | null = null;
+  /** The locator inset (region embeds), made once the view is up. */
+  let inset: Inset | null = null;
   /** The reader moved the view this visit (so live updates and resizes don't yank it back). */
   let touched = false;
 
@@ -209,6 +212,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       const y = sy(plat, h);
       return { x, y, visible: x >= -12 && x <= w + 12 && y >= -12 && y <= h + 12 };
     });
+    inset?.update();
     labels?.settle(stage);
   }
   function schedule(): void {
@@ -528,5 +532,6 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     root.classList.add("ready");
     if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
     performance.mark("wge-interactive");
+    inset = setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame, view: () => ({ kind: "flat", cx: view.cx, cy: view.cy, k: view.k, ky, ...size() }) });
   });
 }

@@ -83,6 +83,9 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
 - Placement: left edge, vertically centred at ≥768 px; top-left on phones; folds to a *Legend* button when the
   embed is under 300 px tall.
 - Bottom-right is for the reader corner buttons only, with the hint above the buttons.
+- Top-right is the locator inset (a 48–96 px globe on a `--wge-panel` card, the corner buttons' radius), informative and
+  `pointer-events:none` while the view is locked; the ruler panel sits below it, and the legend column and region labels
+  keep clear of it. It hides when the embed is under 320×240 or the buttons leave no room.
 - Region labels: min 12 px, even-pixel size steps, tilt ≤ 70 deg. On a clash shrink one step, then slide (≤ 110 px),
   then fade. Labels avoid the legend column, corner buttons and pins (#162). Not done yet: clamp globe label centres
   inside the visible disc.

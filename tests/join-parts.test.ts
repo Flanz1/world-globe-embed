@@ -1,13 +1,13 @@
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { contentPaths } from "../scripts/lib/paths.ts";
 import { joinParts, listIncoming } from "../scripts/lib/process.ts";
+import { tempDir } from "./temp.ts";
 
 function setup(data: Buffer, size: number, manifest?: object, skip?: number) {
-  const paths = contentPaths(mkdtempSync(path.join(tmpdir(), "wge-j-")));
+  const paths = contentPaths(tempDir("wge-j-"));
   mkdirSync(paths.incomingDir, { recursive: true });
   const n = Math.ceil(data.length / size);
   for (let i = 0; i < n; i++)
@@ -48,6 +48,6 @@ describe("joinParts", () => {
   });
 
   it("does nothing without an incoming folder", () => {
-    expect(joinParts(contentPaths(mkdtempSync(path.join(tmpdir(), "wge-j-"))))).toEqual({ joined: new Map(), errors: [], rejected: [] });
+    expect(joinParts(contentPaths(tempDir("wge-j-")))).toEqual({ joined: new Map(), errors: [], rejected: [] });
   });
 });

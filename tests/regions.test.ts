@@ -1,9 +1,9 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadContent } from "../scripts/lib/content.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
+import { tempDir } from "./temp.ts";
 import type { MapMeta } from "../src/shared/types.ts";
 import type { RegionFeature } from "../src/shared/region.ts";
 import { LEGEND_MAX, copyId, legendRows, migrateZoneColours, normalizePartContested, normalizePartLocked, normalizePartOccupied, normalizePartLabelHidden, normalizePartLabels, normalizePartLegend, regionLabelPoints, parseRegionData, regionData, regionFit, regionLayers, uniqueId, zoomForCap, flatFit } from "../src/shared/region.ts";
@@ -33,7 +33,7 @@ const good = (): RegionFeature => ({
 });
 
 function project(regions: Record<string, unknown>, { slotMap = "terra" } = {}) {
-  const paths = contentPaths(mkdtempSync(path.join(tmpdir(), "wge-r-")));
+  const paths = contentPaths(tempDir("wge-r-"));
   mkdirSync(paths.mapsDir, { recursive: true });
   mkdirSync(paths.regionsDir, { recursive: true });
   writeFileSync(paths.slotsFile, JSON.stringify({ slots: { inara: { map: slotMap } } }));
