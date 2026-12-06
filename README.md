@@ -247,14 +247,14 @@ You don't need to wait for step 1 to finish before doing step 2. If the base map
 
 ### Option B: admin page
 
-Open `/admin/` on the site and **Sign in with GitHub** (see [Admin access](#admin-access)). Depending on what you've been allowed to do, you can:
+Open `/admin/` on the site and **Sign in with GitHub** (see [Admin access](#admin-access)). The page opens on the **Maps** tab; the rail on the left (a bottom bar on phones) also has **Base maps**, **Health** and **Users**. Every tab has its own address (`#regions`, `#maps`, `#health`, `#users`), so a reload or a bookmark comes back to it and Back returns to the tab before. Depending on what you've been allowed to do, you can:
 
 - see every base map (with thumbnails) and every slot;
 - **switch a slot's base map** with a preview;
 - **upload a base map**, optionally switching a slot to it in the same commit (up to 16384 px wide the image is re-encoded in your browser first, which also strips its metadata. Wider images go up as they are, with their metadata stripped, in 8 MB parts that process-maps joins again, and must be under 100 MB: save them as JPEG at quality 80–90. A 32768 px wide base map is usually 40–70 MB);
 - **preview** any base map or slot on the page itself as a real, spinnable globe. For a slot, you can adjust the north/south pole padding, pole colour and prime meridian live, use **Fit padding to image** for base maps wider than 2:1, see whether the base map is stretched or squashed, and **Save to slot**;
 - copy each slot's embed code;
-- follow the latest workflow runs, so you can see when your change is live: while saved changes wait for the deploy the strip under the header says "3 changes waiting to go live · about 4 min", and the things you saved carry a **Not live yet** badge (see [Not live yet](#not-live-yet));
+- follow the latest workflow runs, so you can see when your change is live: while saved changes wait for the deploy the save chip in the header says "3 waiting · ~4 min" (its tooltip: "3 changes waiting to go live · about 4 min"; click it for Activity, Deploys and Checks), and the things you saved carry a **Not live yet** badge (see [Not live yet](#not-live-yet));
 - see which Obsidian notes embed a map or slot, before you delete or rename it (see [Which notes use what](#which-notes-use-what)).
 
 Each action is a single commit made under your own GitHub account.
@@ -296,7 +296,7 @@ The list comes from `usage.json` on the site. `scripts/embed-usage.ts` reads the
 
 ### Not live yet
 
-Saving in the admin page commits to `main`, and the embeds only change once the deploy that follows has published the site. Until then the things you saved show a **Not live yet** badge (map cards and rows, pin rows and markers, slot rows), and the strip says how many saved changes are waiting and about how long it takes (from the last few successful deploys, counting a deploy queued behind a running one). Every deploy writes its commit to `version.txt` on the live site; a save is live once that commit is the save or a later one. While something waits the page re-reads `version.txt` every 20 to 60 seconds (not while the tab is hidden) and the badges disappear as the site catches up. On a test branch nothing is flagged, since changes there never go live from the page.
+Saving in the admin page commits to `main`, and the embeds only change once the deploy that follows has published the site. Until then the things you saved show a **Not live yet** badge (map cards and rows, pin rows and markers, slot rows), and the save chip in the header says how many saved changes are waiting and about how long it takes (from the last few successful deploys, counting a deploy queued behind a running one). Every deploy writes its commit to `version.txt` on the live site; a save is live once that commit is the save or a later one. While something waits the page re-reads `version.txt` every 20 to 60 seconds (not while the tab is hidden) and the badges disappear as the site catches up. On a test branch nothing is flagged, since changes there never go live from the page.
 
 ### Who changed what
 
@@ -359,7 +359,7 @@ set -e GITHUB_REPOSITORY
 env EMBED_USAGE_SITE=https://wiki.garmeley.com npx tsx scripts/embed-usage.ts --out dist/usage.json
 
 # Point the admin page at an admin API (worker/). The branch it writes to is the API's BRANCH setting;
-# the strip under the page's header shows a "Branch …" tag when that isn't the default branch.
+# the save chip in the page's header shows a "Branch …" tag when that isn't the default branch.
 env VITE_ADMIN_API=https://admin-api.garmeley.com npm run build
 
 # Timings for a region embed (globe, then flat)

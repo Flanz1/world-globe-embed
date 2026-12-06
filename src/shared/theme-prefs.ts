@@ -30,10 +30,10 @@ export const parsePrefs = (v: unknown): Prefs | null => {
   return p && isSeed(p.seed) && isMode(p.mode) ? { seed: p.seed, mode: p.mode } : null;
 };
 
-/** The custom property a colour role is declared as in admin.css (`--md-sys-color-primary`, `--app-warn`). */
+/** The custom property a colour role is declared as in src/admin/css/tokens.css (`--md-sys-color-primary`, `--app-warn`). */
 export const roleProperty = (r: string): string => `--${r.startsWith("app-") ? r : `md-sys-color-${r}`}`;
 
-/** Every role value of a seed's scheme, by custom property name. Set on <html> they override admin.css's Gold. */
+/** Every role value of a seed's scheme, by custom property name. Set on <html> they override the Gold of src/admin/css/tokens.css. */
 export const themeVars = (seed: string, dark: boolean): Record<string, string> => {
   const scheme = schemeFromSeed(seed, dark);
   return Object.fromEntries(ROLES.map((r) => [roleProperty(r), scheme[r]]));

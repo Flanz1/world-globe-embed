@@ -60,7 +60,7 @@ await useAdminApi(ctx, mock);
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-await page.goto(`${SITE}/admin/`);
+await page.goto(`${SITE}/admin/#maps`);
 await page.waitForSelector("#upload-btn", { state: "visible", timeout: 15000 });
 await page.click("#upload-btn");
 check("Upload base map… opens the upload dialog", await page.isVisible("dialog[open] #upload input[type=file]"));

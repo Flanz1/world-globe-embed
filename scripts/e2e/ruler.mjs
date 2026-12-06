@@ -215,7 +215,7 @@ const openSlotPreview = async (slug) => {
 };
 
 await step(A, "world size in the preview dialog", async () => {
-  await page.goto(`${SITE}/admin/`);
+  await page.goto(`${SITE}/admin/#maps`);
   await page.waitForSelector("#slots .slot", { timeout: 15000 });
 
   await openSlotPreview("inara");
