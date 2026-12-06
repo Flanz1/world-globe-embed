@@ -33,6 +33,7 @@ import { askFolderName, confirmDeleteFolder, moveFolderDialog, readFolderFile, s
 import type { GitHub } from "./github.ts";
 import { hasPendingSaves } from "./optimistic.ts";
 import { confirmBox, modal } from "./region-dialogs.ts";
+import { usageWarning } from "./usage.ts";
 import { can } from "./session.ts";
 
 export interface PinMapsDeps {
@@ -148,7 +149,7 @@ export function moveMapDialog(m: PinMap): void {
 export async function removeMap(m: PinMap, pins: number): Promise<void> {
   if (!canOrganise()) return;
   const text = `"${m.name}" will be deleted.${pins ? ` Its ${pins === 1 ? "pin isn't" : `${pins} pins aren't`} deleted: ${pins === 1 ? "it stays" : "they stay"} on the map, but ${pins === 1 ? "is" : "are"} no longer in a pin map, and any region or embed that showed ${pins === 1 ? "it" : "them"} through this pin map stops doing so.` : " Regions and embeds that used it stop showing it."}`;
-  if (await confirmBox("Delete pin map?", text, "Delete pin map", "Cancel", true)) await save(`Delete pin map ${m.name}`, (f) => removePinMap(f, m.id));
+  if (await confirmBox("Delete pin map?", text, "Delete pin map", "Cancel", true, usageWarning("pinmap", [m.id], "Their embeds with this pin map stop showing it. You can still go ahead."))) await save(`Delete pin map ${m.name}`, (f) => removePinMap(f, m.id));
 }
 
 /* ── The tree ── */

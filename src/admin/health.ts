@@ -14,6 +14,7 @@ import { pinMaps } from "./pinmaps.ts";
 import { openPinById, pinEntries } from "./pins.ts";
 import { openRegionById, regionEntries } from "./regions.ts";
 import { canEdit } from "./session.ts";
+import { brokenEmbedsSection } from "./usage-health.ts";
 import type { SlotsFile } from "../shared/types.ts";
 
 export interface HealthDeps {
@@ -133,6 +134,7 @@ export function renderHealth(checked = false): void {
         ),
       ),
       loaded && issues.length && clear.length && !pending ? h("p", { className: "muted small", textContent: `Also checked: ${clear.join(", ")}.` }) : "",
+      loaded ? brokenEmbedsSection(deps.slots()) : "",
     ),
   );
 }
