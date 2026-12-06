@@ -25,7 +25,7 @@ import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { checkGeometry } from "../../src/shared/geo.ts";
 
 import { port } from "./ports.mjs";
-import { pickRegion, openFolderMore, partAct, openPartRow } from "./regions-ui.mjs";
+import { pickRegion, openFolderMore, partAct, openPartRow, newMap, tickRegion, selectionAct } from "./regions-ui.mjs";
 import { launchBrowser, recorder, serveDir } from "./harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
@@ -404,10 +404,17 @@ await step(A, "sign in and Maps tab", async () => {
   await page.selectOption("#r-slot", "inara");
   check(A, "slot filter", (await page.locator("#regions .rrow").count()) === 1);
   await page.selectOption("#r-slot", "");
+  check(A, "sorted by Name to start with", (await page.inputValue("#r-sort")) === "name");
   await page.selectOption("#r-sort", "updated");
+  await page.selectOption("#r-sort", "id");
+  // In each folder, the maps (not pinned, not eras) are in id order.
+  const unsorted = await page.evaluate(() =>
+    [...document.querySelectorAll("#r-tree, #r-tree .rfolder-body")]
+      .map((box) => [...box.querySelectorAll(":scope > .rrow:not(.era):not(:has(.rrow-pin))")].map((r) => r.dataset.region))
+      .filter((ids) => ids.join() !== [...ids].sort((a, b) => a.localeCompare(b)).join()),
+  );
+  check(A, "sort by Address (id)", unsorted.length === 0, JSON.stringify(unsorted));
   await page.selectOption("#r-sort", "name");
-  const names = await page.locator("#regions .rname").allTextContents();
-  check(A, "sort by id", JSON.stringify(names) === JSON.stringify([...names].sort((a, b) => a.localeCompare(b))), names.join(", "));
   await page.screenshot({ path: path.join(OUT, "admin-regions-tab.png"), fullPage: true });
   await page.reload();
   await page.waitForSelector("#regions .rrow", { timeout: 15000 });
@@ -420,8 +427,7 @@ await step(A, "sign in and Maps tab", async () => {
 let finalState = null;
 const n0 = mock.log.length;
 await step(A, "editor: draw and edit", async () => {
-  await page.selectOption("#r-new-slot", SLOT.slug);
-  await page.locator(".r-new-row .r-new").click();
+  await newMap(page, SLOT.slug);
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(500);
   check(A, "a new map has a Name field and a random id to start with", (await page.locator('dialog.editor input[name="name"]').count()) === 1 && /^region-[a-z0-9]{6}$/.test(await ed.id()), await ed.id());
@@ -584,28 +590,25 @@ await step(A, "duplicate", async () => {
 await step(A, "combine", async () => {
   const n = mock.log.length;
   const before = ["test-kingdom", "test-kingdom-copy"].map((id) => mock.read(BRANCH, `content/regions/${id}.json`));
-  await page.click("#r-combine");
+  // One way to select: tick the maps in the list, then Combine… in the selection bar.
+  await tickRegion(page, "test-kingdom");
+  check(A, "ticking a map opens the selection bar, with Combine… off for one map", (await page.isVisible(".bulk-bar")) && (await page.isDisabled('.bulk-bar [data-action="bulk-combine"]')));
+  await selectionAct(page, ["test-kingdom-copy", "old-map-region"], "bulk-combine");
   await page.waitForSelector("dialog.combine-dlg[open]");
   const go = page.locator('dialog.combine-dlg [data-action="combine"]');
-  check(A, "combine is disabled until two maps are ticked", await go.isDisabled());
-  await page.check('dialog.combine-dlg input[value="test-kingdom"]');
-  await page.check('dialog.combine-dlg input[value="test-kingdom-copy"]');
+  const rows = () => page.locator("dialog.combine-dlg .combine-list label.check");
+  check(A, "the dialog lists the ticked maps by name, ticked", (await rows().count()) === 3 && /Test Kingdom/.test(await rows().first().textContent()) && (await page.isChecked('dialog.combine-dlg input[value="test-kingdom"]')));
+  check(A, "the selection bar closes once Combine… opens", await page.locator(".bulk-bar").isHidden());
   await page.screenshot({ path: path.join(OUT, "combine-dialog.png") });
   // A region on another map: warn and offer a choice of base, then leave it out again.
-  await page.check('dialog.combine-dlg input[value="old-map-region"]');
   const bases = await page.locator('dialog.combine-dlg input[name="combine-base"]').count();
   const warnText = (await page.locator("dialog.combine-dlg .combine-base p.warn").textContent().catch(() => "")) ?? "";
   check(A, "combine warns about different base maps and offers a choice", bases === 2 && /different base maps/.test(warnText), `${bases} bases; ${warnText}`);
   await page.screenshot({ path: path.join(OUT, "combine-different-maps.png") });
   await page.uncheck('dialog.combine-dlg input[value="old-map-region"]');
-  // The selector searches and sorts like the Regions list, and ticks survive it.
-  const rows = () => page.locator("dialog.combine-dlg .combine-list label.check");
-  const all = await rows().count();
-  await page.fill('dialog.combine-dlg [data-role="combine-search"]', "old-map");
-  check(A, "combine selector search narrows the list", (await rows().count()) === 1 && (await rows().count()) < all, `${all} -> ${await rows().count()}`);
-  await page.fill('dialog.combine-dlg [data-role="combine-search"]', "");
-  await page.selectOption('dialog.combine-dlg [data-role="combine-sort"]', "creator");
-  check(A, "combine selector keeps ticks after search/sort", (await page.isChecked('dialog.combine-dlg input[value="test-kingdom"]')) && (await rows().count()) === all);
+  await page.uncheck('dialog.combine-dlg input[value="test-kingdom-copy"]');
+  check(A, "combine is disabled with fewer than two maps ticked", await go.isDisabled());
+  await page.check('dialog.combine-dlg input[value="test-kingdom-copy"]');
   // A copy (unlinked): linked combined regions are checked in live.mjs.
   await page.uncheck('dialog.combine-dlg input[name="keep-linked"]');
   const nm = await page.inputValue('dialog.combine-dlg input[name="combine-name"]');

@@ -17,7 +17,7 @@ import { makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { ADMIN_API, sessionFor, useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
-import { pickFolder, pickRegion } from "./regions-ui.mjs";
+import { pickFolder, pickRegion, setFilter } from "./regions-ui.mjs";
 import { apiPages, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/roles");
@@ -169,13 +169,13 @@ await step(C, "tabs and buttons", async () => {
   await pickRegion(page, "provinces");
   check(C, "creator shown on the card", annCreator === "carto-ann" && (await page.textContent('[data-region="provinces"] .rcreator')) === "the owner", annCreator);
   // Filter and sort by creator.
-  await page.selectOption("#r-creator", "me");
+  await setFilter(page, "#r-creator", "me");
   const mine = await page.locator("#regions .rrow").evaluateAll((els) => els.map((e) => e.dataset.region));
   check(C, "Created by: Me shows only their maps", mine.length === 1 && mine[0] === "landmark-disc", mine.join(","));
-  await page.selectOption("#r-creator", "45669787");
+  await setFilter(page, "#r-creator", "45669787");
   const owners = await page.locator("#regions .rrow").evaluateAll((els) => els.map((e) => e.dataset.region));
   check(C, "Created by: the owner hides theirs", owners.length > 0 && !owners.includes("landmark-disc"), owners.join(","));
-  await page.selectOption("#r-creator", "");
+  await setFilter(page, "#r-creator", "");
   await page.selectOption("#r-sort", "creator");
   const sorted = await page.locator("#regions .rrow").evaluateAll((els) => els.map((e) => e.dataset.creator));
   check(C, "Sort: Creator groups by creator", JSON.stringify(sorted) === JSON.stringify([...sorted].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))), sorted.join(","));

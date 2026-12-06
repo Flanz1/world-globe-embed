@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { port } from "./ports.mjs";
-import { pickRegion } from "./regions-ui.mjs";
+import { openRecentlyDeleted, pickRegion } from "./regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
@@ -59,7 +59,7 @@ try {
   await waitCommit(page, n0);
   check("deleting removes the file in one commit", !onBranch(FILE) && mock.log.length === n0 + 1);
 
-  await page.click("#r-trash");
+  await openRecentlyDeleted(page);
   await page.waitForSelector("dialog .hist-list li", { timeout: 15000 });
   const row = page.locator("dialog .hist-list li", { hasText: ID });
   check("the deleted map is in 'Recently deleted' with who deleted it and how long is left", (await row.count()) === 1 && /deleted by .*\b(2 days|3 days)\b|left/.test(await row.textContent()), await row.textContent());
@@ -68,7 +68,7 @@ try {
 
   // Someone who may not delete other people's regions can see it, but not restore it.
   const ann = await adminPage("carto-ann");
-  await ann.page.click("#r-trash");
+  await openRecentlyDeleted(ann.page);
   await ann.page.waitForSelector("dialog .hist-list li", { timeout: 15000 });
   const n1 = mock.log.length;
   await ann.page.locator("dialog .hist-list li", { hasText: ID }).locator("button:has-text('Restore')").click();
@@ -78,7 +78,7 @@ try {
   await ann.ctx.close();
 
   // The owner restores it.
-  await page.click("#r-trash");
+  await openRecentlyDeleted(page);
   await page.waitForSelector("dialog .hist-list li", { timeout: 15000 });
   const n2 = mock.log.length;
   await page.locator("dialog .hist-list li", { hasText: ID }).locator("button:has-text('Restore')").click();
@@ -90,7 +90,7 @@ try {
   check("the map is back in the list of maps", true);
 
   // It was saved again, so it is no longer in the trash.
-  await page.click("#r-trash");
+  await openRecentlyDeleted(page);
   await page.waitForFunction(() => /Nothing was deleted/.test(document.querySelector("dialog[open]")?.textContent ?? ""), null, { timeout: 15000 });
   check("a restored map leaves the list", (await page.locator("dialog .hist-list li", { hasText: ID }).count()) === 0);
   check("no errors in the admin page", owner.errors.length === 0, owner.errors.join(" | "));
