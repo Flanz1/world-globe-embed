@@ -1,7 +1,7 @@
 /**
  * HCT colour space (hue and chroma from CAM16, tone = CIE L*) and the Material You (M3) colour scheme the admin page
  * and editor use. Written for this project, no dependency: the admin page computes a scheme from an account's seed
- * colour at runtime, and the default (Gold) scheme in src/admin/css/tokens.css is checked against it by tests/theme.test.ts.
+ * colour at runtime, and the default (Rosé Pine) scheme in src/admin/css/tokens.css is checked against it by tests/theme.test.ts.
  */
 
 type Vec3 = [number, number, number];
@@ -224,8 +224,12 @@ export const hexFromHct = (hue: number, chroma: number, tone: number): string =>
 
 // ── Material You scheme ──
 
-/** Default seed for accounts that never picked a colour: Gold, the admin page's accent before the M3 restyle. */
-export const DEFAULT_SEED = "#8a6a1f";
+/**
+ * Default seed for accounts that never picked a colour: the Rosé Pine accent of the project's Obsidian publish theme
+ * (`--interactive-accent`, hsl(3 53% 61%)). Its scheme is DEFAULT_SCHEME below, not generated. Gold (#8a6a1f), the
+ * default before, is a preset, so accounts that saved it keep it.
+ */
+export const DEFAULT_SEED = "#d06c67";
 
 /** Colour roles, in the order src/admin/css/tokens.css lists them. `app-*` are project roles (warn, ok) built the same way as error. */
 export const ROLES = [
@@ -262,13 +266,43 @@ export const ROLES = [
 export type Role = (typeof ROLES)[number];
 export type Scheme = Record<Role, string>;
 
+/**
+ * The default scheme: the Rosé Pine palette of the Obsidian publish theme (Dawn light, main dark), mapped by role.
+ * Backgrounds bg1/bg2 and borders ui1-ui3 are used as they are (the in-between surface containers are mixes of them);
+ * text, accent, purple, red, yellow and green keep their hue and chroma, with the tone moved only where a role must reach
+ * AA on every surface. Containers and on-colours with no counterpart in the theme are M3 tones of the role's colour.
+ */
+export const DEFAULT_SCHEME: { light: Scheme; dark: Scheme } = {
+  light: {
+    primary: "#9d4441", "on-primary": "#ffffff", "primary-container": "#ffdad6", "on-primary-container": "#3d0608",
+    secondary: "#6c5884", "on-secondary": "#ffffff", "secondary-container": "#ebddf6", "on-secondary-container": "#20182a",
+    surface: "#faf4ed", "surface-container-lowest": "#fffaf3", "surface-container-low": "#f5eee9", "surface-container": "#efe9e5",
+    "surface-container-high": "#eae3e1", "surface-container-highest": "#dfdad9", "on-surface": "#575279", "on-surface-variant": "#605c79",
+    outline: "#7d7a8a", "outline-variant": "#cecacd", "inverse-surface": "#1f1d2e", "inverse-on-surface": "#e0def4",
+    error: "#94485f", "on-error": "#ffffff", "error-container": "#ffd9e2", "on-error-container": "#3f001a",
+    "app-warn": "#895400", "app-on-warn": "#ffffff", "app-warn-container": "#ffdcb8", "app-on-warn-container": "#2c1700",
+    "app-ok": "#256781",
+  },
+  dark: {
+    primary: "#e6aaa8", "on-primary": "#191724", "primary-container": "#773031", "on-primary-container": "#ffdad7",
+    secondary: "#c4a7e7", "on-secondary": "#191724", "secondary-container": "#4c4357", "on-secondary-container": "#ebddf6",
+    surface: "#191724", "surface-container-lowest": "#1f1d2e", "surface-container-low": "#211f2e", "surface-container": "#292737",
+    "surface-container-high": "#312f41", "surface-container-highest": "#403d52", "on-surface": "#e0def4", "on-surface-variant": "#aca8c7",
+    outline: "#8b87a0", "outline-variant": "#524f67", "inverse-surface": "#faf4ed", "inverse-on-surface": "#575279",
+    error: "#ff85a8", "on-error": "#191724", "error-container": "#861b44", "on-error-container": "#ffd9e2",
+    "app-warn": "#f6c177", "app-on-warn": "#191724", "app-warn-container": "#633f00", "app-on-warn-container": "#ffddaf",
+    "app-ok": "#74b3d0",
+  },
+};
+
 /** Fixed hues (HCT) of the project roles: error red as M3, warn orange, ok green. */
 const ERROR_HUE = 25;
 const WARN_HUE = 60;
 const OK_HUE = 145;
 
-/** The M3 "tonal spot" scheme of a seed colour, light or dark. Tones as M3; chroma as our design brief. */
+/** The M3 "tonal spot" scheme of a seed colour, light or dark. Tones as M3; chroma as our design brief. The default seed gives DEFAULT_SCHEME. */
 export const schemeFromSeed = (seed: string, dark: boolean): Scheme => {
+  if (seed === DEFAULT_SEED) return { ...DEFAULT_SCHEME[dark ? "dark" : "light"] };
   const { hue } = hctFromHex(seed);
   const p = (t: number) => hexFromHct(hue, 40, t);
   const s = (t: number) => hexFromHct(hue, 16, t);

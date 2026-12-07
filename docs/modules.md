@@ -80,7 +80,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/account-menu.ts` | Account menu behind one header button (signed-in account / repository info and Sign out). |
 | `src/admin/activity.ts` | Activity: who saved, moved or deleted what, from the admin API's save log (GET /history). |
 | `src/admin/admin.css` | The admin page's one stylesheet link: imports the files under `src/admin/css/` in cascade order. |
-| `src/admin/css/tokens.css` | The Material You (M3) colour roles (Gold, light and dark, checked against `src/shared/hct.ts` by tests/theme.test.ts) and the `:root` helpers: state layers, the tick, the shadow, the map background. |
+| `src/admin/css/tokens.css` | The Material You (M3) colour roles (the Rosé Pine default, light and dark, checked against `src/shared/hct.ts` by tests/theme.test.ts) and the `:root` helpers: state layers, the tick, the shadow, the map background. |
 | `src/admin/css/base.css` | Shared components: page basics, cards, buttons, text fields, menus, badges, dialogs, switches, Not live yet and usage lines, and the touch hit areas. |
 | `src/admin/css/shell.css` | The frame: header with the save chip, theme controls and Account; the navigation rail (a bottom bar on phones); the Activity · Deploys · Checks popup; Back to top, the snackbar and the error banner. |
 | `src/admin/css/maps.css` | The Maps tab: folder tree, inspector, map cards, bulk selection bar, Combine, history, suggestions, Recently deleted and Change id. |

@@ -9,7 +9,8 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = { seed: DEFAULT_SEED, mode: "system" };
 export const PRESETS: { name: string; seed: string }[] = [
-  { name: "Gold", seed: DEFAULT_SEED },
+  { name: "Rosé Pine", seed: DEFAULT_SEED },
+  { name: "Gold", seed: "#8a6a1f" },
   { name: "Sea", seed: "#036879" },
   { name: "Moss", seed: "#3f692b" },
   { name: "Ember", seed: "#a3534b" },
@@ -33,7 +34,7 @@ export const parsePrefs = (v: unknown): Prefs | null => {
 /** The custom property a colour role is declared as in src/admin/css/tokens.css (`--md-sys-color-primary`, `--app-warn`). */
 export const roleProperty = (r: string): string => `--${r.startsWith("app-") ? r : `md-sys-color-${r}`}`;
 
-/** Every role value of a seed's scheme, by custom property name. Set on <html> they override the Gold of src/admin/css/tokens.css. */
+/** Every role value of a seed's scheme, by custom property name. Set on <html> they override the default of src/admin/css/tokens.css. */
 export const themeVars = (seed: string, dark: boolean): Record<string, string> => {
   const scheme = schemeFromSeed(seed, dark);
   return Object.fromEntries(ROLES.map((r) => [roleProperty(r), scheme[r]]));
