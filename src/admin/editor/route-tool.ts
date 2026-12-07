@@ -150,6 +150,8 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
   (o.canvas as HTMLCanvasElement & { wgeRoutes?: unknown }).wgeRoutes = {
     points: () => vertexHandles.map((v) => [v.x, v.y]),
     mids: () => midHandles.map((m) => [m.x, m.y]),
+    /** How many saved routes the editor knows of (0 until the admin has loaded them). */
+    count: () => o.routes().length,
   };
 
   const state = () => JSON.stringify([draft?.properties, lines]);
