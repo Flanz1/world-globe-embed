@@ -110,6 +110,15 @@ const allPins = (page) => page.evaluate(() => [...document.querySelectorAll(".wp
 /** The markers a reader can see right now. */
 const shownPins = (page) => page.evaluate(() => [...document.querySelectorAll(".wpin:not(.wcl)")].filter((b) => !b.hidden).map((b) => b.dataset.name).sort());
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** The shown pins once they match `want`, polled for up to 5 s (on the globe a pin's hidden flag also follows the view, so a fixed sleep can read them mid-settle); else the last reading. */
+const settledPins = async (page, want) => {
+  let shown = await shownPins(page);
+  for (let t = 0; t < 50 && !same(shown, want); t++) {
+    await page.waitForTimeout(100);
+    shown = await shownPins(page);
+  }
+  return shown;
+};
 /** Centre of a marker on the page. */
 const centreOf = async (page, name) => {
   const b = await page.locator(`.wpin:not(.wcl)[data-name="${name}"]`).boundingBox();
@@ -199,16 +208,16 @@ try {
       await page.waitForSelector(".rlayers label", { timeout: 15000 });
       const sw = (name) => page.locator(".rlayers label", { hasText: name }).locator("input");
       await sw("Layer B").uncheck();
-      await page.waitForTimeout(400);
-      check(L, "switching a layer group off hides its map's pins with its borders", same(await shownPins(page), ["A Pin", "Host Pin"]), (await shownPins(page)).join(", "));
+      const offB = await settledPins(page, ["A Pin", "Host Pin"]);
+      check(L, "switching a layer group off hides its map's pins with its borders", same(offB, ["A Pin", "Host Pin"]), offB.join(", "));
       await page.screenshot({ path: path.join(OUT, `layer-off-${view}.png`) });
       await sw("Layer A").uncheck();
-      await page.waitForTimeout(400);
-      check(L, "…the map's own pins stay (they need no switch of their own)", same(await shownPins(page), ["Host Pin"]), (await shownPins(page)).join(", "));
+      const offAB = await settledPins(page, ["Host Pin"]);
+      check(L, "…the map's own pins stay (they need no switch of their own)", same(offAB, ["Host Pin"]), offAB.join(", "));
       await sw("Layer B").check();
       await sw("Layer A").check();
-      await page.waitForTimeout(400);
-      check(L, "…and come back with the switch", same(await shownPins(page), ["A Pin", "B Pin", "Host Pin"]), (await shownPins(page)).join(", "));
+      const back = await settledPins(page, ["A Pin", "B Pin", "Host Pin"]);
+      check(L, "…and come back with the switch", same(back, ["A Pin", "B Pin", "Host Pin"]), back.join(", "));
       check(L, "no page errors", log.errors.length === 0, log.errors.join(" | "));
       await ctx.close();
     });
