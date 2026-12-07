@@ -33,7 +33,7 @@ export interface SlotSettings {
   /** Whether the form differs from what the slot has. */
   dirty(): boolean;
   /** The saved values changed (after a save): the form now matches them. */
-  markSaved(patch: SlotPatch): void;
+  markSaved(saved: string, patch: SlotPatch): void;
   /** The base maps changed: refreshes the Base map choice, keeping the picked one. */
   setMaps(maps: MapMeta[]): void;
 }
@@ -333,7 +333,9 @@ export function initSlotSettings(deps: SlotSettingsDeps): SlotSettings {
       bar.hidden = true;
     },
     dirty: () => !!slug && key(snapshot()) !== baseline,
-    markSaved(patch) {
+    markSaved(saved, patch) {
+      // Another slot was opened while this one saved: its form and baseline are not this save's to change.
+      if (saved !== slug) return;
       from = { ...(from ?? { map: patch.map }), map: patch.map, view: patch.view, north: patch.north, south: patch.south, pole: patch.pole, shift: patch.shift, radius: patch.radius, travel: patch.travel, timeline: patch.timeline ?? undefined };
       // What was saved is the new baseline; edits made while it saved stay unsaved.
       baseline = key({ patch, problem: false });

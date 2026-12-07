@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseHash, routeHash } from "../src/admin/router.ts";
+import { navigate, onRoute, parseHash, routeHash } from "../src/admin/router.ts";
 
 describe("admin addresses", () => {
   it("reads the tab and the parts after it", () => {
@@ -20,5 +20,31 @@ describe("admin addresses", () => {
     expect(routeHash("regions", "a b/c", "edit")).toBe("#regions/a%20b%2Fc/edit");
     expect(parseHash(routeHash("regions", "a b/c", "edit"))).toEqual({ tab: "regions", parts: ["a b/c", "edit"] });
     expect(parseHash("#regions/%E0%A4%A")).toEqual({ tab: "regions", parts: ["%E0%A4%A"] });
+  });
+});
+
+describe("announcing a route", () => {
+  it("gives every listener the same route and previous, even when one navigates again", () => {
+    // A minimal address bar: enough of location, history and window for the router.
+    const g = globalThis as Record<string, unknown>;
+    const loc = { hash: "", pathname: "/admin/", search: "" };
+    const set = (url: string) => (loc.hash = url.includes("#") ? url.slice(url.indexOf("#")) : "");
+    g.location = loc;
+    g.history = { state: null, pushState: (_s: unknown, _t: string, url: string) => set(url), replaceState: (_s: unknown, _t: string, url: string) => set(url) };
+    g.window = { addEventListener: () => {} };
+
+    const second: unknown[][] = [];
+    let once = true;
+    onRoute(() => {
+      if (once) {
+        once = false;
+        navigate("#maps"); // like the editor's Back: navigates from inside a listener
+      }
+    });
+    onRoute((r, p) => second.push([r, p]));
+
+    navigate("#regions");
+    // The later listener hears the newer route once, with the route it replaced, and never the outdated one after it.
+    expect(second).toEqual([[{ tab: "maps", parts: [] }, { tab: "regions", parts: [] }]]);
   });
 });
