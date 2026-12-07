@@ -42,7 +42,8 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   it("the editor's CSS (src/admin/css/editor.css, routes.css) runs the editor suites", () => {
     const editor = readSuites().filter((x) => x.editor && !x.quarantine).map((x) => x.name);
     expect(editor.length).toBeGreaterThan(0);
-    for (const f of ["src/admin/css/editor.css", "src/admin/routes.css"]) expect(select([f]).sort()).toEqual([...editor].sort());
+    expect(select(["src/admin/css/editor.css"]).sort()).toEqual([...editor].sort());
+    expect(select(["src/admin/routes.css"]).sort()).toEqual([...new Set([...editor, "routes"])].sort());
   });
   it("shards.mjs (e2e.yml's job matrix) runs the workflow smoke", () => {
     expect(select(["scripts/e2e/shards.mjs"])).toEqual(select([".github/workflows/e2e.yml"]));

@@ -8,7 +8,7 @@ const WORKFLOW = path.join(ROOT, ".github/workflows/admin-api.yml");
 
 /** The `on.push.paths` globs of admin-api.yml (a plain list of quoted strings, so no YAML parser needed). */
 function pushPaths(): string[] {
-  const text = readFileSync(WORKFLOW, "utf8");
+  const text = readFileSync(WORKFLOW, "utf8").replace(/\r\n/g, "\n");
   const block = /^ {4}paths:\n((?: {6}(?:- .*|#.*)\n)+)/m.exec(text);
   if (!block) throw new Error("admin-api.yml: no on.push.paths list");
   return [...block[1].matchAll(/^ {6}- "([^"]+)"/gm)].map((m) => m[1]);
