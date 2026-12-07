@@ -362,8 +362,18 @@ function takeFragment(): { session?: string; error?: string } {
   } catch {
     /* no storage */
   }
-  if (m[1] === "signin-error") return { error: decodeURIComponent(m[2]) };
-  if (!mine || m[3] !== mine) return { error: "That sign-in didn't start on this page, so it was ignored. Sign in again." };
+  const ours = !!mine && m[3] === mine;
+  if (m[1] === "signin-error") {
+    // The admin API always sends the tab's value back with the error too. Without it the link came from elsewhere:
+    // ignore it, so it can't sign anyone out or put its own words on the sign-in screen.
+    if (!ours) return {};
+    try {
+      return { error: decodeURIComponent(m[2]) };
+    } catch {
+      return { error: "Sign-in didn't work. Try again." };
+    }
+  }
+  if (!ours) return { error: "That sign-in didn't start on this page, so it was ignored. Sign in again." };
   return { session: m[2] };
 }
 

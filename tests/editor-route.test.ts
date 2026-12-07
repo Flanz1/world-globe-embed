@@ -164,6 +164,35 @@ describe("the editor's address", async () => {
     expect(location.hash).toBe("#regions/linked-one");
   });
 
+  it("a linked map opened from its own address (a link or reload): its Back goes to the map in the list, in place", () => {
+    go("#health");
+    (g.history as { pushState: (s: unknown, t: string, u: string) => void }).pushState(null, "", "#regions/linked-one/edit");
+    const n = entries.length;
+    const a = enterEditor(NO_FILE.together, () => {});
+    expect(location.hash).toBe("#regions/_together/edit");
+    expect(entries.length).toBe(n);
+    a.closed("#regions");
+    expect(location.hash).toBe("#regions/linked-one");
+    expect(entries.length).toBe(n);
+    expect(entries.at(-2)).toBe("#health");
+  });
+
+  it("a linked map opened from its own address: the browser's Back leaves the editor instead of reopening it", async () => {
+    go("#health");
+    (g.history as { pushState: (s: unknown, t: string, u: string) => void }).pushState(null, "", "#regions/linked-one/edit");
+    const before = opened.length;
+    let a: ReturnType<typeof enterEditor> | null = null;
+    const back = vi.fn(() => a!.closed("#regions"));
+    a = enterEditor(NO_FILE.together, back);
+    expect(location.hash).toBe("#regions/_together/edit");
+    await browserBack();
+    expect(back).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(location.hash).toBe("#health");
+    expect(opened.length).toBe(before);
+  });
+
   it("a new map gets its real address when it is first saved", () => {
     go("#regions");
     const a = enterEditor(NO_FILE.new, () => {});

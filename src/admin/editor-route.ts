@@ -31,6 +31,8 @@ interface Open {
   origin: string | null;
   /** Where Back was going when it asked the editor to close. */
   wanted: string | null;
+  /** The Maps address to close to when the page opened on another map's editor address (no history entry for it). */
+  list: string | null;
   /** Runs the editor's Back (asks about unsaved changes; on yes the editor calls `closed`). Settles once answered. */
   back: () => unknown;
 }
@@ -38,19 +40,31 @@ let open: Open | null = null;
 /** The editor's Back question is open (browser Back pressed again meanwhile must not stack another). */
 let asking = false;
 /** Left by `handOver` for the editor that opens next. */
-let carried: { hash: string; origin: string | null } | null = null;
+let carried: { hash: string; origin: string | null; list: string | null } | null = null;
 
 /** Called by openEditor once the editor is up. `back` is what its Back button does (a promise that settles once answered). */
 export function enterEditor(part: string, back: () => unknown): EditorAddress {
-  const st: Open = { hash: editHash(part), origin: null, wanted: null, back };
+  const st: Open = { hash: editHash(part), origin: null, wanted: null, list: null, back };
   open = st;
   const was = carried;
   carried = null;
-  if (was && location.hash === was.hash) st.origin = was.origin;
+  const handedOn = !!was && location.hash === was.hash;
+  if (was && handedOn) {
+    st.origin = was.origin;
+    st.list = was.list;
+  }
   let handed = false;
   if (location.hash !== st.hash) {
-    st.origin = location.hash;
-    navigate(st.hash);
+    const r = currentRoute();
+    if (isEdit(r)) {
+      // Already on an editor address (a link or reload naming a linked map, which opens as `_together`, or a hand-over):
+      // take its place. Pushing would leave that address behind, and Back to it would open the editor again.
+      if (!handedOn && !r.parts[0].startsWith("_")) st.list = routeHash("regions", r.parts[0]);
+      navigate(st.hash, { replace: true });
+    } else {
+      st.origin = location.hash;
+      navigate(st.hash);
+    }
   }
   return {
     rename: (next) => {
@@ -66,7 +80,7 @@ export function enterEditor(part: string, back: () => unknown): EditorAddress {
       if (location.hash !== st.hash) return;
       // A map with no file of its own (a linked map, maps edited together, a never-saved map) goes back to the Maps
       // address it came from, so the map that was picked there stays picked.
-      const fromList = st.origin !== null && /^#regions(\/[^/]+)?$/.test(st.origin) ? st.origin : null;
+      const fromList = st.list ?? (st.origin !== null && /^#regions(\/[^/]+)?$/.test(st.origin) ? st.origin : null);
       const to = st.wanted ?? (dest === "#regions" && fromList ? fromList : dest);
       // Back to the entry the editor came from, so the history doesn't grow by one entry per edit.
       if (st.origin !== null && st.origin === to) history.back();
@@ -76,7 +90,7 @@ export function enterEditor(part: string, back: () => unknown): EditorAddress {
       if (open !== st) return;
       open = null;
       handed = true;
-      carried = { hash: location.hash, origin: st.origin };
+      carried = { hash: location.hash, origin: st.origin, list: st.list };
     },
   };
 }

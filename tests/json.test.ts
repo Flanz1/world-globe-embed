@@ -5,7 +5,7 @@ describe("stringifyCompact", () => {
   const feature = {
     type: "Feature",
     id: "x",
-    properties: { name: "a, [1, 2] b", list: [1, 2, 3], pair: [1e-7, -2.5] },
+    properties: { name: "a, [1,\n  2] b [3,4]", quoted: 'say "[5,6]" \\ [7,\n8]', list: [1, 2, 3], pair: [1e-7, -2.5] },
     geometry: { type: "Polygon", coordinates: [[[-103.5022, 37.3811], [0, 0], [10, 0], [-103.5022, 37.3811]]] },
   };
   it("keeps a position on one line and parses back to the same data", () => {
@@ -16,7 +16,9 @@ describe("stringifyCompact", () => {
   });
   it("leaves other arrays and strings alone", () => {
     const text = stringifyCompact(feature);
-    expect(text).toContain('"name": "a, [1, 2] b"');
+    expect(text).toContain(String.raw`"name": "a, [1,\n  2] b [3,4]"`);
+    expect(text).toContain(String.raw`"quoted": "say \"[5,6]\" \\ [7,\n8]"`);
+    expect(JSON.parse(text)).toEqual(feature);
     expect(text).toMatch(/"list": \[\n\s+1,\n\s+2,\n\s+3\n\s+\]/);
   });
   it("is about half the size of plain pretty printing for a big ring", () => {

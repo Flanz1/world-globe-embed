@@ -23,15 +23,26 @@ export interface FolderFile<F> {
   owners?: (before: F, after: F) => Record<string, number | null>; // who created the regions in it, for the permission check
 }
 
-/** Reads the file; a missing or unreadable one is empty (nothing in it). */
+/**
+ * Reads the file; a missing one is empty (nothing in it). One that can't be read (a network or GitHub error) or that
+ * isn't a folder file throws: a save built on an empty stand-in would wipe every folder in it.
+ */
 export async function readFolderFile<F>(o: FolderFile<F>, gh: GitHub): Promise<F> {
+  let text: string;
   try {
-    const f = JSON.parse(await gh.readText(o.path)) as F;
-    return o.valid(f) ? f : o.empty();
+    text = await gh.readText(o.path);
   } catch (e) {
-    if (e instanceof GitHubError && e.status !== 404) throw e;
-    return o.empty();
+    if (e instanceof GitHubError && e.status === 404) return o.empty();
+    throw e;
   }
+  let f: F;
+  try {
+    f = JSON.parse(text) as F;
+  } catch {
+    throw new Error(`${o.path} isn't valid JSON, so it was left as it is. Fix the file in the repository first.`);
+  }
+  if (!o.valid(f)) throw new Error(`${o.path} doesn't look like a folder file, so it was left as it is. Fix the file in the repository first.`);
+  return f;
 }
 
 /**
