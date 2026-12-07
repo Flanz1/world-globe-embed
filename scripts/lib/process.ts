@@ -44,7 +44,13 @@ export async function pool(jobs: (() => Promise<unknown>)[], limit: number): Pro
   let next = 0;
   const failures: unknown[] = [];
   await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, async () => {
-    while (!failures.length && next < jobs.length) await jobs[next++]().catch((err: unknown) => failures.push(err));
+    while (!failures.length && next < jobs.length) {
+      try {
+        await jobs[next++]();
+      } catch (err: unknown) {
+        failures.push(err);
+      }
+    }
   }));
   if (failures.length) throw failures[0];
 }
