@@ -18,6 +18,8 @@ export interface SnapRing {
   src: { kind: "part"; p: number; r: number } | { kind: "neighbour"; n: number; r: number } | { kind: "line"; l: number } | { kind: "coast"; c: number };
   /** Bounds of pts: [west, south, east, north]. */
   box: [number, number, number, number];
+  /** An open line (no closing edge from the last vertex back to the first): province border lines, and coast lines that aren't closed. */
+  open: boolean;
 }
 
 /** A snapped position: on ring `ring` (index into the rings list) at `at` = i + t along edge i → i+1. */
@@ -35,7 +37,7 @@ export interface Scale {
 
 const nearest = (lon: number, near: number) => lon + 360 * Math.round((near - lon) / 360);
 
-export function snapRing(pts: Position[], src: SnapRing["src"]): SnapRing {
+export function snapRing(pts: Position[], src: SnapRing["src"], open = src.kind === "line"): SnapRing {
   let w = Infinity;
   let s = Infinity;
   let e = -Infinity;
@@ -46,7 +48,7 @@ export function snapRing(pts: Position[], src: SnapRing["src"]): SnapRing {
     if (y < s) s = y;
     if (y > n) n = y;
   }
-  return { pts, src, box: [w, s, e, n] };
+  return { pts, src, box: [w, s, e, n], open };
 }
 
 /** The region's own rings as snap rings. */
@@ -87,8 +89,7 @@ function gridOf(ring: SnapRing): RingGrid | null {
     grids.set(ring, null);
     return null;
   }
-  const open = ring.src.kind === "line";
-  const edges = open ? n - 1 : n;
+  const edges = ring.open ? n - 1 : n;
   const cells = Math.max(1, Math.ceil(edges / 2));
   const bw = Math.max(e - w, 1e-9);
   const bh = Math.max(nn - s, 1e-9);
@@ -216,7 +217,7 @@ export function findSnap(
   near.forEach(({ ri }, ni) => {
     const pts = rings[ri].pts;
     const n = pts.length;
-    const last = rings[ri].src.kind === "line" ? n - 1 : n;
+    const last = rings[ri].open ? n - 1 : n;
     const list = cand[ni];
     const each = (i: number) => {
       const j = (i + 1) % n;
@@ -338,7 +339,7 @@ export function followBorders(
     }
     // A run along ring s.ring: which way round did the pen go?
     const ring = rings[s.ring].pts;
-    const open = rings[s.ring].src.kind === "line";
+    const open = rings[s.ring].open;
     let sum = 0;
     for (let q = i + 1; q < j; q++) sum += open ? snaps[q]!.at - snaps[q - 1]!.at : ringStep(snaps[q - 1]!.at, snaps[q]!.at, ring.length);
     const last = snaps[j - 1]!;

@@ -165,9 +165,47 @@ async function readJson<T>(r: Response | Request): Promise<T> {
   }
 }
 
-async function readObject(r: Request): Promise<Record<string, unknown>> {
+/** The largest JSON body most routes take (a comment, a decline reason, the theme, a branch move): far over what the admin page sends. */
+const MAX_SMALL_BODY = 64 * 1024;
+/** POST /git/trees: up to MAX_CHANGED_FILES entries of a path and a hash each. */
+const MAX_TREE_BODY = 1024 * 1024;
+/** POST /git/commits: the message is cut to 1,900 characters, but the page may send a longer one. */
+const MAX_COMMIT_BODY = 256 * 1024;
+
+/**
+ * The request body as UTF-8 text, refused with 413 once it is over `maxBytes`: by its Content-Length header first, then
+ * while it streams in, so a body that lies about (or leaves out) its length is never held in memory whole.
+ */
+async function readBodyText(req: Request, maxBytes: number, tooBig: string): Promise<string> {
+  if (Number(req.headers.get("Content-Length") ?? NaN) > maxBytes) throw new HttpError(413, tooBig);
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new HttpError(413, tooBig);
+    }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    buf.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(buf);
+}
+
+/** A JSON body of at most `maxBytes` (413 over it); anything that isn't a JSON object reads as {}. */
+async function readObject(r: Request, maxBytes = MAX_SMALL_BODY): Promise<Record<string, unknown>> {
+  const text = await readBodyText(r, maxBytes, "That request is too big.");
   try {
-    const v: unknown = await r.json();
+    const v: unknown = JSON.parse(text);
     return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -175,12 +213,12 @@ async function readObject(r: Request): Promise<Record<string, unknown>> {
 }
 
 /**
- * The request body as text, refused with 413 when it is over `max`: by its Content-Length header first, then by `measure`d size
- * (callers differ: the suggestion limit counts UTF-8 bytes, the upload limit UTF-16 code units).
+ * The request body as text, refused with 413 when it is over `max`: by its Content-Length header and streamed size first, then by
+ * `measure`d size (callers differ: the suggestion limit counts UTF-8 bytes, the upload limit UTF-16 code units; uploads are base64,
+ * so their bytes and code units are the same count).
  */
 async function readCapped(req: Request, max: number, tooBig: string, measure: (text: string) => number): Promise<{ text: string; size: number }> {
-  if (Number(req.headers.get("Content-Length") ?? NaN) > max) throw new HttpError(413, tooBig);
-  const text = await req.text();
+  const text = await readBodyText(req, max, tooBig);
   const size = measure(text);
   if (size > max) throw new HttpError(413, tooBig);
   return { text, size };
@@ -451,7 +489,12 @@ async function savePrefs(req: Request, env: Env, up: Upstream): Promise<Response
   const a = await listedActor(req, env, up);
   const kv = prefsStore(env);
   if (!kv) throw new HttpError(501, "This admin API has no place to keep preferences.");
-  const body = await readJson<unknown>(req);
+  let body: unknown = {};
+  try {
+    body = JSON.parse(await readBodyText(req, MAX_SMALL_BODY, "That request is too big."));
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+  }
   const bad = schemaError(validatePrefs, body, "the preferences");
   if (bad) throw new HttpError(400, "That isn't a valid colour theme (a #rrggbb colour and light, dark or system).");
   const next = body as Prefs;
@@ -577,10 +620,36 @@ async function suggestions(req: Request, env: Env, up: Upstream, p: string): Pro
 
 /* ── Reviewer comments (worker/src/comments.ts) ── */
 
+/** Where comments were kept before they moved into the Durable Object (and still are without one). */
+export const commentsKV = (env: Env): comments.CommentKV | undefined => env.COMMENTS ?? env.PROPOSALS ?? (env.WAITING as comments.CommentKV | undefined);
+
+/** Without the Durable Object: one book per KV namespace, so at least one Worker instance applies its changes in order. */
+const kvBooks = new WeakMap<object, comments.CommentBook>();
+
+/** The comment book: the Durable Object (the EditingRoom class's "comments" instance), or the KV fallback; undefined when there is neither. */
+function commentBook(env: Env): comments.CommentCtx["book"] {
+  const room = env.EDITING_ROOM;
+  if (room) {
+    return async (op) => {
+      const stub = room.get(room.idFromName("comments"));
+      const r = await stub.fetch(new Request("https://editing-room/comments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(op) }));
+      const out = await readJson<{ ok?: boolean; value?: unknown; status?: number; message?: string }>(r);
+      if (out.ok === true) return out.value;
+      if (out.ok === false && typeof out.status === "number") throw new proposals.StoreError(out.status, out.message ?? "Comments failed.");
+      throw new HttpError(502, `The comments store didn't answer properly (${r.status}).`);
+    };
+  }
+  const kv = commentsKV(env);
+  if (!kv) return undefined;
+  let book = kvBooks.get(kv);
+  if (!book) kvBooks.set(kv, (book = new comments.CommentBook(kv)));
+  return (op) => book.run(op);
+}
+
 async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): Promise<Response> {
   const actor = await listedActor(req, env, up);
   const ctx: comments.CommentCtx = {
-    kv: env.COMMENTS ?? env.PROPOSALS ?? (env.WAITING as comments.CommentKV | undefined),
+    book: commentBook(env),
     actor,
     region: async (id) => {
       const r = await regionInfo(env, up, id);
@@ -816,7 +885,7 @@ async function proxy(req: Request, env: Env, up: Upstream, path: string, url: UR
       const { text: body } = await readCapped(req, MAX_BLOB_REQUEST, "That upload part is too big.", (s) => s.length);
       return pass(await gh(env, up, `${base}/git/blobs`, { method: "POST", body }));
     }
-    const body = await readObject(req);
+    const body = await readObject(req, rest === "/git/trees" ? MAX_TREE_BODY : MAX_COMMIT_BODY);
     if (rest === "/git/trees") {
       const tree = body.tree;
       if (typeof body.base_tree !== "string" || !Array.isArray(tree) || tree.length > MAX_CHANGED_FILES) throw new HttpError(422, "Bad tree.");

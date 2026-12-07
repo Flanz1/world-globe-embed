@@ -143,3 +143,35 @@ describe("gaps and slivers in the health check", () => {
     expect(checkHealth(i, { spots: true }).filter((x) => x.spot)).toEqual([]);
   });
 });
+
+describe("gaps that run across several blocks", () => {
+  const DEG = Math.PI / 180;
+  /** A gap 0.05° wide and `len` long between A (south) and B (north), walled at both ends; from `x` (east), at latitude ~1. */
+  const strip = (x: number, len: number) => [
+    reg("a", box(x, 0, x + len, 1)),
+    reg("b", box(x, 1.05, x + len, 2)),
+    reg("w", box(x - 1, 0, x, 2)),
+    reg("e", box(x + len, 0, x + len + 1, 2)),
+  ];
+  const share = (len: number) => (len * 0.05 * DEG * DEG * Math.cos(1.025 * DEG)) / (4 * Math.PI);
+
+  it("counts each cell once, so a long gap's area and width don't grow with its length", () => {
+    // 0.3° fits in one block; 10° crosses about 14, whose windows overlap.
+    const short = findSpots(strip(0, 0.3), frame);
+    const long = findSpots(strip(0, 10), frame);
+    expect(short).toHaveLength(1);
+    expect(long).toHaveLength(1);
+    expect(long[0].area / share(10)).toBeCloseTo(short[0].area / share(0.3), 1);
+    expect(long[0].area / share(10)).toBeLessThan(1.2);
+    expect(long[0].width).toBeLessThan(0.06);
+  });
+
+  it("does the same across the antimeridian", () => {
+    const long = findSpots(strip(175, 10), frame);
+    expect(long).toHaveLength(1);
+    expect(long[0].area / share(10)).toBeLessThan(1.2);
+    expect(long[0].width).toBeLessThan(0.06);
+    expect(long[0].bounds[0]).toBeCloseTo(175, 1);
+    expect(long[0].bounds[2]).toBeCloseTo(185, 1);
+  });
+});

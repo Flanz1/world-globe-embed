@@ -62,14 +62,16 @@ export function onLimb(x: number, y: number): [number, number] {
 
 /**
  * Splits a line of positions so no step is longer than `maxStep` degrees (straight in lon/lat, longitude the short
- * way round), because a region's edges are straight in the map and must follow it on the disc.
+ * way round), because a region's edges are straight in the map and must follow it on the disc. `shortWay` false: longitude
+ * goes from a to b as written instead (b - a), for lines whose longitudes are already continuous and may run more than half
+ * way round, such as the edge of a flat view.
  */
-export function densify(line: readonly Position[], maxStep = 3): Position[] {
+export function densify(line: readonly Position[], maxStep = 3, shortWay = true): Position[] {
   const out: Position[] = [];
   for (let i = 0; i + 1 < line.length; i++) {
     const a = line[i];
     const b = line[i + 1];
-    const dl = lonDelta(a[0], b[0]);
+    const dl = shortWay ? lonDelta(a[0], b[0]) : b[0] - a[0];
     const dp = b[1] - a[1];
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(dl), Math.abs(dp)) / maxStep));
     for (let j = 0; j < n; j++) out.push([a[0] + (dl * j) / n, a[1] + (dp * j) / n]);
@@ -204,7 +206,9 @@ export function flatFootprint(v: Extract<InsetView, { kind: "flat" }>, frame: Gl
   const n = Math.min(90, v.cy + hh);
   const s = Math.max(-90, v.cy - hh);
   if (!(n > s)) return [];
-  const toGlobe = (line: Position[]) => densify(line).map((p) => imageToGlobe(p, frame));
+  // The edges run the way they're written (west to east), not the short way round: a view 180–360° wide would otherwise
+  // outline the back of the globe, and one the full width of the map (-180 → 180, no difference the short way) a dot.
+  const toGlobe = (line: Position[]) => densify(line, 3, false).map((p) => imageToGlobe(p, frame));
   if (hw * 2 >= 360) {
     return [
       { pts: toGlobe([[-180, n], [180, n]]), closed: false },

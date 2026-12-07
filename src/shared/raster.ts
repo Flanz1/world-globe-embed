@@ -29,9 +29,8 @@ export function traceGeometry(
   y: (lat: number) => number,
   offsets: number[] = [0],
 ): void {
-  for (const poly of polygonsOf(g)) {
-    for (const ring of poly) traceRing(ctx, unwrapRing(ring), x, y, offsets);
-  }
+  // Holes go in their outer ring's copy of the world (see tracePoly), or one across the antimeridian is drawn a world away.
+  for (const poly of polygonsOf(g)) tracePoly(ctx, poly, x, y, offsets);
 }
 
 export interface RegionStyle {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Position } from "../src/shared/geo.ts";
-import { carryLines, lineCarry, lineOwners, linePins, findSnap, followBorders, insertOnEdges, partRings, posKey, sharedEdges, snapRing, type SnapRing, traceBetween, tracePath, vertexIndex, withGlued } from "../src/admin/editor/snap.ts";
+import { carryLines, lineCarry, lineOwners, linePins, findSnap, followBorders, insertOnEdges, partRings, posKey, sharedEdges, snapRing, type Snap, type SnapRing, traceBetween, tracePath, vertexIndex, withGlued } from "../src/admin/editor/snap.ts";
 import type { Parts } from "../src/admin/editor/model.ts";
 
 // 1 degree = 10 px, square pixels.
@@ -292,5 +292,42 @@ describe("findSnap on big rings (spatial index)", () => {
     const line = snapRing(pts, { kind: "line", l: 0 });
     // Between the line's two ends: no edge joins them.
     expect(findSnap([line], [10, 0.5 * Math.sin(199 / 9)], { k: 10, ky: 1 }, 3)?.kind ?? "none").not.toBe("edge");
+  });
+});
+
+describe("open coast lines (no closing edge)", () => {
+  // A coast line that isn't closed: from (0, 0) to (10, 10) by way of (10, 0). Closed, it would have an edge (10, 10) → (0, 0).
+  const corner: Position[] = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+  ];
+
+  it("doesn't snap to a closing edge an open coast line doesn't have", () => {
+    const open = snapRing(corner, { kind: "coast", c: 0 }, true);
+    expect(open.open).toBe(true);
+    expect(findSnap([open], [5, 5.2], sc, 5)).toBeNull();
+    // A closed one does have that edge.
+    expect(findSnap([snapRing(corner, { kind: "coast", c: 0 }, false)], [5, 5.2], sc, 5)?.kind).toBe("edge");
+  });
+
+  it("doesn't index a closing edge of a big open coast line either", () => {
+    const pts = Array.from({ length: 200 }, (_, i) => [i * 0.1, Math.sin(i / 9)] as [number, number]);
+    const line = snapRing(pts, { kind: "coast", c: 0 }, true);
+    expect(findSnap([line], [10, 0.5 * Math.sin(199 / 9)], { k: 10, ky: 1 }, 3)?.kind ?? "none").not.toBe("edge");
+  });
+
+  it("follows an open coast line the way the pen went, never round a closing edge", () => {
+    const pts: Position[] = [[0, 0], [1, 0.1], [2, 0], [3, 0.1], [4, 0], [5, 0.1]];
+    const line = snapRing(pts, { kind: "coast", c: 0 }, true);
+    const sketch: Position[] = [[0.2, 0.02], [0.4, 0.04], [3.6, 0.06]];
+    const snaps: Snap[] = [
+      { pos: [0.2, 0.02], ring: 0, at: 0.2, kind: "edge" },
+      { pos: [0.4, 0.04], ring: 0, at: 0.4, kind: "edge" },
+      { pos: [3.6, 0.06], ring: 0, at: 3.6, kind: "edge" },
+    ];
+    const { pts: out, followed } = followBorders(sketch, (q) => snaps[sketch.indexOf(q)], [line], 1, 0.01, false);
+    expect(followed).toBe(1);
+    expect(out).toEqual([[0.2, 0.02], [1, 0.1], [2, 0], [3, 0.1], [3.6, 0.06]]);
   });
 });

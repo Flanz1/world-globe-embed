@@ -84,15 +84,18 @@ function runSuite(name, index) {
     const killer = setTimeout(() => { log.write(`\nE2E: suite exceeded ${SUITE_LIMIT_MS / 60000} min, killed\n`); child.kill("SIGKILL"); }, SUITE_LIMIT_MS);
     child.stdout.pipe(log, { end: false });
     child.stderr.pipe(log, { end: false });
-    child.on("close", (code) => {
+    child.on("close", async (code) => {
       clearTimeout(killer);
-      log.end();
       const secs = (Date.now() - t0) / 1000;
-      const summary = (readFileSync(logFile, "utf8").match(/\d+\/\d+ checks passed/g) ?? []).pop() ?? "";
-      const timedOut = code !== 0 && /Timeout \d+ms exceeded/.test(readFileSync(logFile, "utf8"));
+      // end() only queues the last writes: read the log once they are on disk, or the summary and the
+      // "Timeout … exceeded" line (which decides the retry) can be missing.
+      await new Promise((done) => { log.once("close", done); log.once("error", done); log.end(); });
+      const text = readFileSync(logFile, "utf8");
+      const summary = (text.match(/\d+\/\d+ checks passed/g) ?? []).pop() ?? "";
+      const timedOut = code !== 0 && /Timeout \d+ms exceeded/.test(text);
       results.push({ name, code, secs, summary, timedOut });
       console.log(`${code === 0 ? "PASS" : "FAIL"} ${name.padEnd(12)} ${secs.toFixed(1).padStart(6)}s  ${summary}`);
-      if (code !== 0) console.log(readFileSync(logFile, "utf8").split("\n").filter((l) => /✗|Error|threw/.test(l)).slice(-15).join("\n") + `\n  full log: ${logFile}`);
+      if (code !== 0) console.log(text.split("\n").filter((l) => /✗|Error|threw/.test(l)).slice(-15).join("\n") + `\n  full log: ${logFile}`);
       resolve();
     });
   });
