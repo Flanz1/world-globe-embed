@@ -9,6 +9,8 @@ A lightweight 3D globe for embedding in an Obsidian Publish site (or any page) w
 
 Old `https://flanz1.github.io/world-globe-embed/...` links still work: GitHub Pages redirects them to the same path on `editor.garmeley.com`.
 
+![The atlas of a slot: the folder list on the left, the maps of the chosen folder as previews](docs/img/atlas.png)
+
 Base maps and settings live in this repo. Anyone with write access can change which base map an embed shows, without writing code and without a local setup.
 
 ## Embedding in Obsidian Publish
@@ -58,13 +60,75 @@ A map is an outline (a kingdom, a province, a battlefield) drawn over a slot's b
 - **Under a map (set in the editor).** In the editor's **Legend** tab, **Map groups** lists other maps of the slot (a religion map, culture, trade goods…) to draw over it. Each gets a toggle in the embed's legend with a name you choose and a switch for whether it starts shown (by default only the first one does). You also set the heading of the toggle list. The map itself is always shown; under **This map's own switch**, tick **Readers can switch this map off too** to give it a toggle as well (with a name of its own). The layers are cut to the map's outline, so only what lies inside it shows (untick **Clip groups to this map** to show them whole). `?under=0` leaves them out of one embed.
 - **Any maps (URL).** `v/<slot>/?regions=a,b,c` stacks up to 12 maps of the slot, the last on top. Each is drawn on its own: maps never mark each other as contested. `?toggle=0` hides the toggles.
 
+**The fill under layers.** In the editor's **Legend** tab, under **Map groups**, the slider **This map's fill while a layer is on** sets how strongly the map's own fill shows while one of its layers is switched on. The **Automatic** button next to it clears the setting: Automatic hides the map's own fill under a layer that has parts, keeps it under layers that only have pins or routes, and keeps it when the groups are not clipped to the map. The setting is saved as `layerFill` (see [How maps are stored](#how-maps-are-stored)).
+
+### The Maps list
+
+The Maps tab is a list of maps and folders beside a pane with the picked map's details. To act on several maps, tick their boxes: a box shows on a row when you hover over it (or with the keyboard, `Space`), and the selection bar then offers **Move to…**, **Recolour…**, **Combine…**, **Edit together** and **Delete…**. **Esc** leaves the ticks. Maps can be dragged into folders. These keys work on the Maps tab when the cursor isn't in a field or a dialog; `?` (or **Keyboard shortcuts…** in the ⋮ menu) shows them too:
+
+| Key | Does |
+|---|---|
+| `/` | Search maps |
+| `N` | New map (with several slots, opens the list of slots) |
+| `↑` `↓` | Previous or next map or folder (in Grid view, the map above or below) |
+| `→` `←` | Open a folder, or close it; `←` on a map goes up to its folder |
+| `Home` `End` | First or last one |
+| `Space` | Tick or untick the map or folder |
+| `Enter` | Open the map in the editor |
+| `Delete` | Delete the ticked maps, the map in focus or the picked map (it always asks first) |
+| `Esc` | Leave the ticks, then close the details |
+| `?` | Show the keys |
+
+![The Maps list with two maps ticked: the selection bar at the bottom offers the actions for both](docs/img/admin-maps-selection.png)
+
 ### Drawing and editing a map
 
 1. Open the admin page and sign in, then pick the **Maps** tab (the address ends in `#regions`, so a reload stays there).
-2. Choose a slot and press **New map**, or press **Edit** on an existing card.
+2. Choose a slot in the toolbar's **Slot** menu and press **New map** (with several slots, `N` opens the list of slots), or press **Edit** on a map's row (or select the row and press `Enter`).
 3. Draw on the flat map. A new map starts on the freehand tool (drag to draw, let go to close); press `P` for the polygon tool. The map wraps round left and right, so a map can cross the ±180° edge.
-4. Set its **Id** (lowercase letters, digits and dashes; embeds use it, so it can't change after the first save), and a colour in the **Parts** tab of the side panel. Each part can have its own label: type it into that part's row (in its colour's folder) and the embed shows it on that part. Leave a row empty for no label. The globe preview (bottom left of the map) updates as you draw, and its **Centre on map** button turns it to face the map.
+4. Give it a **Name** in the **Map** tab of the side panel. Its id (lowercase letters, digits and dashes; embeds use it) is made from the name when you first save, and it stays the same after that. Colours are set in the **Parts** tab: each part can have its own label: type it into that part's row (in its colour's folder) and the embed shows it on that part. Leave a row empty for no label. The globe preview (bottom left of the map) updates as you draw, and its **Centre on map** button turns it to face the map.
 5. Press **Save**. Each save is one commit that changes only `content/regions/<id>.json`. If someone changed the same file on GitHub since you opened it, the editor refuses to overwrite it and offers to reload.
+
+![The Maps tab: the list of maps and folders on the left, the picked map's details on the right](docs/img/admin-maps.png)
+
+The editor fills the window. Its top bar has **Back to Maps**, the map's name (click it to rename), the **Saved** or **Unsaved changes** chip, **Undo**, **Redo**, **Preview** (the embed as readers will see it, with your unsaved changes), **Save** and the ⋮ menu (**Embed code…**, **History**, **Help**, **Discard changes**). The tools are a palette on the left, with **Select** first and then four groups: **Draw** (Polygon, Freehand, Fill, Part), **Reshape** (Cut, Split, Combine, Extend, Border), **Tidy** (Simplify, Smooth) and **Place** (Pin, Route, Comment). A tool that can't be used yet is dimmed, and choosing it says why. On phones and tablets the four group names are buttons above one row of tools. The side panel has the tabs **Map**, **Parts**, **Pins**, **Routes** and **Legend** (a bottom sheet on phones and tablets).
+
+![The editor on a map with 16 parts: the tool palette on the left, the Parts tab open with part 1 selected](docs/img/editor.png)
+
+On a phone the same editor shows the tool groups as buttons above one row of tools:
+
+![The editor on a phone: four tool-group buttons above one row of tools](docs/img/editor-phone.png)
+
+| Keys and mouse | Does |
+|---|---|
+| `V` / `P` / `F` | Select, polygon and freehand tools |
+| `B` / `I` / `R` | Fill tool (click inside an area to trace it out to the coast and to other parts' borders), Pin tool, Route tool |
+| `K` | Freehand: keep the line open, so the next stroke continues from its end |
+| `C` / `E` | Combine the picked parts (then `Enter`), Extend the selected part |
+| `L` | Lock or unlock the selected part |
+| `]` / `[` | Bring the selected part forward / send it backward |
+| Click (polygon) | Add a point; double-click, `Enter` or click the first point to close (a split line: double-click or `Enter`) |
+| `Backspace` or right-click while drawing | Remove the last point |
+| `Esc` | Cancel the outline being drawn, or clear the selection (vertices first, then the selected part) |
+| Drag a vertex | Move it, with any vertices attached to it; it snaps to vertices and lines of other parts and maps |
+| `Ctrl`+drag a vertex | Move just that vertex, without snapping (pulls it off a shared border) |
+| Drag a midpoint | Insert a vertex there (on a shared border, on both sides) |
+| `S` | Snapping on or off (the **Snap** button); hold `Ctrl` to place one point freely |
+| `O` | Coast snapping on or off (the **Coast** button): points also snap to the base map's coastline |
+| Click two points on one border (polygon) | Fill in that border's vertices in between; `Tab` takes the other way round |
+| `Alt`+click, right-click on a vertex | Delete the vertex |
+| Right-click inside a part | Delete the part (it asks first) |
+| `Shift`+click, box drag | Select several vertices |
+| `Delete` / `Backspace` | Delete the selected vertices |
+| Click inside a part, its badge or its row in the Parts list | Select that part (yellow outline, filled badge); its actions appear at the bottom of the Parts tab |
+| `Alt`+click inside | Where parts overlap: select the next part under the pointer (the status line says "Part 3 (1 of 2 here…)") |
+| Drag inside a part | Move that part (with its holes); `Ctrl`+drag (`Cmd` on macOS) moves the whole map |
+| Arrow keys | Nudge the selected vertices, else the selected part, else the whole map, 1 px; `Shift` for 10 px |
+| `Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y` | Undo and redo (at least 100 steps; a whole drag is one step) |
+| Wheel / pinch, `+` / `−`, `0` | Zoom around the cursor, zoom in and out, or fit the map's parts in view |
+| `Space`+drag, middle drag | Pan |
+| `G` | Grid |
+| `?` | This list, in the editor |
 
 | Keys and mouse | Does |
 |---|---|
@@ -91,29 +155,31 @@ A map is an outline (a kingdom, a province, a battlefield) drawn over a slot's b
 | `G` | Grid |
 | `?` | This list, in the editor |
 
-**Add part** draws another separate piece (islands). **Cut** cuts away the shape you draw: wholly inside a part it makes a hole (a lake), across a part's edge it bites a piece off, and right across a part it splits it into separate parts. **Split** does the same with a line: draw it right across one or more parts, from outside to outside, and each part it crosses falls into separate parts (a line that only goes partway in is refused). Both work with the freehand or polygon tool (with the polygon tool, `Enter` or a double-click finishes a split line), and across the ±180° edge. The largest piece keeps the part's number and label; the other pieces are added at the end (the top layer) with the same colour. A part cut away completely is removed. Each cut or split is one undo step. **Simplify…** removes vertices with a live preview and before/after counts, **Smooth** rounds the corners (one pass per click). An edit that would make an outline cross itself is refused and the vertex snaps back. The limit is 5,000 vertices per map.
+**Add part** (the **Part** tool in the palette) draws another separate piece (islands). **Cut** cuts away the shape you draw: wholly inside a part it makes a hole (a lake), across a part's edge it bites a piece off, and right across a part it splits it into separate parts. **Split** does the same with a line: draw it right across one or more parts, from outside to outside, and each part it crosses falls into separate parts (a line that only goes partway in is refused). Both work with the freehand or polygon tool (with the polygon tool, `Enter` or a double-click finishes a split line), and across the ±180° edge. The largest piece keeps the part's number and label; the other pieces are added at the end (the top layer) with the same colour. A part cut away completely is removed. Each cut or split is one undo step. **Simplify…** removes vertices with a live preview and before/after counts, **Smooth** rounds the corners (one pass per click). An edit that would make an outline cross itself is refused and the vertex snaps back. The limit is 5,000 vertices per map.
 
 **Colours and parts.** A map can use several colours, for example one per province or per faction. In the editor's **Parts** tab, every colour is a folder holding the parts drawn in it; fold a folder away with its ▾ button (or **Collapse all** in the tab's toolbar). The first folder is the map's own colour, called "Default colour" until you rename it: it works like any other colour. **+ Colour** in the toolbar adds a folder; **+ Part** in a folder's header draws a new part straight into that colour. Selecting a part shows its colour menu, **Centre**, **Contested**, **Lock**, **Delete** and its **Label shown in embed** switch docked at the bottom of the tab; the colour menu moves it to another folder (with several parts picked, all of them). A row shows small icons when its part is locked, its label is hidden, or it is a contested area. Each part has a numbered badge on the map that matches its row; pointing at either one highlights the other. Click a row to select its part, `Shift`+ or `Ctrl`+click rows to pick several (this never selects text in the panel). The embed lists every colour that has a label as a small legend in the top-left corner (the renamed default colour first), under the legend title you set (default "Legend"); readers can fold it away by clicking its header. On a small embed (under 480 px wide or under 360 px tall) it starts folded into a chip showing the title and the number of rows; tapping the chip opens the legend as a panel over the map (scrolling inside itself only when it cannot fit in 70% of the height), and a tap outside, Escape or the chip closes it. Up to 96 added colours per map. Removing a colour sends its parts to the default colour; undo brings it back.
 
-**Other maps while you edit.** Other maps on the same slot are hidden while you edit. The **Other maps** button at the right end of the toolbar opens a panel (over the top right of the map) to switch them on: search by ID, label or creator, filter by category and creator, sort, then tick the ones you want, or use **Show listed**, **Hide listed** and **Hide all**. Only maps that are on are drawn and snapped to. The choice is remembered in this browser.
+![An embed on a phone: the legend folded into a chip at the top left, opened as a panel](docs/img/embed-phone.png)
+
+**Other maps while you edit.** Other maps on the same slot are hidden while you edit. The **Other maps** button (one of the view switches at the top right of the map; a **View** button on phones) opens a panel to switch them on: search by ID, label or creator, filter by category and creator, sort, then tick the ones you want, or use **Show listed**, **Hide listed** and **Hide all**. Only maps that are on are drawn and snapped to. The choice is remembered in this browser.
 
 **Shared borders: snapping, tracing and attached vertices.** Snapping is on by default (**Snap** in the toolbar, or `S`; remembered per browser). While you draw or drag, a point near a vertex or line of another part, or of another map on the same slot, lands exactly on it (a ring marks a vertex, a diamond a line); hold `Ctrl` to place a point freely. With the polygon tool, click a point on an existing border and then a later point on the same border, and every vertex of that border in between is filled in (the preview shows it in cyan; `Tab` takes the other way round); clicking the first point to close follows the border back to it too. With the freehand tool, a stroke drawn along a border follows that border's own vertices. Vertices of this map's parts that sit on the same spot are attached (drawn as cyan diamonds): dragging, nudging or deleting one does the same to the others, and dragging the midpoint of a shared line inserts an attached vertex on both sides. `Ctrl`+drag moves just the one vertex.
 
 **Snapping to the coast.** Base maps have their coastline traced when they're processed, and the editor shows it as a thin amber line while **Coast** is on (the button, or `O`; remembered per browser; only with **Snap** on). A point near the coast lands on it, but a vertex or line of a part or map in reach always wins, so shared borders stay shared. With the polygon tool, click two points on the coast and the coast between them is filled in (`Tab` takes the other way round), with as many points as the zoom shows; freehand along the coast follows it the same way. `Ctrl` places a point freely. What counts as coast: only the open sea's shore. Rivers, river deltas, marsh channels and lakes count as land, even where they're painted in the sea colour (water narrower than about 5 px of a 16384 px base map is cut off from the sea, and everything behind it is land). Big inland seas that open to the ocean, however narrow the mouth, count as sea (the Stormy Sea). Sea names written in white over the water, name boxes standing in the sea and inked pictures in the sea (ships, mermaids, sea monsters, whirlpools) are not taken for islands; drifting ice and snow are kept as land.
 
-**National borders and province borders.** By default parts that touch (even sharing a line exactly, drawn with snapping or tracing) just touch: you see the colour fills and nothing else, and where parts overlap the upper layer covers the lower one. Tick **Draw national borders** in the editor (`properties.nationalBorders: true`) and a line two parts share exactly between different legend colours is drawn as a **national** border: a fine dark line on a light casing; between parts of the same colour the line isn't drawn at all, so the two read as one province. The **Province border** tool (next to Split) draws a separate line inside the map, with the polygon or freehand tool (`Enter` or a double-click finishes it; it snaps to outlines and to other borders, and following an existing border works as for outlines): the embed shows it as a fine dotted dark line, only inside the map's parts (and not under a part drawn on top). It doesn't change the parts. Click a province border in the editor to select it: its points edit like an outline's (drag a point, drag a midpoint to add one, `Alt`+click a point to remove it, all with snapping), drawing from one of its ends continues it, and `Delete` removes the whole border. A province border belongs to the part it lies in: moving or nudging that part moves it too, and a point on the part's outline stays on the outline when its vertices move (the border isn't pinned to a map position). Cutting, splitting, combining or extending parts leaves it where it is (it only shows inside the parts), and deleting the part deletes the borders in it. Province borders are saved as `properties.provinceBorders` (open lines, at most 5,000 points in all). Other maps aren't marked (each map is drawn on its own; combine maps to get national borders between them).
+**National borders and province borders.** By default parts that touch (even sharing a line exactly, drawn with snapping or tracing) just touch: you see the colour fills and nothing else, and where parts overlap the upper layer covers the lower one. Tick **National borders** in the **Map** tab, under *Appearance* (`properties.nationalBorders: true`) and a line two parts share exactly between different legend colours is drawn as a **national** border: a fine dark line on a light casing; between parts of the same colour the line isn't drawn at all, so the two read as one province. The **Border** tool (*Province border*, in the Reshape group) draws a separate line inside the map, with the polygon or freehand tool (`Enter` or a double-click finishes it; it snaps to outlines and to other borders, and following an existing border works as for outlines): the embed shows it as a fine dotted dark line, only inside the map's parts (and not under a part drawn on top). It doesn't change the parts. Click a province border in the editor to select it: its points edit like an outline's (drag a point, drag a midpoint to add one, `Alt`+click a point to remove it, all with snapping), drawing from one of its ends continues it, and `Delete` removes the whole border. A province border belongs to the part it lies in: moving or nudging that part moves it too, and a point on the part's outline stays on the outline when its vertices move (the border isn't pinned to a map position). Cutting, splitting, combining or extending parts leaves it where it is (it only shows inside the parts), and deleting the part deletes the borders in it. Province borders are saved as `properties.provinceBorders` (open lines, at most 5,000 points in all). Other maps aren't marked (each map is drawn on its own; combine maps to get national borders between them).
 
 **Contested land.** Where parts of different colours overlap, the overlap is **contested**: it's filled with diagonal stripes of equal width cycling through every colour there (two, three or more), and the parts' borders through it are dashed in each of those colours in turn. The embed legend gets a "Contested" row. Two parts of the same colour just overlap. **Contested (occupied) areas** show land one side holds inside another's: draw one with a colour's **+ Contested** button, or turn any part into one (and back) with its **Contested** button (`properties.partOccupied`). It's striped and dash-bordered the same way, but the borders of the parts under it stay solid, exactly as they were, so the original border still shows. Maps saved with the older contested zones (`properties.partContested`) load with those zones as occupied areas; the editor writes `partOccupied` instead at the next save.
 
 **Part order.** Parts are numbered in order; **Forward** and **Back** in the **Layer order** bar at the top left of the map while a part (or some of its vertices) is selected, or `]` and `[`, move a part past the next part it overlaps; it takes that part's number and the others shift along, keeping their colours, labels and locks. Clicking where parts overlap picks the highest-numbered one first. The order doesn't change how overlaps are drawn.
 
-**Locked parts.** Every part starts locked: new drawings, and every part of a map you open, so nothing gets moved by accident. To move a part, select it and press **Locked** at the bottom of the **Parts** tab (or press `L`); press it again to lock it. A locked part can't be dragged, nudged with the arrow keys, or moved with the whole map (`Ctrl`+drag refuses while any part is locked), but you can still drag its vertices and midpoints to reshape it; dragging inside it draws a selection box instead. Its badge on the map gets a small padlock. Parts you leave unlocked when you save stay unlocked when you reopen the map; everything else opens locked. The lock only affects the editor; the embed ignores it.
+**Locked parts.** Every part starts locked: new drawings, and every part of a map you open, so nothing gets moved by accident. To move a part, select it and press **Locked** at the bottom of the **Parts** tab (or press `L`), which unlocks it; press it again to lock it. A locked part can't be dragged, nudged with the arrow keys, or moved with the whole map (`Ctrl`+drag refuses while any part is locked), but you can still drag its vertices and midpoints to reshape it; dragging inside it draws a selection box instead. Its badge on the map gets a small padlock. Parts you leave unlocked when you save stay unlocked when you reopen the map; everything else opens locked. The lock only affects the editor; the embed ignores it.
 
 **Overlaps.** The **Parts** tab's footer counts the overlaps between this map's parts live (an "overlaps" chip, shown only when there are any); click it for the list (for example "Part 1 and part 2: contested, striped in both colours", or "Part 3 occupies part of part 2"). Parts that only touch along a shared edge or at a vertex (snapped) don't count, nor does a part sitting in another's hole. Only a map's own parts are compared: each map is drawn on its own (a kingdom's borders, a religion's spread), so other maps on the same slot never cover or mark it, even where they overlap. They're still drawn as grey outlines in the editor to trace against and snap to. To have two maps share layers, combine them into one map.
 
-Maps are identified by their id; there is no separate name. Maps saved before part labels existed show their old name once, in the middle of the map, until you open and save them: the editor then moves that name into part 1's label. **Duplicate** opens an unsaved copy with a new id. **Delete** asks you to type the map's id; embeds of a deleted map fall back to the plain globe with a small "Map not found" note.
+A map has a **Name** (in the **Map** tab; the Maps list shows it, or the id when there is none) and an id, which embeds use. Maps saved before part labels existed show their old name once, in the middle of the map, until you open and save them: the editor then moves that name into part 1's label. **Duplicate** opens an unsaved copy with a new id. **Delete** asks you to type the map's id; embeds of a deleted map fall back to the plain globe with a small "Map not found" note.
 
-**Combine maps** (Maps tab) offers two things for the maps you tick. **Combine** makes one new map from them. With **Keep linked to the originals** ticked (the default) it is a *linked combined map* (`properties.linked`, the ids it links): the site build and the admin page rebuild it from those maps as they are now, so editing one of them changes it, and **Edit** on it opens its maps together (below), so editing it edits them; its file also keeps a snapshot from its last save, used only if none of its maps exist. Unticked, Combine makes a separate copy and leaves the originals alone. **Edit together** opens the maps themselves in one editor: every part keeps track of the map it belongs to (its **Map** menu, at the bottom of the Parts tab while it is selected, moves it to another one), new parts go to the map picked under **New parts go to** (a colour folder's **+ Part** uses that colour's map), and **Save** writes every map that changed back to its own file, in one commit. Each map keeps its own fill, description, legend title, label setting and province borders (those aren't shown while editing together); its own colour and legend colours are folders tagged with its id, and a part that ends up in another map's colour gets that colour added to its own map's legend. Overlaps are only worked out within each map, as in the embed. **Maps…** in the editor adds maps to the view or takes them out (a map's unsaved changes are kept while it stays; taking it out discards them). Only maps on one slot that you may edit can be edited together, at most 24 at once. Maps combined earlier are ordinary maps and don't change.
+Tick maps in the Maps list (see [The Maps list](#the-maps-list)); the selection bar then offers **Combine…** and **Edit together**, two ways of working on the maps you ticked. **Combine…** (the *Combine maps* dialog) makes one new map from them. With **Keep linked to the originals** ticked (the default) it is a *linked combined map* (`properties.linked`, the ids it links): the site build and the admin page rebuild it from those maps as they are now, so editing one of them changes it, and **Edit** on it opens its maps together (below), so editing it edits them; its file also keeps a snapshot from its last save, used only if none of its maps exist. Unticked, Combine makes a separate copy and leaves the originals alone. **Edit together** opens the maps themselves in one editor: every part keeps track of the map it belongs to (its **Map** menu, at the bottom of the Parts tab while it is selected, moves it to another one), new parts go to the map picked under **New parts go to** (a colour folder's **+ Part** uses that colour's map), and **Save** writes every map that changed back to its own file, in one commit. Each map keeps its own fill, description, legend title, label setting and province borders (those aren't shown while editing together); its own colour and legend colours are folders tagged with its id, and a part that ends up in another map's colour gets that colour added to its own map's legend. Overlaps are only worked out within each map, as in the embed. **Maps…** in the editor adds maps to the view or takes them out (a map's unsaved changes are kept while it stays; taking it out discards them). Only maps on one slot that you may edit can be edited together, at most 24 at once. Maps combined earlier are ordinary maps and don't change.
 
 ### Gaps and slivers between neighbouring maps
 
@@ -124,7 +190,9 @@ Maps you draw next to each other (kingdoms, provinces) should share their border
 
 Only maps of the same slot and the same **top-level folder** are compared (a country map and a religion map overlap by design, so they never meet), and a linked combined map is left out, as it repeats its members' borders. The sea and big unclaimed land are never reported, nor is a strait or river with big open land at both ends. Spots thinner than about 0.02° (one base map pixel on a 16,384 px wide base map) are not found: they are also too small to see. A narrow inlet or bay between two maps' coasts can look like a gap and be listed; ignore it.
 
-Each finding names its maps, its size (km² when the slot has a **World radius**, else a share of the base map) and **Open in editor**, which opens the map centred and zoomed on the spot with a dashed marker and a small bar at the map's top left. **Snap to neighbour** in that bar moves the vertices near the spot onto the neighbouring map's border (up to a tolerance that follows how thick the spot is), adding the neighbour's vertices where the new edge should follow a curving border, as one undo step; save as usual, then **Check again** on the Health tab. A vertex that is too far from the border stays where it is (draw it over the border by hand), and the map's province border lines are not moved along with it. **Hide marker** clears the dashed marker. Gaps and slivers are notices: they never block saving and never fail the weekly check.
+![The Health tab: the notices for slivers where two maps overlap, each with a Fix in editor button](docs/img/admin-health.png)
+
+Each finding names its maps, its size (km² when the slot has a **World radius**, else a share of the base map) and **Fix in editor**, which opens the map centred and zoomed on the spot with a dashed marker and a small bar at the map's top left. **Snap to neighbour** in that bar moves the vertices near the spot onto the neighbouring map's border (up to a tolerance that follows how thick the spot is), adding the neighbour's vertices where the new edge should follow a curving border, as one undo step; save as usual, then **Check again** on the Health tab. A vertex that is too far from the border stays where it is (draw it over the border by hand), and the map's province border lines are not moved along with it. **Hide marker** clears the dashed marker. Gaps and slivers are notices: they never block saving and never fail the weekly check.
 
 ### How maps are stored
 
@@ -134,7 +202,7 @@ Each map is a GeoJSON Feature in `content/regions/<id>.json`, checked against `s
 - An edge between two points always takes the shorter way round, so `170 → -170` crosses the ±180° line (20°), never the long way (340°). A single ring may span at most 180° of longitude and can't go round a pole; split anything bigger into parts.
 - Outer rings run counter-clockwise and holes clockwise, every ring is closed, nothing crosses itself, and coordinates have at most 4 decimals.
 - `properties.legend` is an optional list of `{ "label", "color" }` entries (at most 96), and `properties.partLegend` gives one number per part (per polygon, in order): the index of the legend entry that part is drawn in, or `-1` for the map's own `color`. Leave both out for a single-colour map. `properties.legendTitle` is the legend's heading.
-- `properties.partLabels` is an optional list with one text per part (`""` for none), shown on each part in the embed. `properties.name` is optional and only used by older maps without part labels.
+- `properties.partLabels` is an optional list with one text per part (`""` for none), shown on each part in the embed. `properties.name` is the map's name, optional: the Maps list shows it, or the id when it is left out. Maps saved before part labels existed also show it on the map until they are saved again.
 - `properties.colorLabel` is the legend label of the map's own `color` (the "Default colour" folder); leave it out for none. The parts' order in the geometry is their layer order (later on top).
 - `properties.partLocked` is an optional list with one `true`/`false` per part: `true` for a part locked in the editor, `false` for one left unlocked. It doesn't change the embed. Locked is the default, so leave it out when every part is locked (a missing list or entry means locked).
 - `properties.provinceBorders` is an optional list of open lines (each at least 2 `[lon, lat]` positions, in the base map image's frame; at most 5,000 positions in all) drawn dotted inside the map's normal parts. Leave it out when there are none.
@@ -144,13 +212,15 @@ Each map is a GeoJSON Feature in `content/regions/<id>.json`, checked against `s
 
 ### Embedding a map
 
-Press **Copy embed code** on a map's card (or the code icon at the top of the editor's side panel) and paste the snippet into a note:
+Press **Embed code…** on a map's card in the Maps list (or in the editor's **Map** tab) and paste the snippet into a note:
 
 ```html
 <iframe src="https://editor.garmeley.com/v/inara/?region=old-kingdom"
         width="100%" height="480" style="border:0;border-radius:8px;background:transparent"
         loading="lazy" allow="fullscreen" title="Old Kingdom (Inara)"></iframe>
 ```
+
+![A map embed with its legend: the outlined map on the globe, the colour legend at the top left](docs/img/embed.png)
 
 Map embeds take these parameters on top of the ones above:
 
@@ -184,7 +254,7 @@ Maps and pins can carry the years they exist, so an embed can show the world as 
 
 **Dating a map or pin.** In the map editor's side panel (Map tab), **Dates** has a **From** year (the first year it exists) and an **Until (not included)** year (the first year it no longer does); the Pin and Route tools' forms have the same two fields. Leave either empty for no limit, use negative years for before year 0. Anything undated always shows. The Maps tab shows a map's years as a badge on its row and card.
 
-**Turning on the timeline for a slot.** Dates only matter on a slot with a timeline: in the admin page's **Base maps & slots** tab, open the slot's preview and, under **Timeline**, turn on **Year slider**, then set its **Start** and **End** years, the year it **Starts at**, and an optional short **Era label** written after every year ("AR", "BCE"…), and press **Save to slot**. Without a timeline, embeds ignore dates unless the address has `?year=`.
+**Turning on the timeline for a slot.** Dates only matter on a slot with a timeline: on the **Base maps** tab, open the slot's **Settings…** page and, under **Scale and travel**, open **Timeline** and turn on **Year slider**, then set its **Start** and **End** years, the year it **Starts at**, and an optional short **Era label** written after every year ("AR", "BCE"…), and press **Save to slot**. Without a timeline, embeds ignore dates unless the address has `?year=`.
 
 **The year slider.** An embed of a slot with a timeline shows a year slider at the bottom centre, between the corner buttons and the left-hand panels, whenever something it shows has dates or eras: a `?regions=` stack, a map's layers, a map with eras, or pins. It shows the year (and the label), small ticks at the years where something appears or disappears, and ‹ › buttons that jump to the previous or next of those years. It works with the keyboard (arrow keys, Page Up/Down, Home/End on the slider). Moving it hides and shows maps, layers and pins at once, without reloading anything; with "reduce motion" on nothing animates. `?year=1250` opens the embed on that year (kept inside the timeline); `?timeline=0` hides the slider but still shows only what exists in that year; `?timeline=1` shows it even when nothing shown is dated.
 
@@ -250,14 +320,16 @@ You don't need to wait for step 1 to finish before doing step 2. If the base map
 Open `/admin/` on the site and **Sign in with GitHub** (see [Admin access](#admin-access)). The page opens on the **Maps** tab; the rail on the left (a bottom bar on phones) also has **Base maps**, **Health** and **Users**. Every tab has its own address (`#regions`, `#maps`, `#health`, `#users`), so a reload or a bookmark comes back to it and Back returns to the tab before. Depending on what you've been allowed to do, you can:
 
 - see every base map (with thumbnails) and every slot;
-- **switch a slot's base map** with a preview;
+- **switch a slot's base map** on the slot's settings page, with a live preview;
 - **upload a base map**, optionally switching a slot to it in the same commit (up to 16384 px wide the image is re-encoded in your browser first, which also strips its metadata. Wider images go up as they are, with their metadata stripped, in 8 MB parts that process-maps joins again, and must be under 100 MB: save them as JPEG at quality 80–90. A 32768 px wide base map is usually 40–70 MB);
-- **preview** any base map or slot on the page itself as a real, spinnable globe. For a slot, you can adjust the north/south pole padding, pole colour and prime meridian live, use **Fit padding to image** for base maps wider than 2:1, see whether the base map is stretched or squashed, and **Save to slot**;
+- **preview** any base map from its **Preview** button, on the page itself as a real, spinnable globe. A slot's settings page (**Settings…** on the **Base maps** tab) shows it live: you can adjust the north/south pole padding, pole colour and prime meridian, use **Fit padding to image** for base maps wider than 2:1, see whether the base map is stretched or squashed, and press **Save to slot**;
 - copy each slot's embed code;
 - follow the latest workflow runs, so you can see when your change is live: while saved changes wait for the deploy the save chip in the header says "3 waiting · ~4 min" (its tooltip: "3 changes waiting to go live · about 4 min"; click it for Activity, Deploys and Checks), and the things you saved carry a **Not live yet** badge (see [Not live yet](#not-live-yet));
 - see which Obsidian notes embed a map or slot, before you delete or rename it (see [Which notes use what](#which-notes-use-what)).
 
 Each action is a single commit made under your own GitHub account.
+
+![A slot's settings page: the live preview on the left, the settings in groups on the right](docs/img/admin-slot.png)
 
 ### Slot settings (`content/slots.json`)
 
@@ -265,7 +337,7 @@ Each action is a single commit made under your own GitHub account.
 |---|---|---|
 | `map` | (required) | Base map id, the file name in `content/maps/` without `.json` |
 | `title` | the base map's name | Page title, and the iframe title in copied embed codes |
-| `view` | `"globe"` | `"flat"` opens the embed on the flat map. Set it with *Default view* in the admin preview. Readers can still switch with the corner button. Embed codes don't carry it, so changing it updates embeds you've already pasted |
+| `view` | `"globe"` | `"flat"` opens the embed on the flat map. Set it with **Opens as** on the slot's settings page. Readers can still switch with the corner button. Embed codes don't carry it, so changing it updates embeds you've already pasted |
 | `grid` | `false` | Grid overlay on load |
 | `legend` | `false` | Grid legend |
 | `rotate` | `true` | Auto-spin on load |
@@ -276,7 +348,7 @@ Each action is a single commit made under your own GitHub account.
 | `north`, `south` | `0` | Pole padding: percent of the globe's height left unmapped at each pole, as in the desktop app |
 | `pole` | `"#e8dcc8"` | Colour of the padded polar areas |
 | `shift` | `0` | Prime meridian: degrees to move the base map east (+) or west (−) so its own prime meridian lines up with the grid's red line (the desktop app's "Horizontal Shift") |
-| `timeline` | none | `{ "start": 1000, "end": 1500, "year": 1100, "label": "AR" }` turns on dates and the year slider in this slot's embeds: the slider's range, the year embeds open on (between `start` and `end`), and an optional label of up to 12 characters written after each year. Set it under *Timeline* in the admin preview |
+| `timeline` | none | `{ "start": 1000, "end": 1500, "year": 1100, "label": "AR" }` turns on dates and the year slider in this slot's embeds: the slider's range, the year embeds open on (between `start` and `end`), and an optional label of up to 12 characters written after each year. Set it under **Timeline** on the slot's settings page |
 
 The schema is in `schema/slots.schema.json`. Editors like VS Code use it for autocomplete and error highlighting. To rename a base map, edit `"name"` in its `content/maps/<id>.json` (or use **Rename…** in the Base maps tab). Leave the other fields alone.
 
@@ -288,7 +360,7 @@ As in the desktop app, padding leaves part of the globe unmapped at the north an
 
 Deleting a map, or changing its id, silently breaks every Obsidian note that embeds it. The admin page shows who that would be:
 
-- Map cards (Maps tab) and slots (Base maps & slots) say **Used in 3 notes** (a map embedded with `?pins=<its id>` counts too); open the line to see the notes, each a link to the published note, and when the notes were last read.
+- Map cards (Maps tab) and slots (Base maps tab) say **Used in 3 notes** (a map embedded with `?pins=<its id>` counts too); open the line to see the notes, each a link to the published note, and when the notes were last read.
 - **Delete…** and **Change id…** for a map warn "These 3 notes will show a broken embed" and name the notes. It never blocks: you can still go ahead.
 - **Health → Broken embeds** lists embeds in published notes that already point at a slot or map that no longer exists, with a link to the note.
 
@@ -342,6 +414,9 @@ npm run process-maps
 
 # Regenerate the procedural sample map
 npm run sample
+
+# Retake the screenshots in docs/img/ (headless Chromium against a throwaway copy of the site; a few minutes)
+node --import tsx scripts/readme-shots.mjs
 
 # Build as the workflow does, with an explicit base path
 env BASE_PATH=./ npm run build
