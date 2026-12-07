@@ -946,63 +946,66 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       go.length > 0,
     );
     if (!ok || busy || fromMap !== from) return;
-    lock(true);
-    alert.hidden = true;
-    changed(false, false);
-    const nPairs = pairs().length;
-    const gh = deps.gh();
     const moved: Item[] = [];
     const skipped: string[] = [];
     let last = "";
     let failed: Error | null = null;
-    const batches: Item[][] = [];
-    for (let i = 0; i < go.length; i += per) batches.push(go.slice(i, i + per));
-    for (let b = 0; b < batches.length; b++) {
-      status.textContent = `Saving ${b + 1} of ${batches.length}…`;
-      const batch = batches[b];
-      let batchSkipped: string[] = [];
-      try {
-        let wrote: Item[] = [];
-        const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "map")} and ${heldText(batch)} from base map "${from}" onto "${toMap}" (${nPairs} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
-          wrote = [];
-          batchSkipped = [];
-          const changes: FileChange[] = [];
-          for (const it of batch) {
-            let text: string;
-            try {
-              text = (await gh.readFile(it.path)).text;
-            } catch (err) {
-              if (err instanceof GitHubError && err.status === 404) {
-                batchSkipped.push(`${it.name}: it was deleted meanwhile`);
+    lock(true);
+    try {
+      alert.hidden = true;
+      changed(false, false);
+      const nPairs = pairs().length;
+      const gh = deps.gh();
+      const batches: Item[][] = [];
+      for (let i = 0; i < go.length; i += per) batches.push(go.slice(i, i + per));
+      for (let b = 0; b < batches.length; b++) {
+        status.textContent = `Saving ${b + 1} of ${batches.length}…`;
+        const batch = batches[b];
+        let batchSkipped: string[] = [];
+        try {
+          let wrote: Item[] = [];
+          const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "map")} and ${heldText(batch)} from base map "${from}" onto "${toMap}" (${nPairs} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
+            wrote = [];
+            batchSkipped = [];
+            const changes: FileChange[] = [];
+            for (const it of batch) {
+              let text: string;
+              try {
+                text = (await gh.readFile(it.path)).text;
+              } catch (err) {
+                if (err instanceof GitHubError && err.status === 404) {
+                  batchSkipped.push(`${it.name}: it was deleted meanwhile`);
+                  continue;
+                }
+                throw err;
+              }
+              const r = rewrite(it, text, f, from);
+              if (!r) continue;
+              if ("problem" in r) {
+                batchSkipped.push(`${it.name}: ${r.problem}`);
                 continue;
               }
-              throw err;
+              changes.push({ path: it.path, content: r.content });
+              wrote.push(it);
             }
-            const r = rewrite(it, text, f, from);
-            if (!r) continue;
-            if ("problem" in r) {
-              batchSkipped.push(`${it.name}: ${r.problem}`);
-              continue;
-            }
-            changes.push({ path: it.path, content: r.content });
-            wrote.push(it);
-          }
-          if (!changes.length) throw new Nothing();
-          return changes;
-        });
-        last = sha;
-        moved.push(...wrote);
-        skipped.push(...batchSkipped);
-      } catch (e) {
-        if (e instanceof Nothing) {
+            if (!changes.length) throw new Nothing();
+            return changes;
+          });
+          last = sha;
+          moved.push(...wrote);
           skipped.push(...batchSkipped);
-          continue;
+        } catch (e) {
+          if (e instanceof Nothing) {
+            skipped.push(...batchSkipped);
+            continue;
+          }
+          failed = e as Error;
+          break;
         }
-        failed = e as Error;
-        break;
       }
+    } finally {
+      lock(false);
     }
-    lock(false);
     const movedSet = new Set(moved.map((i) => i.path));
     // What's left on the old map stays in the list (unticked ones too), so a retry only does the rest.
     items = items.filter((i) => !movedSet.has(i.path));

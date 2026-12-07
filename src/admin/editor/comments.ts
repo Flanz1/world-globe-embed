@@ -231,7 +231,8 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
         { className: "ed-pin-foot" },
         mayDelete ? act("Delete", "comment-delete", () => remove(c), "ghost danger") : null,
         h("span", { className: "grow" }),
-        act("Close", "comment-close", async () => close()),
+        // Not through act(): Close works while a request is in flight.
+        h("button", { type: "button", className: "ghost", textContent: "Close", dataset: { act: "comment-close" }, onclick: () => close() }),
         mayResolve ? act(c.status === "open" ? "Resolve" : "Reopen", "comment-resolve", () => setCommentStatus(c.id, c.status === "open" ? "resolved" : "open"), "tonal") : null,
       ),
     );

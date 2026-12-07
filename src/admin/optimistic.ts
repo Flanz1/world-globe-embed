@@ -86,7 +86,7 @@ export function optimistic<S>(c: OptimisticChange<S>): Promise<string | null> {
         await hooks.reload().catch(() => {});
         hooks.setStatus(`${msg} The change was undone.`, "error");
       }
-      return (e as Error).message;
+      return (e as Error)?.message || msg;
     }
     pending--;
     // Reload only when nothing else is waiting, or it would wipe the changes still being saved.
