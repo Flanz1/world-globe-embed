@@ -3,6 +3,8 @@
  * area of a shape, in km or miles, using the world radius an admin set for the slot. Shared by the globe and
  * the flat viewer: each hands over how to turn a screen point into a globe position and back.
  * Positions are [lon, lat] on the globe (after pole padding and prime meridian shift).
+ *
+ * Loaded on demand by ruler-lazy.ts (the button itself is shown without it).
  */
 import type { Position } from "../shared/geo.ts";
 import type { TravelSpeed } from "../shared/types.ts";
@@ -43,7 +45,8 @@ const CSS = `
 .rl-row[hidden]{display:none}
 `;
 
-export function setupRuler(cfg: { radius: number; controls: boolean; travel?: TravelSpeed[] }, host: RulerHost): Ruler {
+/** `open`: start switched on (the button was pressed while this module was still loading). */
+export function setupRuler(cfg: { radius: number; controls: boolean; travel?: TravelSpeed[] }, host: RulerHost, open = false): Ruler {
   const btn = document.getElementById("btn-ruler") as HTMLButtonElement | null;
   let radius = validRadius(cfg.radius) ? cfg.radius : 0;
   let on = false;
@@ -284,5 +287,6 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
   });
 
   applyRadius();
+  if (open) setOn(true);
   return { redraw: draw, pick: host.pick, project: host.project };
 }

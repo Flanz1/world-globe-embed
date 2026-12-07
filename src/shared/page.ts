@@ -126,6 +126,8 @@ export interface PageInput {
   /** URL of the flat (2D) viewer module and its chunks, relative to the page. */
   flatUrl?: string;
   flatPreloads?: string[];
+  /** The optional viewer parts' chunks (region UI, pins, routes, inset), relative to the page: preloaded only where used. */
+  featurePreloads?: { region?: string[]; pins?: string[]; routes?: string[]; inset?: string[] };
   /** Path from the page to the site root. */
   toRoot?: string;
   /** This slot's regions (id → where it is), for ?region=. */
@@ -203,6 +205,7 @@ export function renderSlotPage({
   modulePreloads = [],
   flatUrl,
   flatPreloads = [],
+  featurePreloads,
   toRoot,
   regions,
   maps,
@@ -226,7 +229,7 @@ export function renderSlotPage({
     cfg,
     globe: globeUrl,
     ...(flatUrl ? { flat: flatUrl } : {}),
-    preload: { globe: modulePreloads, flat: flatPreloads },
+    preload: { globe: modulePreloads, flat: flatPreloads, ...(featurePreloads && Object.keys(featurePreloads).length ? { features: featurePreloads } : {}) },
     ...(toRoot ? { root: toRoot } : {}),
     ...(regions && Object.keys(regions).length ? { regions: checkIndex(regions) } : {}),
     ...(maps ? { maps } : {}),

@@ -20,6 +20,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { TILE_BUDGET, TileCache, levelFor, tileRect, tilesAt, tileUrl, type TileLevel } from "../shared/tiles.ts";
+import { uploadChecked } from "./gpu-sync.ts";
 
 type Decoded = { src: ImageBitmap | HTMLImageElement; preFlipped: boolean };
 
@@ -123,9 +124,9 @@ export function createGlobeTiles(o: GlobeTilesOptions) {
     const mat = new MeshPhongMaterial({ map: tex, specular: 0x333333, shininess: 15 });
     const mesh = new Mesh(patch(level, c, r), mat);
     mesh.renderOrder = 0.5;
-    for (let i = 0; i < 8 && o.gl.getError() !== o.gl.NO_ERROR; i++) continue;
-    o.renderer.initTexture(tex);
-    if (o.gl.getError() === o.gl.OUT_OF_MEMORY) {
+    // Checked for running out of GPU memory once the upload has finished on the GPU (a fence), not with a getError()
+    // straight after it, which would hold up the page until then.
+    if (!(await uploadChecked(o.gl, () => o.renderer.initTexture(tex)))) {
       tex.dispose();
       mat.dispose();
       mesh.geometry.dispose();
