@@ -81,8 +81,11 @@ export function enterEditor(part: string, back: () => unknown): EditorAddress {
  * editor without picking it) and the keyboard goes to its row.
  */
 export function focusMapRow(id: string): void {
-  if (location.hash === routeHash("regions", id)) pickRef(id);
+  const here = (): boolean => location.hash === routeHash("regions", id);
+  if (here()) pickRef(id);
   window.setTimeout(() => {
+    // Closing by history.back() changes the address only now.
+    if (here() && !document.querySelector(`#r-inspector [data-region="${CSS.escape(id)}"]`)) pickRef(id);
     const row = document.querySelector<HTMLElement>(`#tab-regions [data-region="${CSS.escape(id)}"]`);
     if (!row || document.querySelector("dialog[open]")) return;
     const target = row.matches("button, a[href], [tabindex]") ? row : row.querySelector<HTMLElement>("button, a[href], [tabindex]:not([tabindex='-1'])");
