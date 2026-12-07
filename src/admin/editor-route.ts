@@ -62,7 +62,10 @@ export function enterEditor(part: string, back: () => unknown): EditorAddress {
       if (handed) return;
       if (open === st) open = null;
       if (location.hash !== st.hash) return;
-      const to = st.wanted ?? dest;
+      // A map with no file of its own (a linked map, maps edited together, a never-saved map) goes back to the Maps
+      // address it came from, so the map that was picked there stays picked.
+      const fromList = st.origin !== null && /^#regions(\/[^/]+)?$/.test(st.origin) ? st.origin : null;
+      const to = st.wanted ?? (dest === "#regions" && fromList ? fromList : dest);
       // Back to the entry the editor came from, so the history doesn't grow by one entry per edit.
       if (st.origin !== null && st.origin === to) history.back();
       else navigate(to, { replace: true });
