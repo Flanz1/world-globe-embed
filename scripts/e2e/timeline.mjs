@@ -201,7 +201,8 @@ await step(E, "a map with eras swaps its outline", async () => {
   await s.ctx.close();
   const g = await embed("region=kingdom&view=globe");
   await setYear(g.page, 1400);
-  check(E, "[globe] the slider swaps eras without errors", (await readout(g.page)) === "1400 AR" && g.errors.length === 0, g.errors.join(" | "));
+  const globeFetched = g.requests.filter((u) => u.endsWith("/regions/kingdom-1300.json")).length;
+  check(E, "[globe] the slider swaps eras (fetching the later era once) without errors", (await readout(g.page)) === "1400 AR" && globeFetched === 1 && g.errors.length === 0, `kingdom-1300 fetched ${globeFetched}× ${g.errors.join(" | ")}`);
   await g.page.screenshot({ path: path.join(OUT, "eras-globe-1400-900-dark.png") });
   await g.ctx.close();
 });

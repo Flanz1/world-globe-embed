@@ -596,12 +596,23 @@ export function buildLandMask(rgb: Uint8Array, w: number, h: number, ch: number,
   const seaLike = (i: number) => (st[i] & SEA_COLOUR) !== 0;
   const cap = Math.ceil(Math.max(riverR, inlandR)) + 2;
   const d2 = distance2(seaLike, w, h, cap);
-  // The ocean: the eroded sea around the point farthest from any shore.
-  let seed = 0;
-  for (let i = 1; i < n; i++) if (d2[i] > d2[seed]) seed = i;
+  // The ocean: the biggest stretch of eroded sea. (Not just the point farthest from any shore: distances stop at the cap,
+  // so any lake as wide as the cap ties, and the first in raster order, often a northern lake, would win and invert the mask.)
   const stack = new Stack();
   const r2 = riverR * riverR;
   const deep = (i: number) => d2[i] > r2;
+  let seed = 0;
+  let biggest = 0;
+  for (let i = 0; i < n; i++) {
+    if (st[i] & SEEN || !deep(i)) continue;
+    let size = 0;
+    flood(st, w, h, i, SEEN, deep, stack, () => size++);
+    if (size > biggest) {
+      biggest = size;
+      seed = i;
+    }
+  }
+  for (let i = 0; i < n; i++) st[i] &= ~SEEN;
   flood(st, w, h, seed, CORE, deep, stack);
   let inlandSeas = 0;
   if (opts.inlandSeas !== false) {

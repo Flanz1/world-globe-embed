@@ -483,7 +483,8 @@ function wireUpload(): void {
         return sha;
       } catch (e) {
         bar.hidden = true;
-        info.textContent = "";
+        // In the dialog too: the status line it also goes to is under the modal dialog, out of sight.
+        fieldError("#upload-info", (e as Error).message);
         throw e;
       }
     });

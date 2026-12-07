@@ -323,7 +323,8 @@ export async function start(ctx: StartContext): Promise<void> {
   const FLAT_LINE_PX = 1.2;
   let drawnLineW = 0;
   function overlayLineWidth(W: number): number {
-    const fCss = stage.clientHeight / 2 / Math.tan((camera.fov * DEG) / 2);
+    // At least one pixel tall: a hidden (0-height) embed would make the width Infinity.
+    const fCss = Math.max(1, stage.clientHeight) / 2 / Math.tan((camera.fov * DEG) / 2);
     const screenPxPerRad = fCss / Math.max(0.05, view.distance - 1);
     // Never below one texel: a thinner stroke fades out instead of getting thinner once the texture is magnified.
     return Math.max(1, (FLAT_LINE_PX * (W / (2 * Math.PI))) / screenPxPerRad);
@@ -582,11 +583,12 @@ export async function start(ctx: StartContext): Promise<void> {
     pinLayer = l;
     invalidate();
   });
-  // The admin preview gets its pins from the admin page.
-  watchPreviewPins(stage, canvas, (l) => {
-    pinLayer = l;
-    invalidate();
-  }, zoomToPins, (id) => visible.hidden.has(id));
+  // The admin preview gets its pins from the admin page (only there: a published embed has no one to ask).
+  if (cfg.slug === "preview")
+    watchPreviewPins(stage, canvas, (l) => {
+      pinLayer = l;
+      invalidate();
+    }, zoomToPins, (id) => visible.hidden.has(id));
 
   /* ── View state ── */
   const view = { yaw: 0, pitch: 0, distance: BASE_DISTANCE };
@@ -1010,6 +1012,7 @@ export async function start(ctx: StartContext): Promise<void> {
       if (failedTiers.has(pick.w)) {
         texLimit = Math.min(texLimit, pick.w - 1); // failed twice: cap below this size; keep the current texture
         root.dataset.state = "hires";
+        void upgradeTexture(); // a smaller tier between the current texture and the cap, if the view wants one
       } else {
         failedTiers.add(pick.w); // a transient failure (network, memory under load) gets one retry
         setTimeout(() => void upgradeTexture(), 1500);

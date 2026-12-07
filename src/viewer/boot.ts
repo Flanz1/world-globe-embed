@@ -28,6 +28,8 @@ const $ = (id: string) => document.getElementById(id)!;
   const fromUrl = themeParams(location.search);
   // ?theme=dark|light pins the mode; otherwise follow the reader's setting until the page says otherwise.
   root.dataset.wgeTheme = fromUrl.theme ?? "auto";
+  // ?theme=auto (or page/system) leaves the mode to the page, like no ?theme= at all.
+  const pinned = fromUrl.theme === "dark" || fromUrl.theme === "light";
   const paint = (c: ThemeColours) => {
     for (const [k, v] of Object.entries(themeVars(c))) root.style.setProperty(k, v);
   };
@@ -39,9 +41,9 @@ const $ = (id: string) => document.getElementById(id)!;
       if (e.source !== window.parent) return;
       const m = parseThemeMessage(e.data);
       if (!m) return;
-      if (m.theme && !fromUrl.theme) root.dataset.wgeTheme = m.theme;
+      if (m.theme && !pinned) root.dataset.wgeTheme = m.theme;
       // With the mode pinned by the URL, the page's panel and text colours (made for its own mode) would clash: take only its accent.
-      const page: ThemeColours = fromUrl.theme ? { accent: m.colours.accent } : m.colours;
+      const page: ThemeColours = pinned ? { accent: m.colours.accent } : m.colours;
       const c: ThemeColours = { ...page, ...fromUrl.colours };
       // Drop colours the page no longer sends (e.g. after it switched theme).
       for (const k of ["--wge-bg", "--wge-on", "--wge-accent", "--wge-on-accent"]) root.style.removeProperty(k);
@@ -223,6 +225,11 @@ if (regionId !== null) {
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null);
           files.set(id, f);
+          // A failed fetch isn't kept, so the next era swap tries again.
+          const mine = f;
+          void f.then((j) => {
+            if (j === null && files.get(id) === mine) files.delete(id);
+          });
         }
         return f.then((j) => {
           const r = parseRegionData(j);
@@ -251,7 +258,13 @@ if (regionId !== null) {
           shown: regionId,
           load(id) {
             let b = bundles.get(id);
-            if (!b) bundles.set(id, (b = bundle(id)));
+            if (!b) {
+              const mine = (b = bundle(id));
+              bundles.set(id, mine);
+              void mine.then((r) => {
+                if (!r && bundles.get(id) === mine) bundles.delete(id);
+              });
+            }
             return b;
           },
           show(id, r) {

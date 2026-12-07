@@ -32,22 +32,23 @@ export interface Waiting {
   saves: number;
   regions: Set<string>;
   pins: Set<string>;
+  routes: Set<string>;
   /** Ids of maps whose file changed (the slots that show them are waiting too). */
   maps: Set<string>;
   /** content/slots.json changed (which slot is worked out from its contents, see changedSlots). */
   slotsFile: boolean;
 }
 
-const FILE = /^content\/(regions|pins|maps)\/([a-z0-9][a-z0-9-]*)\.json$/;
+const FILE = /^content\/(regions|pins|routes|maps)\/([a-z0-9][a-z0-9-]*)\.json$/;
 
 export function waitingFrom(saves: readonly HistoryEntry[]): Waiting {
-  const w: Waiting = { saves: saves.length, regions: new Set(), pins: new Set(), maps: new Set(), slotsFile: false };
+  const w: Waiting = { saves: saves.length, regions: new Set(), pins: new Set(), routes: new Set(), maps: new Set(), slotsFile: false };
   for (const s of saves)
     for (const f of s.files ?? []) {
       if (f.path === "content/slots.json") w.slotsFile = true;
       const m = FILE.exec(f.path);
       if (!m) continue;
-      (m[1] === "regions" ? w.regions : m[1] === "pins" ? w.pins : w.maps).add(m[2]);
+      (m[1] === "regions" ? w.regions : m[1] === "pins" ? w.pins : m[1] === "routes" ? w.routes : w.maps).add(m[2]);
     }
   return w;
 }

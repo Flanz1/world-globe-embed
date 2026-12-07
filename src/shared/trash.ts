@@ -50,7 +50,8 @@ export function trashItems(entries: readonly HistoryEntry[], now: number, exists
       if (!m || seen.has(f.path)) continue;
       seen.add(f.path);
       if (f.status !== "removed" || !e.parent || !(at >= now - TRASH_DAYS * DAY) || exists(f.path)) continue;
-      if (files.some((g) => g.status !== "removed" && FILE.exec(g.path)?.[1] === m[1])) continue;
+      // A rename adds the new file; another file of the kind that was only modified in the same save doesn't make it one.
+      if (files.some((g) => (g.status === "added" || g.status === "renamed") && FILE.exec(g.path)?.[1] === m[1])) continue;
       out.push({ kind: m[1] === "pins" ? "pin" : m[1] === "routes" ? "route" : "region", id: m[2], path: f.path, sha: e.sha, parent: e.parent, deletedBy: e.author.login, deletedAt: e.date, expires: new Date(at + TRASH_DAYS * DAY).toISOString() });
     }
   }

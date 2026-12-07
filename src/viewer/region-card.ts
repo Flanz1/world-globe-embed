@@ -89,9 +89,18 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
   host.stage.append(hl, card);
   // The part the card is about, outlined on the map; redrawn whenever the view moves.
   let shown: Ring[] | null = null;
+  /** The region and part the card is about, so it closes once that is no longer drawn (switched off, another year or era). */
+  let about: { id: string; part: number } | null = null;
   let painted = false;
   const redraw = (): void => {
     if (!painted && !shown) return;
+    if (about) {
+      const reg = host.region();
+      const m = reg && (reg.members ?? [reg]).find((x) => x.id === about!.id && !x.underOf);
+      const ring = m ? polygonsOf(m.geometry)[about.part] : undefined;
+      if (!ring) return close();
+      shown = ring;
+    }
     const w = Math.max(1, host.stage.clientWidth);
     const h = Math.max(1, host.stage.clientHeight);
     const d = Math.min(window.devicePixelRatio || 1, 2);
@@ -146,6 +155,7 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     token++;
     card.hidden = true;
     shown = null;
+    about = null;
     redraw();
   };
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -202,6 +212,7 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     card.setAttribute("aria-label", `${title} facts`);
     card.hidden = false;
     shown = polygonsOf(r.geometry)[hit.part] ?? null;
+    about = shown ? { id: r.id, part: hit.part } : null;
     redraw();
     // Touch moves focus to × (after the click the browser sends next, which would otherwise take it back to the page).
     if (viaTouch) {

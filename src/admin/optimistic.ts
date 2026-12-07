@@ -101,7 +101,8 @@ export function optimistic<S>(c: OptimisticChange<S>): Promise<string | null> {
       if (prevErr) {
         hooks.setStatus(prevErr, "error");
         hooks.setCheck({ id: "save", label: "An earlier save failed, change undone", state: "error", detail: prevErr });
-      } else {
+      } else if (pending === 0) {
+        // Another change may have been queued while the reload ran: then its "saving" line stays.
         hooks.setCheck({ id: "save", label: "Last change saved", state: "ok", detail: c.label });
       }
     }

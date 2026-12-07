@@ -158,6 +158,16 @@ describe("processImage", () => {
 });
 
 describe("joinParts edge cases", () => {
+  it("rejects parts whose manifest never arrived, so they can't hold up every deploy", () => {
+    const paths = tempProject();
+    const orphan = path.join(paths.incomingDir, "lost.png.part001");
+    writeFileSync(orphan, "abc");
+    const res = joinParts(paths);
+    expect(res.joined.size).toBe(0);
+    expect(res.errors[0]).toMatch(/manifest \(lost\.png\.parts\.json\) is missing/);
+    expect(res.rejected).toEqual([orphan]);
+  });
+
   it("rejects huge part counts before allocating", () => {
     const paths = tempProject();
     const manifest = path.join(paths.incomingDir, "dos.png.parts.json");
@@ -166,6 +176,19 @@ describe("joinParts edge cases", () => {
     expect(res.joined.size).toBe(0);
     expect(res.errors[0]).toMatch(/bad part count/);
     expect(res.rejected).toEqual([manifest]);
+  });
+
+  it("rejects a manifest that isn't valid JSON, with its parts", () => {
+    const paths = tempProject();
+    const manifest = path.join(paths.incomingDir, "torn.png.parts.json");
+    const part = path.join(paths.incomingDir, "torn.png.part001");
+    writeFileSync(manifest, '{"parts": 1, "bytes"');
+    writeFileSync(part, "abc");
+    const res = joinParts(paths);
+    expect(res.joined.size).toBe(0);
+    expect(res.errors).toEqual(["torn.png.parts.json: is not valid JSON; upload the map again"]);
+    expect(res.rejected.sort()).toEqual([manifest, part].sort());
+    expect(existsSync(path.join(paths.incomingDir, "torn.png"))).toBe(false);
   });
 
   it("rejects null and array manifests cleanly", () => {

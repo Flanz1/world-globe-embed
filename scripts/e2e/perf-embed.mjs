@@ -23,7 +23,8 @@ const q = new URLSearchParams();
 if (process.env.REGION) q.set("region", process.env.REGION);
 if (process.env.VIEW) q.set("view", process.env.VIEW);
 await page.goto(`http://localhost:4999/v/inara/?${q}`);
-await page.waitForTimeout(6000);
+// Until the full-resolution map is in (or the embed gave up on WebGL), not a fixed sleep.
+await page.waitForFunction(() => ["hires", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: 60000 });
 if (process.env.REGION) await page.click("#btn-lock");
 const cv = page.locator("canvas").first();
 const b = await cv.boundingBox();

@@ -42,7 +42,9 @@ export const inspBtn = (text: string, action: string, onclick: () => void, why =
  * showing the text) it selects it for Ctrl+C, without it points at the text to select.
  */
 export function copyText(text: string, status: HTMLElement, field?: HTMLInputElement | HTMLTextAreaElement): void {
-  void navigator.clipboard.writeText(text).then(
+  // No navigator.clipboard at all outside a secure context (plain http on a LAN address): the fallback below then too.
+  const wrote = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard"));
+  void wrote.then(
     () => (status.textContent = "Copied"),
     () => {
       field?.select();
@@ -96,7 +98,7 @@ export function switchPopup(btn: HTMLElement, build: () => HTMLElement[], opts: 
   let closeFn = (): void => {};
   // Phones: a bottom sheet with a handle, a title naming what it changes and a Close button; larger screens: a small titled popup.
   const head = phone
-    ? [h("div", { className: "sw-grab", ariaHidden: "true" }), h("div", { className: "sw-sheet-head" }, h("h3", { textContent: opts.sheetTitle ?? opts.title ?? opts.label }), h("button", { type: "button", className: "ghost", textContent: "Close", onclick: () => closeFn() }))]
+    ? [h("div", { className: "sw-grab", ariaHidden: "true" }), h("div", { className: "sw-sheet-head" }, h("h3", { textContent: opts.sheetTitle ?? opts.title ?? opts.label }), h("button", { type: "button", className: "ghost", textContent: "Close", onclick: () => (closeFn(), btn.focus()) }))]
     : [opts.title ? h("div", { className: "sw-menu-title", textContent: opts.title }) : null];
   const menu = h("div", { className: "sw-menu", role: "dialog", ariaLabel: opts.label }, ...head, ...build());
   const scrim = phone ? h("div", { className: "sw-scrim" }) : null;

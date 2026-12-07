@@ -103,6 +103,7 @@ export function decodeCoast(data: ArrayBuffer | Uint8Array): CoastData | null {
       v += (b & 127) * mul;
       if (b < 128) return v;
       mul *= 128;
+      if (mul > 2 ** 42) throw new Error("coast file has a bad number");
     }
   };
   const zz = () => {
@@ -119,6 +120,8 @@ export function decodeCoast(data: ArrayBuffer | Uint8Array): CoastData | null {
   for (let l = 0; l < count; l++) {
     const n = varint();
     const closed = (varint() & 1) === 1;
+    // Each point takes at least two bytes, so a count the rest of the file can't hold is a broken file (not a huge allocation).
+    if (n > (buf.length - o) / 2) throw new Error("coast file lists more points than it holds");
     const pts = new Float64Array(n * 2);
     let x = 0;
     let y = 0;

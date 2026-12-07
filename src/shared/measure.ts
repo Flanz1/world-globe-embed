@@ -30,7 +30,8 @@ export function pathKm(points: readonly Position[], radiusKm: number): number {
 /** Fraction of the whole sphere (0–1) enclosed by a ring whose edges are great-circle arcs. The smaller side counts. */
 export function ringSphereFraction(points: readonly Position[]): number {
   if (points.length < 3) return 0;
-  const a = Math.abs(sphericalRingArea(points as Position[]));
+  // A self-crossing ring can wind more than once (|area| > 4π); taken modulo the sphere it stays in range.
+  const a = Math.abs(sphericalRingArea(points as Position[])) % (4 * Math.PI);
   return Math.min(a, 4 * Math.PI - a) / (4 * Math.PI);
 }
 

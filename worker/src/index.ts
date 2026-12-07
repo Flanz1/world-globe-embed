@@ -39,7 +39,7 @@ export class EditingRoom {
       } catch {
         return new Response("Bad op.", { status: 400 });
       }
-      if (!op || typeof op !== "object" || !["list", "post", "status", "remove"].includes(op.op)) return new Response("Bad op.", { status: 400 });
+      if (!op || typeof op !== "object" || !["list", "owners", "post", "status", "remove"].includes(op.op)) return new Response("Bad op.", { status: 400 });
       return Response.json(await this.comments.reply(op));
     }
     if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket.", { status: 426 });

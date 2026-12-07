@@ -109,7 +109,8 @@ export function topBar(o: TopBarOptions): TopBar {
   };
 
   /* Who else has it open: one round initial each. */
-  const who = h("span", { className: "ed-who", hidden: true });
+  // An image of initials, named by the note (a plain span can't carry a name).
+  const who = h("span", { className: "ed-who", role: "img", hidden: true });
   const setOthers = (names: string[], note: string): void => {
     who.hidden = !names.length;
     who.title = note;

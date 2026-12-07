@@ -269,6 +269,6 @@ export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: str
     frame,
     h("p", { className: "muted small", textContent: `Exactly what the embed shows on ${slotTitle}: it starts locked; press the padlock to move it.` }),
   );
-  m.foot.append(h("button", { type: "button", textContent: "Embed code…", onclick: () => openEmbedDialog({ region: { ...region, name: region.id, hasLegend: region.legend.length > 0, hasParts }, slot: region.slot, slotTitle }) }));
+  m.foot.append(h("button", { type: "button", textContent: "Embed code…", onclick: () => openEmbedDialog({ region: { ...region, name: region.name.trim() || region.id, hasLegend: region.legend.length > 0, hasParts }, slot: region.slot, slotTitle }) }));
   load();
 }

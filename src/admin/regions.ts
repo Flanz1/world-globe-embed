@@ -100,13 +100,18 @@ const parseRegion = (text: string): Parsed<RegionFeature> => {
   return { feature, problem: checkGeometry(feature.geometry)[0] };
 };
 
+/** Bumped by every loadRegions: an older load that finishes after a newer one has started is dropped. */
+let loadSeq = 0;
+
 export async function loadRegions(): Promise<void> {
+  const mine = ++loadSeq;
   const gh = deps.gh();
   // One listing request per folder level, however many regions there are (the contents API stops at 1,000).
   // Categories are optional: if the file can't be read, regions just show uncategorized. Read alongside the regions.
   const categoriesDone = loadCategories().catch(() => {});
   const files = (await gh.listTree("content/regions")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
   const loaded: RegionEntry[] = await loadParsed(gh, files, parsed, parseRegion, "This file isn't a valid map (broken JSON or wrong shape).");
+  if (mine !== loadSeq) return;
   // Linked combined regions show their linked regions as they are now (the file holds a snapshot from its last save).
   const byId = new Map(loaded.map((e) => [e.id, e]));
   for (const e of loaded) {
@@ -128,7 +133,7 @@ export async function loadRegions(): Promise<void> {
   void loadComments();
   await categoriesDone;
   // A change is still being saved: this read may predate it. The save reloads when it's done.
-  if (hasPendingSaves()) return;
+  if (hasPendingSaves() || mine !== loadSeq) return;
   loadedOnce = true;
   renderRegions();
   // An address that names a map (#regions/<id>) picks it now that it's loaded.
@@ -315,7 +320,7 @@ function card(e: RegionEntry): HTMLElement {
       renamedNotes.has(e.id) ? h("div", { className: "small warn", role: "status", ariaLive: "polite", dataset: { renamed: e.id }, textContent: renamedNotes.get(e.id) }) : null,
       !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small r-comments", textContent: `${openCountFor(e.id)} comment${openCountFor(e.id) > 1 ? "s" : ""}`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
     ),
-    linked ? null : recentSaves(deps.gh(), e.path, e.sha, () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act })),
+    linked ? null : recentSaves(deps.gh(), e.path, e.sha, () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act, mapName: (id) => regionDisplayName(id) ?? undefined })),
   );
 }
 
@@ -353,7 +358,7 @@ function regionMore(e: RegionEntry, f: RegionFeature, map: MapMeta | undefined, 
     item("Rename…", () => renameRegion(e), canEdit(f) ? "" : noEdit, "Change the name shown for this map. The id and embed links stay the same"),
     item("Change id…", () => changeId(e), linkedNoRename(e, f), "Change the id that embed links use"),
     item("Duplicate", () => duplicate(e), noCreate),
-    item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act }), linked ? "A linked map has no history of its own: open the maps it combines." : ""),
+    item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act, mapName: (id) => regionDisplayName(id) ?? undefined }), linked ? "A linked map has no history of its own: open the maps it combines." : ""),
     canTransfer() ? item("Transfer", () => transfer(e, f), "") : null,
     item("Delete", () => del(e), noDelete, "Shortcut: the Delete key", true),
   ], { data: { region: e.id } });
@@ -1414,7 +1419,11 @@ function changeId(e: RegionEntry): void {
       keepPicked.add(id);
       renamedNotes.set(id, `Renamed from ${oldId}: update embeds that use the old id (v/${f.properties.slot}/?region=${oldId}).`);
       // The inspector follows the region to its new id.
-      if (picked?.kind === "region" && picked.id === oldId) picked = { kind: "region", id };
+      if (picked?.kind === "region" && picked.id === oldId) {
+        picked = { kind: "region", id };
+        // And so does the address (#regions/<id>), or a reload or Back would look for the old id.
+        pickedChanged(id);
+      }
       return last;
     });
   });
@@ -1650,7 +1659,9 @@ function editLinked(e: RegionEntry): void {
  * Shown to the owner and admins only; the admin API refuses anyone else. Only createdBy changes.
  */
 async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> {
-  const people = new Map<number, Account>([[OWNER_ID, { id: OWNER_ID, login: currentUser()?.id === OWNER_ID ? currentUser()!.login : "the owner" }]]);
+  // Until the owner's login turns up below, "the owner" is only a label: it isn't a valid login to write.
+  const unnamed: Account = { id: OWNER_ID, login: "the owner" };
+  const people = new Map<number, Account>([[OWNER_ID, currentUser()?.id === OWNER_ID ? { id: OWNER_ID, login: currentUser()!.login } : unnamed]]);
   try {
     const a = JSON.parse((await deps.gh().readFile("content/access.json")).text) as AccessFile;
     for (const u of a.users) people.set(u.id, { id: u.id, login: u.login });
@@ -1681,7 +1692,9 @@ async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> {
       deps.gh().commit(`Transfer map ${e.id} to ${to.login}`, async () => {
         const cur = await deps.gh().readFile(e.path);
         const r = JSON.parse(cur.text) as RegionFeature;
-        r.properties.createdBy = to;
+        // A map with no createdBy belongs to the owner (regionOwner), so that's how it's handed to an owner whose login isn't known.
+        if (to === unnamed) delete r.properties.createdBy;
+        else r.properties.createdBy = to;
         r.properties.updatedBy = account();
         r.properties.updated = stamp();
         return [{ path: e.path, content: serialize(r) }];
@@ -1793,6 +1806,8 @@ const clearSelection = (): void => {
   sel.setMode(false);
   renderRegions();
 };
+/** Leaving the Maps tab lets the ticks go: the selection bar sits on the page itself and would stay over the other tabs. */
+export const dropSelection = (): void => void (sel.on && clearSelection());
 /** The ids of the maps on screen, top to bottom, in the view that is showing (for "select all shown" and shift+click ranges). */
 const domOrder = (): string[] => screenOrder(() => document, viewMode() === "grid" ? "#r-grid .r-tile[data-region]:not(.broken)" : "#r-tree .rrow[data-region]:not(.broken)", "region")();
 const byIds = (ids: string[]): RegionEntry[] => entriesFor(ids, (id) => entries.find((x) => x.id === id));
@@ -2013,7 +2028,11 @@ export function initRegions(d: RegionsDeps): void {
     if ((ev.target as HTMLElement | null)?.closest?.("input, select, textarea")) return;
     pick(null);
   });
-  initSuggestions({ gh: d.gh, review: (s) => void reviewSuggestion(s).catch((e: Error) => alertBox("Couldn't open the suggestion", e.message)) });
+  initSuggestions({
+    gh: d.gh,
+    review: (s) => void reviewSuggestion(s).catch((e: Error) => alertBox("Couldn't open the suggestion", e.message)),
+    changed: () => void (hasPendingSaves() || renderRegions()),
+  });
   ui.search().addEventListener("input", renderRegions);
   ui.slot().addEventListener("change", renderRegions);
   ui.sort().addEventListener("change", renderRegions);

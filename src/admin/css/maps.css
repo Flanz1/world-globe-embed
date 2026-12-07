@@ -101,7 +101,7 @@ button.rfolder-pick:focus-visible, button.rrow-pick:focus-visible { outline-offs
 
 /* What needs a look: Health (problems in the error colour, notices in the warning colour), suggestions, comments. Words, not colour alone. */
 .badge.rlook { white-space: nowrap; }
-.badge.rlook[data-look="health"] { color: var(--app-warn); border-color: currentColor; }
+/* Health badges take .badge.error or .badge.warn (base.css) as they are: no colour of their own here, or problems turn amber. */
 .badge.rlook[data-look="suggestions"] { color: var(--app-on-warn-container); background: var(--app-warn-container); border-color: transparent; }
 .picked .badge.rlook { color: inherit; }
 

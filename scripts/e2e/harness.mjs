@@ -68,17 +68,24 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 /** Serves the built site in `dist` (no caching) on localhost:port; close() it when done. */
 export function serveDir(dist, port) {
   return createServer(async (req, res) => {
-    let p = path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
-    if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-    if (!p.startsWith(dist) || !existsSync(p)) return res.writeHead(404).end();
-    res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-    res.end(await readFile(p));
+    try {
+      let p = path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
+      if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
+      if (!p.startsWith(dist) || !existsSync(p)) return res.writeHead(404).end();
+      const body = await readFile(p);
+      res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
+      res.end(body);
+    } catch (e) {
+      // A malformed URL or a file that vanished mid-read: answer instead of leaving an unhandled rejection and a hung request.
+      if (!res.headersSent) res.writeHead(e instanceof URIError ? 400 : 500);
+      res.end();
+    }
   }).listen(port, "localhost");
 }
 
 /** Headless Chromium with software GL (the embeds need WebGL). `gl: false` for suites that only drive the admin page. */
 export function launchBrowser({ gl = true, args = [] } = {}) {
-  return chromium.launch(gl ? { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", ...args] } : undefined);
+  return chromium.launch({ args: gl ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", ...args] : args });
 }
 
 /** A closed box as a ring: west, south, east, north. */

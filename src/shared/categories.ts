@@ -103,10 +103,16 @@ export function checkCategories(c: unknown): string[] {
         }
       }
     }
+    const here = new Set<string>();
     for (const r of k.regions) {
-      if (typeof r !== "string") continue;
+      if (typeof r !== "string") {
+        errs.push(`${where}.regions: "${String(r)}" isn't a map id.`);
+        continue;
+      }
       const at = home.get(r);
-      if (at !== undefined && at !== k.id) errs.push(`The map "${r}" is in two categories ("${at}" and "${k.id}").`);
+      if (here.has(r)) errs.push(`${where}.regions: "${r}" is listed twice.`);
+      else if (at !== undefined) errs.push(`The map "${r}" is in two categories ("${at}" and "${k.id}").`);
+      here.add(r);
       home.set(r, k.id);
     }
   }
@@ -290,6 +296,9 @@ export function moveCategory(c: CategoriesFile, id: string, parent: string | nul
   file.categories = file.categories.filter((x) => x !== k);
   if (parent === null) delete k.parent;
   else k.parent = parent;
+  // A folder of the same name already there: this one gets a "(2)" name, as when a delete promotes folders.
+  const taken = new Set(childrenOf(file, parent).map((x) => cleanName(x.name).toLowerCase()));
+  if (taken.has(cleanName(k.name).toLowerCase())) k.name = uniqueSiblingName(k.name, taken);
   // Land after its new siblings (and what's inside them).
   const sibs = childrenOf(file, parent).map((x) => x.id);
   const last = sibs.length ? Math.max(...sibs.flatMap((s) => [...withDescendants(file, s)].map((d) => file.categories.findIndex((x) => x.id === d)))) : parent === null ? file.categories.length - 1 : file.categories.findIndex((x) => x.id === parent);
@@ -341,13 +350,14 @@ export function removeCategory(c: CategoriesFile, id: string): CategoriesFile {
 export function assignRegions(c: CategoriesFile, regionIds: readonly string[], categoryId: string | null): CategoriesFile {
   const file = copy(c);
   const set = new Set(regionIds);
+  const into = file.categories.find((k) => k.id === categoryId);
+  // Regions already in the target folder stay where they are (so they keep their pins).
   for (const k of file.categories) {
+    if (k === into) continue;
     k.regions = k.regions.filter((r) => !set.has(r));
     tidyPins(k);
   }
-  const into = file.categories.find((k) => k.id === categoryId);
-  if (into) into.regions.push(...regionIds.filter((r, i) => regionIds.indexOf(r) === i).sort());
-  if (into) into.regions.sort();
+  if (into) into.regions = [...new Set([...into.regions, ...regionIds])].sort();
   return file;
 }
 

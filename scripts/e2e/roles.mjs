@@ -752,7 +752,6 @@ await step(G, "a contributor suggests a change; the owner reviews, accepts and d
   await waitFor(owner.page, async () => (await sugCount(owner.page, "review")) === 0);
   check(G, "…and the suggestion leaves the owner's list", (await sugCount(owner.page, "review")) === 0);
   await owner.page.click("dialog.editor .pv-head button.ghost");
-  await waitFor(ann.page, async () => true);
   await ann.page.reload();
   await ann.page.waitForSelector("#regions .rrow", { timeout: 15000 });
   await waitFor(ann.page, async () => /accepted by Flanz1/.test((await ann.page.textContent("#suggestions")) ?? ""));

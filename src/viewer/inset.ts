@@ -104,6 +104,8 @@ export function setupInset(host: InsetHost): Inset | null {
   let size = 0;
   let dpr = 1;
   let shown = false;
+  /** The size the room made for it (--wge-ins) was set for. */
+  let shownSize = 0;
   let base: HTMLCanvasElement | null = null;
   let baseKey = "";
   let followed: Position | null = null;
@@ -130,8 +132,10 @@ export function setupInset(host: InsetHost): Inset | null {
   }
 
   function setShown(on: boolean): void {
-    if (on === shown) return;
+    // Shown at a new size (a resize): the room made for it follows.
+    if (on === shown && !(on && shownSize !== size)) return;
     shown = on;
+    shownSize = size;
     el.hidden = !on;
     lastKey = "";
     // The legend column and the ruler panel make room for it.
@@ -369,7 +373,8 @@ export function setupInset(host: InsetHost): Inset | null {
       relock();
     }
   });
-  new MutationObserver(interactive).observe(canvas, { attributes: true, attributeFilter: ["data-locked"] });
+  const mo = new MutationObserver(interactive);
+  mo.observe(canvas, { attributes: true, attributeFilter: ["data-locked"] });
   interactive();
 
   /* ── Start: after the view is up, off the first-paint path ── */
@@ -381,10 +386,19 @@ export function setupInset(host: InsetHost): Inset | null {
   const stop = () => {
     gone = true;
     ro.disconnect();
+    mo.disconnect();
     setShown(false);
     el.remove();
     style.remove();
   };
+  function setShape(r: RegionData): void {
+    const layers = layersOf(r, stacked);
+    const frame = host.frame();
+    const union = { type: "MultiPolygon" as const, coordinates: layers.flatMap((l) => polygonsOf(l.geometry)) };
+    const names = (r.members && !stacked ? [r.members[r.members.length - 1]] : r.members?.filter((m) => !m.underOf) ?? [r]).map((m) => m.name).filter(Boolean).join(", ");
+    // A map with no parts (only pins) has nowhere to point at: the disc follows the view, as without a region.
+    shape = union.coordinates.length ? { layers, centre: regionFit(union, frame).centre, names } : null;
+  }
   const init = async (): Promise<void> => {
     try {
       const blob = await host.firstTexture;
@@ -404,14 +418,17 @@ export function setupInset(host: InsetHost): Inset | null {
     if (R) {
       const r = await R.data;
       if (!r) return stop(); // "Region not found": nothing to locate
-      const layers = layersOf(r, stacked);
-      const frame = host.frame();
-      const union = { type: "MultiPolygon" as const, coordinates: layers.flatMap((l) => polygonsOf(l.geometry)) };
-      const names = (r.members && !stacked ? [r.members[r.members.length - 1]] : r.members?.filter((m) => !m.underOf) ?? [r]).map((m) => m.name).filter(Boolean).join(", ");
-      // A map with no parts (only pins) has nowhere to point at: the disc follows the view, as without a region.
-      if (union.coordinates.length) shape = { layers, centre: regionFit(union, frame).centre, names };
+      setShape(r);
       regionPending = false;
       interactive();
+      // Another era (the year slider) or a live update from the admin page: outline that instead.
+      R.subscribe?.((next) => {
+        if (gone) return;
+        setShape(next);
+        interactive();
+        base = null;
+        draw(true);
+      });
     }
     layout();
     draw(true);
