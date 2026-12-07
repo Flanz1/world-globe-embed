@@ -649,7 +649,7 @@ export function openEditor(o: EditorOptions): void {
     "div",
     { className: "ed-layer-fill" },
     h("div", { className: "ed-under-fill" }, h("label", { className: "small" }, "This map's fill while a layer is on", layerFillIn, layerFillOut), layerFillAuto),
-    h("p", { className: "muted small", textContent: "Automatic: hidden under a layer that has parts, kept under a layer that only has pins or routes." }),
+    h("p", { className: "muted small", textContent: "Automatic: hidden under a layer that has parts, kept under a layer that only has pins or routes, and kept when groups are not clipped to this map." }),
   );
   /** The Legend tab's sections fold; each remembers being open or closed while the editor is open. */
   const legendOpen = new Map<string, boolean>();
