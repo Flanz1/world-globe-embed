@@ -1,2 +1,16 @@
-/* ── Sign-in and Waiting for access ── */
-#signin, #waiting { width: 100%; max-width: 960px; margin: 0 auto; }
+/* ── Sign-in and Waiting for access: one centred card, 440 px at most ── */
+.entry-card { width: 100%; max-width: 440px; margin: clamp(16px, 8vh, 72px) auto 0; padding: 24px; display: grid; gap: 12px; justify-items: start; }
+.entry-card .logo { width: 40px; height: 40px; fill: none; stroke: var(--md-sys-color-primary); stroke-width: 1.6; }
+.entry-card h2 { font-size: 20px; margin: 0; }
+.entry-card p { margin: 0; }
+.entry-card p:empty { display: none; }
+.entry-card .entry-line { color: var(--md-sys-color-on-surface-variant); }
+/* The button is the one thing to press: full width, with the setup warning and the error right under it. */
+#signin-github { width: 100%; margin-top: 4px; }
+.entry-card label.sw-row.single { width: 100%; max-width: none; }
+.how { width: 100%; border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 8px; }
+.how > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 14px; font-weight: 500; color: var(--md-sys-color-on-surface-variant); }
+.how > p { margin: 4px 0 0; }
+@media (max-width: 599px) { .entry-card { padding: 20px 16px; margin-top: 16px; } }
+/* Signed out there is no rail, so the page would land in the rail's auto-width column: span the whole shell. */
+main:has(> .entry-card:not([hidden])) { grid-column: 1 / -1; }

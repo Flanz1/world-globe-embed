@@ -29,13 +29,18 @@ function row(b: BrokenEmbed): HTMLElement {
   return h(
     "li",
     { className: "hl-row", dataset: { severity: "problem", brokenNote: b.note.path, brokenId: b.id } },
-    h("span", { className: "muted small", textContent: `Problem · ${GONE[b.kind]}` }),
-    href ? h("a", { href, target: "_blank", rel: "noopener", textContent: b.note.title, title: b.note.path }) : h("span", { textContent: b.note.title, title: b.note.path }),
-    h("span", { className: "muted" }, `embeds ${GONE[b.kind]} `, h("code", { textContent: b.id }), " which doesn't exist any more"),
+    h("span", { className: "hl-kind small", textContent: `Problem · ${GONE[b.kind]}` }),
+    h(
+      "span",
+      { className: "hl-what" },
+      href ? h("a", { href, target: "_blank", rel: "noopener", textContent: b.note.title, title: b.note.path }) : h("strong", { textContent: b.note.title, title: b.note.path }),
+      " ",
+      h("span", { className: "muted" }, `embeds ${GONE[b.kind]} `, h("code", { textContent: b.id }), " which doesn't exist any more"),
+    ),
   );
 }
 
-/** The section for the Health tab: the broken embeds, or a quiet line when there is nothing to show. */
+/** The section for the Health tab (open when fewer than ten, like the other groups): the broken embeds, or a quiet line when there is nothing to show. */
 export function brokenEmbedsSection(slots: SlotsFile): HTMLElement {
   if (!usageFile())
     return h("p", { className: "muted small", dataset: { brokenEmbeds: "unavailable" }, textContent: "Broken embeds: not checked yet. The notes are read from Obsidian when the site is built, and there is no list of them yet." });
@@ -43,7 +48,7 @@ export function brokenEmbedsSection(slots: SlotsFile): HTMLElement {
   if (!broken.length) return h("p", { className: "muted small", dataset: { brokenEmbeds: "none" }, textContent: `✓ No broken embeds in the published notes · ${usageAge()}.` });
   return h(
     "details",
-    { className: "hl-group", open: true, dataset: { check: "broken-embeds", brokenEmbeds: String(broken.length) } },
+    { className: "hl-group", open: broken.length < 10, dataset: { check: "broken-embeds", brokenEmbeds: String(broken.length) } },
     h("summary", {}, "Broken embeds", h("span", { className: "badge", textContent: String(broken.length) })),
     h("p", { className: "muted small", textContent: `${plural(broken.length, "embed")} in published notes ${broken.length === 1 ? "points" : "point"} at something that was deleted or renamed, so readers see a broken embed. ${usageAge()}.` }),
     h("ul", { className: "hl-list" }, ...broken.map(row)),

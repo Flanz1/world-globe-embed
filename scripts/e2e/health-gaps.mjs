@@ -1,8 +1,8 @@
 // e2e-suite: roots=ADMIN,EDITOR,WORKER,src/shared/health.ts,src/shared/gaps.ts weight=3
 /**
  * Browser checks for the Health tab's gaps and slivers (src/shared/gaps.ts) and the jump into the region editor:
- * a thin strip between two regions and a thin overlap of two others are listed (closed, with a count), each region id
- * and Open in editor open the editor centred and zoomed on the spot with a marker and a bar, Snap to neighbour closes
+ * a thin strip between two regions and a thin overlap of two others are listed (open, with a count; each row names
+ * both maps), and Fix in editor opens the editor centred and zoomed on the spot with a marker and a bar, Snap to neighbour closes
  * the gap as one undo step, a save makes the spot disappear from the tab, a region with lots of vertices is checked
  * after the tab is drawn, and nothing scrolls sideways at 375 px. E2E_SHOTS=1 saves screenshots (375/768/1440,
  * light and dark) to .e2e/health-gaps.
@@ -82,7 +82,8 @@ await step(T, "a gap and a sliver are listed, after the tab is drawn", async () 
   const sliver = page.locator('details[data-check="sliver"]');
   check(T, "a Gaps group lists the strip between Gap West and Gap East", (await gap.count()) === 1 && (await gap.textContent()).includes("gap-a") && (await gap.textContent()).includes("gap-b"));
   check(T, "a Slivers group lists the overlap of Sliver West and Sliver East", (await sliver.count()) === 1 && (await sliver.textContent()).includes("sliver-c") && (await sliver.textContent()).includes("sliver-d"));
-  check(T, "they are notices, so the groups start closed", (await gap.getAttribute("open")) === null && (await sliver.getAttribute("open")) === null);
+  check(T, "they are notices and fewer than ten, so the groups start open", (await gap.getAttribute("open")) !== null && (await sliver.getAttribute("open")) !== null);
+  check(T, "each row names the maps and has one button, Fix in editor", (await gap.locator(".hl-maps").textContent()) === "Gap West, Gap East, Gap North and Gap South" && (await gap.locator(".hl-row button").count()) === 1 && (await gap.locator(".hl-row button").textContent()) === "Fix in editor", await gap.textContent());
   check(T, "the size is in km²", /about [\d.,]+ km²/.test(await gap.textContent()), await gap.textContent());
   check(T, "nothing else is reported (the dense ring and the walls are fine)", (await page.locator(".hl-spot").count()) === 2, String(await page.locator(".hl-spot").count()));
   check(T, "the tab button counts them", /notice/.test((await page.getAttribute("#tab-btn-health", "aria-label")) ?? ""), await page.getAttribute("#tab-btn-health", "aria-label"));
@@ -91,11 +92,10 @@ await step(T, "a gap and a sliver are listed, after the tab is drawn", async () 
   await ctx.close();
 });
 
-await step(T, "Open in editor centres the editor on the spot; Snap to neighbour closes the gap in one undo step; saving clears it", async () => {
+await step(T, "Fix in editor centres the editor on the spot; Snap to neighbour closes the gap in one undo step; saving clears it", async () => {
   const { ctx, page, errors } = await open("Flanz1");
   await page.goto(ADMIN + "#health");
   await searched(page);
-  await page.locator('details[data-check="gap"] summary').click();
   await shot(page, "1440-light-health");
   await page.locator('details[data-check="gap"] [data-act="open-spot"]').click();
   await page.waitForSelector("dialog.editor .ed-spot-bar", { timeout: 15000 });
@@ -134,14 +134,13 @@ await step(T, "Open in editor centres the editor on the spot; Snap to neighbour 
   await ctx.close();
 });
 
-await step(T, "a map id opens the other map at the spot", async () => {
+await step(T, "Fix in editor on a sliver opens its first map at the overlap", async () => {
   const { ctx, page } = await open("Flanz1");
   await page.goto(ADMIN + "#health");
   await searched(page);
-  await page.locator('details[data-check="sliver"] summary').click();
-  await page.locator('details[data-check="sliver"] button.link', { hasText: "sliver-d" }).click();
+  await page.locator('details[data-check="sliver"] [data-act="open-spot"]').click();
   await page.waitForSelector("dialog.editor .ed-spot-bar", { timeout: 15000 });
-  check(T, "the editor is on that map", (await editorCall(page)("id")) === "sliver-d");
+  check(T, "the editor is on the first of the two maps", (await editorCall(page)("id")) === "sliver-c");
   const view = await editorCall(page)("view");
   check(T, "centred on the overlap", Math.abs(view.cx - 110) < 0.1 && Math.abs(view.cy - -5.5) < 6, JSON.stringify(view));
   await ctx.close();
@@ -152,7 +151,6 @@ await step(T, "phone and tablet widths, light and dark", async () => {
     const c = await open("Flanz1", { width, colorScheme: scheme });
     await c.page.goto(ADMIN + "#health");
     await searched(c.page);
-    await c.page.locator('details[data-check="sliver"] summary').click();
     if (width === 375) check(T, `no sideways scrolling at 375 (${scheme})`, !(await c.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
     await shot(c.page, `${width}-${scheme}-health`);
     if (width === 375) {
