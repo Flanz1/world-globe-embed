@@ -57,7 +57,7 @@ dialog.editor .ed-view-list button.ed-hb[aria-pressed="true"] > .ed-ic { display
 dialog.editor .ed-view-list button.ed-hb[aria-pressed="true"]::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: var(--app-tick) center / 16px no-repeat; mask: var(--app-tick) center / 16px no-repeat; }
 /* The tool palette (palette.ts): a rail two columns wide. Select first on its own, then four named groups (Draw, Reshape, Tidy,
    Place) with a small text heading each. Icon over a short name; pressed = tonal fill and a bold name. All 15 fit a window
-   700 px tall; shorter ones scroll the rail. On phones and tablets it becomes group tabs over one row of tools (below). */
+   700 px tall; shorter ones scroll the rail. On phones and tablets it becomes four group buttons (a radio group) over one row of tools (below). */
 .ed-palette { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--md-sys-color-surface-container); }
 .ed-gtabs { display: none; }
 .ed-rail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; padding: 8px 6px 12px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
@@ -85,10 +85,22 @@ dialog.editor .ed-rail button[aria-disabled="true"] > * { opacity: .5; }
 .ed-hint { position: absolute; left: 50%; bottom: 12px; z-index: 2; transform: translateX(-50%); max-width: calc(100% - 2 * 200px); padding: 6px 12px; border-radius: 8px; font-size: 12px; line-height: 18px; color: #e8dcc8; background: rgba(20, 18, 14, .84); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-hint-tool { color: #fff; font-weight: 700; }
 /* A dimmed tool was chosen: its reason replaces the hint for a few seconds, wrapped (it is a sentence), with a marker on the edge. */
-.ed-hint.ed-hint-note { white-space: normal; overflow: visible; text-overflow: clip; box-shadow: inset 3px 0 0 var(--app-warn); padding-left: 14px; }
+/* The marker is the dark scheme's --app-warn as a literal: the hint's panel is dark in both themes, and the light scheme's
+   warn (#8f4d00) is too dark on it (2.8:1); this amber is well over 3:1 there. */
+.ed-hint.ed-hint-note { white-space: normal; overflow: visible; text-overflow: clip; box-shadow: inset 3px 0 0 #ffb775; padding-left: 14px; }
 .ed-hint-note .ed-hint-at { display: none; }
 .ed-hint kbd { padding: 0 4px; border: 1px solid rgba(232, 220, 200, .45); border-radius: 4px; background: transparent; color: inherit; font-size: 11px; }
 .ed-hint-at { font-variant-numeric: tabular-nums; opacity: .75; }
+/* Wide screens with a narrow map (a docked inspector at about 861–1130 px): there is no room for the hint between the minimap
+   and the zoom controls, so it moves above the minimap, along the map's left edge, and a reason wraps across the map's width.
+   A container query on the map, because the inspector's width (dragged, folded) decides the map's, not the window. */
+@media (min-width: 861px) {
+  .ed-canvas-wrap { container: ed-map / inline-size; }
+  @container ed-map (max-width: 640px) {
+    .ed-hint { left: 12px; bottom: 172px; transform: none; max-width: calc(100% - 24px); }
+    .ed-canvas-wrap:has(.ed-mini.big) .ed-hint { bottom: calc(min(340px, 60vh) + 24px); }
+  }
+}
 /* Bottom right: the zoom controls (and Undo / Redo on phones). */
 .ed-map-br { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 8px; }
 .ed-zoom, .ed-map-br > .ed-undo { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
@@ -297,15 +309,17 @@ dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
 .ed-sub { margin: 4px 0 -4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
 @media (max-width: 860px) {
   .ed-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) var(--ed-sheet, 180px); overflow: hidden; }
-  /* Tool groups, across the top of the bottom sheet above its tabs: four group tabs, then Select and the chosen group's
+  /* Tool groups, across the top of the bottom sheet above its tabs: four group buttons, then Select and the chosen group's
      tools in one row that fits the width (nothing scrolls sideways). The tools of the other groups are hidden. */
-  .ed-palette { grid-template-rows: auto auto; gap: 6px; padding: 0 8px 6px; background: transparent; }
+  /* Positioned and above the handle, whose touch area (::after) hangs 12 px below it: a tap on the top of a group button
+     chooses the group, never resizes the sheet. The handle keeps its area above. */
+  .ed-palette { position: relative; z-index: 1; grid-template-rows: auto auto; gap: 6px; padding: 0 8px 6px; background: transparent; }
   .ed-gtabs { display: flex; height: 36px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; overflow: hidden; }
   dialog.editor button.ed-gtab { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0 4px; border: 0; border-left: 1px solid var(--md-sys-color-outline); border-radius: 0; background-color: transparent; color: var(--md-sys-color-on-surface); font-size: 14px; line-height: 20px; white-space: nowrap; }
   dialog.editor button.ed-gtab:first-child { border-left: 0; }
-  dialog.editor button.ed-gtab[aria-selected="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+  dialog.editor button.ed-gtab[aria-checked="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
   /* Selected = tonal fill, a tick and a bold name, never colour alone. */
-  dialog.editor button.ed-gtab[aria-selected="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 4px -3px -2px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
+  dialog.editor button.ed-gtab[aria-checked="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 4px -3px -2px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
   dialog.editor button.ed-gtab:focus-visible { outline-offset: -3px; }
   .ed-rail { flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 2px; padding: 0; overflow: visible; }
   .ed-gh { display: none; }
@@ -471,6 +485,8 @@ dialog.help-dlg { width: min(640px, calc(100vw - 32px)); }
   .ed-map-br { bottom: 38px; gap: 6px; }
   .ed-mini { bottom: 38px; }
   .ed-hint { left: 0; right: 0; bottom: 0; transform: none; max-width: none; border-radius: 0; padding: 4px 10px; }
+  /* A reason floats over the map (see above), so it keeps its rounded corners. */
+  .ed-hint.ed-hint-note { border-radius: 8px; }
   .ed-zoom-pct { display: none; }
   .ed-map-tl { max-width: calc(100% - 72px); }
   .ed-ov-panel { right: 8px; width: calc(100% - 16px); }
