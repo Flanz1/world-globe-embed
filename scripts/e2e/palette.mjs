@@ -228,7 +228,10 @@ await step(D, "a new map: what needs a part or a saved map is dimmed and says wh
   await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5);
   await settle(page, 200);
   // The new part comes up locked: unlock it from the Parts list's dock, then click it again so the focus is on the map.
-  if (await page.evaluate(() => document.querySelector("dialog.editor").wgeEditor.state().locked?.[0] === true)) await partAct(page, 0, "part-lock");
+  if (await page.evaluate(() => document.querySelector("dialog.editor").wgeEditor.state().locked?.[0] === true)) {
+    await page.getByRole("tab", { name: "Parts", exact: true }).click();
+    await partAct(page, 0, "part-lock");
+  }
   await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5);
   await settle(page, 200);
   const still = await parts(page);
