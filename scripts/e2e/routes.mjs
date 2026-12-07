@@ -192,9 +192,16 @@ for (const view of ["flat", "globe"]) {
       check(E, `${view}: clicking a route opens its card`, ((await card.textContent()) ?? "").includes(clicked.properties.name));
       check(E, `${view}: …and not the map card under it`, (await page.locator(".wfact:not([hidden])").count()) === 0);
     }
-    if (clicked?.properties.link) check(E, `${view}: the note link is https and opens in a new tab`, (await card.locator("a").getAttribute("href")) === NOTE && (await card.locator("a").getAttribute("target")) === "_blank");
     await page.screenshot({ path: path.join(OUT, `embed-${view}-card.png`) });
     if (await card.isVisible()) await card.locator(".x").click();
+    // The note link, on the one seeded route that has it (the King's Road), whichever handle the click above found.
+    // Its handle's own click (what Enter does) opens the card, even when the globe has turned the handle out of view.
+    await card.waitFor({ state: "hidden", timeout: 5000 });
+    await page.locator('.wrt-btn[data-route="kings-road"]').evaluate((b) => b.click());
+    await card.waitFor({ state: "visible", timeout: 5000 });
+    const link = card.locator("a");
+    check(E, `${view}: the note link is https and opens in a new tab`, ((await card.textContent()) ?? "").includes("The King's Road") && (await link.count()) === 1 && (await link.getAttribute("href")) === NOTE && (await link.getAttribute("target")) === "_blank", `${await link.count()} link(s): ${await link.first().getAttribute("href", { timeout: 1000 }).catch(() => "none")}`);
+    await card.locator(".x").click();
 
     // The legend's kind switches.
     const chip = page.locator('.wrl-chip[data-kind="sea"]');

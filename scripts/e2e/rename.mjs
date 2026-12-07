@@ -19,7 +19,7 @@ import { makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { port } from "./ports.mjs";
 import { pickRegion } from "./regions-ui.mjs";
-import { useAdminApi } from "./admin-api.mjs";
+import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/rename");
@@ -129,7 +129,35 @@ try {
   const ann = await adminPage("carto-ann");
   await pickRegion(ann.page, "small-ring");
   await ann.page.click(`#regions .rcard[data-region="small-ring"] [data-action="more"]`);
-  check("a contributor can't change someone else's map", await ann.page.locator(`.rmenu[data-region="small-ring"] button:has-text("Rename")`).isDisabled());
+  const changeIdBtn = ann.page.locator(`.rmenu[data-region="small-ring"] button:has-text("Change id")`);
+  check("a contributor can't change the id of someone else's map", (await changeIdBtn.count()) === 1 && (await changeIdBtn.isDisabled()), `${await changeIdBtn.count()} button(s)`);
+  check("…nor rename it", await ann.page.locator(`.rmenu[data-region="small-ring"] button:has-text("Rename")`).isDisabled());
+  // Straight to the admin API, as a curious contributor might: the same move Change id makes (old file out, new in).
+  const headBefore = mock.refs.get(BRANCH);
+  const tried = await ann.page.evaluate(
+    async ({ api, repo, branch, from, to, content }) => {
+      const t = sessionStorage.getItem("wge-admin-session");
+      const go = async (method, p, body) => {
+        const r = await fetch(`${api}/gh/repos/${repo}${p}`, { method, headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+        const b = await r.json().catch(() => ({}));
+        if (r.status >= 300) throw { status: r.status, message: b.message };
+        return b;
+      };
+      try {
+        const head = (await go("GET", `/git/ref/heads/${branch}`)).object.sha;
+        const tree = (await go("GET", `/git/commits/${head}`)).tree.sha;
+        const blob = (await go("POST", "/git/blobs", { content: btoa(unescape(encodeURIComponent(content))), encoding: "base64" })).sha;
+        const t2 = (await go("POST", "/git/trees", { base_tree: tree, tree: [{ path: from, mode: "100644", type: "blob", sha: null }, { path: to, mode: "100644", type: "blob", sha: blob }] })).sha;
+        const c = (await go("POST", "/git/commits", { message: "forced rename", tree: t2, parents: [head] })).sha;
+        await go("PATCH", `/git/refs/heads/${branch}`, { sha: c, force: false });
+        return { status: 200 };
+      } catch (e) {
+        return e.status ? e : { status: 0, message: String(e) };
+      }
+    },
+    { api: ADMIN_API, repo: mock.repo, branch: BRANCH, from: "content/regions/small-ring.json", to: "content/regions/ann-ring.json", content: JSON.stringify({ ...moved, id: "ann-ring" }) },
+  );
+  check("…and the admin API refuses the move", tried.status === 403 && mock.refs.get(BRANCH) === headBefore && !!onBranch("content/regions/small-ring.json") && !onBranch("content/regions/ann-ring.json"), `${tried.status} ${tried.message ?? ""}`);
   await ann.ctx.close();
   check("no errors in the admin page", owner.errors.length === 0, owner.errors.join(" | "));
   await owner.ctx.close();

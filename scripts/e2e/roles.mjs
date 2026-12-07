@@ -722,9 +722,14 @@ await step(G, "a contributor suggests a change; the owner reviews, accepts and d
 
   // Someone who may not edit provinces sees nothing; the owner sees it with Review and Decline.
   const simon = await open("LoopSimon");
+  // The list loads the suggestions after the map rows (regions.ts doesn't wait for them): wait for that answer, and the
+  // panel drawn from it, before looking, or the check passes before anything could show.
+  const proposals = simon.page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/proposals", { timeout: 15000 }).catch(() => null);
   await simon.page.goto(`${ADMIN}#regions`);
   await simon.page.waitForSelector("#regions .rrow", { timeout: 15000 });
-  check(G, "a person who can't edit that map doesn't see the suggestion", (await sugCount(simon.page, "review")) === 0 && (await sugCount(simon.page, "mine")) === 0);
+  const answer = await proposals;
+  await simon.page.waitForTimeout(300);
+  check(G, "a person who can't edit that map doesn't see the suggestion", answer?.status() === 200 && (await sugCount(simon.page, "review")) === 0 && (await sugCount(simon.page, "mine")) === 0, `proposals ${answer?.status() ?? "never answered"}`);
   await simon.ctx.close();
 
   const owner = await open("Flanz1");

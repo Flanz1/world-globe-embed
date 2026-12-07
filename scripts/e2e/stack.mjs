@@ -59,10 +59,13 @@ try {
     await page.waitForSelector(".rlayers label", { timeout: 15000 });
     check(`[${view}] toggles use the names set in the editor`, JSON.stringify(await names(page)) === JSON.stringify(["Magenta layer", "Yellow layer"]), (await names(page)).join(" | "));
     check(`[${view}] starts as set (on, off)`, JSON.stringify(await checked(page)) === JSON.stringify([true, false]));
-    const before = await page.locator("#globe, canvas").first().screenshot();
+    // The map alone: the legend, the toggles and the other HTML on top of the canvas are masked out, so a ticked
+    // checkbox can't pass for a redraw.
+    const mapShot = () => page.locator("#globe, canvas").first().screenshot({ mask: [page.locator(".rstack, .rlayers, #ui, .rlabel, .wge-inset, .wpin")], maskColor: "#000000" });
+    const before = await mapShot();
     await page.locator(".rlayers label", { hasText: "Yellow layer" }).locator("input").check();
     await page.waitForTimeout(500);
-    check(`[${view}] toggling a layer on redraws`, !before.equals(await page.locator("#globe, canvas").first().screenshot()));
+    check(`[${view}] toggling a layer on redraws`, !before.equals(await mapShot()));
     await page.screenshot({ path: path.join(OUT, `underlay-${view}.png`) });
     check(`[${view}] the map itself has no toggle`, !(await names(page)).includes("Provinces"));
     await page.locator(".rlayers label", { hasText: "Magenta layer" }).locator("input").uncheck();
@@ -86,9 +89,12 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(OUT, "embed-groups-375.png") });
   await page.setViewportSize({ width: 900, height: 520 });
+  const keys = page.locator(".rgroup-keys");
+  check("the group lists its colour keys while on", keysOn.length > 0 && (await keys.count()) === 1 && (await keys.isVisible()), keysOn.join("|"));
   await page.locator(".rgroup input").uncheck();
-  check("switching the group off folds its colour keys", await page.locator(".rgroup-keys").evaluate((e) => !e || e.hidden).catch(() => true), keysOn.join("|"));
+  check("switching the group off folds its colour keys", (await keys.count()) === 1 && (await keys.evaluate((e) => e.hidden, null, { timeout: 2000 })), keysOn.join("|"));
   await page.locator(".rgroup input").check();
+  check("…and switching it on shows them again", await keys.isVisible());
   await page.goto(`${SITE}/v/${SLOT.slug}/?region=provinces&view=flat&under=0`);
   await ready(page);
   await page.waitForTimeout(500);

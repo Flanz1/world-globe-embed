@@ -313,23 +313,46 @@ await step(L, "the ruler panel moves below it", async () => {
   await page.screenshot({ path: path.join(OUT, "ruler-open.png") });
   await page.locator("#btn-ruler").click();
   await page.waitForTimeout(200);
-  check(L, "closed again: the panel's own place", true);
+  check(L, "closed again: the panel is gone, the inset stays", (await page.locator(".rl").isHidden()) && (await shown(page)) && (await overlaps(page)).length === 0, (await overlaps(page)).join());
   await ctx.close();
 });
 
 await step(L, "map labels keep clear of it", async () => {
-  // A label placed under the inset slides away (the legend's rule). The disc region is small, so zoom the view to put the label in the corner.
+  // A label placed under the inset slides away (the legend's rule), or fades when there is no room. Unlock and drag the
+  // map so the region's label would sit right under the inset, then look.
   const { ctx, page } = await open({}, "region=landmark-disc&view=flat&label=1");
   await drawn(page);
   await page.waitForTimeout(500);
-  const hit = await page.evaluate(() => {
-    const a = document.querySelector(".wge-inset").getBoundingClientRect();
-    return [...document.querySelectorAll(".rlabel:not([hidden])")].some((l) => {
-      const b = l.getBoundingClientRect();
-      return getComputedStyle(l).opacity !== "0" && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const labels = () =>
+    page.evaluate(() => {
+      const a = document.querySelector(".wge-inset").getBoundingClientRect();
+      return {
+        inset: { x: a.left + a.width / 2, y: a.top + a.height / 2 },
+        list: [...document.querySelectorAll(".rlabel:not([hidden])")].map((l) => {
+          const b = l.getBoundingClientRect();
+          return { x: b.left + b.width / 2, y: b.top + b.height / 2, faded: getComputedStyle(l).opacity === "0", under: a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom };
+        }),
+      };
     });
-  });
-  check(L, "no label under the inset", !hit);
+  const before = await labels();
+  const lab = before.list.find((l) => !l.faded);
+  check(L, "the region has a label to move", !!lab, `${before.list.length} labels`);
+  if (!lab) return void (await ctx.close());
+  await page.locator("#btn-lock").click();
+  // The drag is the same length wherever it starts: centre it on the stage, off the inset and the buttons.
+  const dx = before.inset.x - lab.x;
+  const dy = before.inset.y - lab.y;
+  await page.mouse.move(450 - dx / 2, 260 - dy / 2);
+  await page.mouse.down();
+  await page.mouse.move(450 + dx / 2, 260 + dy / 2, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  const after = await labels();
+  await page.screenshot({ path: path.join(OUT, "label-under-inset.png") });
+  const near = after.list.filter((l) => l.faded || Math.hypot(l.x - after.inset.x, l.y - after.inset.y) < 220);
+  check(L, "the drag took the label up to the inset", near.length > 0, after.list.map((l) => `${Math.round(l.x)},${Math.round(l.y)}${l.faded ? " faded" : ""}`).join(" "));
+  const hit = after.list.filter((l) => !l.faded && l.under);
+  check(L, "no label under the inset", hit.length === 0, `${hit.length}`);
   await ctx.close();
 });
 
