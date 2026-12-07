@@ -423,6 +423,12 @@ function setFolderOpen(el: HTMLElement, open: boolean): void {
   el.querySelector<HTMLElement>(".rfolder-body")!.hidden = !open;
 }
 
+/**
+ * Dragging is for a mouse or pen: on touch a long press ticks a row (maps-keys.ts), and a draggable row would start a drag
+ * instead. Move to… and Move up / down do the same from the pane and More….
+ */
+const finePointer = (): boolean => window.matchMedia("(pointer: fine)").matches;
+
 /** What is being dragged: a region card or a folder header. (dataTransfer can't be read while dragging over, so it's kept here.) */
 let dragging: { kind: "region" | "folder"; id: string } | null = null;
 
@@ -575,7 +581,8 @@ function pickFromAddress(id: string | null, reveal: boolean): boolean {
   if (!entries.some((e) => e.id === id)) return false;
   if (reveal) openFoldersOf(id);
   pick({ kind: "region", id });
-  if (reveal) requestAnimationFrame(() => document.querySelector(`#regions [data-region="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" }));
+  // The row in the List view, or the tile in the Grid view (the hidden view is built too).
+  if (reveal) requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>(`#regions :is(.rrow, .r-tile)[data-region="${CSS.escape(id)}"]`)].find((el) => el.offsetParent)?.scrollIntoView({ block: "center" }));
   return true;
 }
 
@@ -654,7 +661,7 @@ function row(e: RegionEntry, k: Category | null): HTMLElement {
     {
       className: `rrow${e.feature ? "" : " broken"}${sel.has(e.id) ? " selected" : ""}${on ? " picked" : ""}`,
       dataset: { region: e.id, creator: creatorName(e) },
-      draggable: !sel.on && !!e.feature && can("regions") && !!categories().categories.length,
+      draggable: finePointer() && !sel.on && !!e.feature && can("regions") && !!categories().categories.length,
     },
     e.feature ? cardBox(sel, e.id, domOrder, selChanged, "rrow-sel") : h("span", { className: "rrow-sel" }),
     h(
@@ -723,7 +730,7 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
   const look = shownInside(k).reduce((l, e) => addLooks(l, lookFor(e)), noLook());
   const head = h(
     "div",
-    { className: `rfolder-head${on ? " picked" : ""}`, draggable: edit && !sel.on },
+    { className: `rfolder-head${on ? " picked" : ""}`, draggable: finePointer() && edit && !sel.on },
     sel.on ? groupBox(sel, shownInside(k).filter((m) => m.feature).map((m) => m.id), `Select all maps in ${title}`, selChanged) : null,
     h("button", { type: "button", className: "rfolder-toggle", onclick: () => toggleFolder(id, el), ariaExpanded: "true", ariaLabel: `Open or close ${title}`, title: "Open or close this folder" }, h("span", { className: "rfolder-arrow", ariaHidden: "true" })),
     h(
@@ -807,7 +814,8 @@ function regionInspector(id: string): HTMLElement | null {
   }
   // The thumbnail leads, with the pin buttons on its corner; then the name, then the card (actions first).
   const thumb = c.querySelector<HTMLElement>(":scope > .rthumb");
-  const wrap = thumb ? h("div", { className: "r-insp-thumb" }) : null;
+  // It carries the map's id like the card, so the pin buttons on its corner are still "in" the map ([data-region] …).
+  const wrap = thumb ? h("div", { className: "r-insp-thumb", dataset: { region: e.id } }) : null;
   if (thumb && wrap) {
     wrap.append(thumb);
     const bar = c.querySelector(":scope > .rpin-bar");
@@ -1952,10 +1960,12 @@ export function initRegions(d: RegionsDeps): void {
     listKeys(root, keys);
   }
   $("#r-collapse").addEventListener("click", collapseAll);
-  // Escape closes the pane's sheet (phones and tablets) when nothing else is open.
+  // Escape lets the picked map or folder go when nothing else is open: the sheet closes on phones and tablets, and the
+  // pane goes back to the overview on a desktop (where it has no Close button). Not while typing in a field.
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape" || ev.defaultPrevented || sel.on || !picked || document.querySelector("dialog[open], [popover]:popover-open") || $("#tab-regions").hidden) return;
-    if (window.matchMedia("(max-width: 860px)").matches) pick(null);
+    if ((ev.target as HTMLElement | null)?.closest?.("input, select, textarea")) return;
+    pick(null);
   });
   initSuggestions({ gh: d.gh, review: (s) => void reviewSuggestion(s).catch((e: Error) => alertBox("Couldn't open the suggestion", e.message)) });
   ui.search().addEventListener("input", renderRegions);
