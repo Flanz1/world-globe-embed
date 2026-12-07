@@ -725,10 +725,10 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
     "div",
     { className: `rfolder-head${on ? " picked" : ""}`, draggable: edit && !sel.on },
     sel.on ? groupBox(sel, shownInside(k).filter((m) => m.feature).map((m) => m.id), `Select all maps in ${title}`, selChanged) : null,
-    h("button", { type: "button", className: "rfolder-toggle", onclick: () => toggleFolder(id, el), ariaExpanded: "true", ariaLabel: `Open or close ${title}`, title: "Open or close this folder", tabIndex: -1 }, h("span", { className: "rfolder-arrow", ariaHidden: "true" })),
+    h("button", { type: "button", className: "rfolder-toggle", onclick: () => toggleFolder(id, el), ariaExpanded: "true", ariaLabel: `Open or close ${title}`, title: "Open or close this folder" }, h("span", { className: "rfolder-arrow", ariaHidden: "true" })),
     h(
       "button",
-      { type: "button", className: "rfolder-pick", ariaPressed: String(on), ariaExpanded: "true", dataset: { pickFolder: id }, title: "Show this folder's actions (← → close and open it)", onclick: () => pick({ kind: "folder", id }, true) },
+      { type: "button", className: "rfolder-pick", ariaPressed: String(on), ariaExpanded: "true", dataset: { pickFolder: id }, title: "Show this folder's actions", onclick: () => pick({ kind: "folder", id }, true) },
       folderIcon(),
       h("span", { className: "rfolder-name", textContent: title }),
       ...lookBadges(look),
@@ -1053,7 +1053,6 @@ export function renderRegions(): void {
     isNarrow() ? { text: "+ Folder", action: "new-folder", onclick: () => newCategory(), why: canAddCategory() ? "" : "You don't have permission to create folders." } : null,
     { text: "Recently deleted…", action: "trash", onclick: () => openTrash({ gh: deps.gh(), act: deps.act }), hint: "Maps, pins and routes deleted in the last 3 days, with a Restore button" },
     cats.length ? { text: allClosed() ? "Expand all" : "Collapse all", action: "collapse-all", onclick: collapseAll } : null,
-    { text: "Combine: tick two or more maps", action: "combine-hint", onclick: () => {}, why: "Tick two or more maps (the box at the start of each row), then press Combine… in the bar that opens." },
   ]);
   renderInspector();
   markPicked();
@@ -1947,7 +1946,7 @@ export function initRegions(d: RegionsDeps): void {
     if (ev.detail >= 2) return editById(id);
     pick({ kind: "region", id }, true);
   };
-  const keys = { edit: editById, fold: (el: HTMLElement, open: boolean) => el.classList.contains("closed") === open && toggleFolder(el.dataset.category ?? "", el), tick: (id: string) => (sel.toggle(id, true), selChanged()) };
+  const keys = { edit: editById, tick: (id: string) => (sel.toggle(id, true), selChanged()) };
   for (const root of [$("#r-tree"), $("#r-grid")]) {
     root.addEventListener("click", onClick);
     listKeys(root, keys);

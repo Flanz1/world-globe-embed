@@ -2,7 +2,7 @@
  * The Maps tab's one toolbar row: New map (a menu of slots only when there are several), + Folder, search, Filter
  * (created by, has notices; the Slot filter joins the row when there are several slots), Sort, the List / Grid switch
  * and the ⋮ menu. regions.ts reads the values and draws the list; this file wires the controls, remembers List / Grid
- * per browser and gives the tab its keys (/ search, N new map).
+ * per browser.
  */
 import { $, h, svg } from "./dom.ts";
 import { moreMenu, type MoreItem } from "./more-menu.ts";
@@ -106,23 +106,6 @@ export function initToolbar(onChange: () => void): void {
     onChange();
   };
   new ResizeObserver(fit).observe(col);
-
-  // Keys: / searches, N starts a new map (not while typing, not with a dialog or menu open).
-  document.addEventListener("keydown", (ev) => {
-    if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || $("#tab-regions").hidden) return;
-    const t = ev.target as HTMLElement;
-    if (t.closest("input, select, textarea, [contenteditable=true], dialog, [popover]") || document.querySelector("dialog[open]")) return;
-    if (ev.key === "/") {
-      ev.preventDefault();
-      $<HTMLInputElement>("#r-search").focus();
-    } else if (ev.key === "n" || ev.key === "N") {
-      const b = document.querySelector<HTMLButtonElement>("#r-new");
-      if (b && !b.disabled) {
-        ev.preventDefault();
-        b.click();
-      }
-    }
-  });
 }
 
 /** Whether the row is compact (the ⋮ menu then also holds + Folder). */
@@ -155,9 +138,8 @@ export function renderNewMap(slots: [slug: string, title: string][], why: string
     b.className = "r-new";
     b.replaceChildren(icon("plus"), h("span", { className: "r-new-l", textContent: "New map" }));
     b.disabled = !!why;
-    b.title = why || (slots.length > 1 ? "Pick the slot the new map goes on" : "Draw a new map (N)");
+    b.title = why || (slots.length > 1 ? "Pick the slot the new map goes on" : "Draw a new map");
     b.dataset.action = "new-map";
-    b.setAttribute("aria-keyshortcuts", "N");
   };
   if (slots.length <= 1) {
     const b = h("button", { type: "button", onclick: () => slots[0] && onNew(slots[0][0]) });
