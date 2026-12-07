@@ -91,7 +91,7 @@ export interface RegionProperties {
   fillOpacity?: number;
   /**
    * The fill opacity of this map's own parts while one of its layers is shown. Missing: automatic (hidden under a
-   * layer that has parts, `fillOpacity` under layers of pins or routes only). See fillUnderLayers.
+   * layer that has parts, `fillOpacity` under layers of pins or routes only or not cut to the map). See fillUnderLayers.
    */
   layerFill?: number;
   label?: boolean;
