@@ -54,7 +54,7 @@ describe("the editor's address", async () => {
   it("waits for the maps, then opens the map a reload or link names", async () => {
     vi.useFakeTimers();
     go("#regions/kingdom/edit");
-    initEditorRoute((id) => (opened.push(id), id !== "gone"), () => ready, () => {});
+    initEditorRoute((id) => (opened.push(id), id !== "gone"), () => ready);
     expect(opened).toEqual([]);
     ready = true;
     await vi.advanceTimersByTimeAsync(300);

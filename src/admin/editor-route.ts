@@ -77,15 +77,11 @@ export function enterEditor(part: string, back: () => unknown): EditorAddress {
 }
 
 /**
- * After the editor closed: the map is picked in the Maps list (its address says so, and a reload may have opened the
- * editor without picking it) and the keyboard goes to its row.
+ * After the editor closed: the keyboard goes to the map's row. Picking it is maps-address.ts's job: closing leaves the
+ * address at `#regions/<id>`, and that file picks the map the address names.
  */
 export function focusMapRow(id: string): void {
-  const here = (): boolean => location.hash === routeHash("regions", id);
-  if (here()) pickRef(id);
   window.setTimeout(() => {
-    // Closing by history.back() changes the address only now.
-    if (here() && !document.querySelector(`#r-inspector [data-region="${CSS.escape(id)}"]`)) pickRef(id);
     const row = document.querySelector<HTMLElement>(`#tab-regions [data-region="${CSS.escape(id)}"]`);
     if (!row || document.querySelector("dialog[open]")) return;
     const target = row.matches("button, a[href], [tabindex]") ? row : row.querySelector<HTMLElement>("button, a[href], [tabindex]:not([tabindex='-1'])");
@@ -97,19 +93,17 @@ let pending: string | null = null;
 /** initEditorRoute's callbacks, for the retries while the maps load. */
 let openByIdRef: (id: string) => boolean = () => false;
 let readyRef: () => boolean = () => false;
-let pickRef: (id: string) => void = () => {};
 let pollTimer = 0;
 let pollUntil = 0;
 
 /**
  * Follows the address: a reload, a link, Forward or a typed `#regions/<id>/edit` opens that map in the editor once
  * the maps are loaded (`ready`), through `openById` (regions.ts openRegionById). Leaving the editor's address while
- * it is open (browser Back) closes it the way its Back button does. `pick` picks a map in the Maps list (regions.ts pick).
+ * it is open (browser Back) closes it the way its Back button does.
  */
-export function initEditorRoute(openById: (id: string) => boolean, ready: () => boolean, pick: (id: string) => void): void {
+export function initEditorRoute(openById: (id: string) => boolean, ready: () => boolean): void {
   openByIdRef = openById;
   readyRef = ready;
-  pickRef = pick;
   onRoute((r) => {
     if (open) {
       if (location.hash === open.hash) return;
