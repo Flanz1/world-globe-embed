@@ -1,7 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkEras, eraAt, eraGroup, eraId, insertEra, type EraInfo } from "../src/shared/eras.ts";
+import { checkEras, eraAt, eraCopy, eraEnds, eraGroup, eraId, groupEnds, type EraInfo } from "../src/shared/eras.ts";
+import { dateOf } from "../src/shared/timeline.ts";
+import { generateRegionFiles, regionIndex } from "../scripts/lib/pages.ts";
 import type { RegionFeature } from "../src/shared/region.ts";
 import { renameInRegion } from "../src/shared/rename.ts";
 import { loadContent } from "../scripts/lib/content.ts";
@@ -37,7 +39,7 @@ describe("era groups", () => {
     expect(eraGroup(all, ids, "chained")).toEqual([]);
     expect(eraGroup(all, ids, "missing")).toEqual([]);
   });
-  it("resolves a region id at a year to the era of that year", () => {
+  it("resolves a region id at a date to the map of that date: the latest that has started", () => {
     const g = eraGroup(all, ids, "kingdom-1500");
     expect(eraAt(g, 1000)).toBe("kingdom");
     expect(eraAt(g, 1299)).toBe("kingdom");
@@ -46,73 +48,94 @@ describe("era groups", () => {
     expect(eraAt(g, 99999)).toBe("kingdom-1500");
     expect(eraAt(g, 999)).toBeNull();
   });
-  it("prefers the later-starting era where two overlap", () => {
-    expect(eraAt([{ id: "a", from: 0 }, { id: "b", from: 10 }], 20)).toBe("b");
+  it("needs no end dates: each map shows until the next one starts", () => {
+    const g = [{ id: "a", from: 0 }, { id: "b", from: 10 }, { id: "c", from: dateOf(10, 3, 14) }];
+    expect(eraAt(g, 9)).toBe("a");
+    expect(eraAt(g, 10)).toBe("b");
+    expect(eraAt(g, dateOf(10, 3, 13))).toBe("b");
+    expect(eraAt(g, dateOf(10, 3, 14))).toBe("c");
+    expect(eraAt(g, 20)).toBe("c");
+    expect(eraAt([{ id: "base" }, { id: "later", from: 5 }], -1000)).toBe("base");
+    // A map that ended (its own "to") is still the one of that date: its dates hide it, an earlier map doesn't come back.
+    expect(eraAt([{ id: "a", from: 0, to: 100 }, { id: "b", from: 10, to: 20 }], 50)).toBe("b");
+  });
+  it("ends each map where the next starts (or at its own end, when that comes first)", () => {
+    const ends = eraEnds([{ id: "c", from: 20, to: 30 }, { id: "a" }, { id: "b", from: 10, to: 15 }, { id: "b2", from: 15, to: 99 }]);
+    expect([...ends]).toEqual([["a", 10], ["b", 15], ["b2", 20], ["c", 30]]);
+    expect(eraEnds([{ id: "only", from: 5 }]).get("only")).toBeUndefined();
+    // Two maps of one date: the later id is the one shown, the other never is.
+    expect([...eraEnds([{ id: "x", from: 5 }, { id: "y", from: 5 }])]).toEqual([["x", 5], ["y", undefined]]);
+  });
+  it("works the ends out for the build: the embed's files say when a map stops, the content files don't", () => {
+    const regions = new Map([
+      ["kingdom", feature("kingdom", { from: 1000 })],
+      ["kingdom-1300", feature("kingdom-1300", { from: 1300, eraOf: "kingdom" })],
+      ["kingdom-1500", feature("kingdom-1500", { from: 1500, to: 1600, eraOf: "kingdom" })],
+      ["elsewhere", feature("elsewhere", { slot: "t", from: 1100, eraOf: "kingdom" })],
+      ["other", feature("other", { from: 1000 })],
+    ]);
+    expect([...groupEnds(regions)].sort()).toEqual([["kingdom", 1300], ["kingdom-1300", 1500]]);
+    const content = { slots: { slots: { s: { map: "m" } } }, regions } as never;
+    const index = regionIndex(content, "s");
+    expect(index.kingdom).toMatchObject({ f: 1000, t: 1300 });
+    expect(index["kingdom-1300"]).toMatchObject({ f: 1300, t: 1500, e: "kingdom" });
+    expect(index["kingdom-1500"]).toMatchObject({ f: 1500, t: 1600, e: "kingdom" });
+    expect(index.other.t).toBeUndefined();
+    const files = new Map(generateRegionFiles(content).map((f) => [f.path, JSON.parse(f.json) as { from?: number; to?: number }]));
+    expect(files.get("regions/kingdom.json")).toMatchObject({ from: 1000, to: 1300 });
+    expect(files.get("regions/kingdom-1500.json")).toMatchObject({ from: 1500, to: 1600 });
+    expect(files.get("regions/other.json")!.to).toBeUndefined();
   });
 });
 
-describe("New era from year", () => {
+describe("Add this map at another date", () => {
   const cur = feature("duchy", { from: 1000, to: 1400, createdBy: { id: 1, login: "ann" }, created: "2026-01-01T00:00:00Z", linked: ["x"] });
-  it("adds a copy after the map's own years: the map now lasts until it, the copy is open-ended", () => {
-    const r = insertEra(cur, [], 23123, "duchy-23123", new Set(["duchy"]));
+  it("makes a copy tied to the date and changes nothing else", () => {
+    const before = structuredClone(cur);
+    const r = eraCopy(cur, [], 23123, "duchy-23123", new Set(["duchy"]));
     if (typeof r === "string") throw new Error(r);
-    expect(r.prev).toEqual({ id: "duchy", to: 23123 });
-    expect(r.next.id).toBe("duchy-23123");
-    expect(r.next.properties).toMatchObject({ from: 23123, eraOf: "duchy" });
-    expect(r.next.properties.to).toBeUndefined();
-    expect(r.next.properties.createdBy).toBeUndefined();
-    expect(r.next.properties.linked).toBeUndefined();
-    expect(r.next.geometry).toEqual(cur.geometry);
-    expect(cur.properties.to).toBe(1400);
+    expect(r.id).toBe("duchy-23123");
+    expect(r.properties).toMatchObject({ from: 23123, eraOf: "duchy" });
+    // The original ended before the copy's date: the copy doesn't inherit an end that is already past.
+    expect(r.properties.to).toBeUndefined();
+    expect(r.properties.createdBy).toBeUndefined();
+    expect(r.properties.created).toBeUndefined();
+    expect(r.properties.linked).toBeUndefined();
+    expect(r.geometry).toEqual(cur.geometry);
+    expect(cur).toEqual(before);
   });
-  it("adds a copy inside the map's years: the copy keeps the old end", () => {
-    const r = insertEra(cur, [], 1250, "duchy-1250", new Set());
+  it("keeps the original's end when it lies after the copy's date", () => {
+    const r = eraCopy(cur, [], 1250, "duchy-1250", new Set());
     if (typeof r === "string") throw new Error(r);
-    expect(r.prev).toEqual({ id: "duchy", to: 1250 });
-    expect(r.next.properties).toMatchObject({ from: 1250, to: 1400 });
+    expect(r.properties).toMatchObject({ from: 1250, to: 1400 });
   });
-  it("adds a copy before every era: nothing ends, the copy lasts until the first starts", () => {
-    const r = insertEra(cur, [], 500, "duchy-500", new Set());
-    if (typeof r === "string") throw new Error(r);
-    expect(r.prev).toBeNull();
-    expect(r.next.properties).toMatchObject({ from: 500, to: 1000, eraOf: "duchy" });
-  });
-  it("adds a copy between two eras of a group, from any era of it", () => {
-    const group = [
-      { id: "duchy", from: 1000, to: 1400 },
-      { id: "duchy-1400", from: 1400, to: 1600 },
-      { id: "duchy-1600", from: 1600 },
-    ];
+  it("takes any date: before, between or after the group's maps, with a month and day, from any map of the group", () => {
+    const group = [{ id: "duchy", from: 1000 }, { id: "duchy-1400", from: 1400 }, { id: "duchy-1600", from: 1600 }];
     const last = feature("duchy-1600", { from: 1600, eraOf: "duchy" });
-    const r = insertEra(last, group, 1200, "duchy-1200", new Set());
-    if (typeof r === "string") throw new Error(r);
-    expect(r.prev).toEqual({ id: "duchy", to: 1200 });
-    expect(r.next.properties).toMatchObject({ from: 1200, to: 1400, eraOf: "duchy" });
-    const end = insertEra(last, group, 2000, "duchy-2000", new Set());
-    if (typeof end === "string") throw new Error(end);
-    expect(end.prev).toEqual({ id: "duchy-1600", to: 2000 });
-    expect(end.next.properties.to).toBeUndefined();
-  });
-  it("adds after an undated base, and leaves an era alone that already ends in the year", () => {
-    const undated = insertEra(feature("realm"), [], 1200, "realm-1200", new Set());
+    for (const [year, id] of [[500, "duchy-500"], [1200, "duchy-1200"], [2000, "duchy-2000"], [dateOf(1400, 3, 14), "duchy-1400-3-14"]] as const) {
+      const r = eraCopy(last, group, year, id, new Set());
+      if (typeof r === "string") throw new Error(r);
+      expect(r.properties).toMatchObject({ from: year, eraOf: "duchy" });
+      expect(r.properties.to).toBeUndefined();
+    }
+    const undated = eraCopy(feature("realm"), [], 1200, "realm-1200", new Set());
     if (typeof undated === "string") throw new Error(undated);
-    expect(undated.prev).toEqual({ id: "realm", to: 1200 });
-    expect(undated.next.properties.to).toBeUndefined();
-    const atEnd = insertEra(cur, [], 1400, "duchy-1400", new Set());
-    if (typeof atEnd === "string") throw new Error(atEnd);
-    expect(atEnd.prev).toBeNull();
-    expect(atEnd.next.properties).toMatchObject({ from: 1400 });
+    expect(undated.properties).toMatchObject({ from: 1200, eraOf: "realm" });
   });
-  it("refuses a year an era already starts in (before saying its default id is taken), a bad id or one that's taken", () => {
-    expect(insertEra(cur, [], 1000, "x", new Set())).toMatch(/already starts in 1000/);
-    expect(insertEra(cur, [{ id: "duchy", from: 1000 }, { id: "duchy-1400", from: 1400 }], 1400, "duchy-1400", new Set(["duchy-1400"]))).toMatch(/already starts in 1400/);
-    expect(insertEra(cur, [], 1.5, "x", new Set())).toMatch(/whole year/);
-    expect(insertEra(cur, [], 1200, "Bad Id", new Set())).toMatch(/lowercase/);
-    expect(insertEra(cur, [], 1200, "taken", new Set(["taken"]))).toMatch(/already/);
+  it("refuses a date a map of the group already has (before saying its default id is taken), a bad date or id, or a taken id", () => {
+    expect(eraCopy(cur, [], 1000, "x", new Set())).toMatch(/"duchy" is already the map of that date/);
+    expect(eraCopy(cur, [{ id: "duchy", from: 1000 }, { id: "duchy-1400", from: 1400 }], 1400, "duchy-1400", new Set(["duchy-1400"]))).toMatch(/"duchy-1400" is already the map of that date/);
+    expect(eraCopy(cur, [], 1.5, "x", new Set())).toBeTypeOf("object");
+    expect(eraCopy(cur, [], 1.00001, "x", new Set())).toMatch(/Enter a date/);
+    expect(eraCopy(cur, [], Number.NaN, "x", new Set())).toMatch(/Enter a date/);
+    expect(eraCopy(cur, [], 1200, "Bad Id", new Set())).toMatch(/lowercase/);
+    expect(eraCopy(cur, [], 1200, "taken", new Set(["taken"]))).toMatch(/already/);
   });
-  it("names the new era <base>-<year>", () => {
+  it("names the new map <base>-<date>", () => {
     expect(eraId("duchy", 1250)).toBe("duchy-1250");
+    expect(eraId("duchy", dateOf(1250, 3, 14))).toBe("duchy-1250-3-14");
     expect(eraId("duchy", -40)).toBe("duchy-minus-40");
+    expect(eraId("duchy", dateOf(-40, 2))).toBe("duchy-minus-40-2");
     expect(eraId("x".repeat(64), 1250)).toHaveLength(64);
   });
   it("follows a renamed base", () => {
@@ -150,20 +173,25 @@ describe("validation", () => {
     );
     const slots = (timeline: unknown) => writeFileSync(paths.slotsFile, JSON.stringify({ slots: { s: { map: "m", timeline } } }));
     const region = (f: RegionFeature) => writeFileSync(path.join(paths.regionsDir, `${f.id}.json`), JSON.stringify(f));
+    // A timeline from when it was a year slider (start, end) still loads.
     slots({ start: 1000, end: 1500, year: 1100, label: "AR" });
-    region(feature("base", { from: 1000, to: 1200 }));
-    region(feature("era", { from: 1200, eraOf: "base" }));
+    region(feature("base", { from: 1000 }));
+    region(feature("era", { from: 1200.0314, eraOf: "base" }));
+    expect(loadContent(paths).errors).toEqual([]);
+    slots({ year: 1200.0314, label: "AR", months: [{ name: "Thaw", days: 30 }, { name: "Midsummer" }], formats: { day: "{d} of {month}, {y}" }, dates: [{ at: 1000, name: "The Founding" }, { at: 1200.0314 }] });
     expect(loadContent(paths).errors).toEqual([]);
 
     region(feature("era", { from: 1200, to: 1200, eraOf: "base" }));
     expect(loadContent(paths).errors.join("\n")).toMatch(/era\.json: "from" \(1200\) must be before "to" \(1200\)/);
-    region(feature("era", { from: 1.5, eraOf: "base" }));
-    expect(loadContent(paths).errors.join("\n")).toMatch(/era\.json.*from/);
+    region(feature("era", { from: 1.00001, eraOf: "base" }));
+    expect(loadContent(paths).errors.join("\n")).toMatch(/era\.json: "from" must be a date/);
     region(feature("era", { from: 1200, eraOf: "base" }));
 
-    slots({ start: 1500, end: 1000, year: 1100 });
-    expect(loadContent(paths).errors.join("\n")).toMatch(/timeline's start \(1500\) must be before its end/);
-    slots({ start: 1000, end: 1500 });
+    slots({ year: 1100, dates: [{ at: 1000 }, { at: 1000, name: "Again" }] });
+    expect(loadContent(paths).errors.join("\n")).toMatch(/timeline has the date 1000 twice/);
+    slots({ year: 1100.5 + 0.00001 });
+    expect(loadContent(paths).errors.join("\n")).toMatch(/timeline's year \(the date embeds open at\) must be a date/);
+    slots({ dates: [{ at: 1000 }] });
     expect(loadContent(paths).errors.join("\n")).toMatch(/timeline.*year/);
   });
 });

@@ -618,7 +618,7 @@ export function parseRegionData(v: unknown): RegionData | null {
     // Malformed province borders are dropped (the region still loads).
     ...(provinceBorders !== undefined && parseProvinceBorders(provinceBorders)?.length ? { provinceBorders: parseProvinceBorders(provinceBorders)! } : {}),
     ...(nationalBorders === true ? { nationalBorders: true } : {}),
-    // Dates that aren't whole years in range are dropped (the region then always shows).
+    // Dates that aren't dates (shared/timeline.ts isYear) are dropped (the region then always shows).
     ...(isYear(from) ? { from } : {}),
     ...(isYear(to) ? { to } : {}),
   };

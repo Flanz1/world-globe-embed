@@ -7,6 +7,7 @@
  */
 import { h, switchRow } from "../dom.ts";
 import { applyDates, datesFields } from "../dates.ts";
+import type { Calendar } from "../../shared/timeline.ts";
 import { hex6 } from "../../shared/combine.ts";
 import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
@@ -20,6 +21,8 @@ export interface PinToolOptions {
   canvas: HTMLCanvasElement;
   pins: PinsLayer;
   slot: string;
+  /** The slot's timeline, when it has one: its calendar writes the dates typed in the form. */
+  calendar?: Calendar | null;
   /** The slot's map id (saved in each pin). */
   mapId: string;
   /** The open map (region) new pins belong to, or why pins can't be placed on it yet (it was never saved). */
@@ -184,7 +187,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the place's note)", autocomplete: "off", ariaLabel: "Link", name: "pin-link" });
     const err = h("p", { className: "error small", role: "alert" });
     // The years the pin exists (src/admin/dates.ts); only applied while they make sense.
-    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the place" });
+    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the place", calendar: o.calendar });
     const save = h("button", { type: "submit", textContent: "Save pin", dataset: { act: "pin-save" } });
     const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete pin", dataset: { act: "pin-delete" } });
     const sync = () => {

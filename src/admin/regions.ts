@@ -151,6 +151,8 @@ export async function loadRegions(): Promise<void> {
   });
 }
 
+/** The timeline of the region's slot (its calendar writes the region's dates), when it has one. */
+const calOf = (e: RegionEntry) => (e.feature ? deps.slots().slots[e.feature.properties.slot]?.timeline : undefined);
 const fmtDate = (s: string | undefined) => (s ? new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 
 /** The Updated fact: who saved it last and when ("" when unknown). */
@@ -290,7 +292,7 @@ function card(e: RegionEntry): HTMLElement {
             e.linkMissing?.length ? h("span", { className: "badge warn", textContent: `missing: ${e.linkMissing.join(", ")}` }) : null,
           )
         : null,
-      eraLine(e, entries),
+      eraLine(e, entries, calOf(e)),
       (() => {
         const b = h("div", { className: "small rediting", dataset: { editingFor: e.id }, role: "status" });
         setEditingBadge(b, e.id);
@@ -307,12 +309,12 @@ function card(e: RegionEntry): HTMLElement {
         ...fact("Updated", h("span", { dataset: { regionMeta: e.id }, textContent: metaText(e) })),
       ),
       labelsText(p) ? h("div", { className: "muted small rlabels", title: "Part labels", textContent: labelsText(p) }) : null,
-      n || p.legend?.length || datesBadge(e) || e.problem
+      n || p.legend?.length || datesBadge(e, calOf(e)) || e.problem
         ? h(
             "div",
             { className: "muted small" },
             [n ? `${n} ${n === 1 ? "vertex" : "vertices"}` : "", p.legend?.length ? `${p.legend.length + 1} colours` : ""].filter(Boolean).join(" · "),
-            datesBadge(e),
+            datesBadge(e, calOf(e)),
             e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
           )
         : null,
@@ -687,7 +689,7 @@ function row(e: RegionEntry, k: Category | null): HTMLElement {
       pinnedHere ? h("span", { className: "badge rrow-pin", title: "Pinned to the top of this folder", textContent: "pinned" }) : null,
       e.problem || !e.feature ? h("span", { className: "badge error", textContent: e.feature ? "invalid shape" : "can't be read" }) : null,
       rowSlotBadge(e),
-      datesBadge(e),
+      datesBadge(e, calOf(e)),
       notLiveBadge("region", e.id),
       ...lookBadges(lookFor(e), healthNow.get(e.id)),
       h("span", { className: "rrow-meta", textContent: e.feature ? countsText(e) : "" }),

@@ -217,21 +217,21 @@
           }
         },
         "from": {
-          "type": "integer",
+          "type": "number",
           "minimum": -1000000,
-          "maximum": 1000000,
-          "description": "The first year the region exists (inclusive; negative years are fine). Leave it out for always. Embeds of a slot with a timeline (or with ?year=) only show it from this year on. Must be before \"to\" (npm run validate checks)."
+          "maximum": 1000001,
+          "description": "The date the region starts at (inclusive): a year (negative years are fine), alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412, in the slot's calendar). Leave it out for always. Embeds of a slot with a timeline (or with ?year=) only show it from this date on. Must be before \"to\" (npm run validate checks). A map made at several dates (eraOf) is tied to this date and shows until the group's next map starts."
         },
         "to": {
-          "type": "integer",
+          "type": "number",
           "minimum": -1000000,
-          "maximum": 1000000,
-          "description": "The first year the region no longer exists (exclusive). Leave it out for never ending."
+          "maximum": 1000001,
+          "description": "The first date the region no longer exists (exclusive; a number as \"from\"). Leave it out for never ending. Not needed between the maps of a group: each ends when the next one starts."
         },
         "eraOf": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-          "description": "Only on a later era of a region: the id of the group's first region (on the same slot, itself without eraOf). An embed of any region of the group shows the era active at the chosen year. Made by the editor's New era from year…."
+          "description": "Only on a map that is another map at a different date: the id of the group's first region (on the same slot, itself without eraOf). An embed of any region of the group shows the one of the chosen date: the latest whose \"from\" has come. Made by the editor's Add this map at another date…."
         },
         "nationalBorders": {
           "type": "boolean",

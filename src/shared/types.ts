@@ -76,7 +76,7 @@ export interface Slot extends Partial<ViewDefaults> {
   map: string;
   /** Used for the page <title> and the iframe title in the embed snippet. */
   title?: string;
-  /** The year slider: its bounds, the year embeds start at and an optional era label (shared/timeline.ts). Missing: dates are ignored unless ?year= is given. */
+  /** The timeline readers scroll through and the world's calendar (shared/timeline.ts). Missing: dates are ignored unless ?year= is given. */
   timeline?: SlotTimeline;
 }
 
@@ -126,7 +126,7 @@ export interface ViewerConfig extends ViewDefaults {
   aspect?: number;
   /** The slot's timeline (Slot.timeline). */
   timeline?: SlotTimeline;
-  /** Set by the boot script: the year the embed starts at (?year=, else the timeline's), or null for no date filtering. */
+  /** Set by the boot script: the date the embed opens at (?year=, else the timeline's; a date number), or null for no date filtering. */
   year?: number | null;
 }
 

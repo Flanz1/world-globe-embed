@@ -1655,8 +1655,11 @@ describe("review fixes: commit checks, owner snapshots, live sockets, limits", (
   it("refuses a slots file whose timeline the build would reject", async () => {
     const slots = (timeline: unknown) => put("content/slots.json", JSON.stringify({ slots: { aerthos: { map: "globe-map", timeline } } }, null, 2) + "\n");
     const simon = await client(SIMON);
-    expect(await tryCommit(simon, [slots({ start: 1000, end: 900, year: 950 })])).toMatch(/start \(1000\) must be before its end/);
+    expect(await tryCommit(simon, [slots({ year: 950, dates: [{ at: 900 }, { at: 900, name: "Again" }] })])).toMatch(/timeline has the date 900 twice/);
+    expect(await tryCommit(simon, [slots({ year: 950.00001 })])).toMatch(/timeline's year \(the date embeds open at\) must be a date/);
+    // A timeline from when it was a year slider with bounds still saves; so does a calendar with named dates.
     expect(await tryCommit(simon, [slots({ start: 900, end: 1000, year: 950 })])).toBeNull();
+    expect(await tryCommit(simon, [slots({ year: 950.0314, label: "AR", months: [{ name: "Thaw", days: 30 }], formats: { day: "{d} {month} {y}" }, dates: [{ at: 900, name: "The Founding" }, { at: 950.0314 }] })])).toBeNull();
   });
 
   it("lets a contributor create a region and put it in a folder in one commit", async () => {

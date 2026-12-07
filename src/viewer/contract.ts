@@ -76,7 +76,7 @@ export interface RegionContext {
   subscribe?: (cb: (r: RegionData, centre: boolean, focus: number) => void) => void;
   /**
    * ?region=<id> of a region with eras (shared/eras.ts): the group, the era loaded first, and how to load another
-   * (each file once) and show it (the viewers get it through subscribe). The year slider (timeline.ts) drives it.
+   * (each file once) and show it (the viewers get it through subscribe). The timeline scrubber (timeline.ts) drives it.
    */
   eras?: { list: Era[]; shown: string; load(id: string): Promise<RegionData | null>; show(id: string, r: RegionData): void };
   /** label=0|1, or null to use the region's own setting. */
