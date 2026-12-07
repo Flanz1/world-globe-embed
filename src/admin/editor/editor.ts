@@ -89,7 +89,7 @@ import { regionPath, serialize, stamp } from "../regions.ts";
 import { account, currentUser } from "../session.ts";
 import { editingNote, startPresence } from "./presence.ts";
 import { combineKind, combineParts, extendPart, type MergeResult } from "./merge.ts";
-import { LINKED_MAX, combineRegions } from "../../shared/combine.ts";
+import { LINKED_MAX, combineRegions, linkedOwnProps } from "../../shared/combine.ts";
 import { MAX_LIVE, applyLinkedNames, linkedNamesOf, liveState, ownEntry, previewLegend, removeLiveEntry, revertLinkedNames, splitLive, type LiveSource } from "./live.ts";
 import {
   History,
@@ -5068,7 +5068,8 @@ export function openEditor(o: EditorOptions): void {
         const lp = link.feature.properties;
         const made = link.sha && lp.createdBy ? { ...(lp.created ? { created: lp.created } : {}), createdBy: lp.createdBy } : { created: stamp(), createdBy: account() };
         const groups = cleanLayerGroups(groupsNow());
-        const core: RegionFeature = { ...r.feature, properties: { ...(lp.name ? { name: lp.name } : {}), ...r.feature.properties, linked: live.map((x) => x.id), ...(groups.length ? { layerGroups: groups } : {}), ...(names ? { linkedNames: names } : {}), ...made } };
+        // Its own settings the editor doesn't change here carry over; its older under / underTitle were read into the groups (withNames), so the groups replace them.
+        const core: RegionFeature = { ...r.feature, properties: { ...(lp.name ? { name: lp.name } : {}), ...r.feature.properties, linked: live.map((x) => x.id), ...(groups.length ? { layerGroups: groups } : {}), ...linkedOwnProps(lp), ...(names ? { linkedNames: names } : {}), ...made } };
         const strip = (f: RegionFeature) => {
           const rest = { ...f.properties };
           delete rest.updated;
