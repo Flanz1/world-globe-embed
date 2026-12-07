@@ -661,6 +661,23 @@ describe("admin API reads", () => {
     }
   });
 
+  it("the mock GitHub leaves big files' content out of /contents/ like GitHub, and both readers fall back to the blob", async () => {
+    resetCaches();
+    mock = new MockGitHub({ root: fixture(), branches: ["main"], contentsLimit: 200 });
+    const up = mockFetch(mock);
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => handle(new Request(input, init), env, up)) as typeof fetch;
+    const raw = await up(`https://api.github.com/repos/${REPO}/contents/content/regions/ann-land.json?ref=main`, { headers: { authorization: "Bearer x" } });
+    const body = (await raw.json()) as { content: string; encoding: string; size: number; sha: string };
+    const text = mock.read("main", "content/regions/ann-land.json")!;
+    expect(text.length).toBeGreaterThan(200);
+    expect(mock.read("main", "content/access.json")!.length).toBeGreaterThan(200); // so the worker's access read takes the blob path too
+    expect(body).toMatchObject({ content: "", encoding: "none", size: Buffer.byteLength(text) });
+    // The admin page's client (src/admin/github.ts) and the worker's access.json read (handler.ts) both read the blob instead.
+    const gh = await client(ANN);
+    expect((await gh.readFile("content/regions/ann-land.json")).text).toBe(text);
+    expect(mock.requests.some((r) => r.path.endsWith(`/git/blobs/${body.sha}`))).toBe(true);
+  });
+
   it("reads access.json through its blob when /contents/ omits content", async () => {
     resetCaches();
     const baseUp = mockFetch(mock);
