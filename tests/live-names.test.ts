@@ -48,3 +48,20 @@ describe("a linked region's own legend names in the editor state", () => {
     expect(combined.colorLabel).toBe("Main");
   });
 });
+
+describe("the combined legend heading", () => {
+  it("is the first heading a linked region has, so saving doesn't erase it when the first region has none", () => {
+    const untitled = region("u", { partLabels: ["U"] }, [sq(20)]);
+    const srcs: LiveSource[] = [untitled, x].map((f) => ({ id: f.id, state: stateOf(f), name: f.properties.name }));
+    const s = liveState(srcs);
+    expect(s.props.legendTitle).toBe("Realms");
+    expect(linkedNamesOf(s, srcs)).toBeUndefined();
+    expect(combineRegions([untitled, x], { id: "ux", base: { slot: "inara", map: "terra" } }, 1, linkedNamesOf(s, srcs)).feature!.properties.legendTitle).toBe("Realms");
+    // A heading typed in is the linked region's own; the sources keep theirs.
+    const edited = JSON.parse(JSON.stringify(s)) as typeof s;
+    edited.props.legendTitle = "Peoples";
+    expect(linkedNamesOf(edited, srcs)).toEqual({ legendTitle: "Peoples" });
+    const split = splitLive(revertLinkedNames(edited, srcs), srcs);
+    expect(split.map((p) => p.state.props.legendTitle)).toEqual(["", "Realms"]);
+  });
+});
