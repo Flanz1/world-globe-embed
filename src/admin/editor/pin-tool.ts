@@ -241,26 +241,46 @@ export function createPinTool(o: PinToolOptions): PinTool {
     reposition();
   }
 
+  // A commit takes seconds: by the time it lands the person may have closed this pin, opened another or placed a new one.
+  // Only the pin that was saved (or deleted) closes, and only if it is still the one open.
   async function commit(err: HTMLElement): Promise<void> {
     if (!draft || busy) return;
     busy = true;
     const f = draft;
-    const why = await savePinFrom(f, isNew);
-    busy = false;
-    if (why) return void (err.textContent = why);
+    let why: string | null;
+    try {
+      why = await savePinFrom(f, isNew);
+    } finally {
+      busy = false;
+    }
+    if (why) {
+      if (draft === f) err.textContent = why;
+      return;
+    }
     lastKind = isPinKind(f.properties.kind) ? f.properties.kind : lastKind;
-    closePopover();
+    if (draft === f) closePopover();
     o.pins.refresh();
     o.onSaved?.();
   }
 
   async function remove(err: HTMLElement): Promise<void> {
-    if (!draft || isNew) return;
+    if (!draft || isNew || busy) return;
     const f = draft;
     if (!(await confirmBox("Delete pin", `Delete “${f.properties.name}”? Embeds that show pins stop showing it once the site has rebuilt.`, "Delete pin", "Cancel", true))) return;
-    const why = await deletePinById(f.id);
-    if (why) return void (err.textContent = why);
-    closePopover();
+    // Closed, switched or already saving while the question was open.
+    if (draft !== f || busy) return;
+    busy = true;
+    let why: string | null;
+    try {
+      why = await deletePinById(f.id);
+    } finally {
+      busy = false;
+    }
+    if (why) {
+      if (draft === f) err.textContent = why;
+      return;
+    }
+    if (draft === f) closePopover();
     o.pins.refresh();
     o.onSaved?.();
   }

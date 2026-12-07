@@ -206,7 +206,21 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     }
     const mayResolve = canEditCreatedBy(c.owner);
     const mayDelete = mayResolve || c.by.id === me?.id;
-    const act = (t: string, id: string, fn: () => Promise<unknown>, cls = "ghost") => h("button", { type: "button", className: cls, textContent: t, dataset: { act: id }, onclick: () => void fn().catch((e: Error) => (err.textContent = e.message)) });
+    // One request at a time: a double-click on Resolve or Delete doesn't send it twice.
+    const act = (t: string, id: string, fn: () => Promise<unknown>, cls = "ghost") =>
+      h("button", {
+        type: "button",
+        className: cls,
+        textContent: t,
+        dataset: { act: id },
+        onclick: () => {
+          if (busy) return;
+          busy = true;
+          void fn()
+            .catch((e: Error) => (err.textContent = e.message))
+            .finally(() => (busy = false));
+        },
+      });
     const form = h(
       "div",
       { className: "ed-pin-form" },
@@ -231,24 +245,33 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
 
   async function send(err: HTMLElement): Promise<void> {
     if (!o.region || !at || busy || !text.trim()) return;
+    // Posting takes a moment: the person may cancel the comment, start another or leave the tool meanwhile. Only the
+    // comment that was posted, if it is still the one open, turns into the posted comment.
+    const spot = at;
     busy = true;
+    let c: MapComment;
     try {
-      const c = await addComment(o.region, text, at[0], at[1]);
-      busy = false;
-      sel = null;
-      at = null;
-      text = "";
-      await openExisting(c);
+      c = await addComment(o.region, text, spot[0], spot[1]);
     } catch (e) {
+      if (on && at === spot) err.textContent = (e as Error).message;
+      return;
+    } finally {
       busy = false;
-      err.textContent = (e as Error).message;
     }
+    if (!on || at !== spot || sel) return;
+    sel = null;
+    at = null;
+    text = "";
+    await openExisting(c);
   }
 
+  /** Runs through `act`, which keeps it to one request at a time. */
   async function remove(c: MapComment): Promise<void> {
     if (!(await confirmBox("Delete comment", "Delete this comment for good?", "Delete comment", "Cancel", true))) return;
+    if (sel !== c.id) return;
     await deleteComment(c.id);
-    close();
+    // Close it only if it is still the comment open (not one opened while the delete was on its way).
+    if (sel === c.id) close();
   }
 
   /* ── Markers: real buttons over the canvas ── */
