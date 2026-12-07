@@ -123,7 +123,7 @@ await step(T, "Fix in editor centres the editor on the spot; Snap to neighbour c
   await page.waitForTimeout(800);
   const saved = JSON.parse(mock.read("main", "content/regions/gap-a.json").toString());
   check(T, "Save is the normal save", saved.geometry.coordinates[0].some((p) => p[0] === 110.05));
-  if (await page.locator("dialog.editor").count()) await page.locator("dialog.editor button", { hasText: /^Close$/ }).click();
+  if (await page.locator("dialog.editor").count()) await page.locator("dialog.editor .ed-close").click();
   await waitFor(page, async () => !(await page.locator("dialog.editor").count()), 10000);
   await page.goto(ADMIN + "#health");
   await page.click("#tab-health button:has-text('Check again')");

@@ -130,12 +130,12 @@ try {
     await page.keyboard.press("Enter");
     await page.waitForSelector("dialog.editor[open]", { timeout: 20000 });
     check(E, "Enter on a row opens the editor", true);
-    await page.click("dialog.editor .ed-head-row > button:has-text('Close')", { timeout: 5000 });
+    await page.click("dialog.editor .ed-close", { timeout: 5000 });
     await page.waitForSelector("dialog.editor", { state: "detached", timeout: 10000 }).catch(() => {});
     await page.dblclick('#r-tree [data-pick="landmark-disc"]');
     await page.waitForSelector("dialog.editor[open]", { timeout: 20000 });
     check(E, "a double-click opens it too", true);
-    await page.click("dialog.editor .ed-head-row > button:has-text('Close')", { timeout: 5000 });
+    await page.click("dialog.editor .ed-close", { timeout: 5000 });
     await page.waitForSelector("dialog.editor", { state: "detached", timeout: 10000 }).catch(() => {});
     await page.goto(`${SITE}/admin/#regions/dateline-box/edit`);
     await page.waitForSelector('#r-inspector .rcard[data-region="dateline-box"]', { state: "attached", timeout: 15000 });

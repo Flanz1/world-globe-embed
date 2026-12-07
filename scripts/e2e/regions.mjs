@@ -583,6 +583,9 @@ await step(A, "duplicate", async () => {
   const copy = JSON.parse(mock.read(BRANCH, "content/regions/test-kingdom-copy.json") ?? "null");
   check(A, "duplicate: one commit adding the copy with the same shape", c.length === 1 && copy && JSON.stringify(copy.geometry) === JSON.stringify(orig.geometry) && JSON.stringify(copy.properties.partLabels) === JSON.stringify(orig.properties.partLabels), c.map((x) => x.message).join(" | "));
   await page.click("dialog.editor .pv-head button.ghost");
+  // Back leaves #regions/<id>, which picks the map (maps-address.ts): let it, so pickRegion doesn't toggle it off again.
+  await page.waitForSelector("dialog.editor", { state: "detached", timeout: 5000 });
+  await page.waitForTimeout(400);
   await pickRegion(page, "test-kingdom-copy");
   await page.waitForSelector('[data-region="test-kingdom-copy"]', { timeout: 10000 });
 });
@@ -631,6 +634,9 @@ await step(A, "combine", async () => {
     c.map((x) => x.message).join(" | "),
   );
   await page.click("dialog.editor .pv-head button.ghost");
+  // Back leaves #regions/<id>, which picks the map (maps-address.ts): let it, so pickRegion doesn't toggle it off again.
+  await page.waitForSelector("dialog.editor", { state: "detached", timeout: 5000 });
+  await page.waitForTimeout(400);
   await pickRegion(page, `${id}`);
   await page.waitForSelector(`[data-region="${id}"]`, { timeout: 10000 });
 });
