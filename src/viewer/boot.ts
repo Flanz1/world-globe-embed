@@ -16,6 +16,7 @@ import { eraAt, eraGroup } from "../shared/eras.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import { parseThemeMessage, themeParams, themeVars, type ThemeColours } from "../shared/embed-theme.ts";
 import type { BootData, FlatStartContext, RegionContext, StartContext, ViewMode } from "./contract.ts";
+import { fetchPins, insetShown, pinsFileWanted, preloadList, routesShown } from "./features.ts";
 
 const data = JSON.parse(document.getElementById("wge-data")!.textContent!) as BootData;
 const cfg: ViewerConfig = applyParams(data.cfg, location.search);
@@ -392,8 +393,13 @@ if (data.flat && (region || !data.maps)) {
 
 if (!cfg.textures.length) throw new Error("no map");
 
-// Preload the chosen viewer's chunks only (the flat view must never fetch Three.js).
-for (const href of [view === "flat" ? data.flat! : data.globe, ...(data.preload?.[view] ?? [])]) {
+// Pins start loading now, alongside the region and the first texture, rather than after the viewer's JS and first decode.
+const firstPins = pinsFileWanted(location.search, cfg.pins, cfg.slug) ? fetchPins(data.root ?? "../../", cfg.slug) : undefined;
+
+// Preload the chosen viewer's chunks only (the flat view must never fetch Three.js), plus the optional parts this embed
+// shows: the region UI, pins (the admin preview gets them by message), routes and the locator inset. Plain embeds skip them.
+const features = { region: !!region, pins: !!firstPins || preview, routes: routesShown(location.search, cfg), inset: insetShown(location.search, !!region, cfg.slug) };
+for (const href of preloadList(data, view, features)) {
   const l = document.createElement("link");
   l.rel = "modulepreload";
   l.href = href;
@@ -422,7 +428,7 @@ function fallback(): void {
 function go(): void {
   const canvas = $("globe") as HTMLCanvasElement;
   if (view === "flat") {
-    const ctx: FlatStartContext = { cfg, canvas, firstTexture, region };
+    const ctx: FlatStartContext = { cfg, canvas, firstTexture, region, firstPins };
     import(/* @vite-ignore */ data.flat!)
       .then((m: { start: (c: FlatStartContext) => Promise<void> }) => m.start(ctx))
       .catch(fallback);
@@ -435,7 +441,7 @@ function go(): void {
     gl = null;
   }
   if (!gl) return fallback();
-  const ctx: StartContext = { cfg, canvas, gl, firstTexture, region };
+  const ctx: StartContext = { cfg, canvas, gl, firstTexture, region, firstPins };
   import(/* @vite-ignore */ data.globe)
     .then((m: { start: (c: StartContext) => Promise<void> }) => m.start(ctx))
     .catch(fallback);
