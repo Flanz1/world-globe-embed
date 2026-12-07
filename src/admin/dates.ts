@@ -1,7 +1,6 @@
 /**
  * Years on the admin page (see src/shared/timeline.ts): the From / To fields of a region (editor side panel) and a
- * pin (Pins tab form), and the slot's Timeline settings in the Base maps & slots preview dialog. Only existing classes are
- * used, so the stylesheets stay untouched.
+ * pin (Pins tab form), and the slot's Timeline settings on the slot settings page (a folded row of its Scale and travel group).
  */
 import { checkDates, checkTimeline, isYear, TIMELINE_LABEL_MAX, type Dated, type SlotTimeline } from "../shared/timeline.ts";
 import { h, switchRow } from "./dom.ts";
@@ -72,7 +71,7 @@ export function applyDates(p: Dated, d: { from?: number; to?: number }): void {
   else delete p.to;
 }
 
-/** The slot's Timeline settings (preview dialog), placed after `anchor`. */
+/** The slot's Timeline settings: a folded row ("Timeline · Off" or the years) of the slot settings page, placed after `anchor`. */
 export function timelineFields(anchor: HTMLElement, onInput: () => void): {
   set(t: SlotTimeline | undefined): void;
   value(): { timeline: SlotTimeline | null; problem: string };
@@ -84,13 +83,19 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
   const year = num("timeline-year", "Year embeds start at");
   const label = h("input", { type: "text", maxLength: TIMELINE_LABEL_MAX, name: "timeline-label", placeholder: "e.g. AR", ariaLabel: "Era label", size: 8 });
   const hint = h("span", { className: "muted small", ariaLive: "polite" });
+  const state = h("span", { className: "sp-state" });
   const body = h(
     "div",
     { className: "pv-tl" },
     h("div", { className: "row" }, h("label", { className: "grow" }, "Start", start), h("label", { className: "grow" }, "End", end)),
     h("div", { className: "row" }, h("label", { className: "grow" }, "Starts at", year), h("label", { className: "grow" }, "Era label", label)),
   );
-  const box = h("fieldset", { className: "pv-travel", id: "pv-timeline" }, h("legend", { textContent: "Timeline" }), switchRow("Year slider", on, { help: "Maps and pins with dates show only in their years; readers move a slider." }), body, hint);
+  const box = h(
+    "details",
+    { className: "sp-more", id: "pv-timeline" },
+    h("summary", {}, h("span", { className: "sp-l", textContent: "Timeline" }), state),
+    h("div", { className: "sp-more-body" }, switchRow("Year slider", on, { help: "Maps and pins with dates show only in their years; readers move a slider." }), body, hint),
+  );
   anchor.after(box);
   const read = (): { timeline: SlotTimeline | null; problem: string } => {
     if (!on.checked) return { timeline: null, problem: "" };
@@ -107,6 +112,9 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     const v = read();
     hint.classList.toggle("error", !!v.problem);
     hint.textContent = v.problem || (on.checked ? "Embeds get a year slider when something they show has dates (?timeline=0 hides it, ?year= picks the start year)." : "Off: dates are ignored unless an embed has ?year=.");
+    state.textContent = v.problem ? "Needs a look" : v.timeline ? `${v.timeline.start} to ${v.timeline.end}${v.timeline.label ? ` ${v.timeline.label}` : ""}` : "Off";
+    // A problem must not hide in a folded row.
+    if (v.problem) box.open = true;
   };
   for (const i of [on, start, end, year, label])
     i.addEventListener("input", () => {
