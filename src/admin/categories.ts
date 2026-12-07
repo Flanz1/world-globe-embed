@@ -65,7 +65,7 @@ const file: FolderFile<CategoriesFile> = {
   },
 };
 
-/** Reads the file; a missing or unreadable one means no categories (everything shows as uncategorized). */
+/** Reads the file; a missing one means no categories (everything shows as uncategorized). An unreadable one throws. */
 const read = (gh: GitHub): Promise<CategoriesFile> => readFolderFile(file, gh);
 
 export async function loadCategories(): Promise<void> {

@@ -213,6 +213,8 @@ button.r-ov-look .badge { margin-left: 0; }
   .r-view button { padding: 0 8px; }
   #r-new { position: fixed; z-index: 14; right: 16px; bottom: calc(93px + env(safe-area-inset-bottom)); min-height: 56px; padding: 0 20px 0 16px; border-radius: 16px; background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); box-shadow: var(--app-shadow); font-size: 15px; }
   body.bulk-on #r-new, #tab-regions:has(.r-inspector.open) #r-new, #tab-regions[hidden] #r-new { display: none; }
+  /* Back to top (shell.css) sits in the same corner: while New map floats there, it stacks above it (56 px + 12 px gap). */
+  body:has(#tab-regions:not([hidden])):not(:has(.r-inspector.open)) .to-top:not([hidden]) { bottom: calc(161px + env(safe-area-inset-bottom)); }
   .r-tree { padding: 0 4px 88px; }
   .r-grid { padding-bottom: 88px; }
   .rfolder-body { margin-left: 12px; }
