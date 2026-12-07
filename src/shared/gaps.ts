@@ -363,7 +363,11 @@ function thickness(): void {
   }
 }
 
-/** Finds gap and sliver pieces in one painted window. Only the ones centred in the block (or in an unprocessed neighbour) are kept. */
+/**
+ * Finds gap and sliver pieces in one painted window. Each piece holds only the cells this block counts: its own, and
+ * those of the margin that belong to a block never drawn. The rest of the margin is counted by its own block's window,
+ * so a spot that runs across blocks has each cell once when merge() joins its pieces.
+ */
 function analyse(own: Uint16Array, two: Uint16Array, wx: number, wy: number, bx: number, by: number, processed: ReadonlySet<number>, frame: GlobeFrame, out: Piece[]): void {
   // 0 = covered once, 1 = unclaimed, 2 = overlap of two regions.
   let gaps = 0;
@@ -378,13 +382,17 @@ function analyse(own: Uint16Array, two: Uint16Array, wx: number, wy: number, bx:
   thickness();
 
   const blocksAcross = W / BLOCK;
-  const keep = (cells: number, sumX: number, sumY: number): boolean => {
-    const ox = Math.floor((wx + sumX / cells) / BLOCK);
-    const oy = Math.floor((wy + sumY / cells) / BLOCK);
-    if (ox === bx && oy === by) return true;
-    // Another block owns it, unless that one was never drawn.
-    return !processed.has(blockKey(((ox % blocksAcross) + blocksAcross) % blocksAcross, oy));
-  };
+  // The 3×3 blocks round this one (the margin is narrower than a block): 1 where another block that's drawn counts the cells.
+  // Margin cells in a block that's never drawn are counted by each drawn neighbour reaching them: where two or three drawn
+  // blocks meet an undrawn one, their MARGIN×MARGIN corners can count a few cells twice. Accepted: it's at most a corner.
+  const drawn = new Uint8Array(9);
+  for (let j = 0; j < 3; j++)
+    for (let i = 0; i < 3; i++) {
+      if (i === 1 && j === 1) continue;
+      drawn[j * 3 + i] = processed.has(blockKey((((bx + i - 1) % blocksAcross) + blocksAcross) % blocksAcross, by + j - 1)) ? 1 : 0;
+    }
+  const third = (v: number) => (v < MARGIN ? 0 : v < MARGIN + BLOCK ? 1 : 2);
+  const counts = (x: number, y: number): boolean => !drawn[third(y) * 3 + third(x)];
   const n = Math.min(49, Math.max(0, frame.north)) / 100;
   const sth = Math.min(49, Math.max(0, frame.south)) / 100;
   // Share of the globe of one cell in each row of the window (pole padding squeezes the map's height).
@@ -397,7 +405,7 @@ function analyse(own: Uint16Array, two: Uint16Array, wx: number, wy: number, bx:
   if (overlaps >= MIN_CELLS) {
     for (let c = 0; c < S * S; c++) mask[c] = cls[c] === 2 ? 1 : 0;
     const count = components(mask, label, stack);
-    collect("sliver", count, label, cls, 2, own, two, wx, wy, keep, out);
+    collect("sliver", count, label, cls, 2, own, two, wx, wy, counts, out);
   }
 
   // Unclaimed cells: closed small pockets whole, and the thin cells of everything else.
@@ -445,10 +453,13 @@ function analyse(own: Uint16Array, two: Uint16Array, wx: number, wy: number, bx:
   // A stretch that is nearly at the width limit where it opens into big unclaimed land is a wedge of the sea (or of
   // land nobody claimed) between two coasts that meet at a point, not a gap between two borders.
   for (let c = 0; c < S * S; c++) if (edgeMouth[c] && thick[c] >= WEDGE_CELLS) through[label2[c]] = 1;
-  collect("gap", count2, label2, cls, 1, own, two, wx, wy, keep, out, through);
+  collect("gap", count2, label2, cls, 1, own, two, wx, wy, counts, out, through);
 }
 
-/** Turns the labelled components of one kind of cell into pieces, dropping the ones that are not gaps or slivers. */
+/**
+ * Turns the labelled components of one kind of cell into pieces, dropping the ones that are not gaps or slivers. Whether
+ * a component is one is decided on all of it in the window; the piece holds only the cells `counts` says this window counts.
+ */
 function collect(
   kind: SpotKind,
   count: number,
@@ -459,7 +470,7 @@ function collect(
   two: Uint16Array,
   wx: number,
   wy: number,
-  keep: (cells: number, sumX: number, sumY: number) => boolean,
+  counts: (x: number, y: number) => boolean,
   out: Piece[],
   skip?: Uint8Array,
 ): void {
@@ -482,8 +493,8 @@ function collect(
       left++;
     }
   if (!left) return;
-  const info = new Map<number, { around: Map<number, number>; pairs: Map<number, number>; area: number; sumX: number; sumY: number; x0: number; x1: number; y0: number; y1: number; edge: boolean }>();
-  for (let l = 1; l <= count; l++) if (ok[l]) info.set(l, { around: new Map(), pairs: new Map(), area: 0, sumX: 0, sumY: 0, x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, edge: false });
+  const info = new Map<number, { around: Map<number, number>; pairs: Map<number, number>; cells: number; area: number; sumX: number; sumY: number; x0: number; x1: number; y0: number; y1: number; edge: boolean }>();
+  for (let l = 1; l <= count; l++) if (ok[l]) info.set(l, { around: new Map(), pairs: new Map(), cells: 0, area: 0, sumX: 0, sumY: 0, x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, edge: false });
   const wall = (p: { around: Map<number, number> }, c: number, l: number) => {
     if (lab[c] === l && kinds[c] === want) return;
     const o = own[c];
@@ -495,13 +506,16 @@ function collect(
     const p = info.get(l)!;
     const x = c % S;
     const y = (c / S) | 0;
-    p.sumX += x + 0.5;
-    p.sumY += y + 0.5;
-    p.area += rowArea[y];
-    if (x + wx < p.x0) p.x0 = x + wx;
-    if (x + wx > p.x1) p.x1 = x + wx;
-    if (y + wy < p.y0) p.y0 = y + wy;
-    if (y + wy > p.y1) p.y1 = y + wy;
+    if (counts(x, y)) {
+      p.cells++;
+      p.sumX += x + 0.5;
+      p.sumY += y + 0.5;
+      p.area += rowArea[y];
+      if (x + wx < p.x0) p.x0 = x + wx;
+      if (x + wx > p.x1) p.x1 = x + wx;
+      if (y + wy < p.y0) p.y0 = y + wy;
+      if (y + wy > p.y1) p.y1 = y + wy;
+    }
     if (x === 0 || y === 0 || x === S - 1 || y === S - 1) p.edge = true;
     if (kind === "sliver") {
       const pair = own[c] * 65536 + two[c];
@@ -513,7 +527,9 @@ function collect(
     if (y < S - 1) wall(p, c + S, l);
   }
   for (const [l, p] of info) {
-    const piece: Piece = { kind, regions: new Map(), cells: cells[l], area: p.area, sumX: p.sumX, sumY: p.sumY, x0: p.x0, x1: p.x1, y0: p.y0, y1: p.y1 };
+    // All of it is another drawn block's to count.
+    if (!p.cells) continue;
+    const piece: Piece = { kind, regions: new Map(), cells: p.cells, area: p.area, sumX: p.sumX, sumY: p.sumY, x0: p.x0, x1: p.x1, y0: p.y0, y1: p.y1 };
     if (kind === "sliver") {
       // The two regions that overlap most; the overlap must reach out of both of them, or one is just inside the other.
       const [pair] = [...p.pairs].sort((a, b) => b[1] - a[1])[0];
@@ -527,10 +543,9 @@ function collect(
       if (walls.length < 2) continue;
       for (const [o, n] of walls) piece.regions.set(o - 1, n);
     }
-    if (!keep(cells[l], p.sumX, p.sumY)) continue;
     // From here on the sums are in global cells.
-    piece.sumX += wx * cells[l];
-    piece.sumY += wy * cells[l];
+    piece.sumX += wx * p.cells;
+    piece.sumY += wy * p.cells;
     out.push(piece);
   }
 }
@@ -589,6 +604,8 @@ function merge(pieces: Piece[], regions: readonly SpotRegion[]): Spot[] {
       y1 = Math.max(y1, p.y1);
       for (const [r, n] of p.regions) regionCells.set(r, (regionCells.get(r) ?? 0) + n);
     }
+    // A corner of a spot whose block's own window didn't take it for one.
+    if (cells < MIN_CELLS) continue;
     const west = x0 * CELL - 180;
     const east = (x1 + 1) * CELL - 180;
     const south = y0 * CELL - 90;

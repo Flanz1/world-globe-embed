@@ -204,6 +204,17 @@ describe("resolveLinked", () => {
     expect(validate(r.feature)).toBe(true);
   });
 
+  it("preserves the linked region's own timeline dates, era and layer settings", () => {
+    const own = { from: -200, to: 450, eraOf: "realm", pinLegend: { title: "Shrines" }, underClip: false, ownToggle: true, layerFill: 0.4, layerLabel: "The realm" };
+    const srcA = region("a", { from: 10, to: 20, eraOf: "other", ownToggle: false, layerFill: 0.9 }, [square(0, 0)]);
+    const r = resolveLinked(region("ab", { linked: ["a", "b"], ...own }, [square(50, 50)]), lookup({ a: srcA, b }));
+    expect(r.feature!.properties).toMatchObject(own);
+    expect(validate(r.feature)).toBe(true);
+    // None of these come from the sources.
+    const plain = resolveLinked(link(["a", "b"]), lookup({ a: srcA, b })).feature!.properties;
+    for (const k of ["from", "to", "eraOf", "ownToggle", "layerFill"] as const) expect(plain[k]).toBeUndefined();
+  });
+
   describe("its own legend names", () => {
     const x = region("x", { colorLabel: "Realm", legendTitle: "Realms", legend: [{ label: "Elves", color: "#00ff00" }], partLegend: [0], partLabels: ["X"] }, [square(0, 0)]);
     const y = region("y", { name: "Why", color: "#2e86c1", legend: [{ label: "Elves", color: "#00ff00" }], partLegend: [0, -1], partLabels: ["Y", "Y2"] }, [square(10, 0), square(14, 0)]);

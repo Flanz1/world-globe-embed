@@ -125,7 +125,8 @@ export async function start(ctx: StartContext): Promise<void> {
   const R = ctx.region;
   const root = document.documentElement;
   const stage = document.getElementById("stage")!;
-  initTimeline(stage, ctx.cfg, R);
+  // Decodes while the scene is built below; nothing is put on the page until it has worked (see the await further down).
+  const firstDecoded = ctx.firstTexture.then((b) => decode(b, true));
   const device = detectDevice();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -228,6 +229,19 @@ export async function start(ctx: StartContext): Promise<void> {
   const world = new Group();
   world.add(globe, caps, atmosphere, grid);
   scene.add(world);
+
+  /*
+   * Everything above is GPU-side only. The overlays, observers and listeners below are mounted once the first texture
+   * has decoded: if it fails, boot.ts swaps in a static image, and nothing of the viewer may be left running on top of it.
+   */
+  let firstImg: Decoded;
+  try {
+    firstImg = await firstDecoded;
+  } catch (e) {
+    renderer.dispose();
+    throw e;
+  }
+  initTimeline(stage, ctx.cfg, R);
 
   /* ── Region overlay: the region rasterised into the same equirectangular UV space as the map,
    * on a band with the same padding and the same shift offset, so the two line up exactly. ── */
@@ -625,7 +639,12 @@ export async function start(ctx: StartContext): Promise<void> {
   let dirty = true;
   let lastT = 0;
   let onScreen = true;
-  const active = () => onScreen && document.visibilityState === "visible";
+  /** The GPU dropped the WebGL context (a reset, or the tab backgrounded on a phone): nothing renders until it's back. */
+  let contextLost = gl.isContextLost(); // (it can go while the first texture loads, before the listeners below)
+  if (contextLost) root.dataset.context = "lost";
+  /** Set when the context comes back: the canvas shows again on the frame after the next real render. */
+  let revealAfterRender = false;
+  const active = () => onScreen && document.visibilityState === "visible" && !contextLost;
   const euler = new Euler(0, 0, 0, "XYZ");
 
   function resize(): void {
@@ -678,6 +697,12 @@ export async function start(ctx: StartContext): Promise<void> {
       world.quaternion.setFromEuler(euler);
       camera.position.set(0, 0, view.distance);
       renderer.render(scene, camera);
+      if (revealAfterRender) {
+        revealAfterRender = false;
+        requestAnimationFrame(() => {
+          if (!contextLost) root.classList.add("ready");
+        });
+      }
       fenceUpload();
       placeLabel();
       ruler.redraw();
@@ -715,6 +740,27 @@ export async function start(ctx: StartContext): Promise<void> {
   reducedMotion.addEventListener("change", () => {
     if (reducedMotion.matches) spinning = false;
   });
+  // A lost context leaves the canvas blank: stop the loop and show the poster again until it is restored.
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault(); // ask the browser to restore it (three.js does this too)
+    contextLost = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    lastT = 0;
+    uploadFence = null; // belonged to the lost context
+    root.classList.remove("ready");
+    root.dataset.context = "lost";
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    // three.js rebuilt its GL state; meshes and textures upload again from the images they keep on the next render.
+    contextLost = false;
+    uploadFence = null;
+    delete root.dataset.context;
+    resize();
+    // Shown once a frame has actually rendered (an embed scrolled off-screen renders only when it's back).
+    revealAfterRender = true;
+    invalidate();
+  });
 
   /* ── Input: direct manipulation only, no inertia ── */
   const pointers = new Map<number, { x: number; y: number }>();
@@ -729,6 +775,8 @@ export async function start(ctx: StartContext): Promise<void> {
     return Math.hypot(a.x - b.x, a.y - b.y);
   };
   canvas.addEventListener("pointerdown", (e) => {
+    // Primary button only: a right-click's context menu eats its pointerup, which would leave the drag stuck.
+    if (e.button !== 0) return;
     // Locked: leave the gesture to the page (no capture, no preventDefault).
     if (lock?.locked) return;
     canvas.setPointerCapture(e.pointerId);
@@ -762,6 +810,8 @@ export async function start(ctx: StartContext): Promise<void> {
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  // Capture lost without a pointerup (e.g. a system gesture or the window losing focus): end that pointer's drag too.
+  canvas.addEventListener("lostpointercapture", up);
   canvas.addEventListener(
     "wheel",
     (e) => {
@@ -865,7 +915,7 @@ export async function start(ctx: StartContext): Promise<void> {
   }
 
   /* ── Textures: 1024 first, then upgrade with a crossfade ── */
-  const first = makeTexture(await decode(await ctx.firstTexture, true));
+  const first = makeTexture(firstImg);
   globeMat.map = first;
   globeMat.needsUpdate = true;
   resize();
@@ -875,7 +925,7 @@ export async function start(ctx: StartContext): Promise<void> {
   frame(performance.now());
   // Show the canvas on the frame after the first real render, so the poster crossfade has pixels to reveal.
   requestAnimationFrame(() => {
-    root.classList.add("ready");
+    if (!contextLost) root.classList.add("ready"); // otherwise webglcontextrestored shows it
     if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
     performance.mark("wge-interactive");
     inset = setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame: mapFrame, view: () => ({ kind: "globe", yaw: view.yaw, pitch: view.pitch, distance: view.distance, w: stage.clientWidth, h: stage.clientHeight }) });

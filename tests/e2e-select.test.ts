@@ -39,6 +39,19 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select([".github/workflows/e2e.yml"])).toEqual(select(["scripts/e2e/run.mjs"]));
     expect(select([".github/workflows/e2e.yml"])).toEqual(ALL.filter((x) => ["view", "ring-select"].includes(x)));
   });
+  it("the editor's CSS (src/admin/css/editor.css, routes.css) runs the editor suites", () => {
+    const editor = readSuites().filter((x) => x.editor && !x.quarantine).map((x) => x.name);
+    expect(editor.length).toBeGreaterThan(0);
+    expect(select(["src/admin/css/editor.css"]).sort()).toEqual([...editor].sort());
+    expect(select(["src/admin/routes.css"]).sort()).toEqual([...new Set([...editor, "routes"])].sort());
+  });
+  it("shards.mjs (e2e.yml's job matrix) runs the workflow smoke", () => {
+    expect(select(["scripts/e2e/shards.mjs"])).toEqual(select([".github/workflows/e2e.yml"]));
+  });
+  it("the worker's generated validators go through the import graph like its TypeScript", () => {
+    expect(select(["worker/src/generated/validators.js"])).toEqual(select(["worker/src/handler.ts"]));
+    expect(select(["worker/wrangler.toml"])).toEqual(["roles"]);
+  });
   it("worker/src/index.ts changes select all WORKER-rooted suites", () => {
     const s = select(["worker/src/index.ts"]);
     expect(s).toEqual(select(["worker/src/handler.ts"]));

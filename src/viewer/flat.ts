@@ -33,6 +33,9 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const R = ctx.region;
   const root = document.documentElement;
   const stage = document.getElementById("stage")!;
+  // Overlays, observers and listeners are mounted only once the first texture has decoded: if it fails, boot.ts swaps
+  // in a static image, and nothing of the viewer may be left running on top of it.
+  const firstImg = await ctx.firstTexture.then(decodeImg);
   initTimeline(stage, ctx.cfg, R);
   const g = canvas.getContext("2d", { alpha: true })!;
   const aspect = cfg.aspect ?? 2;
@@ -125,6 +128,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
 
   /* ── Render on demand ── */
   let raf = 0;
+  /** The canvas lost its backing store (see the contextlost listener below): nothing renders until it's back. */
+  let contextLost = false;
   let panning = false;
   let panSettled = false;
   let panTimer = 0;
@@ -226,8 +231,30 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     labels?.settle(stage);
   }
   function schedule(): void {
-    if (!raf) raf = requestAnimationFrame(render);
+    if (!raf && !contextLost) raf = requestAnimationFrame(render);
   }
+  /*
+   * The browser can drop a 2D canvas's backing store too (GPU reset, memory pressure): it goes blank, so show the poster
+   * until it is restored, then repaint everything. No preventDefault here: on a 2D canvas that would stop the restore.
+   */
+  canvas.addEventListener("contextlost", () => {
+    contextLost = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    root.classList.remove("ready");
+    root.dataset.context = "lost";
+  });
+  canvas.addEventListener("contextrestored", () => {
+    contextLost = false;
+    delete root.dataset.context;
+    // The restored canvas is blank: no sliding the last frame across it, a full repaint.
+    drawnView = null;
+    panSnap = null;
+    schedule();
+    requestAnimationFrame(() => {
+      if (!contextLost) root.classList.add("ready");
+    });
+  });
 
   /** The globe's grid (15°, after padding and shift), drawn where it falls on the map image. */
   function drawGrid(w: number, h: number, offsets: number[]): void {
@@ -339,6 +366,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   canvas.addEventListener("pointerdown", (e) => {
+    // Primary button only: a right-click's context menu eats its pointerup, which would leave the drag stuck.
+    if (e.button !== 0) return;
     if (lock?.locked) return;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -382,6 +411,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  // Capture lost without a pointerup (e.g. a system gesture or the window losing focus): end that pointer's drag too.
+  canvas.addEventListener("lostpointercapture", up);
   canvas.addEventListener(
     "wheel",
     (e) => {
@@ -534,12 +565,12 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     schedule();
   });
 
-  img = await decodeImg(await ctx.firstTexture);
+  img = firstImg;
   imgW = cfg.textures[0].w;
   root.dataset.tex = String(imgW);
   render();
   requestAnimationFrame(() => {
-    root.classList.add("ready");
+    if (!contextLost) root.classList.add("ready"); // otherwise contextrestored shows it
     if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
     performance.mark("wge-interactive");
     inset = setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame, view: () => ({ kind: "flat", cx: view.cx, cy: view.cy, k: view.k, ky, ...size() }) });

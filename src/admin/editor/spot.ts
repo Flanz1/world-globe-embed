@@ -95,11 +95,16 @@ export function snapToNeighbours(parts: Parts, neighbours: readonly (readonly Ri
   const targets: Target[] = neighbours.flatMap((poly) => poly.map((ring) => ({ ring: openRing(unwrapRing(ring)) })));
   if (!targets.length) return null;
 
-  // Where each distinct position goes (vertices of other parts sitting on the same spot move together).
-  const moves = new Map<string, { to: Position; target: number; at: number }>();
+  // Where each distinct position goes (vertices of other parts sitting on the same spot move together). The key is the
+  // same in every copy of the world, so a hit is moved into the copy of the vertex asked about (`from`: the longitude it was found for).
+  const moves = new Map<string, { from: number; to: Position; target: number; at: number }>();
   const lookup = (p: Position) => {
     const key = posKey(p);
-    if (moves.has(key)) return moves.get(key)!;
+    const hit = moves.get(key);
+    if (hit) {
+      const k = 360 * Math.round((p[0] - hit.from) / 360);
+      return k ? { ...hit, from: p[0], to: [hit.to[0] + k, hit.to[1]] as Position } : hit;
+    }
     // The nearest border that the vertex isn't on already: sitting on another region's border (a wall around the gap) doesn't count.
     let best: { d: number; hit: Hit; t: number } | null = null;
     targets.forEach((t, ti) => {
@@ -112,7 +117,7 @@ export function snapToNeighbours(parts: Parts, neighbours: readonly (readonly Ri
     const useVertex = found.hit.vertex.d <= found.d * VERTEX_BIAS && found.hit.vertex.d <= tol;
     const to: Position = useVertex ? [ring[found.hit.vertex.i][0], ring[found.hit.vertex.i][1]] : [found.hit.pos[0], found.hit.pos[1]];
     const at = useVertex ? found.hit.vertex.i : found.hit.at;
-    const m = { to, target: found.t, at };
+    const m = { from: p[0], to, target: found.t, at };
     moves.set(key, m);
     return m;
   };
@@ -177,7 +182,8 @@ function along(ring: Position[], from: number, to: number, a: Position, b: Posit
   const backward = take(firstB, Math.max(0, firstB - lastB + 1 + (to <= from ? 0 : n)), -1);
   let best: Position[] | null = null;
   for (const path of [forward, backward]) {
-    if (!path?.length || path.some((p) => distToEdge(p, a, b) > tol)) continue;
+    // null: that way is too long. [] is a real answer: a and b are on the same edge, or on neighbouring vertices.
+    if (!path || path.some((p) => distToEdge(p, a, b) > tol)) continue;
     if (!best || path.length < best.length) best = path;
   }
   return best ?? [];
