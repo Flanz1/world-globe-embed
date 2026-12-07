@@ -43,7 +43,7 @@ function stepNodes(step: string): (Node | string)[] {
 /** How long a reason stays in the hint bar when nothing else changes. */
 const NOTE_MS = 6000;
 
-export function hintBar(): { el: HTMLElement; set: (hint: Hint) => void; at: (text: string) => void; note: (tool: string, why: string) => void } {
+export function hintBar(): { el: HTMLElement; set: (hint: Hint) => void; at: (text: string) => void; note: (tool: string, why: string) => void; dispose: () => void } {
   const words = h("span", { className: "ed-hint-words" });
   const where = h("span", { className: "ed-hint-at" });
   // Not announced: it changes as the pointer moves. What a tool does is said by its button's name and tooltip.
@@ -82,6 +82,10 @@ export function hintBar(): { el: HTMLElement; set: (hint: Hint) => void; at: (te
       if (text === at) return;
       at = text;
       where.textContent = text ? ` · ${text}` : "";
+    },
+    dispose: () => {
+      if (note) window.clearTimeout(note.timer);
+      note = null;
     },
     /** A tool that can't be used now was chosen: show why in place of the hint. */
     note: (tool, why) => {

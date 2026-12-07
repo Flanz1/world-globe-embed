@@ -4675,8 +4675,8 @@ export function openEditor(o: EditorOptions): void {
     else if (k === "k" && tool === "freehand" && !lineTarget()) toggleKeepOpen();
     else if (k === "l" && selPart >= 0) togglePartLock(selPart);
     else if ((e.key === "]" || e.key === "[") && selPart >= 0 && !drawing) moveLayer(selPart, e.key === "]" ? 1 : -1);
-    else if (k === "c" && !drawing) openCombine();
-    else if (k === "e" && !drawing) startExtend();
+    else if (k === "c" && !drawing) palette.run("combine", () => openCombine());
+    else if (k === "e" && !drawing) palette.run("extend", () => startExtend());
     else if (k === "o") toggleCoast();
     else if (e.key === "+" || e.key === "=") zoomAt(ZOOM_STEP, size().vw / 2, size().h / 2);
     else if (e.key === "-") zoomAt(1 / ZOOM_STEP, size().vw / 2, size().h / 2);
@@ -5279,6 +5279,7 @@ export function openEditor(o: EditorOptions): void {
     document.removeEventListener("visibilitychange", onHide);
     sheetQuery.removeEventListener("change", placeRail);
     palette.dispose();
+    hint.dispose();
     side.dispose();
     top.dispose();
     viewSw.dispose();
