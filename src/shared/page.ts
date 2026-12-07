@@ -258,11 +258,16 @@ export function previewMaps(maps: Iterable<MapMeta>, toRoot = "../"): Record<str
   const out: Record<string, PreviewMap> = {};
   for (const m of maps) {
     if (!LQIP.test(m.lqip)) throw new Error(`map "${m.id}": lqip must be a base64 WebP data: URI`);
+    const tiles = TILE_LEVELS.flatMap((w) => {
+      const l = m.tiles?.[`${w}`];
+      return l ? [{ ...l, url: toRoot + l.url }] : [];
+    });
     out[m.id] = {
       name: m.name,
       aspect: m.aspect,
       lqip: m.lqip,
       textures: TEXTURE_WIDTHS.filter((w) => m.sizes[`${w}`]).map((w) => ({ w, url: toRoot + m.sizes[`${w}`]! })),
+      ...(tiles.length ? { tiles } : {}),
     };
   }
   return out;
