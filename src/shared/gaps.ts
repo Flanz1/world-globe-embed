@@ -383,6 +383,8 @@ function analyse(own: Uint16Array, two: Uint16Array, wx: number, wy: number, bx:
 
   const blocksAcross = W / BLOCK;
   // The 3×3 blocks round this one (the margin is narrower than a block): 1 where another block that's drawn counts the cells.
+  // Margin cells in a block that's never drawn are counted by each drawn neighbour reaching them: where two or three drawn
+  // blocks meet an undrawn one, their MARGIN×MARGIN corners can count a few cells twice. Accepted: it's at most a corner.
   const drawn = new Uint8Array(9);
   for (let j = 0; j < 3; j++)
     for (let i = 0; i < 3; i++) {
