@@ -21,7 +21,7 @@
  * Limits: spots thinner than about MIN_WIDTH (one map pixel) are not seen; they are also too small to see on
  * the map. A strait or inlet narrower than MAX_WIDTH between two regions looks like a gap and is reported.
  */
-import { imageToGlobe, lonDelta, polygonsOf, unwrapRing, wrapLon, type GlobeFrame, type Position, type Ring, type RegionGeometry } from "./geo.ts";
+import { holeShift, imageToGlobe, lonDelta, polygonsOf, unwrapRing, wrapLon, type GlobeFrame, type Position, type Ring, type RegionGeometry } from "./geo.ts";
 
 /** A region as the finder needs it. */
 export interface SpotRegion {
@@ -105,10 +105,9 @@ function distToSeg(px: number, py: number, s: Seg): number {
 /** Rings of a polygon part, longitudes continuous along each, holes moved to the outer ring's copy of the world. */
 function partRings(poly: readonly Ring[]): Ring[] {
   const rings = poly.map((r) => unwrapRing(r));
-  const x0 = rings[0]?.[0]?.[0] ?? 0;
   return rings.map((r, i) => {
     if (i === 0 || !r.length) return r;
-    const k = Math.round((x0 - r[0][0]) / 360) * 360;
+    const k = holeShift(rings[0], r[0][0]);
     return k ? r.map(([x, y]) => [x + k, y] as Position) : r;
   });
 }

@@ -11,6 +11,7 @@ import {
   WARN_VERTICES,
   areaPercent,
   checkGeometry,
+  closeOverPole,
   closeRing,
   douglasPeucker,
   geometryBounds,
@@ -30,7 +31,7 @@ import {
 } from "../../shared/geo.ts";
 import { findClashes, prepare, type Prepared } from "../../shared/clash.ts";
 import { formatArea, sphereAreaKm2, validRadius } from "../../shared/measure.ts";
-import { paintLayerStack, paintSpec, traceGeometry, traceRing, type PaintLayer } from "../../shared/raster.ts";
+import { paintLayerStack, paintSpec, traceGeometry, traceOutline, traceRing, traceRingOutline, type PaintLayer } from "../../shared/raster.ts";
 import { fillUnderLayers, paintSpecOf, partColours, regionPaintLayers, type Clashes, type LayersShown } from "../../shared/region-paint.ts";
 import {
   LEGEND_LABEL_MAX,
@@ -151,9 +152,9 @@ import { lineSample } from "../../shared/route-draw.ts";
 import { createCommentTool } from "./comments.ts";
 import { keepPinsSent, regionPinShow, sendPins } from "../preview-pins.ts";
 import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
-import { Coast, loadCoast, thinTrace } from "./coast.ts";
+import { Coast, loadCoast, thinTrace, wrapsRound } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
-import { carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
+import { borderLoop, carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { askNewEra, eraPanel } from "./era.ts";
 import { splitEra } from "../../shared/eras.ts";
 import { isYear } from "../../shared/timeline.ts";
@@ -1962,7 +1963,7 @@ export function openEditor(o: EditorOptions): void {
           g.strokeStyle = "rgba(220,220,220,.75)";
           g.setLineDash([]);
           g.beginPath();
-          for (const n of shownNb) traceGeometry(g, n.geometry, sx, sy, offs);
+          for (const n of shownNb) traceOutline(g, n.geometry, sx, sy, offs);
           g.stroke();
           g.restore();
         }
@@ -2002,7 +2003,7 @@ export function openEditor(o: EditorOptions): void {
         g.lineJoin = "round";
         g.strokeStyle = "#ffd400";
         g.beginPath();
-        for (const ring of sp) traceRing(g, ring, sx, sy, offs);
+        for (const ring of sp) traceRingOutline(g, ring, sx, sy, offs);
         g.stroke();
         g.restore();
       }
@@ -2014,7 +2015,7 @@ export function openEditor(o: EditorOptions): void {
         g.setLineDash([8, 4]);
         g.strokeStyle = "#ffd400";
         g.beginPath();
-        for (const q of pk) for (const ring of parts()[q] ?? []) traceRing(g, ring, sx, sy, offs);
+        for (const q of pk) for (const ring of parts()[q] ?? []) traceRingOutline(g, ring, sx, sy, offs);
         g.stroke();
         g.restore();
       }
@@ -2025,7 +2026,7 @@ export function openEditor(o: EditorOptions): void {
         g.lineWidth = 2.5;
         g.strokeStyle = "#ffffff";
         g.beginPath();
-        for (const ring of hp) traceRing(g, ring, sx, sy, offs);
+        for (const ring of hp) traceRingOutline(g, ring, sx, sy, offs);
         g.stroke();
         g.restore();
       }
@@ -2035,7 +2036,7 @@ export function openEditor(o: EditorOptions): void {
         g.lineWidth = 1.5;
         g.strokeStyle = "#ffffff";
         g.beginPath();
-        traceGeometry(g, asGeometry(simplifyPreview), sx, sy, offs);
+        traceOutline(g, asGeometry(simplifyPreview), sx, sy, offs);
         g.stroke();
         g.restore();
       }
@@ -2055,7 +2056,7 @@ export function openEditor(o: EditorOptions): void {
             g.lineTo(sx(b[0] + off), sy(b[1]));
           }
         }
-        if (!problem.edges.length) traceRing(g, ring, sx, sy, offs);
+        if (!problem.edges.length) traceRingOutline(g, ring, sx, sy, offs);
         g.stroke();
         g.restore();
       }
@@ -3399,6 +3400,8 @@ export function openEditor(o: EditorOptions): void {
 
   /** Validates and adds a closed outline from the polygon or freehand tool. */
   function finishRing(ring: Position[]): boolean {
+    // An outline drawn once round the globe (along the polar coast, say) closes over the nearer pole.
+    if (target !== "cut") ring = closeOverPole(ring);
     if (ring.length < 3) {
       setMsg("An outline needs at least 3 points.", "error");
       return false;
@@ -3750,7 +3753,7 @@ export function openEditor(o: EditorOptions): void {
     g.lineJoin = "round";
     g.strokeStyle = "#ffd400";
     g.beginPath();
-    for (const p of combine.set) for (const ring of parts()[p] ?? []) traceRing(g, ring, sx, sy, offs);
+    for (const p of combine.set) for (const ring of parts()[p] ?? []) traceRingOutline(g, ring, sx, sy, offs);
     g.stroke();
     if (typeof combine.res !== "string") {
       const rings = combine.res.state.parts[combine.res.into];
@@ -3870,7 +3873,7 @@ export function openEditor(o: EditorOptions): void {
   /* ── Snapping, tracing along borders, attached vertices (see snap.ts) ── */
   /** The neighbours' rings, as snap targets (they never change while the editor is open). */
   const nbSnapRings: SnapRing[] = neighbours.flatMap((f, n) =>
-    polygonsOf(f.geometry).flatMap((poly) => poly.map((r, ri) => snapRing(openRing(unwrapRing(r)), { kind: "neighbour", n, r: ri }))),
+    polygonsOf(f.geometry).flatMap((poly) => poly.map((r, ri) => snapRing(borderLoop(openRing(unwrapRing(r))), { kind: "neighbour", n, r: ri }))),
   );
   /** Only the neighbours switched on in the "Other regions" panel are snap targets: you can't snap to what you can't see. */
   const shownNbRings = (): SnapRing[] => nbSnapRings.filter((r) => r.src.kind === "neighbour" && overlays.visible(r.src.n));
@@ -3972,7 +3975,8 @@ export function openEditor(o: EditorOptions): void {
     return tr.map((t) => ({ pos: t.pos, ring: next.ring, at: t.at, kind: "vertex" as const }));
   }
   /** Whether a click at screen (x, y) would close the outline on its first point. */
-  const closesAt = (x: number, y: number) => !!drawing && !lineTarget() && drawing.length >= 3 && Math.hypot(sx(drawing[0][0]) - x, sy(drawing[0][1]) - y) <= CLOSE_R;
+  // (In the copy of the first point nearest the pointer: an outline drawn once round the globe closes on the start's next copy.)
+  const closesAt = (x: number, y: number) => !!drawing && !lineTarget() && drawing.length >= 3 && Math.hypot(sx(nearest(drawing[0][0], wx(x))) - x, sy(drawing[0][1]) - y) <= CLOSE_R;
   /** What the polygon tool would add on the next click (for the preview), and whether it follows a border. */
   function pendingTail(): { pts: Position[]; traced: boolean } | null {
     if (!drawing || !cursor || tool !== "polygon") return null;
@@ -4128,7 +4132,11 @@ export function openEditor(o: EditorOptions): void {
       for (const off of offs) {
         if (sx(east + off) < 0 || sx(west + off) > w) continue;
         r.pts.forEach(([x, y], i) => (i ? g.lineTo(sx(x + off), sy(y)) : g.moveTo(sx(x + off), sy(y))));
-        if (!r.open) g.closePath(); // an open coast line has no closing edge
+        // An open coast line has no closing edge; one right round the globe closes on its start one turn on.
+        if (wrapsRound(r)) {
+          const [x0, y0] = r.pts[0];
+          g.lineTo(sx(nearest(x0, r.pts[r.pts.length - 1][0]) + off), sy(y0));
+        } else if (!r.open) g.closePath();
       }
     }
     g.stroke();
@@ -4591,7 +4599,7 @@ export function openEditor(o: EditorOptions): void {
         drawing.push(...part);
         drawSnaps = drawing.map(() => null);
         const end = drawing[drawing.length - 1];
-        if (drawing.length >= 4 && Math.hypot(sx(drawing[0][0]) - sx(end[0]), sy(drawing[0][1]) - sy(end[1])) <= CLOSE_R) return void closeOpenLine();
+        if (drawing.length >= 4 && Math.hypot(sx(nearest(drawing[0][0], end[0])) - sx(end[0]), sy(drawing[0][1]) - sy(end[1])) <= CLOSE_R) return void closeOpenLine();
         setMsg("");
         return changed();
       }

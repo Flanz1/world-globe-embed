@@ -6,7 +6,7 @@
  */
 import { geometryBounds, polygonsOf, type RegionGeometry } from "../shared/geo.ts";
 import type { HistoryEntry } from "../shared/history.ts";
-import { paintSpec, traceGeometry } from "../shared/raster.ts";
+import { paintSpec, traceOutline } from "../shared/raster.ts";
 import { flatFit, migrateZoneColours, normalizePartLegend, type RegionFeature } from "../shared/region.ts";
 import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta } from "../shared/types.ts";
@@ -104,10 +104,10 @@ function comparison(now: RegionFeature, old: RegionFeature | null, map: MapMeta 
 
 /** The old outline: a white halo under a dashed orange line, so it reads on any map. */
 function strokeOutline(g: CanvasRenderingContext2D, geom: RegionGeometry, x: (lon: number) => number, y: (lat: number) => number, offs: number[]): void {
-  // traceGeometry unwraps each ring, so an edge over ±180° takes the short way instead of streaking across the map.
+  // traceOutline unwraps each ring, so an edge over ±180° takes the short way instead of streaking across the map.
   const trace = (o: number) => {
     g.beginPath();
-    traceGeometry(g, geom, x, y, [o]);
+    traceOutline(g, geom, x, y, [o]);
   };
   for (const o of offs) {
     trace(o);
