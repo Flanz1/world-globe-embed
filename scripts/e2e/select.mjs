@@ -89,6 +89,7 @@ const RULES = [
   [/\.md$/, []],
   [/^scripts\/e2e\/select\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts
   [/^scripts\/e2e\/run\.mjs$/, ["view", "ring-select"]], // a quick smoke of the runner
+  [/^scripts\/e2e\/shards\.mjs$/, ["view", "ring-select"]], // e2e.yml builds its job matrix with it: a quick smoke of that
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
   [/^scripts\/e2e\/(fixture|ports|mock-github|admin-api|ci-timeouts|regions-ui|harness|temp)\.(mjs|d\.mts)$/, ALL],
   // A suite's own file runs that suite, unless only the `weight=` in its header changed.
@@ -98,11 +99,13 @@ const RULES = [
   // Dependencies: only changes to packages the build, the pages or the suites use (see dependencySuites).
   [/^package(-lock)?\.json$/, (m, f, ctx) => dependencySuites(f, ctx)],
   [/^(vite\.config\.ts|tsconfig\.json)$/, ALL],
-  [/^src\/admin\/editor\/.*\.css$/, () => [...EDITOR_SUITES]],
+  // The editor's styles: its section of the admin stylesheet, and the route tool's sheet (editor/route-tool.ts imports it).
+  [/^src\/admin\/(editor\/.*|css\/editor|routes)\.css$/, () => [...EDITOR_SUITES]],
   [/^(src\/admin\/.*\.css|admin\/.*)$/, ["regions", "roles"]],
   [/^src\/(viewer|shared)\/.*\.css$/, ["view", "regions"]],
   [/^(schema\/|scripts\/build-worker-validators)/, ["regions", "roles"]],
-  [/^worker\/(?!src\/.*\.ts$)/, ["roles"]],
+  // Worker code (including the generated validators.js) goes through the import graph; the rest (wrangler.toml…) runs roles.
+  [/^worker\/(?!src\/.*\.(ts|js)$)/, ["roles"]],
   [/^scripts\/(process-maps|import-map|coast)\.ts$|^scripts\/lib\/(process|coast)/, ["tiers", "tiles", "upload", "coast"]],
   // Build and page generation: every suite builds a fixture, and `regions` covers the admin and embed pages.
   [/^scripts\//, ["regions"]],
