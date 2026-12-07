@@ -144,8 +144,10 @@ describe("attached vertices", () => {
   });
   it("insertOnEdges keeps earlier refs right when one ring gets two points", () => {
     const res = insertOnEdges([[square(0, 0)]], [{ p: 0, r: 0, i: 0 }, { p: 0, r: 0, i: 2 }], [5, 0]);
-    expect(res.parts[0][0]).toHaveLength(6);
-    for (const q of res.refs) expect(res.parts[0][0][q.i][1] === 0 || res.parts[0][0][q.i][1] === 10).toBe(true);
+    // Edge 2 is spliced first (index 3), then edge 0 (index 1), which shifts the first ref up to 4.
+    expect(res.parts[0][0]).toEqual([[0, 0], [5, 0], [10, 0], [10, 10], [5, 0], [0, 10]]);
+    expect(res.refs).toEqual([{ p: 0, r: 0, i: 4 }, { p: 0, r: 0, i: 1 }]);
+    for (const q of res.refs) expect(res.parts[0][0][q.i]).toEqual([5, 0]);
   });
   it("partRings lists every ring with its source", () => {
     expect(partRings(parts).map((r) => r.src)).toEqual([
