@@ -61,7 +61,7 @@ describe("Material You scheme", () => {
         for (const bg of SURFACES.slice(0, 5)) expect(contrast(s.outline, s[bg]), `outline on ${bg}`).toBeGreaterThanOrEqual(3);
       });
 
-  it("tokens.css declares the Gold scheme, light and dark", () => {
+  it("tokens.css declares the default (Rosé Pine) scheme, light and dark", () => {
     expect(declared("/* theme:light */", "/* theme:dark */")).toEqual(schemeFromSeed(DEFAULT_SEED, false));
     const dark = schemeFromSeed(DEFAULT_SEED, true);
     const darkBlock = css.slice(css.indexOf("/* theme:dark */"), css.indexOf("/* theme:end */"));
@@ -99,7 +99,7 @@ describe("account theme", () => {
     expect(parsePrefs({ seed: "#8a6a1f", mode: "dark" })).toEqual({ seed: "#8a6a1f", mode: "dark" });
     for (const bad of [null, {}, { seed: "#8A6A1F", mode: "dark" }, { seed: "red", mode: "dark" }, { seed: "#8a6a1f", mode: "auto" }, { seed: "#8a6a1f" }]) expect(parsePrefs(bad)).toBeNull();
   });
-  it("names every role as tokens.css declares it, and Gold's values are the stylesheet's", () => {
+  it("names every role as tokens.css declares it, and the default's values are the stylesheet's", () => {
     const vars = themeVars(DEFAULT_SEED, false);
     expect(Object.keys(vars)).toHaveLength(ROLES.length);
     for (const [name, value] of Object.entries(vars)) {

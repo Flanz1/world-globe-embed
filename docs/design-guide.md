@@ -18,7 +18,7 @@ the design review checks plans and PRs against them.
   `secondary(-container)`, `on-secondary(-container)`, `surface`, `surface-container-lowest|low|(none)|high|highest`,
   `on-surface`, `on-surface-variant`, `outline`, `outline-variant`, `error(-container)`, `on-error(-container)`, plus
   project roles `--app-warn(-container)`, `--app-on-warn(-container)`, `--app-ok`. Values come from `schemeFromSeed()`
-  in `src/shared/hct.ts` (default seed Gold #8a6a1f); never hard-code a UI colour or add a `var()` fallback.
+  in `src/shared/hct.ts` (default: the Rosé Pine `DEFAULT_SCHEME`, seed #d06c67); never hard-code a UI colour or add a `var()` fallback.
 - Old names (`--bg --fg --muted --card --line --accent --err --ok --warn`) are aliases for one release only: don't use
   them in new rules.
 - Where things sit: page `surface`; header and editor toolbar `surface-container`; cards `surface-container-low`
