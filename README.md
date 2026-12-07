@@ -252,7 +252,7 @@ A map embed starts zoomed in on the map, so a small **locator inset** (top-right
 
 Maps, pins and routes can carry the dates they exist, so one embed can show the world as it was at any point of its history: readers scroll through a timeline and the map follows.
 
-**Dates.** A date is typed as a year (`412`, `-40`), a year and month (`412-3`) or a year, month and day (`412-3-14`). Months and days are positions in the world's own calendar (below), so any calendar works. In files a date is one number, which is all the code ever compares: the year, plus the month as hundredths and the day as ten-thousandths (`412.0314`); a bare year is the start of that year.
+**Dates.** A date is typed as a year (`412`, `-40`), a year and month (`412-3`) or a year, month and day (`412-3-14`). Months and days are positions in the world's own calendar (below), so any calendar works. In files a date is one number, which is all the code ever compares: the year, plus the month as hundredths and the day as ten-thousandths (`412.0314`); a bare year is the start of that year. Months and days count upwards in years before 0 too, so `-40-3-14` is stored as `-39.9686`: type dates as year-month-day and let the admin page write the number.
 
 **Dating a map, pin or route.** In the map editor's side panel (Map tab), **Dates** has a **From** date (when it starts) and an **Until (not included)** date (the first date it no longer exists); the Pin and Route tools' forms have the same two fields. Leave either empty for no limit. Under the fields the editor says how the dates read in the slot's calendar, and offers the timeline's dates as you type. Anything undated always shows. The Maps tab shows a map's dates as a badge on its row and card.
 

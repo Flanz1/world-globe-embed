@@ -154,6 +154,9 @@ describe("route dates", () => {
     expect(checkRoute(route("a", { from: 1200.00001 })).join("\n")).toMatch(/"from" must be a date/);
     expect(validateRoute({ ...route("a"), properties: { ...route("a").properties, from: "1200" } })).toBe(false);
     expect(validateRoute({ ...route("a"), properties: { ...route("a").properties, from: 2e6 } })).toBe(false);
+    // The schema's range is isYear's: the last date is the last day of the year 1,000,000.
+    expect(validateRoute(route("a", { from: 1000000.9999 }))).toBe(true);
+    expect(validateRoute({ ...route("a"), properties: { ...route("a").properties, from: 1000001 } })).toBe(false);
   });
   it("travel to the embed and survive its re-check", () => {
     const j = JSON.parse(routesJson([route("a", { from: 1200, to: 1300 }), route("b")]));

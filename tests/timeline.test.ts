@@ -75,6 +75,7 @@ describe("checks", () => {
     expect(checkTimeline({ start: 10, end: 0, year: 99 }, "s")).toEqual([]);
     expect(checkTimeline({ year: 0.5 + 1e-7 }, "s")[0]).toMatch(/^s: the timeline's year \(the date embeds open at\) must be a date/);
     expect(checkTimeline({ year: 5, label: "x".repeat(13) }, "s")[0]).toMatch(/label/);
+    expect(checkTimeline({ year: 5, label: "   " }, "s")[0]).toMatch(/label/);
     expect(checkTimeline({ year: 5, months: [{ name: "Thaw", days: 30 }, { name: " " }] }, "s")[0]).toMatch(/month 2 of the timeline needs a name/);
     expect(checkTimeline({ year: 5, months: [{ name: "Thaw", days: 0 }] }, "s")[0]).toMatch(/"Thaw"\) must have between 1 and 99 days/);
     expect(checkTimeline({ year: 5, formats: { day: "" } }, "s")[0]).toMatch(/day format/);

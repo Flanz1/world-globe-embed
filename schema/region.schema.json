@@ -219,13 +219,13 @@
         "from": {
           "type": "number",
           "minimum": -1000000,
-          "maximum": 1000001,
+          "exclusiveMaximum": 1000001,
           "description": "The date the region starts at (inclusive): a year (negative years are fine), alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412, in the slot's calendar). Leave it out for always. Embeds of a slot with a timeline (or with ?year=) only show it from this date on. Must be before \"to\" (npm run validate checks). A map made at several dates (eraOf) is tied to this date and shows until the group's next map starts."
         },
         "to": {
           "type": "number",
           "minimum": -1000000,
-          "maximum": 1000001,
+          "exclusiveMaximum": 1000001,
           "description": "The first date the region no longer exists (exclusive; a number as \"from\"). Leave it out for never ending. Not needed between the maps of a group: each ends when the next one starts."
         },
         "eraOf": {
