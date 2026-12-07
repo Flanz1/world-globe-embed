@@ -139,6 +139,8 @@ const latestPerWorkflow = (runs: WorkflowRun[]): WorkflowRun[] => {
 /** What `act` is doing right now (a commit the page waits for), or null. */
 let acting: string | null = null;
 let loaded = false;
+/** Whether the latest load read the maps, pins and routes without an error (a slot's Delete depends on all three). */
+let contentRead = false;
 function updateStrip(): void {
   if (!gh) return;
   const test = gh.branch !== gh.defaultBranch;
@@ -177,8 +179,10 @@ async function loadAll(): Promise<void> {
   // Everything below is independent, so it all goes out at once: the page used to read maps, slots, regions,
   // categories and pins one after another, and each step waits for a round trip to the admin API.
   const regionsDone = loadRegions();
-  const pinsDone = loadPins().catch((e) => setStatus(`Couldn't read the pins: ${(e as Error).message}`, "error"));
-  const routesDone = loadRoutes().catch((e) => setStatus(`Couldn't read the routes: ${(e as Error).message}`, "error"));
+  // A failed read leaves that list empty: what a slot holds can't be judged then (contentRead).
+  let allRead = true;
+  const pinsDone = loadPins().catch((e) => ((allRead = false), setStatus(`Couldn't read the pins: ${(e as Error).message}`, "error")));
+  const routesDone = loadRoutes().catch((e) => ((allRead = false), setStatus(`Couldn't read the routes: ${(e as Error).message}`, "error")));
   // Don't leave these unhandled if the maps read below throws first.
   regionsDone.catch(() => {});
   const files = (await gh!.listDir("content/maps")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
@@ -195,6 +199,7 @@ async function loadAll(): Promise<void> {
   await pinsDone;
   await routesDone;
   loaded = true;
+  contentRead = allRead;
   // The slot cards were drawn before the content they depend on (Delete) was read.
   renderSlots();
   renderHealth();
@@ -290,7 +295,8 @@ function wireTabs(): void {
   for (const t of TABS) $(`#tab-btn-${t}`).addEventListener("click", () => {
     // Already at this tab's own address (or on it by default, with no address yet): no second history entry for the
     // same place. From a sub-address (a picked map, a slot's settings) the click still goes back to the tab itself.
-    if (shown === t && currentRoute().parts.length === 0) return;
+    const r = currentRoute();
+    if (shown === t && r.parts.length === 0 && (r.tab === t || r.tab === "")) return;
     navigate(`#${t}`);
   });
   $("#tabs").addEventListener("keydown", (e) => {
@@ -473,7 +479,7 @@ if (framed) {
   $("#signin-github").addEventListener("click", signInWithGitHub);
   initOptimistic({ setCheck: (c) => { saveCheck = c; renderChecks(lastRuns); updateStrip(); }, setStatus, committed: afterCommit, reload: loadAll });
   initActivity({ gh: () => gh!, openRegion: openRegionById, regionName: regionDisplayName });
-  initBaseMaps({ gh: () => gh!, maps: () => maps, slots: () => slots, loaded: () => loaded, act, setStatus, afterCommit });
+  initBaseMaps({ gh: () => gh!, maps: () => maps, slots: () => slots, loaded: () => loaded && contentRead, act, setStatus, afterCommit });
   initRegions({ gh: () => gh!, maps: () => maps, slots: () => slots, act, afterCommit });
   initPins({ gh: () => gh!, regions: regionFeatures });
   initRoutes({ gh: () => gh! });

@@ -121,13 +121,19 @@ export function initEditorRoute(openById: (id: string) => boolean, ready: () => 
       // One question at a time: a second Back while it is open only puts the address back.
       if (asking) return;
       asking = true;
-      // Kept editing: Back was cancelled, so the editor's own Back later goes to the list as usual.
-      void Promise.resolve(st.back()).then(() => {
+      const answered = (): void => {
         asking = false;
+        // Kept editing: Back was cancelled, so the editor's own Back later goes to the list as usual.
         if (open === st) st.wanted = null;
-      }, () => {
-        asking = false;
-      });
+      };
+      let asked: unknown;
+      try {
+        asked = st.back();
+      } catch (e) {
+        answered();
+        throw e;
+      }
+      void Promise.resolve(asked).then(answered, answered);
       return;
     }
     if (isEdit(r)) want(r.parts[0]);

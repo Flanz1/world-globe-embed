@@ -127,6 +127,14 @@ describe("the editor's address", async () => {
     settle();
     await Promise.resolve();
     await Promise.resolve();
+    await Promise.resolve();
+    // Answered (kept editing): the next Back asks again.
+    go("#health");
+    await Promise.resolve();
+    expect(back).toHaveBeenCalledTimes(2);
+    settle();
+    await Promise.resolve();
+    await Promise.resolve();
     a.closed("#regions/kingdom");
   });
 
