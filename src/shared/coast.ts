@@ -131,18 +131,6 @@ export function decodeCoast(data: ArrayBuffer | Uint8Array): CoastData | null {
       pts[2 * i] = x * kx - 180;
       pts[2 * i + 1] = 90 - y * ky;
     }
-    // Files traced before wrap-around loops were kept open can hold a "closed" loop that runs once
-    // around the globe (its last point half the world or more from its first). Its closing edge would
-    // cross the whole map: read it as an open line ending at its start one turn on.
-    if (closed && n >= 2 && Math.abs(pts[2 * n - 2] - pts[0]) > 180) {
-      const turns = Math.round((pts[2 * n - 2] - pts[0]) / 360);
-      const open = new Float64Array(2 * n + 2);
-      open.set(pts);
-      open[2 * n] = pts[0] + 360 * turns;
-      open[2 * n + 1] = pts[1];
-      lines.push({ pts: open, closed: false });
-      continue;
-    }
     lines.push({ pts, closed });
   }
   return { width, height, lines };
