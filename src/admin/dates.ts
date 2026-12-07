@@ -133,7 +133,3 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     value: read,
   };
 }
-
-/** Whether two saved timelines are the same (for "Nothing changed."). */
-export const sameTimeline = (a: SlotTimeline | null | undefined, b: SlotTimeline | null | undefined): boolean =>
-  !a || !b ? !a === !b : a.start === b.start && a.end === b.end && a.year === b.year && (a.label ?? "") === (b.label ?? "");

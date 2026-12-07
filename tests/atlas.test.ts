@@ -52,6 +52,8 @@ describe("atlas folders", () => {
   });
 });
 
+const ATLAS_JS_CSS = (h: string): string => /<style>([\s\S]*?)<\/style>/.exec(h)![1];
+
 describe("atlas page", () => {
   const pages = generateAtlasPages(content, cats);
   const html = pages[0].html;
@@ -80,6 +82,18 @@ describe("atlas page", () => {
     expect(html).toContain("Collapse all");
     expect(html).toContain('id="fmenu" aria-expanded="false" aria-controls="folders"');
     expect(html).toContain('<section data-trail="land north" data-n="1">');
+  });
+  it("uses the two-column layout only when there is a folder list", () => {
+    expect(html).toContain('<div class="layout has-nav">');
+    expect(ATLAS_JS_CSS(html)).toMatch(/\.layout\.has-nav\{grid-template-columns:240px/);
+    expect(ATLAS_JS_CSS(html)).not.toMatch(/\.layout\{[^}]*grid-template-columns/);
+    const flat = generateAtlasPages(content)[0].html;
+    expect(flat).not.toContain('id="folders"');
+    expect(flat).toContain('<div class="layout">');
+  });
+  it("opens the phone folder menu below the sticky button, inside the viewport", () => {
+    expect(html).toMatch(/@media \(max-width:767\.98px\)\{nav\.folders\.open\{position:fixed;[^}]*top:var\(--ftop/);
+    expect(ATLAS_JS).toContain("--ftop");
   });
   it("escapes hostile names and ids everywhere they appear", () => {
     expect(html).toContain("Bee &lt;b&gt;");
