@@ -2777,6 +2777,7 @@ export function openEditor(o: EditorOptions): void {
             const cur = [...groupsNow()];
             [cur[gi], cur[gi + d]] = [cur[gi + d], cur[gi]];
             groupOpen.clear();
+            underShape = ""; // fold state was reset: rebuild even when the swapped groups have the same maps (two empty ones)
             setGroups(cur, "Group order");
             changed();
           },
@@ -2794,6 +2795,7 @@ export function openEditor(o: EditorOptions): void {
         const nameIn = card.querySelector<HTMLInputElement>("input[name=group-name]")!;
         groupPatches.push((x) => {
           if (document.activeElement !== nameIn) nameIn.value = x.name;
+          for (const el of menu.querySelectorAll("button[data-action=more], .rmenu")) el.setAttribute("aria-label", `More for ${x.name || "this group"}`);
           add.setAttribute("aria-label", `Add a map to ${x.name || "this group"}`);
           onIn.setAttribute("aria-label", `Show ${x.name || "this group"} when the embed opens`);
           fillIn.setAttribute("aria-label", `Fill for ${x.name}`);
