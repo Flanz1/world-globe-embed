@@ -80,14 +80,18 @@ const CSS = `
  * `fallback` is what a region embed asks for by itself (the region's own pins and its layers' pins) when the URL has no ?pins=.
  * `regionOff` says whether a region is switched off in the legend (a layer group's switch): the pins that belong to it hide with it.
  */
-export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: LegendsByMap, regionOff?: (id: string) => boolean): Promise<PinLayer | null> {
+export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: LegendsByMap, regionOff?: (id: string) => boolean, prefetched?: Promise<unknown>): Promise<PinLayer | null> {
   const sel = parsePinsParam(new URLSearchParams(search).get("pins") ?? fallback);
   // The admin preview page has no pins file of its own: it gets them from the admin page (watchPreviewPins).
   if (!sel || slug === "preview" || !PIN_ID.test(slug)) return null;
   let file: ReturnType<typeof parsePinsFile>;
   try {
-    const r = await fetch(new URL(`../../pins/${slug}.json`, location.href));
-    file = r.ok ? parsePinsFile(await r.json()) : null;
+    // Usually the boot script has already fetched it (StartContext.firstPins); validated here either way.
+    if (prefetched) file = parsePinsFile(await prefetched);
+    else {
+      const r = await fetch(new URL(`../../pins/${slug}.json`, location.href));
+      file = r.ok ? parsePinsFile(await r.json()) : null;
+    }
   } catch {
     file = null;
   }

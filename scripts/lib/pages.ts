@@ -28,10 +28,71 @@ export interface ViewerModules {
   globePreloads?: string[];
   flat?: string;
   flatPreloads?: string[];
+  /** The optional parts each viewer imports only when a page uses them: each one's chunk first, then what it imports. */
+  features?: Partial<Record<ViewerFeature, string[]>>;
+}
+
+/** The viewers' optional parts and their source modules (dynamic imports in globe.ts / flat.ts / route-load.ts). */
+export const FEATURE_MODULES = {
+  region: "src/viewer/region-kit.ts",
+  pins: "src/viewer/pins.ts",
+  routes: "src/viewer/routes.ts",
+  inset: "src/viewer/inset.ts",
+} as const;
+export type ViewerFeature = keyof typeof FEATURE_MODULES;
+
+/** One chunk in Vite's build manifest (dist/.vite/manifest.json). */
+export interface ManifestChunk {
+  file: string;
+  src?: string;
+  isEntry?: boolean;
+  isDynamicEntry?: boolean;
+  imports?: string[];
+  dynamicImports?: string[];
+}
+
+/** An entry's (or dynamic entry's) file plus every chunk it statically imports, from the Vite manifest. */
+export function chunksOf(manifest: Record<string, ManifestChunk>, key: string): { file: string; imports: string[] } {
+  const entry = manifest[key];
+  if (!entry) throw new Error(`${key} missing from the Vite manifest`);
+  const imports: string[] = [];
+  const seen = new Set<string>();
+  const walk = (k: string) => {
+    if (seen.has(k)) return;
+    seen.add(k);
+    for (const imp of manifest[k]?.imports ?? []) {
+      if (seen.has(imp)) continue;
+      const chunk = manifest[imp];
+      if (!chunk) continue;
+      if (!imports.includes(chunk.file)) imports.push(chunk.file);
+      walk(imp);
+    }
+  };
+  walk(key);
+  return { file: entry.file, imports };
+}
+
+/**
+ * The viewers' module URLs from the Vite manifest: each viewer with the chunks it loads up front, and each optional part
+ * (when the build has it) with its own chunks, for the boot script to preload on pages that use it.
+ */
+export function viewerModules(manifest: Record<string, ManifestChunk>): ViewerModules {
+  const globe = chunksOf(manifest, "src/viewer/globe.ts");
+  const flat = chunksOf(manifest, "src/viewer/flat.ts");
+  const features: Partial<Record<ViewerFeature, string[]>> = {};
+  for (const [f, key] of Object.entries(FEATURE_MODULES) as [ViewerFeature, string][]) {
+    if (!manifest[key]) continue;
+    const c = chunksOf(manifest, key);
+    features[f] = [c.file, ...c.imports];
+  }
+  return { globe: globe.file, globePreloads: globe.imports, flat: flat.file, flatPreloads: flat.imports, features };
 }
 
 const modules = (m: string | ViewerModules, preloads: string[] = []): ViewerModules =>
   typeof m === "string" ? { globe: m, globePreloads: preloads } : m;
+
+const featuresRel = (m: ViewerModules, rel: (p: string) => string) =>
+  m.features ? Object.fromEntries(Object.entries(m.features).map(([f, files]) => [f, files.map(rel)])) : undefined;
 
 /** The layer groups of a region for the inline index: only regions that exist on its slot (and aren't itself), and the maps whose pins show with it. */
 function underIndex(
@@ -149,6 +210,7 @@ export function generateSlotPages(
         modulePreloads: (mods.globePreloads ?? []).map(rel),
         flatUrl: mods.flat ? rel(mods.flat) : undefined,
         flatPreloads: (mods.flatPreloads ?? []).map(rel),
+        featurePreloads: featuresRel(mods, rel),
         toRoot,
         regions: regionIndex(content, slug),
       }),
@@ -232,6 +294,7 @@ export function generatePreviewPage(
       modulePreloads: (mods.globePreloads ?? []).map(rel),
       flatUrl: mods.flat ? rel(mods.flat) : undefined,
       flatPreloads: (mods.flatPreloads ?? []).map(rel),
+      featurePreloads: featuresRel(mods, rel),
       toRoot,
       maps: previewMaps(content.maps.values(), toRoot),
       noindex: true,
