@@ -94,3 +94,29 @@ describe("Snap to neighbour", () => {
     expect(spotView({ at: [0, 0], bounds: [0, 0, 10, 10] }, 1, 800, 600).k).toBeLessThan(40);
   });
 });
+
+describe("Snap to neighbour across copies of the world and along thin neighbours", () => {
+  it("moves a vertex that two parts share in different copies of the world into each part's own copy", () => {
+    // Part 1 is written east of the antimeridian (170…180), part 2 the same place in the copy west of it (-190…-180).
+    // They share the corner at 180 / -180, 5.
+    const a1 = open(box(170, 0, 180, 5));
+    const a2 = open(box(-190, 5, -180, 10));
+    const b = box(-179.95, 0, -170, 10);
+    const spot = { at: [179.975, 5] as Position, bounds: [179.95, 0, 180, 10] as [number, number, number, number], width: 0.05 };
+    const res = snapToNeighbours([[a1], [a2]], [[b]], spot)!;
+    expect(res.parts[0][0]).toContainEqual([180.05, 5]);
+    expect(res.parts[1][0]).toContainEqual([-179.95, 5]);
+    // No vertex of part 2 jumps to the other copy (a spike most of the way round the world).
+    for (const [x] of res.parts[1][0]) expect(x).toBeLessThan(-179);
+  });
+
+  it("doesn't take the far side of a thin neighbour when the moved vertices are next to each other on its border", () => {
+    const a = open(box(0, 0, 10, 10));
+    // A sliver 0.05° wide: its far side is within reach of the new edge, but the edge between the two moved vertices is its near side.
+    const b: Ring = [[10.05, 0], [10.05, 10], [10.1, 10], [10.1, 0], [10.05, 0]];
+    const spot = { at: [10.025, 5] as Position, bounds: [10, 0, 10.05, 10] as [number, number, number, number], width: 0.05 };
+    const res = snapToNeighbours([[a]], [[b]], spot)!;
+    expect(res.added).toBe(0);
+    expect(res.parts[0][0]).toEqual([[0, 0], [10.05, 0], [10.05, 10], [0, 10]]);
+  });
+});
