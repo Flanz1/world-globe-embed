@@ -60,8 +60,13 @@ function announce(): void {
   if (location.hash === last) return;
   const previous = lastRoute;
   last = location.hash;
-  lastRoute = currentRoute();
-  for (const l of [...listeners]) l(lastRoute, previous);
+  const route = (lastRoute = currentRoute());
+  // A listener can navigate again (the editor's Back does): that nested pass tells every listener about the newer
+  // route, so this pass stops instead of handing the later listeners an outdated route as if it were current.
+  for (const l of [...listeners]) {
+    l(route, previous);
+    if (lastRoute !== route) return;
+  }
 }
 
 /**

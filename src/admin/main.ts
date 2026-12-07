@@ -195,6 +195,8 @@ async function loadAll(): Promise<void> {
   await pinsDone;
   await routesDone;
   loaded = true;
+  // The slot cards were drawn before the content they depend on (Delete) was read.
+  renderSlots();
   renderHealth();
 }
 
@@ -285,7 +287,12 @@ function showTab(name: Tab): void {
 
 function wireTabs(): void {
   // A new history entry per tab, so Back returns to the tab before. The route listener below shows it.
-  for (const t of TABS) $(`#tab-btn-${t}`).addEventListener("click", () => navigate(`#${t}`));
+  for (const t of TABS) $(`#tab-btn-${t}`).addEventListener("click", () => {
+    // Already at this tab's own address (or on it by default, with no address yet): no second history entry for the
+    // same place. From a sub-address (a picked map, a slot's settings) the click still goes back to the tab itself.
+    if (shown === t && currentRoute().parts.length === 0) return;
+    navigate(`#${t}`);
+  });
   $("#tabs").addEventListener("keydown", (e) => {
     // A rail on wide screens (up / down), a bottom bar on phones (left / right): both pairs work everywhere.
     const fwd = e.key === "ArrowRight" || e.key === "ArrowDown";
@@ -451,6 +458,9 @@ if (framed) {
     h("p", { className: "error", textContent: "The admin page can't be used inside a frame. " }, h("a", { href: location.href, target: "_top", rel: "noopener", textContent: "Open it directly" })),
   );
 } else {
+  // First, before anything starts following the address (router.ts remembers the hash it first sees): the session
+  // token in #session=… is read and removed here, so no router state or route listener ever sees it.
+  const back = takeFragment();
   initTheme();
   initSnackbar();
   initErrorBanner();
@@ -463,7 +473,7 @@ if (framed) {
   $("#signin-github").addEventListener("click", signInWithGitHub);
   initOptimistic({ setCheck: (c) => { saveCheck = c; renderChecks(lastRuns); updateStrip(); }, setStatus, committed: afterCommit, reload: loadAll });
   initActivity({ gh: () => gh!, openRegion: openRegionById, regionName: regionDisplayName });
-  initBaseMaps({ gh: () => gh!, maps: () => maps, slots: () => slots, act, setStatus, afterCommit });
+  initBaseMaps({ gh: () => gh!, maps: () => maps, slots: () => slots, loaded: () => loaded, act, setStatus, afterCommit });
   initRegions({ gh: () => gh!, maps: () => maps, slots: () => slots, act, afterCommit });
   initPins({ gh: () => gh!, regions: regionFeatures });
   initRoutes({ gh: () => gh! });
@@ -483,7 +493,6 @@ if (framed) {
   wireTabs();
   setWho(__REPO__);
 
-  const back = takeFragment();
   if (back.session) store.set(back.session, sessionRemembers(back.session));
   const saved = store.get();
   if (back.error) showSignIn(back.error);

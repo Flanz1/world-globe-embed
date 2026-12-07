@@ -25,6 +25,8 @@ export interface BaseMapsDeps {
   gh: () => GitHub;
   maps: () => MapMeta[];
   slots: () => SlotsFile;
+  /** Whether the maps, pins and routes have all been read (a slot's content can't be judged before). */
+  loaded: () => boolean;
   /** Runs one commit with the strip showing it (main.ts). */
   act: (label: string, fn: () => Promise<string>) => Promise<void>;
   setStatus: (text: string, kind?: "muted" | "error" | "ok") => void;
@@ -142,6 +144,8 @@ function copyEmbed(slug: string, slot: Slot): void {
 /** Why a slot can't be deleted (it still has maps, pins or routes, or it is the last slot), or "". */
 function deleteBlocker(slug: string): string {
   if (Object.keys(slots().slots).length <= 1) return "The page needs at least one slot.";
+  // Until the maps, pins and routes are read, the lists below are empty and would say "nothing is drawn here".
+  if (!deps.loaded()) return "Still loading what is drawn on this slot.";
   const n = regionEntries().filter((e) => e.feature?.properties.slot === slug).length;
   if (n) return `${n} ${n === 1 ? "map is" : "maps are"} drawn on this slot. Delete or move them first.`;
   const loose = [...pinEntries(), ...routeEntries()].filter((e) => e.feature?.properties.slot === slug).length;
@@ -288,6 +292,8 @@ function showPage(on: boolean): void {
 /** Shows what the address says: the lists, or a slot's settings (an unknown slot goes back to the lists). */
 function syncPage(): void {
   if (!page) return;
+  // The "Leave without saving?" question is open: a redraw must not close the page under it (Keep editing returns to it).
+  if (asking) return;
   const want = can("maps") ? slotOf(currentRoute()) : null;
   if (!want) {
     if (openSlug) page.close();
@@ -339,7 +345,7 @@ function saveSlot(slug: string, patch: SlotPatch): void {
         }),
       ],
     );
-    page?.markSaved(patch);
+    page?.markSaved(slug, patch);
     return sha;
   });
 }
