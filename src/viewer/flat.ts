@@ -275,6 +275,9 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     // The restored canvas is blank: no sliding the last frame across it, a full repaint.
     drawnView = null;
     panSnap = null;
+    if (zoomTimer) clearTimeout(zoomTimer);
+    zoomTimer = 0;
+    zooming = false;
     regionLayer.clear();
     schedule();
     requestAnimationFrame(() => {
@@ -575,6 +578,9 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   // Back/forward cache: a restored page starts fresh, like a new visit.
   window.addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
+    if (zoomTimer) clearTimeout(zoomTimer);
+    zoomTimer = 0;
+    zooming = false;
     lock?.set(R!.lock);
     pointers.clear();
     touched = false;

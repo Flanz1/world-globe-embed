@@ -36,6 +36,11 @@ export function gpuIdle(gl: FenceGL, o: GpuWaitOptions = {}): Promise<void> {
     if (!gl.isContextLost()) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (fence) gl.flush();
   } catch {
+    try {
+      if (fence && !gl.isContextLost()) gl.deleteSync(fence);
+    } catch {
+      /* the context went with it */
+    }
     fence = null;
   }
   if (!fence) return Promise.resolve();
@@ -77,5 +82,11 @@ export async function uploadChecked(gl: FenceGL, upload: () => void, o?: GpuWait
   upload();
   await gpuIdle(gl, o);
   if (gl.isContextLost()) return true;
-  return gl.getError() !== gl.OUT_OF_MEMORY;
+  let oom = false;
+  for (let i = 0; i < 8; i++) {
+    const err = gl.getError();
+    if (err === gl.NO_ERROR) break;
+    if (err === gl.OUT_OF_MEMORY) oom = true;
+  }
+  return !oom;
 }
