@@ -115,6 +115,12 @@ await step(S, "sign in with GitHub", async () => {
   await page.goto(ADMIN);
   await page.waitForSelector("#signin-github", { state: "visible", timeout: 10000 });
   check(S, "signed-out page offers Sign in with GitHub, no token field", (await page.locator("#token").count()) === 0 && !(await disabled(page, "#signin-github")));
+  {
+    const box = await page.locator("#signin").boundingBox();
+    check(S, "sign-in is one centred card, 440 px at most", box.width <= 440.5 && Math.abs(box.x + box.width / 2 - (await page.evaluate(() => document.querySelector("#app").getBoundingClientRect().left + document.querySelector("#app").clientWidth / 2))) < 40, JSON.stringify(box));
+    const how = page.locator("#signin details.how");
+    check(S, "the Keep me signed in switch is on the card and the token paragraph is folded under How sign-in works", (await page.locator("#signin #signin-remember").count()) === 1 && (await how.locator("summary").textContent()) === "How sign-in works" && (await how.getAttribute("open")) === null && !(await how.locator("p").isVisible()));
+  }
   await page.screenshot({ path: path.join(OUT, "signin.png") });
   await page.click("#signin-github");
   await page.waitForSelector("#main", { state: "visible", timeout: 15000 }).catch(async (e) => {
@@ -143,6 +149,7 @@ await step(S, "someone not on the list waits", async () => {
   await page.goto(ADMIN);
   await page.waitForSelector("#waiting", { state: "visible", timeout: 10000 });
   check(S, "they see 'Waiting for access' with their name, and nothing else", (await page.textContent("#waiting-who")) === "new-face" && !(await visible(page, "#main")));
+  check(S, "the card says who to ask", ((await page.textContent("#waiting-owner")) ?? "").length > 0 && ((await page.getAttribute("#waiting-owner", "href")) ?? "").startsWith("https://github.com/") && (await page.locator("#waiting").boundingBox()).width <= 440.5);
   await page.screenshot({ path: path.join(OUT, "waiting.png") });
   await ctx.close();
 });
@@ -285,7 +292,15 @@ await step(U, "Users tab", async () => {
   await openPerms("LoopSimon");
   check(U, "they can't take Base maps & slots away either", (await disabled(page, '.sw-menu [data-perm="maps"]')) && (await disabled(page, '#users [data-user="LoopSimon"] [data-action="remove-user"]')));
   await closePerms();
+  const head = page.locator("#tab-users .card-head", { hasText: "People" });
+  check(U, "the add form is + Add person… in the People card head, not inline", (await head.locator("#user-add-btn").textContent()) === "+ Add person…" && (await page.locator("#tab-users #users ~ form, #tab-users form#user-add").count()) === 0);
+  await page.click("#user-add-btn");
+  await page.waitForSelector("dialog.user-dlg[open] #user-login", { timeout: 5000 });
+  check(U, "it opens a dialog with Close in the header, the main action in the footer, focus on the username", (await page.locator("dialog.user-dlg .pv-head button", { hasText: "Close" }).count()) === 1 && (await page.locator('dialog.user-dlg .dlg-foot button[type="submit"]').textContent()) === "Add person" && (await page.evaluate(() => document.activeElement?.id)) === "user-login");
   check(U, "the presets offered are only ones they can give", JSON.stringify(await page.locator("#user-preset option").allTextContents()) === JSON.stringify(["Contributor", "Editor"]), (await page.locator("#user-preset option").allTextContents()).join(","));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("dialog.user-dlg", { state: "detached", timeout: 5000 });
+  check(U, "Escape closes it and focus goes back to the button", (await page.evaluate(() => document.activeElement?.id)) === "user-add-btn");
   await page.screenshot({ path: path.join(OUT, "users.png"), fullPage: true });
 
   // Each person shows a role and a one-line summary; the permission boxes sit behind "Permissions…" until the role is Custom.
@@ -303,10 +318,13 @@ await step(U, "Users tab", async () => {
   // Make carto-ann an Editor and add someone new, in one save.
   await page.selectOption('#users [data-user="carto-ann"] select', "Editor");
   check(U, "a change shows the Save / Undo bar and the new summary", (await visible(page, "#users-bar")) && /^Create maps, edit others'$/.test((await annRow.locator("[data-summary]").textContent()) ?? ""), await annRow.locator("[data-summary]").textContent());
+  await page.click("#user-add-btn");
   await page.fill("#user-login", "nobody-at-all");
-  await page.click('#user-add button[type="submit"]');
-  await waitFor(page, async () => /no GitHub account/.test((await page.textContent("#users-note")) ?? ""));
-  check(U, "an unknown username is refused", /no GitHub account/.test((await page.textContent("#users-note")) ?? ""), await page.textContent("#users-note"));
+  await page.click('dialog.user-dlg .dlg-foot button[type="submit"]');
+  await waitFor(page, async () => /no GitHub account/.test((await page.textContent("#user-add-error")) ?? ""));
+  check(U, "an unknown username is refused, next to the field, and the dialog stays open", /no GitHub account/.test((await page.textContent("#user-add-error")) ?? "") && (await page.locator("dialog.user-dlg[open]").count()) === 1, await page.textContent("#user-add-error"));
+  await page.click("dialog.user-dlg .pv-head button");
+  await page.waitForSelector("dialog.user-dlg", { state: "detached", timeout: 5000 });
   const n = mock.log.length;
   await page.click("#users-save");
   await waitFor(page, async () => mock.log.length > n);
@@ -320,20 +338,48 @@ await step(U, "Users tab", async () => {
   await waiter.page.waitForSelector("#waiting", { state: "visible", timeout: 10000 });
   await page.goto(`${ADMIN}#users`);
   await page.waitForSelector('#waiting-list [data-waiting="new-face"]', { timeout: 15000 });
-  check(U, "the waiting person is listed under Asked for access", true);
+  check(U, "the waiting person is listed under Asked for access, above People", (await page.locator("#waiting-card").boundingBox()).y < (await page.locator("#users").boundingBox()).y);
+  check(U, "with one button, Add as Contributor", (await page.locator('#waiting-list [data-waiting="new-face"] > button').count()) === 1 && (await page.locator('#waiting-list [data-waiting="new-face"] [data-action="approve"]').textContent()) === "Add as Contributor");
   const m = mock.log.length;
   await page.click('#waiting-list [data-waiting="new-face"] [data-action="approve"]');
   await waitFor(page, async () => mock.log.length > m);
   const nf = access().users.find((u) => u.login === "new-face");
-  check(U, "Approve adds them as a Contributor in one commit", nf && JSON.stringify(nf.permissions) === JSON.stringify(["regions"]) && nf.id === 5004 && nf.addedBy === "e2e-user", JSON.stringify(nf));
+  check(U, "Add as Contributor adds them as a Contributor in one commit", nf && JSON.stringify(nf.permissions) === JSON.stringify(["regions"]) && nf.id === 5004 && nf.addedBy === "e2e-user", JSON.stringify(nf));
   await waitFor(page, async () => (await page.locator('#waiting-list [data-waiting="new-face"]').count()) === 0);
-  check(U, "…and they leave the waiting list", (await page.locator('#waiting-list [data-waiting="new-face"]').count()) === 0);
+  check(U, "…and they leave the waiting list, which drops below People", (await page.locator('#waiting-list [data-waiting="new-face"]').count()) === 0 && (await page.locator("#waiting-card").boundingBox()).y > (await page.locator("#users").boundingBox()).y);
   await waiter.page.reload();
   await waiter.page.waitForSelector("#main", { state: "visible", timeout: 15000 });
   check(U, "after a reload they're in, on Maps", await waiter.page.isVisible("#tab-regions"));
   await waiter.ctx.close();
   check(U, "no page errors", errors.length === 0, errors.join(" | ") || "none");
   await ctx.close();
+});
+
+await step(U, "phone width: rows use the More… menu, nothing scrolls sideways", async () => {
+  for (const scheme of ["light", "dark"]) {
+    const { ctx, page, errors } = await open("e2e-user", { viewport: { width: 375, height: 800 }, colorScheme: scheme });
+    await page.goto(`${ADMIN}#users`);
+    await page.waitForSelector('#users [data-user="carto-ann"]', { timeout: 15000 });
+    const row = page.locator('#users [data-user="carto-ann"]');
+    check(U, `no sideways scrolling at 375 (${scheme})`, !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)));
+    check(U, `Permissions and Remove are in the row's More… menu, not in the row (${scheme})`, !(await row.locator("button[data-perms]").isVisible()) && !(await row.locator('[data-action="remove-user"]').isVisible()) && (await row.locator('button[data-action="more"]').isVisible()));
+    await page.screenshot({ path: path.join(OUT, `users-375-${scheme}.png`), fullPage: true });
+    if (scheme === "light") {
+      await row.locator('button[data-action="more"]').click();
+      await page.locator('[data-user-menu="carto-ann"] [data-action="permissions"]').click();
+      await page.waitForSelector(".sw-menu.sheet [data-perm]", { timeout: 5000 });
+      check(U, "Permissions… in the menu opens the bottom sheet of switches", (await page.locator('.sw-menu.sheet [role="switch"]').count()) === 6);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".sw-menu", { state: "detached", timeout: 5000 });
+      await row.locator('button[data-action="more"]').click();
+      await page.locator('[data-user-menu="carto-ann"] [data-action="remove"]').click();
+      check(U, "Remove in the menu is a draft edit: no confirm, the Save / Undo bar appears", (await row.count()) === 0 && (await visible(page, "#users-bar")) && (await page.locator("dialog[open]").count()) === 0);
+      await page.click("#users-reset");
+      check(U, "Undo changes brings the person back", (await page.locator('#users [data-user="carto-ann"]').count()) === 1);
+    }
+    check(U, `no page errors (${scheme})`, errors.length === 0, errors.join(" | ") || "none");
+    await ctx.close();
+  }
 });
 
 /* ═════════════ 5. The owner, and removal ═════════════ */

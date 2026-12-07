@@ -1,27 +1,43 @@
-/* ── Users tab ── */
+/* ── Users tab: People as a table (name, role, what they may do, action), Asked for access above it while someone waits ── */
 .users { display: grid; gap: 8px; margin: 8px 0 12px; }
-#user-add + .row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--md-sys-color-outline-variant); }
-.urow { display: grid; grid-template-columns: minmax(150px, 260px) 140px 1fr auto; gap: 8px 16px; align-items: center; background: var(--md-sys-color-surface-container-high); border: 1px solid transparent; border-radius: 12px; padding: 8px 12px; }
+/* Someone is waiting: that card goes first. Nobody: it stays below People with its quiet line. */
+#tab-users[data-waiting="some"] > #waiting-card { order: -1; }
+.urow { display: grid; grid-template-columns: minmax(0, 1.2fr) 140px minmax(0, 1.8fr) 88px; gap: 8px 16px; align-items: center; background: var(--md-sys-color-surface-container-high); border: 1px solid transparent; border-radius: 12px; padding: 8px 12px; }
 .urow.new { border-color: var(--app-warn); }
-.urow[data-waiting] { grid-template-columns: minmax(150px, 1fr) 140px auto auto; }
-.uname { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
-.uaccess { min-width: 0; }
+/* The column heads: plain text over the rows, no box. */
+.urow.uhead { background: none; padding-block: 0; min-height: 0; font-size: 12px; font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
+.urow[data-waiting] { grid-template-columns: minmax(0, 1fr) auto auto; }
+.uname { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.uname > a { font-weight: 500; }
+.uname > .muted { flex-basis: 100%; margin-left: 36px; }
+.uname > .badge { margin-left: 0; }
+/* What they may do: the one-line summary and the Permissions button. */
+.uaccess { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .usummary { margin: 0; color: var(--md-sys-color-on-surface-variant); }
+.uowner { grid-column: 2 / 4; }
+.uavatar { flex: 0 0 auto; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); font-size: 13px; font-weight: 600; }
+.umore { display: none; }
 #users-note:empty { display: none; }
 .users-bar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px -16px -16px; padding: 10px 16px; background: var(--md-sys-color-surface-container-high); border-top: 1px solid var(--md-sys-color-outline-variant); border-radius: 0 0 16px 16px; }
 .users-bar[hidden] { display: none; }
 .users-bar .warn { margin-right: auto; font-weight: 600; }
 body:has(#tab-users:not([hidden]) #users-bar:not([hidden])) .snackbar { bottom: 72px; }
-@media (max-width: 720px) { .urow, .urow[data-waiting] { grid-template-columns: 1fr; } }
-/* Phones: name and role on their own lines; the summary + Permissions… on the left and a compact Remove on the right of the same line. */
-@media (max-width: 720px) {
-  .urow:not([data-waiting]) { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
-  .urow:not([data-waiting]) > .uname, .urow:not([data-waiting]) > select, .urow:not([data-waiting]) > span.muted { grid-column: 1 / -1; }
-  .urow:not([data-waiting]) > button[data-action="remove-user"] { grid-column: 2; align-self: start; justify-self: end; }
+/* Under 700 px the role and the summary share a line; under 600 px a row is name and More…, the role, then the summary,
+   and Permissions and Remove move into the shared More… menu. */
+@media (max-width: 700px) {
+  .urow:not([data-waiting]) { grid-template-columns: minmax(0, 1fr) auto; }
+  .urow.uhead { display: none; }
+  .urow:not([data-waiting]) > .uname { grid-column: 1; }
+  .urow:not([data-waiting]) > select, .urow:not([data-waiting]) > .uowner, .urow:not([data-waiting]) > .uaccess { grid-column: 1 / -1; }
+  .urow:not([data-waiting]) > .uremove { grid-column: 2; grid-row: 1; justify-self: end; }
 }
-.uavatar { flex: 0 0 auto; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); font-size: 13px; font-weight: 600; }
-.uname > a { font-weight: 500; }
-.user-add { margin-top: 8px; }
-.user-add label:first-child { flex: 1 1 14em; }
-.user-add input { width: 100%; }
-@media (min-width: 721px) { .urow > span.muted.small { grid-column: 2 / 4; } }
+@media (max-width: 599px) {
+  .uremove, .uaccess > .sw-dd { display: none; }
+  .urow:not([data-waiting]) > .umore { display: inline-flex; grid-column: 2; grid-row: 1; justify-self: end; }
+  .urow[data-waiting] { grid-template-columns: minmax(0, 1fr) auto; }
+  .urow[data-waiting] > .uname { grid-column: 1 / -1; }
+  .urow[data-waiting] > button { grid-column: 1; justify-self: start; }
+  .urow[data-waiting] > .rmore { grid-column: 2; }
+}
+/* The Add person dialog. */
+dialog.user-dlg { width: min(440px, calc(100vw - 32px)); }
