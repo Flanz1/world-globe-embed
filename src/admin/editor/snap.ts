@@ -295,8 +295,15 @@ export function traceBetween(ring: readonly Position[], from: Snap, to: Snap, ky
   if (open) return tracePath(ring, from, to, to.at >= from.at ? 1 : -1, true);
   const f = tracePath(ring, from, to, 1);
   const b = tracePath(ring, from, to, -1);
-  const lf = pathLength([from.pos, ...f.map((q) => q.pos), to.pos], ky);
-  const lb = pathLength([from.pos, ...b.map((q) => q.pos), to.pos], ky);
+  // Both ways end at the copy of `to` next to where they got to: `to` may have been snapped in another copy of the
+  // map (zoomed out), and the hop between copies would otherwise count for one way and not the other.
+  const len = (tr: TracePoint[]) => {
+    const pts = [from.pos, ...tr.map((q) => q.pos)];
+    const end = pts[pts.length - 1];
+    return pathLength([...pts, [nearest(to.pos[0], end[0]), to.pos[1]]], ky);
+  };
+  const lf = len(f);
+  const lb = len(b);
   const fwd = lf <= lb;
   return fwd !== flip ? f : b;
 }
@@ -342,10 +349,14 @@ export function followBorders(
     const open = rings[s.ring].open;
     let sum = 0;
     for (let q = i + 1; q < j; q++) sum += open ? snaps[q]!.at - snaps[q - 1]!.at : ringStep(snaps[q - 1]!.at, snaps[q]!.at, ring.length);
-    const last = snaps[j - 1]!;
+    let last = snaps[j - 1]!;
+    const dir = open ? (last.at >= s.at ? 1 : -1) : sum >= 0 ? 1 : -1;
+    // The pen went right round the ring (back to or past where it started): follow it once round, back to the start,
+    // instead of the short way from start to end (nothing, when the run ends where it began).
+    if (!open && Math.abs(sum) - (((dir * (last.at - s.at)) % ring.length) + ring.length) % ring.length > ring.length / 2) last = { ...s, at: s.at - dir * 1e-6 };
     out.push({ pos: s.pos, keep: true });
     let prev = s.pos[0];
-    for (const t of tracePath(ring, s, last, open ? (last.at >= s.at ? 1 : -1) : sum >= 0 ? 1 : -1, open)) {
+    for (const t of tracePath(ring, s, last, dir, open)) {
       const pos: Position = [nearest(t.pos[0], prev), t.pos[1]];
       out.push({ pos, keep: true });
       prev = pos[0];
@@ -534,6 +545,8 @@ export interface LinePin {
 /** The line points that sit on an outline (within `eps` degrees), each with the edge it's on. */
 export function linePins(parts: Parts, lines: readonly Position[][], eps = 1e-6, owners: readonly number[] = []): LinePin[] {
   const out: LinePin[] = [];
+  // Each ring's bounds, so a point far from a ring skips its edges (a ring under 180° wide is in one copy near the point).
+  const boxes = parts.map((rings) => rings.map((ring) => snapRing(ring, { kind: "part", p: 0, r: 0 }).box));
   lines.forEach((line, l) =>
     line.forEach((pt, k) => {
       let best: LinePin | null = null;
@@ -548,6 +561,12 @@ export function linePins(parts: Parts, lines: readonly Position[][], eps = 1e-6,
         const rings = parts[p];
         rings.forEach((ring, r) => {
           const n = ring.length;
+          const [w, s, east, north] = boxes[p][r];
+          if (pt[1] < s - eps || pt[1] > north + eps) return;
+          if (east - w < 180) {
+            const sh = lonNear((w + east) / 2, pt[0]) - (w + east) / 2;
+            if (pt[0] < w + sh - eps || pt[0] > east + sh + eps) return;
+          }
           for (let e = 0; e < n; e++) {
             const a = ring[e];
             const b = ring[(e + 1) % n];

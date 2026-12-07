@@ -54,10 +54,12 @@ export function connectEditing(gh: GitHub, regions: () => string[], onList: (lis
         /* not for us */
       }
     };
-    s.onclose = () => {
+    s.onclose = (e) => {
       if (ws === s) ws = null;
       if (!stopped) {
         onList([]);
+        // Too many tabs open (4008): the socket opened before the room turned it away, so onopen reset the backoff; wait the longest.
+        if (e.code === 4008) retry = MAX_RETRY_MS;
         schedule();
       }
     };

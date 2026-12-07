@@ -42,9 +42,10 @@ function bucketFor(path: string): { name: string; bucket: Bucket } {
 
 /**
  * Whether this request is over its limit. `ip` is the caller's address; Cloudflare always sends it, so a
- * request without one isn't coming through Cloudflare (a test run) and isn't counted.
+ * request without one isn't coming through Cloudflare (a test run) and isn't counted. `authLimiter` is the
+ * binding with the sign-in limit (a binding has one limit for all its keys); without it sign-ins use `limiter`.
  */
-export async function rateLimited(ip: string | null, path: string, limiter?: RateLimiter): Promise<boolean> {
+export async function rateLimited(ip: string | null, path: string, limiter?: RateLimiter, authLimiter?: RateLimiter): Promise<boolean> {
   if (!ip) return false;
   const { name, bucket } = bucketFor(path);
   const now = Date.now();
@@ -65,9 +66,10 @@ export async function rateLimited(ip: string | null, path: string, limiter?: Rat
       windows.delete(k);
     }
   }
-  if (limiter) {
+  const binding = name === "auth" ? (authLimiter ?? limiter) : limiter;
+  if (binding) {
     try {
-      if (!(await limiter.limit({ key })).success) return true;
+      if (!(await binding.limit({ key })).success) return true;
     } catch {
       /* A limiter outage must never take the API down with it. */
     }

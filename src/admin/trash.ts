@@ -173,7 +173,13 @@ export function openTrash(o: TrashOptions): void {
       const pins = await pinsAlong(it);
       m.close();
       const label = `${it.kind} ${it.id}${pins.length ? ` and ${heldText(pins.map((x) => x.path))}` : ""}`;
-      await o.act(`Restoring ${label}…`, () => o.gh.commit(`Restore ${label}`, async () => [{ path: it.path, content: text }, ...pins]));
+      await o.act(`Restoring ${label}…`, () =>
+        o.gh.commit(`Restore ${label}`, async () => {
+          // Checked again on every attempt: the check above ran before the questions, and someone may have made one since.
+          if ((await o.gh.fileSha(it.path)) !== null) throw new Error(`There is already a ${it.kind} called "${it.id}": restoring would overwrite it.`);
+          return [{ path: it.path, content: text }, ...pins];
+        }),
+      );
     } catch (e) {
       note.className = "error small";
       note.textContent = (e as Error).message;

@@ -19,16 +19,21 @@ export function baseOf(e: Entry, all: readonly Entry[]): string | undefined {
 
 /** `list` with each base's eras moved right after it (by start year); an era whose base isn't in `list` stays where it is. */
 export function eraOrder<T extends Entry>(list: readonly T[]): T[] {
-  const ids = new Set(list.map((e) => e.id));
+  // As baseOf: only a base that isn't an era itself takes eras under it. An era of an era (or a loop of them) stays
+  // where it is instead of being moved under a row that is itself moved, and dropped.
+  const byId = new Map(list.map((e) => [e.id, e]));
+  const baseIn = (e: T): string | undefined => {
+    const b = e.feature?.properties.eraOf;
+    return b && b !== e.id && byId.has(b) && !byId.get(b)!.feature?.properties.eraOf ? b : undefined;
+  };
   const kids = new Map<string, T[]>();
   for (const e of list) {
-    const b = e.feature?.properties.eraOf;
-    if (b && ids.has(b) && b !== e.id) kids.set(b, [...(kids.get(b) ?? []), e]);
+    const b = baseIn(e);
+    if (b) kids.set(b, [...(kids.get(b) ?? []), e]);
   }
   const out: T[] = [];
   for (const e of list) {
-    const b = e.feature?.properties.eraOf;
-    if (b && ids.has(b) && b !== e.id) continue;
+    if (baseIn(e)) continue;
     out.push(e, ...(kids.get(e.id) ?? []).sort((x, y) => startOf(x) - startOf(y) || x.id.localeCompare(y.id)));
   }
   return out;

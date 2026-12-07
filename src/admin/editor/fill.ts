@@ -126,10 +126,12 @@ function drawLine(grid: Uint8Array, side: number, x0: number, y0: number, x1: nu
   };
   const max = side - 1e-6;
   if (!clip(-dx, x0) || !clip(dx, max - x0) || !clip(-dy, y0) || !clip(dy, max - y0)) return;
-  let ax = Math.floor(x0 + t0 * dx);
-  let ay = Math.floor(y0 + t0 * dy);
-  const bx = Math.floor(x0 + t1 * dx);
-  const by = Math.floor(y0 + t1 * dy);
+  // Clamped as well: rounding can leave a clipped end a hair outside the grid (-1e-17 floors to -1, a cell on the far edge).
+  const cell = (v: number) => Math.min(side - 1, Math.max(0, Math.floor(v)));
+  let ax = cell(x0 + t0 * dx);
+  let ay = cell(y0 + t0 * dy);
+  const bx = cell(x0 + t1 * dx);
+  const by = cell(y0 + t1 * dy);
   const ddx = Math.abs(bx - ax);
   const ddy = -Math.abs(by - ay);
   const stepX = ax < bx ? 1 : -1;

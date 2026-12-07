@@ -240,7 +240,8 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
   for (const part of parts) {
     const partIds = new Set(part.map((x) => x.id));
     const label = o.label(part);
-    await optimistic<E[]>({
+    // A batch that was refused or failed (and undone) stops the rest: they'd be saved without it, in a state nobody chose.
+    const failed = await optimistic<E[]>({
       label,
       check: () => {
         for (const e of part) {
@@ -269,5 +270,6 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
           return out;
         }),
     });
+    if (failed) break;
   }
 }

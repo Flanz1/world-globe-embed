@@ -326,7 +326,10 @@ function checkAccessChange(d: FileDiff, actor: Actor, ownerId: number): string |
   const errs = checkAccess(after);
   if (errs.length) return `access.json: ${errs[0]}`;
   if (actor.owner) return null;
-  const before = (d.before === null ? null : (parse(d.before) as AccessFile | undefined)) ?? { users: [] };
+  const stored = d.before === null ? null : parse(d.before);
+  // A damaged file on the branch can't be compared with (and would throw below), so only the owner may replace it.
+  if (d.before !== null && checkAccess(stored).length) return "access.json is damaged on the branch, so only the repository owner can replace it.";
+  const before = (stored as AccessFile | null) ?? { users: [] };
   const old = new Map(before.users.map((u) => [u.id, u]));
   const next = new Map(after!.users.map((u) => [u.id, u]));
   // Nobody but the owner changes their own entry, or the owner's.

@@ -82,4 +82,12 @@ describe("content validation", () => {
     const r = loadContent(project({ slots: { a: { map: "terra" } } }, [{ id: "terra" }], { writeTextures: false }));
     expect(r.errors[0]).toMatch(/1024px texture "public\/maps\/terra\/abcdef012345-1024\.webp" is missing/);
   });
+
+  it("catches map metadata whose coastline file is missing", () => {
+    const coast = "maps/terra/abcdef012345-coast.bin";
+    const paths = project({ slots: { a: { map: "terra" } } }, [{ id: "terra", coast }]);
+    expect(loadContent(paths).errors.join("\n")).toMatch(/coastline file "public\/maps\/terra\/abcdef012345-coast\.bin" is missing/);
+    writeFileSync(path.join(paths.publicDir, coast), "x");
+    expect(loadContent(paths).errors).toEqual([]);
+  });
 });

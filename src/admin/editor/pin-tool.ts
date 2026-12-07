@@ -7,6 +7,7 @@
  */
 import { h, switchRow } from "../dom.ts";
 import { applyDates, datesFields } from "../dates.ts";
+import { hex6 } from "../../shared/combine.ts";
 import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
 import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, isPinKind, kindInfo, type PinFeature, type PinKind } from "../../shared/pins.ts";
@@ -70,6 +71,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
   let busy = false;
   let coordEl: HTMLElement | null = null;
   let saveBtn: HTMLButtonElement | null = null;
+  /** Whether the open form's years don't make sense yet (Save stays off until they do). */
+  let datesBad = (): boolean => false;
 
   const coordText = (f: PinFeature, ok: boolean): string =>
     `${f.geometry.coordinates[1].toFixed(2)}° lat, ${f.geometry.coordinates[0].toFixed(2)}° lon${ok ? " · drag the pin to move it" : ""}`;
@@ -94,6 +97,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     draft = null;
     coordEl = null;
     saveBtn = null;
+    datesBad = () => false;
     popover.hidden = true;
     popover.replaceChildren();
     o.pins.setDraft(null);
@@ -174,7 +178,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
       }),
     );
     const useColor = h("input", { type: "checkbox", checked: !!p.color, disabled: !ok, name: "pin-use-color", ariaLabel: "Use a custom colour" });
-    const color = h("input", { type: "color", value: p.color && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : kindInfo(p.kind).color, disabled: !ok || !p.color, name: "pin-color", ariaLabel: "Colour" });
+    // The colour input only takes #rrggbb: a saved #rgb is shown as its long form (the same colour).
+    const color = h("input", { type: "color", value: p.color && /^#([0-9a-f]{3}){1,2}$/i.test(p.color) ? hex6(p.color) : kindInfo(p.kind).color, disabled: !ok || !p.color, name: "pin-color", ariaLabel: "Colour" });
     const desc = h("textarea", { rows: 2, maxLength: PIN_DESCRIPTION_MAX, value: p.description ?? "", disabled: !ok, ariaLabel: "Description", name: "pin-description" });
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the place's note)", autocomplete: "off", ariaLabel: "Link", name: "pin-link" });
     const err = h("p", { className: "error small", role: "alert" });
@@ -185,8 +190,10 @@ export function createPinTool(o: PinToolOptions): PinTool {
     const sync = () => {
       p.name = name.value;
       color.disabled = !ok || !useColor.checked;
-      if (useColor.checked) p.color = color.value;
-      else delete p.color;
+      // Unchanged, a saved colour keeps its own spelling (#rgb stays #rgb).
+      if (useColor.checked) {
+        if (!p.color || hex6(p.color) !== hex6(color.value)) p.color = color.value;
+      } else delete p.color;
       const d = desc.value.trim();
       if (d) p.description = d;
       else delete p.description;
@@ -203,6 +210,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     const coords = h("p", { className: "muted small", textContent: coordText(f, ok) });
     coordEl = coords;
     saveBtn = save;
+    datesBad = () => !!dates.problem();
     const form = h(
       "form",
       { className: "ed-pin-form" },
@@ -363,7 +371,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
         draft.geometry.coordinates = [round(lon), round(lat)];
         o.pins.setDraft(draft);
         if (coordEl) coordEl.textContent = coordText(draft, true);
-        if (saveBtn) saveBtn.disabled = !dirty();
+        if (saveBtn) saveBtn.disabled = !dirty() || datesBad();
       } else {
         o.view.pan(x - gesture.x, y - gesture.y);
         gesture.x = x;
@@ -373,8 +381,9 @@ export function createPinTool(o: PinToolOptions): PinTool {
     true,
   );
   const up = (e: PointerEvent) => {
-    if (!mine(e)) return;
+    // Forgotten even when the tool went off while it was down: a stale entry would make the next single tap a pinch.
     pts.delete(e.pointerId);
+    if (!mine(e)) return;
     const g = gesture;
     if (g?.kind === "pinch") {
       if (pts.size < 2) {
@@ -404,6 +413,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
     if (!v && dirty() && !(await okToLeave())) return false;
     if (v === on) return true;
     on = v;
+    pts.clear();
+    gesture = null;
     button.setAttribute("aria-pressed", String(on));
     o.pins.force(on);
     o.canvas.style.cursor = on ? "crosshair" : "";

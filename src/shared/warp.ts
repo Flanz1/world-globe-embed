@@ -356,6 +356,6 @@ export function warpShape(fit: Pick<WarpFit, "at">, geometry: RegionGeometry, pr
   }
   const problems: string[] = [];
   if (g.collapsed) problems.push("a part would shrink to almost nothing");
-  else problems.push(...checkGeometry(g.geometry).map((e) => e.replace(/^geometry\.?/, "")));
+  else problems.push(...checkGeometry(g.geometry).map((e) => e.replace(/^geometry[.:]?\s*/, "")));
   return { geometry: g.geometry, ...(lines ? { provinceBorders: lines } : {}), added: Math.max(0, g.count - before) + Math.max(0, linesAfter - linesBefore), problems };
 }

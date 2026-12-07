@@ -108,12 +108,16 @@ function moments(rings: Ring[]): { area: number; mx: number; my: number; sxx: nu
   return { area: A, mx: mx + ox, my: my + oy, sxx: Sxx / A - mx * mx, syy: Syy / A - my * my, sxy: Sxy / A - mx * my };
 }
 
+const POLE_START_CELLS = 64;
+
 /** The point farthest inside the rings (polylabel: best-first search over squares). */
 function pole(rings: Ring[], bbox: [number, number, number, number], precision: number): { x: number; y: number; d: number } {
   const [x0, y0, x1, y1] = bbox;
   const w = x1 - x0;
   const h = y1 - y0;
-  const size = Math.min(w, h) || Math.max(w, h) || 1;
+  // Square cells of the short side, but at most POLE_START_CELLS of them: a very thin part would otherwise start with
+  // one cell per short side along its whole length. Bigger cells still cover the box, so the search stays exact.
+  const size = Math.max(Math.min(w, h), Math.max(w, h) / POLE_START_CELLS) || 1;
   type Cell = { x: number; y: number; h: number; d: number; max: number };
   const cell = (x: number, y: number, hh: number): Cell => {
     const d = signedDist(rings, x, y);

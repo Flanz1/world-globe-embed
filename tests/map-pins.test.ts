@@ -272,7 +272,7 @@ describe("content with maps that hold pins", () => {
     const paths = contentPaths(tempDir("wge-mp-"));
     for (const d of [paths.mapsDir, paths.pinsDir, paths.regionsDir, path.join(paths.publicDir, "maps/terra")]) mkdirSync(d, { recursive: true });
     writeFileSync(path.join(paths.publicDir, "maps/terra/abcdef012345-1024.webp"), "x");
-    writeFileSync(paths.slotsFile, JSON.stringify({ slots: { inara: { map: "terra" } } }));
+    writeFileSync(paths.slotsFile, JSON.stringify({ slots: { inara: { map: "terra" }, other: { map: "terra" } } }));
     writeFileSync(path.join(paths.mapsDir, "terra.json"), JSON.stringify({ id: "terra", name: "t", uploadedBy: "t", date: "2026-01-01T00:00:00.000Z", aspect: 2, width: 2048, height: 1024, hash: "abcdef012345", sizes: { "1024": "maps/terra/abcdef012345-1024.webp" }, lqip: LQIP }));
     for (const [file, data] of Object.entries(regions)) writeFileSync(path.join(paths.regionsDir, file), JSON.stringify(data));
     for (const [file, data] of Object.entries(pins)) writeFileSync(path.join(paths.pinsDir, file), JSON.stringify(data));
@@ -288,8 +288,9 @@ describe("content with maps that hold pins", () => {
   it("warns about a pin whose map is gone or on another slot, and refuses one that belongs to no map", () => {
     const none = pin("b");
     delete (none.properties as { region?: string }).region;
-    const r = loadContent(project({ "empty.json": region("empty", {}, EMPTY) }, { "a.json": pin("a", { region: "gone" }), "b.json": none }));
+    const r = loadContent(project({ "empty.json": region("empty", {}, EMPTY), "far.json": region("far", { slot: "other" }) }, { "a.json": pin("a", { region: "gone" }), "b.json": none, "c.json": pin("c", { region: "far" }) }));
     expect(r.warnings.join("\n")).toMatch(/content\/pins\/a\.json: the map "gone" doesn't exist/);
+    expect(r.warnings.join("\n")).toMatch(/content\/pins\/c\.json: the pin is on slot "inara" but its map "far" is on slot "other"/);
     expect(r.errors.join("\n")).toMatch(/content\/pins\/b\.json/);
     expect(r.content).toBeNull();
   });

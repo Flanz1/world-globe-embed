@@ -6,16 +6,17 @@
  */
 import { geometryBounds, polygonsOf, type RegionGeometry } from "../shared/geo.ts";
 import type { HistoryEntry } from "../shared/history.ts";
-import { paintSpec } from "../shared/raster.ts";
+import { paintSpec, traceGeometry } from "../shared/raster.ts";
 import { flatFit, migrateZoneColours, normalizePartLegend, type RegionFeature } from "../shared/region.ts";
 import { paintSpecOf, regionClashes } from "../shared/region-paint.ts";
 import type { MapMeta } from "../shared/types.ts";
 import { serialize } from "../shared/json.ts";
+import { convertOldRegion } from "../shared/trash.ts";
 import { h } from "./dom.ts";
 import { safeColor, stamp } from "./helpers.ts";
 import type { GitHub } from "./github.ts";
 import { loadMapImage } from "./images.ts";
-import { modal } from "./region-dialogs.ts";
+import { confirmBox, modal } from "./region-dialogs.ts";
 import { account, refusal } from "./session.ts";
 
 export interface HistoryOptions {
@@ -29,6 +30,8 @@ export interface HistoryOptions {
   noRestore: string | null;
   /** Runs a save with the page's usual status line, reload and error handling. */
   act: (label: string, fn: () => Promise<string>) => Promise<void>;
+  /** A map's name by id (undefined: no such map), for converting a version from before pin maps were maps. */
+  mapName?: (id: string) => string | undefined;
 }
 
 const PAGE = 15;
@@ -101,13 +104,10 @@ function comparison(now: RegionFeature, old: RegionFeature | null, map: MapMeta 
 
 /** The old outline: a white halo under a dashed orange line, so it reads on any map. */
 function strokeOutline(g: CanvasRenderingContext2D, geom: RegionGeometry, x: (lon: number) => number, y: (lat: number) => number, offs: number[]): void {
+  // traceGeometry unwraps each ring, so an edge over ±180° takes the short way instead of streaking across the map.
   const trace = (o: number) => {
     g.beginPath();
-    for (const poly of polygonsOf(geom))
-      for (const ring of poly) {
-        ring.forEach(([lon, lat], i) => (i ? g.lineTo(x(lon + o), y(lat)) : g.moveTo(x(lon + o), y(lat))));
-        g.closePath();
-      }
+    traceGeometry(g, geom, x, y, [o]);
   };
   for (const o of offs) {
     trace(o);
@@ -160,8 +160,20 @@ export function openHistory(o: HistoryOptions): void {
       return;
     }
     const go = h("button", { type: "button", textContent: "Restore this version", disabled: same || !!o.noRestore, title: o.noRestore ?? (same ? "It's the same as now." : "") });
-    go.addEventListener("click", () => {
-      const next = restoredFeature(old, o.feature, account());
+    go.addEventListener("click", async () => {
+      // A version from before pin maps became maps is converted, as restoring it from Recently deleted does (trash.ts).
+      const conv = convertOldRegion(old as unknown as Parameters<typeof convertOldRegion>[0], o.mapName ?? (() => undefined));
+      if (conv.dropped.length) {
+        const ok = await confirmBox(
+          "Restore without some of its pins",
+          `This version is from before pins and routes belonged to maps. Its old pin maps come back as layer groups of the maps with the same ids, but not ${conv.dropped.join("; ")}. Restore it anyway?`,
+          "Restore",
+          "Cancel",
+        );
+        if (!ok) return;
+      }
+      const base = conv.file as unknown as RegionFeature;
+      const next = restoredFeature(base, o.feature, account());
       const why = refusal({ path: o.path, before: now, after: serialize(next) });
       if (why) {
         side.append(h("p", { className: "error", textContent: why }));
@@ -172,7 +184,7 @@ export function openHistory(o: HistoryOptions): void {
         o.gh.commit(`Restore map ${o.id} to the version from ${when(e.date)}`, async () => {
           // Build on the file as it is right now, so a save someone made meanwhile keeps its creator and ownership.
           const cur = parseVersion((await o.gh.readFile(o.path)).text) ?? o.feature;
-          return [{ path: o.path, content: serialize(restoredFeature(old, cur, account())) }];
+          return [{ path: o.path, content: serialize(restoredFeature(base, cur, account())) }];
         }),
       );
     });

@@ -194,7 +194,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
       if (e.key === "Escape" && open) {
         const b = open;
         close();
-        b.focus();
+        focusPin(b);
       }
     },
     { signal: gone.signal },
@@ -289,6 +289,8 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   list.className = "wcl-list";
   list.hidden = true;
   stage.append(list);
+  /** The cluster marker the list was opened from. */
+  let listFrom: HTMLButtonElement | null = null;
   function closeList(): void {
     list.hidden = true;
   }
@@ -316,7 +318,11 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   stage.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Escape" && !list.hidden) closeList();
+      if (e.key !== "Escape" || list.hidden) return;
+      // Focus in the list would drop to the page as it hides: back to the cluster it was opened from.
+      const inList = list.contains(document.activeElement);
+      closeList();
+      if (inList && listFrom?.isConnected && !listFrom.hidden) listFrom.focus();
     },
     { signal: gone.signal },
   );
@@ -335,10 +341,16 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     return c;
   };
   const clusterData = new Map<HTMLButtonElement, { members: typeof markers; x: number; y: number }>();
+  /** Focus on a marker, or on the cluster it went back into once its card closed. */
+  function focusPin(b: HTMLButtonElement): void {
+    if (!b.hidden) return b.focus();
+    for (const [c, d] of clusterData) if (d.members.some((m) => m.b === b)) return c.focus();
+  }
   layer.addEventListener("click", (e) => {
     const c = (e.target as Element).closest<HTMLButtonElement>(".wcl");
     const d = c && clusterData.get(c);
     if (!d) return;
+    listFrom = c;
     closeList();
     const pts = d.members.map((m) => m.p.at);
     const spread = Math.max(...pts.map((a) => Math.abs(lonDelta(pts[0][0], a[0])) + Math.abs(a[1] - pts[0][1])));

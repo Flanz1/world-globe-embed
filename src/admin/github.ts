@@ -414,7 +414,11 @@ export class GitHub {
   private shared<T>(key: string, run: () => Promise<T>): Promise<T> {
     let p = this.inflight.get(key) as Promise<T> | undefined;
     if (!p) {
-      p = run().finally(() => this.inflight.delete(key));
+      const mine: Promise<T> = run().finally(() => {
+        // Only its own entry: commit() may have dropped it already, and a newer request taken its place.
+        if (this.inflight.get(key) === mine) this.inflight.delete(key);
+      });
+      p = mine;
       this.inflight.set(key, p);
     }
     return p;
@@ -480,6 +484,8 @@ export class GitHub {
           method: "PATCH",
           body: JSON.stringify({ sha: commit.sha, force: false }),
         });
+        // A branch head read that started before this commit is out of date now: later reads mustn't join it.
+        this.inflight.delete(`head:${this.branch}`);
         return commit.sha;
       } catch (e) {
         // 422 = not a fast-forward: someone else pushed in between. Rebuild on the new head.

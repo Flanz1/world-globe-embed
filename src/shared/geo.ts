@@ -556,7 +556,13 @@ export function checkGeometry(g: RegionGeometry, where = "geometry"): string[] {
         errs.push(`${at} crosses itself: edge ${e(hit[0])} meets edge ${e(hit[1])}`);
         return;
       }
-      const ccw = signedArea(un) > 0;
+      const area = signedArea(un);
+      // A 3-corner ring with its corners in a line passes the crossing check (it has no non-adjacent edges).
+      if (Math.abs(area) <= EPS) {
+        errs.push(`${at} has no area: its corners lie in a line`);
+        return;
+      }
+      const ccw = area > 0;
       if (ri === 0 && !ccw) errs.push(`${at} must be counter-clockwise (the admin page fixes this on save; or reverse the positions)`);
       if (ri > 0 && ccw) errs.push(`${at} must be clockwise, because it's a hole (or reverse the positions)`);
       if (ri > 0 && poly[0].length >= 4 && !pointInRing(ring[0], poly[0])) errs.push(`${at} lies outside its outer ring`);

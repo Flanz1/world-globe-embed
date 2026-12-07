@@ -101,7 +101,7 @@ export function flatTiles<I extends CanvasImageSource>(o: FlatTilesOptions<I>) {
         void o.load(tileUrl(levels[l], c, r)).then(
           (img) => {
             flight.delete(key);
-            if (o.alive && !o.alive()) return;
+            if (o.alive && !o.alive()) return o.dispose?.(img);
             cache.set(key, { img, level: l, c, r }, keep);
             o.repaint();
           },
