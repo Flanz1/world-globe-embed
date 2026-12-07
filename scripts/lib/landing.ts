@@ -61,7 +61,7 @@ export function renderLanding({ slots, maps, regions }: Content): string {
     : `<div class="empty"><p>No embeds yet. Add one in the admin page.</p><a class="btn" href="admin/">Open the admin page</a></div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${publicCsp(hash)}"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>World globe embeds</title><style>${CSS}</style></head>
+<meta name="robots" content="noindex"><title>World globe embeds</title><link rel="icon" href="favicon.svg" type="image/svg+xml"><style>${CSS}</style></head>
 <body><main><h1>World globe embeds</h1>
 <p class="lede">Live maps to put in your notes. Open one, or copy its embed code and paste it into a note.</p>
 ${body}
