@@ -50,4 +50,4 @@ try{await navigator.clipboard.writeText(text);say("Copied")}catch{const a=docume
 
 /** A CSP that allows only the page's own inline script (by hash), inline styles and same-site frames. */
 export const publicCsp = (scriptHash: string): string =>
-  ["default-src 'none'", `script-src 'sha256-${scriptHash}'`, "style-src 'unsafe-inline'", "frame-src 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'"].join("; ");
+  ["default-src 'none'", `script-src 'sha256-${scriptHash}'`, "style-src 'unsafe-inline'", "img-src 'self'", "frame-src 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'"].join("; ");

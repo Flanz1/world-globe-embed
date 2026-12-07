@@ -240,6 +240,7 @@ export function renderSlotPage({
 <meta charset="utf-8">
 ${bootHash ? `<meta http-equiv="Content-Security-Policy" content="${slotPageCsp(bootHash)}">\n` : ""}<meta name="viewport" content="width=device-width,initial-scale=1">
 ${noindex ? '<meta name="robots" content="noindex">\n' : ""}<title>${title}</title>
+<link rel="icon" href="${escapeHtml(toRoot ?? "../../")}favicon.svg" type="image/svg+xml">
 ${first ? `<link rel="preload" href="${escapeHtml(first.url)}" as="fetch" type="image/webp" crossorigin>\n` : ""}<style>${CRITICAL_CSS}</style>
 </head>
 <body>
