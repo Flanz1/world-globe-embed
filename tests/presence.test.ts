@@ -132,7 +132,7 @@ class CfSock implements Sock {
     this.att = structuredClone(v);
   }
   deserializeAttachment() {
-    return this.att;
+    return structuredClone(this.att); // a fresh copy, as after hibernation: in-place edits are lost unless serialized again
   }
   lists(): { login: string; regions: string[] }[][] {
     return this.got.filter((g) => g.startsWith("{")).map((g) => (JSON.parse(g) as { editing: { login: string; regions: string[] }[] }).editing.map(({ login, regions }) => ({ login, regions })));
