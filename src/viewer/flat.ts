@@ -6,21 +6,20 @@
  * Motion model, same as the globe: no inertia or drift, nothing persists, pageshow.persisted resets.
  * Region embeds start locked on the region; unlocked, drag pans and wheel/pinch zoom.
  */
-import { clamp, clampPadding } from "../shared/params.ts";
-import { geometryBounds, globeToImage, imageToGlobe, polygonsOf, wrapLonHalfOpen } from "../shared/geo.ts";
-import { FLAT_K_MAX, flatFit, flatMinK, regionLabelPoints, type FlatView, type LabelPoint, type RegionData } from "../shared/region.ts";
-import { paintLayerStack, type PaintLayer } from "../shared/raster.ts";
-import { hasContestedLayers, regionPaintLayers } from "../shared/region-paint.ts";
+import { clamp, clampPadding, parseInset } from "../shared/params.ts";
+import { geometryBounds, globeToImage, imageToGlobe, polygonsOf, wrapLonHalfOpen, type Position } from "../shared/geo.ts";
+import { FLAT_K_MAX, flatFit, flatMinK, type FlatView, type LabelPoint, type RegionData } from "../shared/region.ts";
+import type { PaintLayer } from "../shared/raster.ts";
 import { deviceLimit, nextTier } from "../shared/tiers.ts";
 import { flatTiles } from "../shared/flat-tiles.ts";
 import { levelFor } from "../shared/tiles.ts";
-import { closeImage, decode, isMobileDevice, layerSwitches, setupFullscreen } from "./common.ts";
+import { RELOCK_MS, closeImage, decode, isMobileDevice, markHires, setupFullscreen } from "./common.ts";
 import type { FlatStartContext, PreviewMessage } from "./contract.ts";
-import { setupRegionCard } from "./region-card.ts";
-import { setupRuler } from "./ruler.ts";
-import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
-import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
-import { setupInset, type Inset } from "./inset.ts";
+import type { PinLayer } from "./pins.ts";
+import type { Inset } from "./inset.ts";
+import type { Lock } from "./region-kit.ts";
+import { makeRegionLayer } from "./region-cache.ts";
+import { lazyRuler } from "./ruler-lazy.ts";
 import { loadRoutes, type RouteLayer } from "./route-load.ts";
 import { initTimeline } from "./timeline.ts";
 
@@ -33,9 +32,15 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const R = ctx.region;
   const root = document.documentElement;
   const stage = document.getElementById("stage")!;
+  // The optional parts this embed shows load alongside the first texture (the boot script has preloaded them):
+  // region UI with a region, pin code when it shows pins (or in the admin preview), the inset when it's wanted.
+  const kitP = R ? import("./region-kit.ts") : null;
+  const pinsP = ctx.firstPins || cfg.slug === "preview" ? import("./pins.ts") : null;
+  const insetP = cfg.slug !== "preview" && (parseInset(location.search) ?? !!R) ? import("./inset.ts") : null;
+  for (const p of [pinsP, insetP]) p?.catch(() => {});
   // Overlays, observers and listeners are mounted only once the first texture has decoded: if it fails, boot.ts swaps
   // in a static image, and nothing of the viewer may be left running on top of it.
-  const firstImg = await ctx.firstTexture.then(decodeImg);
+  const [firstImg, kit] = await Promise.all([ctx.firstTexture.then(decodeImg), kitP]);
   initTimeline(stage, ctx.cfg, R);
   const g = canvas.getContext("2d", { alpha: true })!;
   const aspect = cfg.aspect ?? 2;
@@ -54,7 +59,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   /** Map pins (?pins=…). */
   let pinLayer: PinLayer | null = null;
   /** Which stacked regions are shown; the pins of a region that is switched off hide with it. */
-  const visible = makeVisibility();
+  const visible = kit?.makeVisibility() ?? null;
+  const regionOff = (id: string) => !!visible?.hidden.has(id);
   let gridOn = cfg.grid;
   let lock: Lock | null = null;
   /** The locator inset (region embeds), made once the view is up. */
@@ -85,36 +91,35 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     if (view.cx > 540 || view.cx < -540) view.cx = wrapLonHalfOpen(view.cx);
   };
 
-  /* ── Ruler: points live on the globe, so the padded, shifted map image maps onto them ── */
+  /* ── Globe positions (the ruler, routes and the region card): the padded, shifted map image maps onto them ── */
   const frame = () => ({ north: cfg.north, south: cfg.south, shift: cfg.shift });
-  const ruler = setupRuler(cfg, {
-    canvas,
-    stage,
-    pick(x, y) {
-      const { w, h } = size();
-      const lat = view.cy - (y - h / 2) / (view.k * ky);
-      if (lat > 90 || lat < -90) return null;
-      return imageToGlobe([view.cx + (x - w / 2) / view.k, lat], frame());
-    },
-    project(p, nearX) {
-      const { w, h } = size();
-      const [lon, lat] = globeToImage(p, frame());
-      let x = sx(lon + 360 * Math.round((view.cx - lon) / 360), w);
-      const span = 360 * view.k;
-      if (nearX !== undefined) x += span * Math.round((nearX - x) / span);
-      return { x, y: sy(lat, h), ok: true };
-    },
-  });
+  const pickGlobe = (x: number, y: number): Position | null => {
+    const { w, h } = size();
+    const lat = view.cy - (y - h / 2) / (view.k * ky);
+    if (lat > 90 || lat < -90) return null;
+    return imageToGlobe([view.cx + (x - w / 2) / view.k, lat], frame());
+  };
+  const projectGlobe = (p: Position, nearX?: number) => {
+    const { w, h } = size();
+    const [lon, lat] = globeToImage(p, frame());
+    let x = sx(lon + 360 * Math.round((view.cx - lon) / 360), w);
+    const span = 360 * view.k;
+    if (nearX !== undefined) x += span * Math.round((nearX - x) / span);
+    return { x, y: sy(lat, h), ok: true };
+  };
+  const ruler = lazyRuler(cfg, { canvas, stage, pick: pickGlobe, project: projectGlobe });
+  // Slots with a world radius: fetch the ruler now, in the background, so a press opens it at once.
+  ruler.warm();
 
   /** Routes (?routes=…): lines over the map, under the pins; loaded only when asked. */
   let routeLayer: RouteLayer | null = null;
-  loadRoutes(cfg, { canvas, stage, project: ruler.project, span: () => 360 * view.k, regionOff: (id) => visible.hidden.has(id) }, (l) => ((routeLayer = l), schedule()));
+  loadRoutes(cfg, { canvas, stage, project: projectGlobe, span: () => 360 * view.k, regionOff }, (l) => ((routeLayer = l), schedule()));
 
   // Region embeds: clicking a part opens a card with its facts (not in the admin preview, whose region isn't built yet).
   const card =
-    R && cfg.slug !== "preview"
-      ? setupRegionCard(cfg, {
-      project: (p, nearX) => ruler.project(imageToGlobe(p, frame()), nearX),
+    kit && cfg.slug !== "preview"
+      ? kit.setupRegionCard(cfg, {
+      project: (p, nearX) => projectGlobe(imageToGlobe(p, frame()), nearX),
       canvas,
       stage,
       region: () => reg,
@@ -136,6 +141,19 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   let panTimer = 0;
   let panSnap: HTMLCanvasElement | null = null;
   let drawnView: { cx: number; cy: number; k: number; w: number; h: number } | null = null;
+  /** The region layer, repainted only when it changes (see region-cache.ts). */
+  const regionLayer = makeRegionLayer();
+  /** A wheel or pinch zoom is under way: the region layer is scaled rather than repainted until it settles. */
+  let zooming = false;
+  let zoomTimer = 0;
+  const zoomed = () => {
+    zooming = true;
+    window.clearTimeout(zoomTimer);
+    zoomTimer = window.setTimeout(() => {
+      zooming = false;
+      schedule();
+    }, 140);
+  };
   function render(): void {
     raf = 0;
     if (ease) {
@@ -204,20 +222,26 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       tiles.draw(g, sx, w, h, offsets, span, top, height);
     }
     if (gridOn) drawGrid(w, h, offsets);
-    if (reg && spec) {
-      // A region may unwrap up to 180° either side of its first vertex, so draw one copy more each way.
-      const all = [offsets[0] - 360, ...offsets, offsets[offsets.length - 1] + 360];
-      paintLayerStack(g, spec, (lon) => sx(lon, w), (lat) => sy(lat, h), all, {
-        lineWidth: 1.2,
-        dim: !!R?.dim,
-      }, { w, h });
+    if (reg && spec && kit) {
+      const s = spec;
+      const dim = !!R?.dim;
+      // Zooming: the last painted layer, scaled into place (repainted once the zoom settles). Otherwise the cached
+      // layer, repainted only if the region, the view or the canvas changed since.
+      if (!zooming || !regionLayer.blit(g, view, s, dim, canvas.width, canvas.height, d, ky)) {
+        // A region may unwrap up to 180° either side of its first vertex, so draw one copy more each way.
+        const all = [offsets[0] - 360, ...offsets, offsets[offsets.length - 1] + 360];
+        regionLayer.draw(g, { spec: s, dim, cx: view.cx, cy: view.cy, k: view.k, w: canvas.width, h: canvas.height, d }, (lg) =>
+          kit.paintLayerStack(lg, s, (lon) => sx(lon, w), (lat) => sy(lat, h), all, { lineWidth: 1.2, dim }, { w, h }),
+        );
+      }
+      g.setTransform(d, 0, 0, d, 0, 0);
     }
   }
   function paintOverlays(w: number, h: number): void {
-    labelAt.forEach((pt, i) => {
+    if (kit) labelAt.forEach((pt, i) => {
       // The copy of the label point nearest the middle of the view.
       const shift = 360 * Math.round((view.cx - pt.at[0]) / 360);
-      const { x, y, fit } = labelOnScreen(pt, ([lon, lat]) => ({ x: sx(lon + shift, w), y: sy(lat, h) }));
+      const { x, y, fit } = kit.labelOnScreen(pt, ([lon, lat]) => ({ x: sx(lon + shift, w), y: sy(lat, h) }));
       labels?.place(i, x, y, x >= 0 && x <= w && y >= 0 && y <= h, fit);
     });
     ruler.redraw();
@@ -251,6 +275,10 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     // The restored canvas is blank: no sliding the last frame across it, a full repaint.
     drawnView = null;
     panSnap = null;
+    if (zoomTimer) clearTimeout(zoomTimer);
+    zoomTimer = 0;
+    zooming = false;
+    regionLayer.clear();
     schedule();
     requestAnimationFrame(() => {
       if (!contextLost) root.classList.add("ready");
@@ -310,7 +338,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
         imgW = pick.w;
         closeImage(old);
         loading = false;
-        root.dataset.state = "hires";
+        markHires(root);
         root.dataset.tex = String(pick.w);
         schedule(); // the render calls maybeUpgrade again: the next stage (8192 after 4096), if this view wants it
       })
@@ -320,7 +348,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
         loading = false;
         if (failedTiers.has(pick.w)) {
           texLimit = Math.min(texLimit, pick.w - 1); // failed twice: cap below this size
-          root.dataset.state = "hires";
+          markHires(root);
           schedule(); // the render tries a smaller tier between the current image and the cap, if the view wants one
         } else {
           failedTiers.add(pick.w); // a transient failure (network, memory under load) gets one retry
@@ -395,6 +423,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
         const [a, b] = [...pointers.values()];
         const m = local({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
         zoomAt(d / pinchDist, m.x, m.y);
+        zoomed();
       }
       pinchDist = d;
     }
@@ -426,6 +455,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       const m = local(e);
       zoomAt(Math.exp(-dy * 0.0015), m.x, m.y);
+      zoomed();
       schedule();
     },
     { passive: false },
@@ -475,25 +505,28 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     schedule();
     return true;
   };
-  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, (id) => visible.hidden.has(id)).then((l) => {
-    if (!l) return;
-    pinLayer = l;
-    schedule();
-  });
-  // The admin preview gets its pins from the admin page (only there: a published embed has no one to ask).
-  if (cfg.slug === "preview")
-    watchPreviewPins(stage, canvas, (l) => {
+  void pinsP
+    ?.then(async (m) => {
+      // The admin preview gets its pins from the admin page (only there: a published embed has no one to ask).
+      if (cfg.slug === "preview")
+        return m.watchPreviewPins(stage, canvas, (l) => {
+          pinLayer = l;
+          schedule();
+        }, zoomToPins, regionOff);
+      const l = await m.setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, regionOff, ctx.firstPins);
+      if (!l) return;
       pinLayer = l;
       schedule();
-    }, zoomToPins, (id) => visible.hidden.has(id));
-  const labels = R ? makeLabels(stage) : null;
-  const regionKey = R ? makeLegend(stage) : null;
+    })
+    .catch(() => {});
+  const labels = kit ? kit.makeLabels(stage) : null;
+  const regionKey = kit ? kit.makeLegend(stage) : null;
   regionKey?.onLayout(schedule);
   // The legend opening, collapsing or resizing changes what labels must stay clear of: lay them out again.
   const keyBox = stage.querySelector(".rstack");
   if (keyBox) new ResizeObserver(() => schedule()).observe(keyBox);
-  if (R) {
-    lock = setupLock(canvas, R.lock, (locked) => {
+  if (R && kit && visible) {
+    lock = kit.setupLock(canvas, R.lock, (locked) => {
       if (!locked) return;
       pointers.clear();
       goHome(true);
@@ -503,9 +536,9 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       full = whole;
       const r = visible.of(whole);
       reg = r;
-      spec = regionPaintLayers(r);
-      regionKey?.set(R.key ? mainLegendRows(r, visible) : [], r.legendTitle, R.key && hasContestedLayers(spec));
-      const pts = (R.label ?? r.label) ? regionLabelPoints(r, R.label === true) : [];
+      spec = kit.regionPaintLayers(r);
+      regionKey?.set(R.key ? kit.mainLegendRows(r, visible) : [], r.legendTitle, R.key && kit.hasContestedLayers(spec));
+      const pts = (R.label ?? r.label) ? kit.regionLabelPoints(r, R.label === true) : [];
       labelAt = pts;
       labels?.set(pts.map((p) => p.text));
     };
@@ -516,10 +549,10 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       bounds = geometryBounds(part ? { type: "Polygon", coordinates: part } : r.geometry);
       goHome(animate);
     };
-    const layerBar = layerSwitches(R, regionKey, visible, () => (setRegion(full!), schedule()));
+    const layerBar = kit.layerSwitches(R, regionKey, visible, () => (setRegion(full!), schedule()));
     void R.data.then((r) => {
       if (!r) {
-        regionNote("Map not found");
+        kit.regionNote("Map not found");
         lock?.remove();
         return schedule();
       }
@@ -545,6 +578,9 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   // Back/forward cache: a restored page starts fresh, like a new visit.
   window.addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
+    if (zoomTimer) clearTimeout(zoomTimer);
+    zoomTimer = 0;
+    zooming = false;
     lock?.set(R!.lock);
     pointers.clear();
     touched = false;
@@ -576,6 +612,11 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     if (!contextLost) root.classList.add("ready"); // otherwise contextrestored shows it
     if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
     performance.mark("wge-interactive");
-    inset = setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame, view: () => ({ kind: "flat", cx: view.cx, cy: view.cy, k: view.k, ky, ...size() }) });
+    void insetP
+      ?.then((m) => {
+        inset = m.setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame, view: () => ({ kind: "flat", cx: view.cx, cy: view.cy, k: view.k, ky, ...size() }) });
+        schedule();
+      })
+      .catch(() => {});
   });
 }

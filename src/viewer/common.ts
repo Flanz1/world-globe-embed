@@ -1,11 +1,25 @@
 /**
- * What the globe and flat viewers both need: decoding a texture, releasing a bitmap, the phone check, the
- * fullscreen button and the region legend's layer switches.
+ * What the globe and flat viewers both need on every embed: decoding a texture, releasing a bitmap, the phone check,
+ * the fullscreen button and the "hires" state. Kept free of region, pin and ruler code: those load only when used
+ * (see region-kit.ts, pins.ts, ruler-lazy.ts).
  */
-import type { RegionData } from "../shared/region.ts";
-import type { RegionContext } from "./contract.ts";
-import { aliveKey, setupLayers, type makeLegend, type makeVisibility } from "./region-ui.ts";
-import { currentYear, onYear, register } from "./timeline.ts";
+
+/** Most time a re-lock (or a zoom to pins) may take to ease to its target. */
+export const RELOCK_MS = 250;
+
+/**
+ * Marks the page as showing its sharp map (data-state=hires, which tests and measure.mjs wait for) and records a
+ * `wge-hires` performance mark the first time.
+ */
+export function markHires(root: HTMLElement = document.documentElement): void {
+  if (root.dataset.state === "hires") return;
+  root.dataset.state = "hires";
+  try {
+    performance.mark("wge-hires");
+  } catch {
+    /* no User Timing */
+  }
+}
 
 export type Decoded = { src: ImageBitmap | HTMLImageElement; preFlipped: boolean };
 
@@ -48,49 +62,4 @@ export function setupFullscreen(btn: HTMLButtonElement | null): void {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen().catch(() => {});
   });
-}
-
-/**
- * The legend's layer switches of a stacked region embed. `init` builds them for the first region, `update` for a
- * live one: only when the set of underlays (or the preview's underlay settings) changed. It also follows the embed's
- * year (timeline.ts): when which regions exist changes, the switches are rebuilt and `redraw` repaints.
- */
-export function layerSwitches(
-  R: RegionContext,
-  regionKey: ReturnType<typeof makeLegend> | null,
-  visible: ReturnType<typeof makeVisibility>,
-  redraw: () => void,
-): { init(r: RegionData): void; update(r: RegionData): void } {
-  let key = "";
-  let rev = -1;
-  let rebuild: (() => void) | null = null;
-  let current: RegionData | null = null;
-  let alive = "";
-  const idsOf = (r: RegionData) => r.members?.map((m) => m.id).join(",") ?? "";
-  const build = (r: RegionData) => {
-    rev = R.layers?.rev ?? -1;
-    key = idsOf(r);
-    rebuild = setupLayers(regionKey!, r, visible, redraw, R.layers);
-  };
-  const seen = (r: RegionData) => {
-    current = r;
-    alive = aliveKey(r, currentYear());
-    register("regions", r.members ?? [r]);
-  };
-  onYear((y) => {
-    if (!current || aliveKey(current, y) === alive) return;
-    alive = aliveKey(current, y);
-    rebuild?.();
-    redraw();
-  });
-  return {
-    init(r) {
-      seen(r);
-      if (R.toggle && regionKey) build(r);
-    },
-    update(r) {
-      seen(r);
-      if (R.toggle && regionKey && (idsOf(r) !== key || (R.layers?.rev ?? -1) !== rev)) build(r);
-    },
-  };
 }

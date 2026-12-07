@@ -9,8 +9,11 @@ export interface BootData {
   globe: string;
   /** URL of the flat (2D, no Three.js) viewer module, relative to the slot page. */
   flat?: string;
-  /** Chunks each module imports, preloaded by the boot script for the view it picks. */
-  preload?: { globe: string[]; flat: string[] };
+  /**
+   * Chunks each module imports, preloaded by the boot script for the view it picks; and the chunks of the optional
+   * parts (region UI, pins, routes) with what they import, preloaded only on pages that use them.
+   */
+  preload?: { globe: string[]; flat: string[]; features?: { region?: string[]; pins?: string[]; routes?: string[]; inset?: string[] } };
   /** Path from the page to the site root (for regions/<id>.json). */
   root?: string;
   /** Slot pages: where each of this slot's regions is, so the poster can face it before anything loads. */
@@ -102,6 +105,11 @@ export interface StartContext {
   gl: WebGL2RenderingContext;
   firstTexture: Promise<Blob>;
   region: RegionContext | null;
+  /**
+   * pins/<slot>.json, fetched by the boot script alongside the region when the embed shows pins (its JSON, or null when
+   * it couldn't be had); absent when it shows none, and then the viewer doesn't load its pin code at all.
+   */
+  firstPins?: Promise<unknown>;
 }
 
 /** What boot.ts hands to the flat viewer module's start(). */

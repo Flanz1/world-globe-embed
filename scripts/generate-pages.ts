@@ -7,15 +7,8 @@ import { generateFactsFiles } from "./lib/facts.ts";
 import { loadContent } from "./lib/content.ts";
 import { generateAtlasPages } from "./lib/atlas.ts";
 import { renderLanding } from "./lib/landing.ts";
-import { generatePinFiles, generatePreviewPage, generateRouteFiles, generateRegionFiles, generateSlotPages, type ViewerModules } from "./lib/pages.ts";
+import { generatePinFiles, generatePreviewPage, generateRouteFiles, generateRegionFiles, generateSlotPages, viewerModules, type ManifestChunk } from "./lib/pages.ts";
 import { ROOT } from "./lib/paths.ts";
-
-interface ManifestChunk {
-  file: string;
-  src?: string;
-  isEntry?: boolean;
-  imports?: string[];
-}
 
 const dist = path.join(ROOT, "dist");
 const { content, errors, warnings } = loadContent();
@@ -27,32 +20,19 @@ for (const w of warnings) console.warn(`! ${w}`);
 
 const manifestPath = path.join(dist, ".vite", "manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, ManifestChunk>;
-/** An entry's file plus every chunk it statically imports, from the Vite manifest. */
-function chunksOf(key: string): { file: string; imports: string[] } {
-  const entry = manifest[key];
-  if (!entry) throw new Error(`${key} missing from the Vite manifest`);
-  const imports: string[] = [];
-  const seen = new Set<string>();
-  const walk = (k: string) => {
-    if (seen.has(k)) return;
-    seen.add(k);
-    for (const imp of manifest[k]?.imports ?? []) {
-      if (seen.has(imp)) continue;
-      const chunk = manifest[imp];
-      if (!chunk) continue;
-      if (!imports.includes(chunk.file)) imports.push(chunk.file);
-      walk(imp);
-    }
-  };
-  walk(key);
-  return { file: entry.file, imports };
-}
-const globe = chunksOf("src/viewer/globe.ts");
-const flat = chunksOf("src/viewer/flat.ts");
-const mods: ViewerModules = { globe: globe.file, globePreloads: globe.imports, flat: flat.file, flatPreloads: flat.imports };
-// The flat view must never pull in Three.js.
-for (const f of [flat.file, ...flat.imports]) {
+const mods = viewerModules(manifest);
+const globe = { file: mods.globe, imports: mods.globePreloads ?? [] };
+const flat = { file: mods.flat!, imports: mods.flatPreloads ?? [] };
+const features = mods.features ?? {};
+for (const f of ["region", "pins", "routes", "inset"] as const) if (!features[f]) throw new Error(`the viewers' ${f} chunk is missing from the Vite manifest`);
+// The flat view must never pull in Three.js, nor may the optional parts it loads on demand.
+for (const f of new Set([flat.file, ...flat.imports, ...Object.values(features).flat()])) {
   if (/THREE\.|WebGLRenderer/.test(readFileSync(path.join(dist, f), "utf8"))) throw new Error(`flat viewer chunk ${f} contains Three.js`);
+}
+// Plain embeds load none of the optional parts up front: none of their chunks may be one the viewers import statically.
+for (const [f, files] of Object.entries(features)) {
+  const own = files[0];
+  if ([globe.file, ...globe.imports, flat.file, ...flat.imports].includes(own)) throw new Error(`the ${f} chunk (${own}) is loaded up front by a viewer`);
 }
 
 const boot = await buildBoot();
@@ -98,6 +78,8 @@ const viewerFiles = [globe.file, ...globe.imports];
 const flatFiles = [flat.file, ...flat.imports];
 const viewerGz = sum(viewerFiles);
 const flatGz = sum(flatFiles);
+/** What an optional part adds on top of a viewer's own chunks, gzipped. */
+const extra = (base: string[], f: keyof typeof features) => sum((features[f] ?? []).filter((x) => !base.includes(x)));
 const bootGz = gz(boot);
 const sample = pages[0];
 console.log(`Generated ${pages.length} slot page(s): ${pages.map((p) => p.path).join(", ")}`);
@@ -107,6 +89,8 @@ console.log(`Viewer JS (Three.js + globe): ${kb(viewerGz)} gzipped (${viewerFile
 console.log(`Total globe path JS: ${kb(viewerGz + bootGz)} gzipped`);
 console.log(`Flat viewer JS (no Three.js): ${kb(flatGz)} gzipped (${flatFiles.join(", ")})`);
 console.log(`Total flat path JS: ${kb(flatGz + bootGz)} gzipped`);
+for (const [name, base] of [["globe", viewerFiles], ["flat", flatFiles]] as const)
+  console.log(`  ${name} on demand: region UI +${kb(extra(base, "region"))}, pins +${kb(extra(base, "pins"))}, routes +${kb(extra(base, "routes"))}, inset +${kb(extra(base, "inset"))} gzipped`);
 if (pinFiles.length) console.log(`Pins: ${pinFiles.length} file(s): ${pinFiles.map((f) => `${f.path} (${kb(f.json.length)})`).join(", ")}`);
 if (routeFiles.length) console.log(`Routes: ${routeFiles.length} file(s): ${routeFiles.map((f) => `${f.path} (${kb(f.json.length)})`).join(", ")}`);
 if (factsFiles.length) console.log(`Facts: ${factsFiles.length} file(s); largest ${kb(Math.max(...factsFiles.map((f) => f.json.length)))}`);
