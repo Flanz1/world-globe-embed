@@ -35,8 +35,10 @@ button.text:disabled { border-color: transparent; }
 .seg button:last-child { border-radius: 0 20px 20px 0; }
 .seg button[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .seg button[aria-pressed="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 6px -3px -4px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
-/* Compact buttons (32 px): card rows, folder heads, list rows, the editor. */
-.slot .actions button, .map button, .rcard .actions button, .rfolder-head .actions button, .urow button, .sug-row button, dialog.editor button { min-height: 32px; padding: 0 12px; font-size: 13px; line-height: 18px; }
+/* Compact buttons (32 px): card rows, folder heads, list rows, the editor. The editor's comment markers, sheet handle,
+   group folds and pin rows size themselves (the :where() keeps the selector's weight as it was for every other button). */
+.slot .actions button, .map button, .rcard .actions button, .rfolder-head .actions button, .urow button, .sug-row button,
+dialog.editor button:where(:not(.ed-cm-mark, .ed-handle, .ed-group-fold, .pn-row)) { min-height: 32px; padding: 0 12px; font-size: 13px; line-height: 18px; }
 button.tiny { min-height: 28px; padding: 0 10px; font-size: 12px; line-height: 16px; }
 /* ── Text fields: outlined, 8 px radius ── */
 input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea { font: inherit; min-height: 40px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--md-sys-color-outline); background: transparent; color: var(--md-sys-color-on-surface); max-width: 100%; }
@@ -94,11 +96,12 @@ button.link { background: none; border: 0; border-radius: 4px; min-height: 0; pa
    button). The editor toolbar buttons get 40 px for real. Fine pointers (mouse) are untouched. */
 @media (pointer: coarse) {
   .slot .actions button, .map button, .rcard .actions button, .rfolder-head .actions button,
-  .urow button, .sug-row button, dialog.editor button, button.tiny, .rcard .rpin-btn, .theme-seg button,
+  .urow button, .sug-row button, dialog.editor button:where(:not(.ed-cm-mark, .ed-handle)), button.tiny, .rcard .rpin-btn, .theme-seg button,
   .ed-folder-head button { position: relative; }
+  /* Comment markers stay absolutely placed on the map (the hit area below still centres on them); the sheet handle has its own. */
   .slot .actions button::after, .map button::after, .rcard .actions button::after, .rfolder-head .actions button::after,
   .urow button::after, .sug-row button::after,
-  dialog.editor button::after, button.tiny::after, .rcard .rpin-btn::after, .theme-seg button::after,
+  dialog.editor button:where(:not(.ed-handle))::after, button.tiny::after, .rcard .rpin-btn::after, .theme-seg button::after,
   .ed-folder-head button::after {
     content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px);
     transform: translate(-50%, -50%);

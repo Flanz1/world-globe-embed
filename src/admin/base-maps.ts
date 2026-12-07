@@ -425,6 +425,11 @@ function wireUpload(): void {
     fieldError("#upload-info", null);
     const replacing = maps().some((m) => m.id === id);
     if (replacing && !confirm(`A base map called "${id}" already exists. Replace its image?`)) return;
+    // A new base map has no content/maps/<id>.json until it's processed (a few minutes after the upload), and the admin
+    // API refuses a slot that points at a map that doesn't exist. So decide before uploading: an existing map goes into
+    // the slot in the same commit; a new one is uploaded alone and the slot is set once it's processed.
+    const slotNow = replacing ? slot : "";
+    const slotLater = replacing ? "" : slot;
     void deps.act("Preparing image…", async () => {
       const bar = $<HTMLProgressElement>("#upload-progress");
       const info = $("#upload-info");
@@ -460,19 +465,20 @@ function wireUpload(): void {
           changes.push({ path: `${name}.parts.json`, content: JSON.stringify({ parts, bytes: size, sha256 }, null, 2) + "\n" });
         }
         step("Saving the commit…", 1);
-        const msg = slot ? `Upload base map "${id}" and show it in slot "${slot}"` : `Upload base map "${id}"`;
+        const msg = slotNow ? `Upload base map "${id}" and show it in slot "${slotNow}"` : `Upload base map "${id}"`;
         const sha = await gh().commit(msg, async () => {
           const all = [...changes];
-          if (slot)
+          if (slotNow)
             all.push(
               await slotsChange((s) => {
-                if (s.slots[slot]) s.slots[slot].map = id;
+                if (s.slots[slotNow]) s.slots[slotNow].map = id;
               }),
             );
           return all;
         });
         bar.hidden = true;
-        info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, once it's processed.${img.note}`;
+        const later = slotLater ? ` Slot “${slotLater}” wasn't changed yet: a new base map can only be shown once it's processed, so pick “${id}” in that slot's Settings then.` : "";
+        info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, once it's processed.${later}${img.note}`;
         form.reset();
         return sha;
       } catch (e) {
