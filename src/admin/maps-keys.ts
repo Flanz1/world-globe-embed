@@ -1,21 +1,16 @@
 /**
- * How the Maps list answers the keyboard and touch, apart from plain clicks: arrow keys move through the rows and folders
- * (← → close and open a folder), Enter edits a map, and a long press on a row (touch) ticks it, which starts a selection.
- * DOM only: regions.ts says what editing, ticking and folding do.
+ * How the Maps list answers the keyboard and touch, apart from plain clicks: Enter on a map's row or tile opens it in
+ * the editor (a plain click only picks it), and a long press on a row (touch) ticks it, which starts a selection. The
+ * row's checkbox showing on keyboard focus is CSS (maps.css, `:focus-within`). Other shortcuts are not here on purpose.
+ * DOM only: regions.ts says what editing and ticking do.
  */
 
 export interface ListKeys {
   /** Enter on a map: open it in the editor. */
   edit: (id: string) => void;
-  /** Opens (true) or closes a folder section. */
-  fold: (section: HTMLElement, open: boolean) => void;
   /** A long press on a map (touch): tick it. */
   tick: (id: string) => void;
 }
-
-/** The focusable "pick" buttons of the rows and folders that can be seen, top to bottom. */
-const stops = (root: HTMLElement): HTMLElement[] =>
-  [...root.querySelectorAll<HTMLElement>("[data-pick], [data-pick-folder]")].filter((b) => b.offsetParent !== null);
 
 /** Set after a long press, so the click that follows it doesn't also pick the row. */
 let pressed = false;
@@ -28,33 +23,10 @@ export function endsLongPress(): boolean {
 
 export function listKeys(root: HTMLElement, o: ListKeys): void {
   root.addEventListener("keydown", (ev) => {
-    const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-pick], [data-pick-folder]");
-    if (!b || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-    const all = stops(root);
-    const at = all.indexOf(b);
-    const go = (i: number) => {
-      ev.preventDefault();
-      all[Math.max(0, Math.min(all.length - 1, i))]?.focus();
-    };
-    const section = b.dataset.pickFolder ? b.closest<HTMLElement>(".rfolder") : null;
-    if (ev.key === "ArrowDown") go(at + 1);
-    else if (ev.key === "ArrowUp") go(at - 1);
-    else if (ev.key === "Home") go(0);
-    else if (ev.key === "End") go(all.length - 1);
-    else if (ev.key === "Enter" && b.dataset.pick) {
-      ev.preventDefault();
-      o.edit(b.dataset.pick);
-    } else if (ev.key === "ArrowRight" && section) {
-      ev.preventDefault();
-      if (section.classList.contains("closed")) o.fold(section, true);
-      else go(at + 1);
-    } else if (ev.key === "ArrowLeft") {
-      ev.preventDefault();
-      if (section && !section.classList.contains("closed")) return o.fold(section, false);
-      // From a row or a closed folder: to the folder it sits in.
-      const parent = (section ?? b).parentElement?.closest<HTMLElement>(".rfolder")?.querySelector<HTMLElement>(":scope > .rfolder-head [data-pick-folder]");
-      parent?.focus();
-    }
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-pick]");
+    if (!b?.dataset.pick || ev.key !== "Enter" || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    ev.preventDefault();
+    o.edit(b.dataset.pick);
   });
 
   // Long press (touch only): ticks the map, as the checkbox does with a mouse.
