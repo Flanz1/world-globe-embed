@@ -99,8 +99,10 @@ const RULES = [
   // Dependencies: only changes to packages the build, the pages or the suites use (see dependencySuites).
   [/^package(-lock)?\.json$/, (m, f, ctx) => dependencySuites(f, ctx)],
   [/^(vite\.config\.ts|tsconfig\.json)$/, ALL],
-  // The editor's styles: its section of the admin stylesheet, and the route tool's sheet (editor/route-tool.ts imports it).
-  [/^src\/admin\/(editor\/.*|css\/editor|routes)\.css$/, () => [...EDITOR_SUITES]],
+  // The editor's styles: its section of the admin stylesheet, and the route tool's sheet (editor/route-tool.ts imports
+  // it, and the routes suite drives the route tool).
+  [/^src\/admin\/(editor\/.*|css\/editor)\.css$/, () => [...EDITOR_SUITES]],
+  [/^src\/admin\/routes\.css$/, () => [...new Set([...EDITOR_SUITES, "routes"])]],
   [/^(src\/admin\/.*\.css|admin\/.*)$/, ["regions", "roles"]],
   [/^src\/(viewer|shared)\/.*\.css$/, ["view", "regions"]],
   [/^(schema\/|scripts\/build-worker-validators)/, ["regions", "roles"]],
