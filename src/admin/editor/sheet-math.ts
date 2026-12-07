@@ -2,10 +2,13 @@
 export type SnapName = "peek" | "half" | "full";
 export const SNAPS: SnapName[] = ["peek", "half", "full"];
 
+/** The sheet's peek height: the handle (24), the group tabs (36, 44 on touch), the tool row (48) and the inspector's tabs (49). */
+const PEEK = 180;
+
 /** The pixel heights the sheet snaps to, for a body `total` px tall. */
 export function snapHeights(total: number): Record<SnapName, number> {
-  // Peek shows the handle, the tool strip and the tabs.
-  const peek = Math.min(136, Math.round(total * 0.45));
+  // Peek shows the handle, the group tabs and the tools of the chosen group (palette.ts), and the inspector's tabs.
+  const peek = Math.min(PEEK, Math.round(total * 0.45));
   const half = Math.max(peek, Math.round(total * 0.5));
   const full = Math.max(half, total - 64);
   return { peek, half, full };

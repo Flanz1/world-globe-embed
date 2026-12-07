@@ -137,8 +137,11 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   setting in the admin header.
 - Tools in four named groups, two columns, with Select first: **Draw** (Polygon, Freehand, Fill, Part),
   **Reshape** (Cut, Split, Combine, Extend, Border), **Tidy** (Simplify, Smooth), **Place** (Pin, Route, Comment).
-  Tools have icon and name. A tool that needs a selected part is dimmed and its tooltip says why. Pressed = tonal
-  fill and bold name, never colour alone.
+  Tools have icon and a short name (Part, Combine, Border). A tool that needs something first (a part, a picked part or
+  two parts, a saved map) is dimmed with `aria-disabled`, not `disabled`: its reason is its tooltip and description, and
+  choosing it shows the reason in the hint bar. The palette is one toolbar (one Tab stop; arrows, Home and End move
+  between the tools, dimmed ones too). At 860 px and below it is four group tabs over one row of tools, Select first in
+  each; choosing a tool from the keyboard switches to its group. Pressed = tonal fill and bold name, never colour alone.
 - On the map: Snap, Coast, Grid and Other maps at the top right; mode chips (e.g. Freehand *Open line*, #175), the
   *Layer order* bar and the Simplify / Combine panels at the top left; a hint bar at the bottom centre naming the tool
   and the next step; zoom controls bottom right; the globe minimap bottom left (*Centre on map*, *Bigger globe*).

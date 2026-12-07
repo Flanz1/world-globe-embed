@@ -109,15 +109,16 @@ await step(A, "a new map: save first, then pins go on it", async () => {
     throw new Error(`the editor didn't open: ${errors.join(" | ")}`);
   });
   await page.waitForTimeout(400);
-  // Pins can't go on a map that has no id yet.
-  await page.click('dialog.editor [data-act="pin-tool"]');
+  // Pins can't go on a map that has no id yet: the Pin tool is dimmed, and choosing it says why in the hint bar (palette.ts).
+  const pinTool = page.locator('dialog.editor [data-act="pin-tool"]');
+  check(A, "the Pin tool is dimmed on a never-saved map", (await pinTool.getAttribute("aria-disabled")) === "true");
+  await pinTool.click({ force: true });
+  await page.waitForTimeout(200);
+  const hintText = (await page.textContent("dialog.editor .ed-hint-words")) ?? "";
+  check(A, "choosing Pin on a never-saved map says to save the map first", /Save the map first/.test(hintText) && (await pinTool.getAttribute("aria-pressed")) === "false" && !(await pop(page).isVisible()), hintText);
   const cv = await canvasBox(page);
   // Below the centre: the map fills the canvas now, so its centre is 0°, 0°, where Atlas Alpha stands.
   const spot = { x: cv.x + cv.width / 2, y: cv.y + cv.height / 2 + 100 };
-  await page.mouse.click(spot.x, spot.y);
-  await page.waitForTimeout(200);
-  check(A, "placing a pin on a never-saved map says to save the map first", /Save the map first/.test((await page.textContent("dialog.editor .ed-msg")) ?? "") && !(await pop(page).isVisible()), await page.textContent("dialog.editor .ed-msg"));
-  await page.click('dialog.editor [data-act="pin-tool"]');
   // A map with no parts and no name isn't saved; with a name it is.
   await page.click("dialog.editor .ed-save");
   await page.waitForTimeout(200);
