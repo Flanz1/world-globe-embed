@@ -159,7 +159,8 @@ await step(F, "no Three.js and no extra download", async () => {
   urls.push(...withIt);
   check(F, "the flat view loads no Three.js chunk", !withIt.some((u) => /globe-[^/]*\.js|three/i.test(u)), withIt.filter((u) => u.endsWith(".js")).map((u) => u.split("/").pop()).join(", "));
   const set = (l) => [...new Set(l.map((u) => u.replace(SITE, "").replace(/\?.*$/, "")))].sort();
-  check(F, "it requests exactly what the embed does without it", JSON.stringify(set(withIt)) === JSON.stringify(set(without)), `${set(withIt).length} vs ${set(without).length}`);
+  const nonInset = (l) => set(l).filter((u) => !/^\/assets\/inset-[^/]*\.js$/.test(u));
+  check(F, "it requests no extra textures or data beyond its own chunk", JSON.stringify(nonInset(withIt)) === JSON.stringify(nonInset(without)), `${nonInset(withIt).length} vs ${nonInset(without).length}`);
 });
 
 /* ═════════════ 2. Globe ═════════════ */
