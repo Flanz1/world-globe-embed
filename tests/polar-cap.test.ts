@@ -228,6 +228,25 @@ describe("the seam and the pole edge aren't border", () => {
     expect(pointInRing([180, -40], cap)).toBe(false);
   });
 
+  it("simplifying a cap with a straight border never leaves an edge half the world long", () => {
+    const straight = closeOverPole(roundOnce(Array.from({ length: 24 }, (_, i) => [-170 + 15 * i, -60] as Position)));
+    expect(capPole(straight)).toBe(-1);
+    const [[s]] = simplifyParts([[straight]], 5, 1).parts;
+    expect(capPole(s)).toBe(-1);
+    expect(checkGeometry(toStoredGeometry([[s]]))).toEqual([]);
+    for (let i = 0; i < s.length; i++) expect(Math.abs(s[(i + 1) % s.length][0] - s[i][0])).toBeLessThan(180);
+  });
+
+  it("a province border in a cap's overhang past its seam belongs to it", () => {
+    const pts: Position[] = [[0, -60], [-15, -56], [-5, -52], ...Array.from({ length: 20 }, (_, i) => [15 + 17 * i, -60] as Position)];
+    const cap = closeOverPole(roundOnce(pts));
+    const line: Position[] = [
+      [-9, -56],
+      [-7, -55],
+    ];
+    expect(lineOwners([[cap]], [line])).toEqual([0]);
+  });
+
   it("province borders in the far side of a cap belong to it", () => {
     const line: Position[] = [
       [150, -80],

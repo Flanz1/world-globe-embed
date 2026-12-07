@@ -7,7 +7,7 @@
  * model.ts; a point is compared with the copy of a ring nearest to it, so snapping works across the
  * antimeridian and in every copy of the wrapped map.
  */
-import { capBorder, holeShift, douglasPeuckerIndices, posKey, simplifyRing, type Position } from "../../shared/geo.ts";
+import { capBorder, capPole, holeShift, douglasPeuckerIndices, posKey, simplifyRing, type Position } from "../../shared/geo.ts";
 import type { Parts, VRef } from "./model.ts";
 
 /** A ring that can be snapped to: one of the region's own rings, or a neighbouring region's. */
@@ -517,9 +517,7 @@ const lonNear = (lon: number, near: number) => lon + 360 * Math.round((near - lo
 
 function inPart(rings: readonly Position[][], pt: Position): boolean {
   if (!rings[0]?.length) return false;
-  // (In the copy of the part that holds it: a polar cap is a full turn wide.)
-  const p: Position = [pt[0] + holeShift(rings[0], pt[0]), pt[1]];
-  const inside = (ring: readonly Position[]) => {
+  const inside = (ring: readonly Position[], p: Position) => {
     let c = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
       const [xi, yi] = ring[i];
@@ -528,7 +526,18 @@ function inPart(rings: readonly Position[][], pt: Position): boolean {
     }
     return c;
   };
-  return inside(rings[0]) && !rings.slice(1).some((h) => h.length > 0 && inside(h.map(([x, y]) => [x + holeShift(rings[0], h[0][0]), y] as Position)));
+  const holes = rings.slice(1).flatMap((h) => {
+    if (!h.length) return [];
+    const k = holeShift(rings[0], h[0][0]);
+    return [k ? h.map(([x, y]) => [x + k, y] as Position) : h];
+  });
+  // The point in the copy of the part that holds it; a polar cap wiggling past its seam may hold the next copy too.
+  const k0 = pt[0] + holeShift(rings[0], pt[0]);
+  const xs = capPole(rings[0] as Position[]) ? [k0, k0 - 360, k0 + 360] : [k0];
+  return xs.some((x) => {
+    const p: Position = [x, pt[1]];
+    return inside(rings[0], p) && !holes.some((h) => inside(h, p));
+  });
 }
 
 /** The part each line lies in (most of its points and segment midpoints inside it; contested zones don't own lines), or -1. */
