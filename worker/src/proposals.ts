@@ -168,9 +168,10 @@ async function save(c: ProposalCtx, p: Proposal): Promise<void> {
 export async function listProposals(c: ProposalCtx): Promise<ProposalSummary[]> {
   const all = (await summaries(c)).sort((a, b) => b.at.localeCompare(a.at));
   // Who may see someone else's suggestion follows who created its region now, not when it was sent (a transfer moves it).
-  // Someone who may review every region sees them all anyway; for anyone else, the newest suggestions' regions are looked up.
+  // Someone who may review every region sees them all anyway, and without "regions" nobody reviews any; for anyone else,
+  // the newest suggestions' regions are looked up.
   const a = c.actor;
-  if (!a.owner && !(a.permissions.has("editOthers") && a.permissions.has("regions"))) {
+  if (!a.owner && a.permissions.has("regions") && !a.permissions.has("editOthers")) {
     const regions = [...new Set(all.filter((s) => s.by?.id !== a.id).map((s) => s.region))].slice(0, MAX_OWNER_LOOKUPS);
     const now = new Map(
       await Promise.all(

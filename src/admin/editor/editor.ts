@@ -17,6 +17,7 @@ import {
   globeToImage,
   imageToGlobe,
   mapGeometry,
+  normalizeWinding,
   openRing,
   polygonsOf,
   round,
@@ -1868,14 +1869,18 @@ export function openEditor(o: EditorOptions): void {
     g.save();
     if (hist.state.props.underClip !== false) {
       g.beginPath();
-      traceGeometry(g, asGeometry(p), sx, sy, offs);
-      g.clip("evenodd");
+      // Nonzero over consistently wound parts, as the viewer's layer stack clips: overlapping (contested) parts add up instead of cancelling.
+      if (underClipGeom?.parts !== p) underClipGeom = { parts: p, geometry: { type: "MultiPolygon", coordinates: p.map((rings) => normalizeWinding(rings.map(closeRing))) } };
+      traceGeometry(g, underClipGeom.geometry, sx, sy, offs);
+      g.clip("nonzero");
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(underBg.canvas, 0, 0);
     g.restore();
     return layers.some((l) => l.spec.parts.length) ? "parts" : "pins";
   }
+  /** The under-layer clip, rebuilt only when the parts array changes (it is replaced, never edited in place). */
+  let underClipGeom: { parts: Parts; geometry: RegionGeometry } | null = null;
   let bg: { key: string; img: HTMLImageElement | null; canvas: HTMLCanvasElement } | null = null;
   /*
    * Panning: repainting the map, tiles and every part at each pointer move is the slow part (a region with
@@ -4097,14 +4102,12 @@ export function openEditor(o: EditorOptions): void {
     }
     if (hist.undo()) setMsg("Undone.");
     selection.clear();
-    selLine = -1;
     changed();
   }
   function redo(): void {
     if (hist.dragging) return;
     if (hist.redo()) setMsg("Redone.");
     selection.clear();
-    selLine = -1;
     changed();
   }
   /** Whether coast lines are snap targets right now. */
