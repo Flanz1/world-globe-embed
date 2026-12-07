@@ -163,6 +163,12 @@ export function capPole(unwrapped: Ring): 1 | -1 | 0 {
   if (Math.abs(Math.abs(pb[0] - pa[0]) - 360) > CAP_EPS) return 0;
   if (Math.abs(before[0] - pa[0]) > CAP_EPS || Math.abs(after[0] - pb[0]) > CAP_EPS || Math.abs(before[1] - after[1]) > CAP_EPS) return 0;
   if (lonSpan(unwrapped) > 540) return 0;
+  // Every other edge takes the short way, as stored edges do: one half a turn or wider would wrap the wrong way.
+  for (let i = 0; i < n; i++) {
+    const p = unwrapped[i];
+    const q = unwrapped[(i + 1) % n];
+    if (!(atPole(p[1], pole) && atPole(q[1], pole)) && Math.abs(q[0] - p[0]) >= 180) return 0;
+  }
   return pole as 1 | -1;
 }
 
