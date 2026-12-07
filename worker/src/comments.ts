@@ -64,9 +64,13 @@ export interface WireActor {
   permissions: Permission[];
 }
 
-/** One change (or the read) the book applies. `regionOwner` is the creator of the comment's region as it is now (null: no such region). */
+/**
+ * One change (or the read) the book applies. `regionOwner` is the creator of the comment's region as it is now (null: no such region).
+ * `owners` gives the current creator of regions a save just wrote (region id → account id), so who may see their comments follows a transfer.
+ */
 export type CommentOp =
   | { op: "list" }
+  | { op: "owners"; owners: Record<string, number> }
   | { op: "post"; comment: Comment }
   | { op: "status"; id: string; status: "open" | "resolved"; actor: WireActor; regionOwner: number | null }
   | { op: "remove"; id: string; actor: WireActor; regionOwner: number | null };
@@ -198,6 +202,18 @@ export class CommentBook {
     switch (op.op) {
       case "list":
         return all;
+      case "owners": {
+        const owners = op.owners && typeof op.owners === "object" ? op.owners : {};
+        let changed = false;
+        const next = all.map((x) => {
+          const owner = Object.hasOwn(owners, x.region) ? owners[x.region] : undefined;
+          if (!Number.isSafeInteger(owner) || owner === x.owner) return x;
+          changed = true;
+          return { ...x, owner: owner! };
+        });
+        if (changed) await this.writeAll(next);
+        return null;
+      }
       case "post": {
         const m = op.comment;
         if (all.length >= MAX_TOTAL) throw new StoreError(429, "There are too many comments on this site right now. Ask a reviewer to clear some.");

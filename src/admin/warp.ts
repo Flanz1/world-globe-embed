@@ -18,7 +18,7 @@ import { account, canEdit, currentUser } from "./session.ts";
 import { regionEntries, serialize, stamp } from "./regions.ts";
 import { pinEntries } from "./pins.ts";
 import { routeEntries } from "./routes.ts";
-import { linesOf, routeColor, routeGeometry, routePath, routeShapeProblem, type RouteFeature } from "../shared/routes.ts";
+import { linesOf, routeColor, routeGeometry, routePath, routeShapeProblem, unwrapLine, type RouteFeature } from "../shared/routes.ts";
 import { GitHubError, type GitHub, type FileChange } from "./github.ts";
 import type { MapMeta, Slot } from "../shared/types.ts";
 import type { RegionFeature } from "../shared/region.ts";
@@ -453,7 +453,8 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
         for (const off of offsets)
           for (const l of lines) {
             ctx.beginPath();
-            l.forEach(([lon, lat], i) => (i ? ctx.lineTo(x(lon + off), y(lat)) : ctx.moveTo(x(lon + off), y(lat))));
+            // Unwrapped, so a leg over ±180° takes the short way instead of streaking across the map.
+            unwrapLine(l).forEach(([lon, lat], i) => (i ? ctx.lineTo(x(lon + off), y(lat)) : ctx.moveTo(x(lon + off), y(lat))));
             ctx.stroke();
           }
         ctx.setLineDash([]);
@@ -705,16 +706,20 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       b.style.top = `${e.clientY - r.top}px`;
       pane.draw();
     });
-    b.addEventListener("pointerup", () => {
+    // A cancelled drag (the browser took the touch over) ends like a drop, where the point already is; it never selects.
+    const end = (cancelled: boolean) => () => {
       const was = drag;
       drag = null;
       if (!was) return;
-      if (was.moved < 3) select(i);
-      else {
+      if (was.moved < 3) {
+        if (!cancelled) select(i);
+      } else {
         selected = i;
         changed();
       }
-    });
+    };
+    b.addEventListener("pointerup", end(false));
+    b.addEventListener("pointercancel", end(true));
     b.addEventListener("keydown", (e) => {
       if (busy) return;
       const step = e.shiftKey ? 10 : 1;
@@ -1023,7 +1028,8 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       alert.replaceChildren(h("p", { className: "small", textContent: `Not moved: ${[...bad.map((b) => `${b.item.name}: ${b.problem}`), ...skipped].join("; ")}.` }));
     }
     status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "map")} and ${heldText(moved)} onto ${toMap}.` : failed ? "" : "Nothing needed moving.";
-    const cleared = moved.length > 0 && !failed && go.every((i) => movedSet.has(i.path));
+    // The points stay saved while anything ticked couldn't move (bad ones too), so they can be fixed and tried again.
+    const cleared = moved.length > 0 && !failed && !bad.length && go.every((i) => movedSet.has(i.path));
     if (cleared) saveDraft(draftKey, null);
     warped = new Map();
     changed(true, !cleared);

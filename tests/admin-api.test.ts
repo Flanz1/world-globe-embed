@@ -858,11 +858,11 @@ describe("admin API big saves", () => {
   function countSubrequests() {
     resetCaches();
     const up0 = mockFetch(mock);
-    let calls = 0;
     const stats = { busiest: 0 };
-    const up = (async (u: string, i?: RequestInit) => (calls++, up0(u, i))) as typeof up0;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      calls = 0;
+      // One counter per Worker request, so requests the client sends at the same time don't reset each other's.
+      let calls = 0;
+      const up = (async (u: string, i?: RequestInit) => (calls++, up0(u, i))) as typeof up0;
       const r = await handle(new Request(input, init), env, up);
       stats.busiest = Math.max(stats.busiest, calls);
       return r;
@@ -893,7 +893,7 @@ describe("admin API big saves", () => {
   it("still needs the old version for anyone but the owner (editors can't take over someone's region)", async () => {
     const bo = await client(BO);
     expect(await tryCommit(await client(OWNER), batch(2, OWNER, 1))).toBeNull();
-    expect(await tryCommit(bo, [put("content/regions/big-0.json", mk("big-0", BO, 4).replace('"id": 5002', '"id": 5003'))])).toBeNull();
+    expect(await tryCommit(bo, [put("content/regions/big-0.json", mk("big-0", BO, 4))])).toBeNull();
     expect(await tryCommit(bo, [put("content/regions/big-1.json", region("big-1", BO, BO))])).toMatch(/who created/);
   });
 
@@ -1638,5 +1638,87 @@ describe("review hardening: comments in the Durable Object, request sizes", () =
     expect(validateCategories(cats("😀".repeat(60)))).toBe(true);
     expect(validateCategories(cats("😀".repeat(61)))).toBe(false);
     expect(validateCategories(cats("x".repeat(2_000_000)))).toBe(false);
+  });
+});
+
+describe("review fixes: commit checks, owner snapshots, live sockets, limits", () => {
+  const bowtie = { type: "Polygon", coordinates: [[[0, 0], [10, 10], [10, 0], [0, 10], [0, 0]]] };
+  const withGeometry = (text: string, geometry: unknown) => JSON.stringify({ ...JSON.parse(text), geometry }) + "\n";
+
+  it("refuses a contributor's region that breaks the build's geometry or date rules", async () => {
+    const ann = await client(ANN);
+    expect(await tryCommit(ann, [put("content/regions/ann-land.json", withGeometry(region("ann-land", ANN), bowtie))])).toMatch(/crosses itself/);
+    expect(await tryCommit(ann, [put("content/regions/ann-land.json", region("ann-land", ANN, ANN, { from: 1500, to: 1400 }))])).toMatch(/must be before "to"/);
+    expect(await tryCommit(ann, [put("content/regions/ann-land.json", region("ann-land", ANN, ANN, { color: "#112233" }))])).toBeNull();
+  });
+
+  it("refuses a slots file whose timeline the build would reject", async () => {
+    const slots = (timeline: unknown) => put("content/slots.json", JSON.stringify({ slots: { aerthos: { map: "globe-map", timeline } } }, null, 2) + "\n");
+    const simon = await client(SIMON);
+    expect(await tryCommit(simon, [slots({ start: 1000, end: 900, year: 950 })])).toMatch(/start \(1000\) must be before its end/);
+    expect(await tryCommit(simon, [slots({ start: 900, end: 1000, year: 950 })])).toBeNull();
+  });
+
+  it("lets a contributor create a region and put it in a folder in one commit", async () => {
+    const CATS = "content/categories.json";
+    mock.externalWrite("main", CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: [] }] }, null, 2) + "\n");
+    const ann = await client(ANN);
+    const cats = put(CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: ["fresh-ann"] }] }, null, 2) + "\n");
+    expect(await tryCommit(ann, [put("content/regions/fresh-ann.json", region("fresh-ann", ANN)), cats])).toBeNull();
+    // Someone else's new region still can't be slipped in (its own checks refuse it).
+    const cats2 = put(CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: ["fresh-ann", "fresh-sim"] }] }, null, 2) + "\n");
+    expect(await tryCommit(ann, [put("content/regions/fresh-sim.json", region("fresh-sim", SIMON)), cats2])).not.toBeNull();
+  });
+
+  it("moves comments to a region's new owner when it is transferred", async () => {
+    const c = await (await client(ANN)).addComment("simon-land", "check this", 1, 1);
+    expect(await tryCommit(await client(OWNER), [put("content/regions/simon-land.json", region("simon-land", MANAGER, OWNER))])).toBeNull();
+    expect((await (await client(MANAGER)).comments()).map((x) => x.id)).toEqual([c.id]);
+    expect(await (await client(SIMON)).comments()).toEqual([]);
+  });
+
+  it("lists suggestions by who owns their region now", async () => {
+    await (await client(ANN)).suggest("simon-land", JSON.parse(region("simon-land", SIMON, ANN)), "");
+    expect(await tryCommit(await client(OWNER), [put("content/regions/simon-land.json", region("simon-land", MANAGER, OWNER))])).toBeNull();
+    expect((await (await client(MANAGER)).suggestions()).map((x) => x.id)).toEqual([`simon-land~${ANN.id}`]);
+    expect(await (await client(SIMON)).suggestions()).toEqual([]);
+  });
+
+  it("reads every page of the suggestions list", async () => {
+    class PagedKV extends MemoryKV {
+      async list(opts?: { prefix?: string; cursor?: string }) {
+        this.lists++;
+        const all = [...this.data].filter(([k]) => k.startsWith(opts?.prefix ?? "")).map(([name, metadata]) => ({ name, metadata }));
+        const at = Number(opts?.cursor ?? 0);
+        const done = at + 1 >= all.length;
+        return { keys: all.slice(at, at + 1), list_complete: done, ...(done ? {} : { cursor: String(at + 1) }) };
+      }
+    }
+    env.PROPOSALS = new PagedKV();
+    const owner = await client(OWNER);
+    expect(await tryCommit(owner, [put("content/regions/r1.json", region("r1", SIMON, OWNER)), put("content/regions/r2.json", region("r2", SIMON, OWNER))])).toBeNull();
+    const ann = await client(ANN);
+    for (const id of ["r1", "r2", "simon-land"]) await ann.suggest(id, JSON.parse(region(id, SIMON, ANN)), "");
+    expect((await ann.suggestions()).length).toBe(3);
+  });
+
+  it("ends a live socket's authorization long before a 30-day session does", async () => {
+    const seen: Request[] = [];
+    env.EDITING_ROOM = { idFromName: (n: string) => n, get: () => ({ fetch: async (r: Request) => (seen.push(r), new Response("room")) }) };
+    const token = await session(ANN, 30 * 24);
+    await call(`${API}/editing/live`, { headers: { Upgrade: "websocket", Origin: new URL(ADMIN).origin, "Sec-WebSocket-Protocol": `presence, ${token}` } });
+    const { exp } = JSON.parse(seen[0].headers.get("X-Editing-Actor")!) as { exp: number };
+    expect(exp).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 15 * 60);
+    expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+  });
+
+  it("counts sign-ins against the stricter limiter binding when there is one", async () => {
+    const used: string[] = [];
+    const general = { limit: async () => (used.push("general"), { success: true }) };
+    const auth = { limit: async () => (used.push("auth"), { success: false }) };
+    expect(await rateLimited("203.0.113.90", "/auth/login", general, auth)).toBe(true);
+    expect(await rateLimited("203.0.113.90", "/session", general, auth)).toBe(false);
+    expect(await rateLimited("203.0.113.91", "/auth/login", general)).toBe(false);
+    expect(used).toEqual(["auth", "general", "general"]);
   });
 });

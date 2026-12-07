@@ -147,6 +147,33 @@ export function noteUrl(site: string, path: string): string {
   return `${base}/${p}`;
 }
 
+const strings = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined);
+
+/** One embed from usage.json with every field checked: a field of the wrong type is dropped, and an embed without a slot or url is null. */
+function cleanEmbed(v: unknown): Embed | null {
+  if (!v || typeof v !== "object") return null;
+  const e = v as Record<string, unknown>;
+  if (typeof e.slot !== "string" || typeof e.url !== "string") return null;
+  const regions = strings(e.regions);
+  const pins = e.pins === "all" ? "all" : strings(e.pins);
+  const routes = strings(e.routes);
+  const params =
+    e.params && typeof e.params === "object" && !Array.isArray(e.params)
+      ? Object.fromEntries(Object.entries(e.params).filter((p): p is [string, string] => typeof p[1] === "string"))
+      : undefined;
+  return {
+    url: e.url,
+    slot: e.slot,
+    ...(typeof e.region === "string" ? { region: e.region } : {}),
+    ...(regions ? { regions } : {}),
+    ...(pins ? { pins } : {}),
+    ...(routes ? { routes } : {}),
+    ...(e.view === "globe" || e.view === "flat" ? { view: e.view } : {}),
+    ...(params ? { params } : {}),
+    ...(e.legacy === true ? { legacy: true as const } : {}),
+  };
+}
+
 /** usage.json as parsed JSON, or null when it isn't one (an old or hand-edited file never breaks the page). */
 export function parseUsage(v: unknown): UsageFile | null {
   if (!v || typeof v !== "object") return null;
@@ -155,7 +182,7 @@ export function parseUsage(v: unknown): UsageFile | null {
   const notes: UsageNote[] = [];
   for (const n of f.notes) {
     if (!n || typeof n !== "object" || typeof n.path !== "string" || typeof n.url !== "string" || !Array.isArray(n.embeds)) continue;
-    const embeds = n.embeds.filter((e): e is Embed => !!e && typeof e === "object" && typeof e.slot === "string" && typeof e.url === "string");
+    const embeds = n.embeds.map(cleanEmbed).filter((e): e is Embed => !!e);
     notes.push({ path: n.path, title: typeof n.title === "string" ? n.title : noteTitle(n.path), url: n.url, embeds });
   }
   return { version: 1, generated: f.generated, site: typeof f.site === "string" ? f.site : "", scanned: typeof f.scanned === "number" ? f.scanned : notes.length, notes };
@@ -220,7 +247,15 @@ export function brokenEmbeds(f: UsageFile | null, known: KnownContent): BrokenEm
         continue;
       }
       for (const id of new Set(embedRegions(embed))) if (!known.regions.has(id)) out.push({ note, embed, kind: "region", id });
-      for (const id of new Set(embedPinNames(embed))) if (!known.regions.has(id) && !known.pinKinds?.has(id) && !embedRegions(embed).includes(id)) out.push({ note, embed, kind: "region", id });
+      // `region:<id>` names a map only, so a pin kind of that name doesn't excuse it.
+      const pinNames = new Map<string, boolean>();
+      for (const x of Array.isArray(embed.pins) ? embed.pins : []) {
+        const mapOnly = x.startsWith(REGION_SEL);
+        const id = mapOnly ? x.slice(REGION_SEL.length) : x;
+        pinNames.set(id, pinNames.get(id) === true || mapOnly);
+      }
+      for (const [id, mapOnly] of pinNames)
+        if (!known.regions.has(id) && (mapOnly || !known.pinKinds?.has(id)) && !embedRegions(embed).includes(id)) out.push({ note, embed, kind: "region", id });
     }
   return out.sort((a, b) => a.note.title.localeCompare(b.note.title) || a.id.localeCompare(b.id));
 }

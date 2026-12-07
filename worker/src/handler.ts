@@ -15,6 +15,11 @@
 import { diffCategories, MAX_MOVED_PER_COMMIT, regionsPerCommit, type CategoriesFile } from "../../src/shared/categories.ts";
 import { ACCESS_PATH, PERMISSIONS, checkChange, checkIdChange, pathKind, permissionsOf, regionOwner, type AccessFile, type Actor, type FileDiff, type PathKind, type Permission } from "../../src/shared/access.ts";
 import { HISTORY_MAX_LIMIT, HISTORY_MAX_WITH_FILES, withPageTrailer, withoutPageTrailer, type HistoryEntry, type HistoryPage } from "../../src/shared/history.ts";
+import { checkGeometry } from "../../src/shared/geo.ts";
+import { checkPin, type PinFeature } from "../../src/shared/pins.ts";
+import { checkLegend, checkParts, type RegionFeature } from "../../src/shared/region.ts";
+import { checkRoute, type RouteFeature } from "../../src/shared/routes.ts";
+import { checkDates, checkTimeline, type SlotTimeline } from "../../src/shared/timeline.ts";
 import { appJwt, nonce, sign, verify } from "./crypto.ts";
 import { validateAccess, validateCategories, validateMap, validatePin, validatePrefs, validateRegion, validateRoute, validateSlots, type ValidateFn } from "./generated/validators.js";
 import { rateLimited, type RateLimiter } from "./ratelimit.ts";
@@ -25,7 +30,7 @@ export interface KV {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, opts?: { expirationTtl?: number; metadata?: unknown }): Promise<void>;
   delete(key: string): Promise<void>;
-  list(opts?: { prefix?: string; limit?: number }): Promise<{ keys: { name: string; metadata?: unknown }[] }>;
+  list(opts?: { prefix?: string; limit?: number; cursor?: string }): Promise<{ keys: { name: string; metadata?: unknown }[]; list_complete?: boolean; cursor?: string }>;
 }
 
 export interface Env {
@@ -47,6 +52,8 @@ export interface Env {
   WAITING?: KV;
   /** Cloudflare rate-limiting binding (wrangler.toml). Optional: each Worker instance also counts on its own. */
   RATE_LIMITER?: RateLimiter;
+  /** The stricter binding for the sign-in endpoints (/auth/*). Optional: without it they count against RATE_LIMITER. */
+  AUTH_RATE_LIMITER?: RateLimiter;
   /** Where each account's colour theme is kept. Optional; the waiting list's namespace is used when it isn't bound. */
   PREFS?: KV;
   /** Where suggested changes are kept (src/proposals.ts). Optional; the waiting list's namespace is used when it isn't bound. */
@@ -71,6 +78,8 @@ const MAX_CHANGED_FILES = 400;
 /** Region and access files whose text a single commit may make the API read (each is a subrequest). */
 const MAX_READ_FILES = MAX_MOVED_PER_COMMIT;
 const WAITING_DAYS = 30;
+/** How long a live-editing socket stays open before it must reconnect, so access is checked again (the admin page reconnects on its own). */
+const LIVE_AUTH_SECONDS = 15 * 60;
 
 export interface Prefs {
   seed: string;
@@ -553,7 +562,8 @@ async function editingLive(req: Request, env: Env, up: Upstream): Promise<Respon
   const room = env.EDITING_ROOM.get(env.EDITING_ROOM.idFromName("editing"));
   return room.fetch(
     new Request("https://editing-room/live", {
-      headers: { Upgrade: "websocket", "X-Editing-Actor": JSON.stringify({ id: actor.id, login: actor.login, write: canWriteAnything(actor), exp: s.exp }) },
+      // The room closes the socket at `exp`; ending it well before the session does means someone taken off the list loses it soon.
+      headers: { Upgrade: "websocket", "X-Editing-Actor": JSON.stringify({ id: actor.id, login: actor.login, write: canWriteAnything(actor), exp: Math.min(s.exp, Math.floor(Date.now() / 1000) + LIVE_AUTH_SECONDS) }) },
     }),
   );
 }
@@ -646,6 +656,19 @@ function commentBook(env: Env): comments.CommentCtx["book"] {
   return (op) => book.run(op);
 }
 
+/**
+ * Who may see a comment follows who created its region now: after a save (a transfer, a restore), the comments on the
+ * regions it wrote take their current creator. Best effort: the save already happened, so a failure here mustn't fail it.
+ */
+async function syncCommentOwners(env: Env, owners: Record<string, number>): Promise<void> {
+  if (!Object.keys(owners).length) return;
+  try {
+    await commentBook(env)?.({ op: "owners", owners });
+  } catch {
+    /* The stored owners stay as they were until the next save of that region. */
+  }
+}
+
 async function commentRoutes(req: Request, env: Env, up: Upstream, p: string): Promise<Response> {
   const actor = await listedActor(req, env, up);
   const ctx: comments.CommentCtx = {
@@ -709,7 +732,7 @@ export async function diffTrees(env: Env, up: Upstream, a: string | null, b: str
     const xt = x?.type === "tree";
     const yt = y?.type === "tree";
     if (xt || yt) {
-      if (!full.startsWith("content")) {
+      if (full !== "content" && !full.startsWith("content/")) {
         out.push({ path: `${full}/`, before: x?.sha ?? null, after: y?.sha ?? null, type: "tree" });
         continue;
       }
@@ -764,6 +787,10 @@ async function checkMapsFile(env: Env, up: Upstream, path: string, blob: string,
   const bad = schemaError(m ? validateMap : validateSlots, data, path);
   if (bad) return bad;
   if (m) return (data as { id?: string }).id === m[1] ? null : `The map in ${path} must have the id "${m[1]}".`;
+  for (const [slug, slot] of Object.entries((data as { slots: Record<string, { timeline?: SlotTimeline }> }).slots)) {
+    const bad = slot.timeline ? checkTimeline(slot.timeline, `${path}: slot "${slug}"`) : [];
+    if (bad.length) return bad[0];
+  }
   // Every slot has to show a map that exists in the commit.
   const maps = new Set<string>();
   const r = await gh(env, up, `${repoPath(env)}/contents/content/maps?ref=${encodeURIComponent(commitSha)}`);
@@ -776,8 +803,27 @@ async function checkMapsFile(env: Env, up: Upstream, path: string, blob: string,
 /** The files whose text the API reads and checks, with the schema each must match (any other kind: only whether it exists matters). */
 const SCHEMA_OF: Partial<Record<PathKind, ValidateFn>> = { region: validateRegion, pin: validatePin, route: validateRoute, access: validateAccess, categories: validateCategories };
 
-/** Checks a commit the admin page wants to put on the branch; returns the reasons it's refused (empty = fine). */
-export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentSha: string, commitSha: string): Promise<string[]> {
+/**
+ * The rules `npm run validate` adds to the schema for one region, pin or route file (scripts/lib/content.ts), so a save
+ * can't put a file on the branch that fails every deploy after it. Rules that span files (eras, slots) are left to the build.
+ */
+function contentProblems(kind: PathKind, path: string, data: unknown): string[] {
+  if (kind === "region") {
+    const r = data as RegionFeature;
+    return [...checkGeometry(r.geometry, `${path}: geometry`), ...checkLegend(r.properties, r.geometry, path), ...checkParts(r.properties, r.geometry, path), ...checkDates(r.properties, path)];
+  }
+  if (kind === "pin") return checkPin(data as PinFeature, path);
+  if (kind === "route") return checkRoute(data as RouteFeature, path);
+  return [];
+}
+
+const REGION_PATH = /^content\/regions\/([^/]+)\.json$/;
+
+/**
+ * Checks a commit the admin page wants to put on the branch; returns the reasons it's refused (empty = fine).
+ * `owners`, when given, gets the creator of every region the commit writes (by id), for the comments' owner snapshots.
+ */
+export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentSha: string, commitSha: string, owners?: Record<string, number>): Promise<string[]> {
   const [parent, next] = await Promise.all([
     ghJson<{ tree: { sha: string } }>(env, up, `${repoPath(env)}/git/commits/${parentSha}`),
     ghJson<{ tree: { sha: string } }>(env, up, `${repoPath(env)}/git/commits/${commitSha}`),
@@ -812,6 +858,9 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
           continue;
         }
         d.regionOwners = await regionOwners(env, up, parentSha, moved);
+        // A region created in this same commit isn't in the parent yet: its creator is who the commit says (its own checks hold it to the actor).
+        const added = moved.filter((id) => d.regionOwners![id] === null && changes.some((x) => x.path === `content/regions/${id}.json` && !x.before && x.after));
+        if (added.length) Object.assign(d.regionOwners, await regionOwners(env, up, commitSha, added));
       }
     } else {
       // Only whether the file exists matters for these.
@@ -836,7 +885,14 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
         continue;
       }
       const err = schemaError(schema, data, c.path);
-      if (err) problems.push(err);
+      if (err) {
+        problems.push(err);
+        continue;
+      }
+      // The owner's saves skip these (as they skip reading what a file was): they can push to the repository anyway, and a big save would cost too much CPU.
+      if (!actor.owner) problems.push(...contentProblems(kind, c.path, data));
+      const rm = kind === "region" ? REGION_PATH.exec(c.path) : null;
+      if (rm && owners) owners[rm[1]] = regionOwner(data as { properties?: { createdBy?: { id: number; login: string } } }, ownerId(env));
     }
   }
   return problems;
@@ -918,10 +974,14 @@ async function proxy(req: Request, env: Env, up: Upstream, path: string, url: UR
     // Permissions as of the commit being built on, read fresh (not from the cache).
     const fresh = actorOf({ id: actor.id, login: actor.login, exp: 0 }, await loadAccess(env, up, head), env);
     if (!fresh) throw new HttpError(403, `${actor.login} isn't on the admin list any more.`);
-    const problems = await reviewCommit(env, up, fresh, head, body.sha);
+    const owners: Record<string, number> = {};
+    const problems = await reviewCommit(env, up, fresh, head, body.sha, owners);
     if (problems.length) throw new HttpError(403, problems.length === 1 ? problems[0] : `${problems[0]} (and ${problems.length - 1} more)`, { errors: problems });
     const r = await gh(env, up, `${base}/git/refs/heads/${branch}`, { method: "PATCH", body: JSON.stringify({ sha: body.sha, force: false }) });
-    if (r.ok) accessCache = null;
+    if (r.ok) {
+      accessCache = null;
+      await syncCommentOwners(env, owners);
+    }
     return pass(r);
   }
   throw new HttpError(404, `The admin API doesn't do ${method} ${rest || "/"}.`);
@@ -943,7 +1003,7 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     });
   const url = new URL(req.url);
   const p = url.pathname;
-  if (await rateLimited(req.headers.get("CF-Connecting-IP"), p, env.RATE_LIMITER))
+  if (await rateLimited(req.headers.get("CF-Connecting-IP"), p, env.RATE_LIMITER, env.AUTH_RATE_LIMITER))
     return withCors(json(429, { message: "Too many requests. Wait a minute and try again." }, { "Retry-After": "60" }));
   try {
     if (!env.SESSION_KEY || env.SESSION_KEY.length < 32) throw new HttpError(500, "The admin API isn't set up yet (SESSION_KEY is missing or too short).");

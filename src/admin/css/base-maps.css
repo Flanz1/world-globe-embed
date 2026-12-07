@@ -49,7 +49,9 @@ details.size-tips p { margin: 6px 0 0; }
 .pv-travel legend { padding: 0; margin-bottom: 6px; }
 .pv-travel:disabled { opacity: .6; }
 .pv-tr { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-width: 0; }
-.pv-tr label.sw-row { flex: 1 1 10em; min-width: 0; }
+/* The custom row is a div: a label can't hold both its name box and its switch. */
+.pv-tr .sw-row { flex: 1 1 10em; min-width: 0; }
+.pv-tr div.sw-row { cursor: default; }
 .pv-tr input[type=text] { min-width: 0; width: 100%; max-width: 150px; }
 .pv-km { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--md-sys-color-on-surface-variant); }
 .pv-km input { width: 8ch; padding-inline: 6px; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }

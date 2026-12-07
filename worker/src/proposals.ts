@@ -126,6 +126,27 @@ const summaryOf = (p: Proposal): ProposalSummary => {
 
 const keyOf = (id: string) => `p:${id}`;
 
+/** KV lists at most 1,000 keys a page; this many pages is far past what the per-person cap allows. */
+const MAX_LIST_PAGES = 10;
+/** Regions whose current creator one list looks up (each is a GitHub request, and a request gets about 50 in all). */
+const MAX_OWNER_LOOKUPS = 15;
+
+/** Every proposal's summary (the key metadata), across KV's pages. */
+async function summaries(c: ProposalCtx): Promise<ProposalSummary[]> {
+  const out: ProposalSummary[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_LIST_PAGES; page++) {
+    const r = await store(c).list({ prefix: "p:", limit: 1000, ...(cursor ? { cursor } : {}) });
+    for (const k of r.keys) {
+      const s = k.metadata as ProposalSummary | undefined;
+      if (s && typeof s.id === "string") out.push(s);
+    }
+    if (r.list_complete !== false || !r.cursor) break;
+    cursor = r.cursor;
+  }
+  return out;
+}
+
 async function load(c: ProposalCtx, id: string): Promise<Proposal> {
   if (!ID.test(id)) throw new StoreError(400, "Bad suggestion id.");
   const raw = await store(c).get(keyOf(id));
@@ -145,11 +166,29 @@ async function save(c: ProposalCtx, p: Proposal): Promise<void> {
 
 /** The proposals this person may see: their own (any status), and pending/decided ones for regions they may edit. */
 export async function listProposals(c: ProposalCtx): Promise<ProposalSummary[]> {
-  const { keys } = await store(c).list({ prefix: "p:", limit: 1000 });
-  return keys
-    .map((k) => k.metadata as ProposalSummary | undefined)
-    .filter((s): s is ProposalSummary => !!s && typeof s.id === "string" && seen(c.actor, s))
-    .sort((a, b) => b.at.localeCompare(a.at));
+  const all = (await summaries(c)).sort((a, b) => b.at.localeCompare(a.at));
+  // Who may see someone else's suggestion follows who created its region now, not when it was sent (a transfer moves it).
+  // Someone who may review every region sees them all anyway; for anyone else, the newest suggestions' regions are looked up.
+  const a = c.actor;
+  if (!a.owner && !(a.permissions.has("editOthers") && a.permissions.has("regions"))) {
+    const regions = [...new Set(all.filter((s) => s.by?.id !== a.id).map((s) => s.region))].slice(0, MAX_OWNER_LOOKUPS);
+    const now = new Map(
+      await Promise.all(
+        regions.map(async (r) => {
+          try {
+            return [r, (await c.region(r))?.owner] as const;
+          } catch {
+            return [r, undefined] as const; // GitHub is unwell: keep the stored owner.
+          }
+        }),
+      ),
+    );
+    for (let i = 0; i < all.length; i++) {
+      const owner = now.get(all[i].region);
+      if (owner !== undefined && owner !== all[i].owner) all[i] = { ...all[i], owner };
+    }
+  }
+  return all.filter((s) => seen(c.actor, s));
 }
 
 export async function getProposal(c: ProposalCtx, id: string): Promise<Proposal> {
@@ -172,8 +211,7 @@ export async function propose(c: ProposalCtx, body: { region?: unknown; feature?
   const cur = await c.region(body.region);
   if (!cur) throw new StoreError(404, `There's no map "${body.region}" to suggest changes to.`);
   const id = `${body.region}~${c.actor.id}`;
-  const { keys } = await store(c).list({ prefix: "p:", limit: 1000 });
-  const mine = keys.map((k) => k.metadata as ProposalSummary | undefined).filter((s) => s && s.by?.id === c.actor.id && s.status === "pending" && s.id !== id);
+  const mine = (await summaries(c)).filter((s) => s.by?.id === c.actor.id && s.status === "pending" && s.id !== id);
   if (mine.length >= MAX_PENDING_PER_PERSON) throw new StoreError(429, `You already have ${MAX_PENDING_PER_PERSON} suggestions waiting. Withdraw one first.`);
   const p: Proposal = {
     id,

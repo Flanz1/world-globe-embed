@@ -57,8 +57,10 @@ export function showSnackbar(text: string, action?: SnackbarAction): void {
   };
   el.hidden = false;
   remaining = SHOW_MS;
-  paused = false;
-  arm();
+  // A new message while the pointer or focus is on the bar stays up until they leave (resume below).
+  paused = el.matches(":hover") || el.contains(document.activeElement);
+  if (paused) clearTimeout(timer);
+  else arm();
 }
 
 export function initSnackbar(): void {

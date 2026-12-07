@@ -65,7 +65,18 @@ export function stripMetadata(b: Uint8Array, kind: Kind): Uint8Array {
     while (i + 4 <= b.length) {
       const m = b[i + 1];
       if (b[i] !== 0xff) break;
+      // Fill: any number of 0xFF bytes may come before a marker (left out, they mean nothing).
+      if (m === 0xff) {
+        i++;
+        continue;
+      }
       if (m === 0xda) break; // start of scan: the rest is image data
+      // TEM and RSTn stand alone: no length after them.
+      if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) {
+        parts.push(b.subarray(i, i + 2));
+        i += 2;
+        continue;
+      }
       const len = (b[i + 2] << 8) | b[i + 3];
       const icc = m === 0xe2 && String.fromCharCode(...b.subarray(i + 4, i + 15)) === "ICC_PROFILE";
       const drop = (m >= 0xe1 && m <= 0xef && !icc) || m === 0xfe;

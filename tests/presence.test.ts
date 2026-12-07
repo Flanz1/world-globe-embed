@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editingNote, joinNames, othersOn } from "../src/admin/editor/presence.ts";
-import { MAX_EDITING_REGIONS, PresenceRoom, STALE_MS, SWEEP_MS, type RoomState, type Sock } from "../worker/src/presence.ts";
+import { MAX_EDITING_REGIONS, MAX_SOCKETS_PER_PERSON, PresenceRoom, STALE_MS, SWEEP_MS, type RoomState, type Sock } from "../worker/src/presence.ts";
 import { EditingRoom } from "../worker/src/index.ts";
 
 const e = (id: number, login: string, regions: string[]) => ({ id, login, tab: "t", regions, at: "" });
@@ -398,5 +398,29 @@ describe("presence broadcast and expired sessions (review hardening)", () => {
     const boGot = bo.got.length;
     room.closed(ann);
     expect(bo.got.length).toBe(boGot);
+  });
+
+  it("closes a person's sockets past the per-person cap, and counts only live ones", async () => {
+    let now = 1_000_000;
+    const state = new FakeState();
+    const room = new PresenceRoom(state, () => now);
+    const mine: FakeSock[] = [];
+    for (let i = 0; i < MAX_SOCKETS_PER_PERSON; i++) {
+      const s = new FakeSock(state);
+      await room.join(s, { id: 1, login: "ann", write: true, exp: i === 0 ? 1001 : 9999 });
+      mine.push(s);
+    }
+    const extra = new FakeSock(state);
+    await room.join(extra, { id: 1, login: "ann", write: true, exp: 9999 });
+    expect(extra.closed?.code).toBe(4008);
+    expect(mine.every((s) => !s.closed)).toBe(true);
+    const other = new FakeSock(state);
+    await room.join(other, { id: 2, login: "bo", write: true, exp: 9999 });
+    expect(other.closed).toBeNull();
+    // Once one of them has expired, there is room again.
+    now = 1_002_000;
+    const again = new FakeSock(state);
+    await room.join(again, { id: 1, login: "ann", write: true, exp: 9999 });
+    expect(again.closed).toBeNull();
   });
 });

@@ -283,6 +283,15 @@ export function joinParts(paths: ContentPaths = contentPaths()): { joined: Map<s
     rmSync(manifest);
     joined.set(out, manifest);
   }
+  // Parts without a manifest (the manifest comes in the same commit as its parts, so the set never fully arrived) can never be
+  // joined, and Deploy waits while anything is in content/incoming/: reject them too.
+  const sets = new Set(all.filter((f) => f.endsWith(".parts.json")).map((f) => f.slice(0, -".parts.json".length)));
+  for (const f of all) {
+    const m = /^(.*)\.part\d{3}$/.exec(f);
+    if (!m || sets.has(m[1])) continue;
+    errors.push(`${f}: part of an upload whose manifest (${m[1]}.parts.json) is missing; upload the map again`);
+    rejected.push(path.join(paths.incomingDir, f));
+  }
   return { joined, errors, rejected };
 }
 

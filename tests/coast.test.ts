@@ -67,6 +67,20 @@ describe("land mask", () => {
     expect(stats.inlandSeas).toBeGreaterThan(0);
   });
 
+  it("seeds the ocean in the biggest stretch of sea, not a wide lake that comes first", async () => {
+    // Land across the top with a lake in it (wider than the distance cap), and the ocean below.
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+      <rect width="100%" height="100%" fill="${SEA}"/>
+      <rect x="0" y="0" width="${W}" height="400" fill="#5a8a3c"/>
+      <circle cx="300" cy="150" r="80" fill="${SEA}"/>
+    </svg>`;
+    const { data, info } = await sharp(Buffer.from(svg)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { land } = buildLandMask(new Uint8Array(data), info.width, info.height, info.channels, { inlandSeas: false });
+    expect(land[700 * W + 1000]).toBe(0); // the ocean is sea
+    expect(land[200 * W + 1000]).toBe(1); // the land is land
+    expect(land[150 * W + 300]).toBe(1); // the lake is land
+  });
+
   it("can treat inland seas as land", async () => {
     const r = await raster();
     const { land } = buildLandMask(r.data, r.width, r.height, r.channels, { inlandSeas: false });

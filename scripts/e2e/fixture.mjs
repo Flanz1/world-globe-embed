@@ -9,7 +9,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rm
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { tempDir } from "./temp.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -201,7 +201,7 @@ export async function makeFixture({ quiet = false, template = true, keep = false
   return dir;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const dir = await makeFixture({ keep: true });
   console.log(dir);
 }
@@ -215,7 +215,8 @@ export async function edTab(page, id) {
   }
   // Folded inspector: its strip has a button per tab.
   const pick = page.locator(`dialog.editor [data-act="inspector-${id}"]`);
-  if (await pick.isVisible()) await pick.click();
+  if (!(await pick.isVisible())) throw new Error(`edTab: neither the "${id}" tab nor its folded-inspector button is visible`);
+  await pick.click();
 }
 
 /** Opens a folded section of the editor's Legend tab ("region" groups, "pins" groups, "own" switch); opens that tab first. */

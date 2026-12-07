@@ -121,7 +121,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       pick(x, y) {
         const { w, h } = size();
         const lat = view.cy - (y - h / 2) / (view.k * ky);
-        return lat > 90 || lat < -90 ? null : [view.cx + (x - w / 2) / view.k, lat];
+        // The map repeats sideways: the same longitude on every copy, as the globe's pick gives.
+        return lat > 90 || lat < -90 ? null : [wrapLonHalfOpen(view.cx + (x - w / 2) / view.k), lat];
       },
     })
       : null;
@@ -320,6 +321,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
         if (failedTiers.has(pick.w)) {
           texLimit = Math.min(texLimit, pick.w - 1); // failed twice: cap below this size
           root.dataset.state = "hires";
+          schedule(); // the render tries a smaller tier between the current image and the cap, if the view wants one
         } else {
           failedTiers.add(pick.w); // a transient failure (network, memory under load) gets one retry
           setTimeout(schedule, 1500);
@@ -478,11 +480,12 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     pinLayer = l;
     schedule();
   });
-  // The admin preview gets its pins from the admin page.
-  watchPreviewPins(stage, canvas, (l) => {
-    pinLayer = l;
-    schedule();
-  }, zoomToPins, (id) => visible.hidden.has(id));
+  // The admin preview gets its pins from the admin page (only there: a published embed has no one to ask).
+  if (cfg.slug === "preview")
+    watchPreviewPins(stage, canvas, (l) => {
+      pinLayer = l;
+      schedule();
+    }, zoomToPins, (id) => visible.hidden.has(id));
   const labels = R ? makeLabels(stage) : null;
   const regionKey = R ? makeLegend(stage) : null;
   regionKey?.onLayout(schedule);

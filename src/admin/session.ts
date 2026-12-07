@@ -2,7 +2,7 @@
  * Who is signed in to the admin page and what they may do. The page uses this only to hide or disable
  * what someone can't do; the admin API enforces the same rules (src/shared/access.ts) on every save.
  */
-import { canDeleteRegion, canEditRegion, canTransferRegions, checkChange, regionOwner, type Account, type FileDiff, type Permission } from "../shared/access.ts";
+import { PERMISSIONS, canDeleteRegion, canEditRegion, canTransferRegions, checkChange, regionOwner, type Account, type FileDiff, type Permission } from "../shared/access.ts";
 import type { Me } from "./github.ts";
 
 /** The repository owner's GitHub account id: owns regions saved before regions had owners. Set from the build (VITE_OWNER_ID). */
@@ -18,7 +18,7 @@ export function can(p: Permission): boolean {
   return !!me && (me.owner || me.permissions.includes(p));
 }
 
-const perms = () => (me ? new Set<Permission>(me.owner ? ["maps", "regions", "editOthers", "deleteOthers", "renameIds", "users"] : me.permissions) : null);
+const perms = () => (me ? new Set<Permission>(me.owner ? PERMISSIONS : me.permissions) : null);
 
 /** Whatever has a `properties.createdBy`: a region or a map pin. */
 type Owned = { properties?: { createdBy?: Account } } | null | undefined;

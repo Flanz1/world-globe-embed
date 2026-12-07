@@ -13,6 +13,7 @@ on:
     paths:
       - "src/**"
       - "admin/**"
+      - "public/admin-theme-boot.js"
       - "scripts/**"
       - "schema/**"
       - "worker/**"
@@ -150,7 +151,8 @@ jobs:
   result:
     name: E2E
     needs: [pick, shard]
-    if: always()
+    # Runs when a job failed too (so the failure is reported), but not when the run was cancelled.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

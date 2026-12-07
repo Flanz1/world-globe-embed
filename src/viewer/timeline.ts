@@ -78,7 +78,9 @@ export function initTimeline(stage: HTMLElement, cfg: ViewerConfig, R: RegionCon
   const eras = R?.eras;
   if (eras && year !== null) {
     register("eras", eras.list);
+    // The era on screen, and the one last asked for (they differ while it loads, or after a failed load).
     let shown = eras.shown;
+    let asked = shown;
     let seq = 0;
     let prefetched = false;
     // Lazily: every era once, the first time the reader touches the slider, so a swap is instant.
@@ -90,12 +92,21 @@ export function initTimeline(stage: HTMLElement, cfg: ViewerConfig, R: RegionCon
     stage.addEventListener("wge-timeline-touch", prefetch, { once: true });
     onYear((y) => {
       // No era exists in that year: keep the last one (its own dates hide it).
-      const want = eraAt(eras.list, y) ?? shown;
-      if (want === shown) return;
-      shown = want;
+      const want = eraAt(eras.list, y) ?? asked;
+      if (want === asked) return;
+      asked = want;
       const n = ++seq;
+      // Back to the era on screen before the other one loaded: nothing to swap.
+      if (want === shown) return;
       void eras.load(want).then((r) => {
-        if (n === seq && r) eras.show(want, r);
+        if (n !== seq) return;
+        if (r) {
+          shown = want;
+          eras.show(want, r);
+        } else {
+          // Failed: the next move of the slider asks again.
+          asked = shown;
+        }
       });
     });
   }

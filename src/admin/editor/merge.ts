@@ -110,9 +110,13 @@ function nearestOn(p: Position, segs: Seg[]): { d: number; at: Position } {
 function boxIndex(boxes: Box[], cell: number): (q: Box) => number[] {
   let x0 = Infinity;
   let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
   for (const b of boxes) {
     x0 = Math.min(x0, b.x0);
     y0 = Math.min(y0, b.y0);
+    x1 = Math.max(x1, b.x1);
+    y1 = Math.max(y1, b.y1);
   }
   const cx = (x: number) => Math.floor((x - x0) / cell);
   const cy = (y: number) => Math.floor((y - y0) / cell);
@@ -131,8 +135,11 @@ function boxIndex(boxes: Box[], cell: number): (q: Box) => number[] {
   return (q) => {
     stamp++;
     const out: number[] = [];
-    for (let i = Math.max(0, cx(q.x0)); i <= cx(q.x1); i++)
-      for (let j = Math.max(0, cy(q.y0)); j <= cy(q.y1); j++)
+    // Clamped to the cells that hold boxes, so a query box far bigger than this index stays cheap.
+    const i1 = Math.min(cx(q.x1), cx(x1));
+    const j1 = Math.min(cy(q.y1), cy(y1));
+    for (let i = Math.max(0, cx(q.x0)); i <= i1; i++)
+      for (let j = Math.max(0, cy(q.y0)); j <= j1; j++)
         for (const n of cells.get(key(i, j)) ?? []) {
           if (seen[n] === stamp) continue;
           seen[n] = stamp;
@@ -163,18 +170,12 @@ function bridges(groups: Seg[][], gap: number): clip.Polygon[] {
         const bs = segBox(s, gap);
         const near = indexes[j](bs).map((ti) => groups[j][ti]).filter((t) => segSeg(s, t) <= gap);
         if (!near.length) continue;
-        // Sample along s (at least every gap/4) for the stretch within `gap`, then refine its ends.
+        // Sample along s (at least every gap/4) for the stretches within `gap`, then refine their ends. Each unbroken
+        // stretch gets its own bridge, so a bay between two close stretches (a V-shaped gap) isn't sealed across.
         const len = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]);
         const n = Math.min(64, Math.max(1, Math.ceil(len / (gap / 4))));
         const ok = (u: number) => nearestOn(pt(s, u), near).d <= gap;
-        let first = -1;
-        let last = -1;
-        for (let k = 0; k <= n; k++)
-          if (ok(k / n)) {
-            if (first < 0) first = k;
-            last = k;
-          }
-        if (first < 0) continue;
+        const hits = Array.from({ length: n + 1 }, (_, k) => ok(k / n));
         const refine = (inU: number, outU: number) => {
           for (let r = 0; r < 20; r++) {
             const m = (inU + outU) / 2;
@@ -183,12 +184,30 @@ function bridges(groups: Seg[][], gap: number): clip.Polygon[] {
           }
           return inU;
         };
-        const u0 = first > 0 ? refine(first / n, (first - 1) / n) : 0;
-        const u1 = last < n ? refine(last / n, (last + 1) / n) : 1;
-        const a = pt(s, u0);
-        const b = pt(s, u1);
-        const ring = hull([a, b, nearestOn(a, near).at, nearestOn(b, near).at, nearestOn(pt(s, (u0 + u1) / 2), near).at]);
-        if (ring) out.push([ring]);
+        // A point on s and the nearest point across, each pushed a little past the gap into its own shape, so the bridge
+        // overlaps both instead of meeting them at a single point (which the union would leave as two pieces).
+        const reach = Math.max(gap * 0.01, 1e-6);
+        const across = (p: Position): Position[] => {
+          const q = nearestOn(p, near).at;
+          const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (!d) return [p];
+          const ex = ((q[0] - p[0]) / d) * reach;
+          const ey = ((q[1] - p[1]) / d) * reach;
+          return [
+            [p[0] - ex, p[1] - ey],
+            [q[0] + ex, q[1] + ey],
+          ];
+        };
+        for (let k = 0; k <= n; k++) {
+          if (!hits[k]) continue;
+          const first = k;
+          while (k < n && hits[k + 1]) k++;
+          const last = k;
+          const u0 = first > 0 ? refine(first / n, (first - 1) / n) : 0;
+          const u1 = last < n ? refine(last / n, (last + 1) / n) : 1;
+          const ring = hull([...across(pt(s, u0)), ...across(pt(s, u1)), ...across(pt(s, (u0 + u1) / 2))]);
+          if (ring) out.push([ring]);
+        }
       }
     }
   return out;
