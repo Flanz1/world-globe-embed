@@ -10,7 +10,7 @@ import { GitHub, GitHubError, NotListed, type WorkflowRun } from "./github.ts";
 import { hasPendingSaves, initOptimistic } from "./optimistic.ts";
 import { initBaseMaps, renderMaps, renderSlots } from "./base-maps.ts";
 import { $, h, svg } from "./dom.ts";
-import { initRegions, loadRegions, openRegionById, pick, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
+import { initRegions, loadRegions, openRegionById, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
 import { initPins, loadPins } from "./pins.ts";
 import { initRoutes, loadRoutes } from "./routes.ts";
 import { initHealth, renderHealth } from "./health.ts";
@@ -468,7 +468,7 @@ if (framed) {
   initPins({ gh: () => gh!, regions: regionFeatures });
   initRoutes({ gh: () => gh! });
   initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById });
-  initEditorRoute(openRegionById, () => loaded, (id) => pick({ kind: "region", id }));
+  initEditorRoute(openRegionById, () => loaded);
   // Embed usage (usage.json) and "Not live yet" both add to the cards; when either learns something the open tab redraws.
   const redraw = () => {
     if (!loaded) return;
