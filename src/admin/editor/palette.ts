@@ -2,8 +2,10 @@
  * The editor's tool palette (DOM only; the grouping and the reasons are in tool-groups.ts).
  *
  * Wide screens: a rail two columns wide. Select first on its own, then four groups (Draw, Reshape, Tidy, Place), each with a
- * small text heading. Phones and tablets (where the rail sits over the bottom sheet): a row of four group tabs, then the
- * tools of the chosen group, with Select always first, so nothing scrolls sideways.
+ * small text heading. Phones and tablets (where the rail sits over the bottom sheet): a row of four group buttons, then the
+ * tools of the chosen group, with Select always first, so nothing scrolls sideways. The group buttons are a radio group
+ * ("Tool groups"): exactly one is chosen, the arrow keys move and choose, one Tab stop. Not tabs: what they switch is a
+ * part of the one toolbar (Select stays in every group), not a panel of its own.
  *
  * The rail is one toolbar: one Tab stop, the arrow keys, Home and End move between the tools (tool-groups.ts `arrowTarget`).
  * A tool that needs something first is dimmed with `aria-disabled` (not `disabled`, so it keeps its place in the toolbar and
@@ -28,8 +30,9 @@ export interface Palette {
   rail: HTMLElement;
   /** Called with the editor's facts every frame and the tool that is current: only a change touches the DOM. */
   sync: (facts: ToolFacts, active: ToolKey) => void;
-  /** Phones and tablets: show one group at a time under the group tabs. */
-  setPhone: (on: boolean) => void;
+  /** Phones and tablets: show one group at a time under the group buttons. `focused` is what had the focus before the
+   * editor moved the palette (moving it drops the focus): it gets it back, or the toolbar's Tab stop does if it is hidden now. */
+  setPhone: (on: boolean, focused?: Element | null) => void;
   /** Why the tool can't be used now ("" when it can). */
   why: (tool: ToolKey) => string;
   /** Runs `go` unless the tool is dimmed, in which case it says why. For shortcut keys. */
@@ -127,22 +130,24 @@ export function createPalette(o: {
     rail.append(sec);
   }
 
-  // The group tabs (phones and tablets): a row of four, under the sheet's handle.
+  // The group buttons (phones and tablets): a row of four, under the sheet's handle. One is chosen: a radio group.
   let group: GroupKey = "draw";
   let phone = false;
   const tabs = new Map<GroupKey, HTMLButtonElement>();
-  const tabRow = h("div", { className: "ed-gtabs", role: "tablist", ariaLabel: "Tool groups" });
+  const tabRow = h("div", { className: "ed-gtabs", role: "radiogroup", ariaLabel: "Tool groups" });
   for (const g of GROUPS) {
-    const t = h("button", { type: "button", className: "ed-gtab", role: "tab", textContent: g.title, dataset: { group: g.key }, onclick: () => pick(g.key) });
+    const t = h("button", { type: "button", className: "ed-gtab", role: "radio", textContent: g.title, dataset: { group: g.key }, onclick: () => pick(g.key) });
     tabs.set(g.key, t);
     tabRow.append(t);
   }
   tabRow.addEventListener("keydown", (e) => {
-    // The editor's own arrow keys nudge the selected part: focus on a tab never does.
+    // The editor's own arrow keys nudge the selected part: focus on a group button never does.
     if (e.key.startsWith("Arrow")) e.stopPropagation();
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const i = GROUPS.findIndex((g) => g.key === group);
-    const to = e.key === "ArrowRight" ? Math.min(GROUPS.length - 1, i + 1) : e.key === "ArrowLeft" ? Math.max(0, i - 1) : e.key === "Home" ? 0 : e.key === "End" ? GROUPS.length - 1 : -1;
+    const n = GROUPS.length;
+    // As in any radio group: the arrows move and choose, wrapping at the ends; Home and End go to the first and last.
+    const to = /^Arrow(Right|Down)$/.test(e.key) ? (i + 1) % n : /^Arrow(Left|Up)$/.test(e.key) ? (i + n - 1) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
     if (to < 0) return;
     e.preventDefault();
     e.stopPropagation();
@@ -161,15 +166,23 @@ export function createPalette(o: {
   };
 
   const visible = (): Entry[] => TOOL_ORDER.map((k) => entries.get(k)!).filter((e) => !e.btn.closest("[hidden]"));
-  function paint(): void {
+  /** Shows the chosen group (phones) and moves the Tab stops. `focused`: what had the focus in the palette before, if anything. */
+  function paint(focused: Element | null = el.contains(document.activeElement) ? document.activeElement : null): void {
     for (const [k, sec] of sections) sec.hidden = phone && k !== group;
     for (const [k, t] of tabs) {
-      t.setAttribute("aria-selected", String(k === group));
+      t.setAttribute("aria-checked", String(k === group));
       t.tabIndex = k === group ? 0 : -1;
     }
     const vis = visible();
     if (!vis.some((e) => e.key === stop)) stop = vis.find((e) => e.key === lastActive)?.key ?? vis[0]?.key ?? "select";
     for (const e of entries.values()) e.btn.tabIndex = e.key === stop ? 0 : -1;
+    // The focus was in the palette: keep it there. On a button that is hidden now (another group, or the group buttons on a
+    // wide screen) it would fall to the page, so the toolbar's Tab stop takes it. Focus elsewhere (the map, the inspector) stays.
+    if (focused instanceof HTMLElement) {
+      const gone = !el.contains(focused) || focused.getClientRects().length === 0;
+      const to = gone ? entries.get(stop)!.btn : focused;
+      if (document.activeElement !== to) to.focus({ preventScroll: true });
+    }
   }
   function pick(g: GroupKey): void {
     if (g === group) return;
@@ -253,13 +266,13 @@ export function createPalette(o: {
     el,
     rail,
     sync,
-    setPhone: (on) => {
+    setPhone: (on, focused) => {
       if (on === phone) return;
       phone = on;
       rail.setAttribute("aria-orientation", on ? "horizontal" : "vertical");
       const g = groupOf(lastActive);
       if (on && g) group = g;
-      paint();
+      paint(focused);
     },
     why: (k) => entries.get(k)!.why,
     run: (k, go) => {

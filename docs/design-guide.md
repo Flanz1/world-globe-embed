@@ -140,11 +140,14 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   Tools have icon and a short name (Part, Combine, Border). A tool that needs something first (a part, a picked part or
   two parts, a saved map) is dimmed with `aria-disabled`, not `disabled`: its reason is its tooltip and description, and
   choosing it shows the reason in the hint bar. The palette is one toolbar (one Tab stop; arrows, Home and End move
-  between the tools, dimmed ones too). At 860 px and below it is four group tabs over one row of tools, Select first in
-  each; choosing a tool from the keyboard switches to its group. Pressed = tonal fill and bold name, never colour alone.
+  between the tools, dimmed ones too). At 860 px and below it is four group buttons over one row of tools, Select first in
+  each; choosing a tool from the keyboard switches to its group. The group buttons are a radio group named *Tool groups*
+  (one Tab stop; the arrows move and choose), not tabs: they show part of the one toolbar, not a panel of their own.
+  Pressed = tonal fill and bold name, never colour alone.
 - On the map: Snap, Coast, Grid and Other maps at the top right; mode chips (e.g. Freehand *Open line*, #175), the
   *Layer order* bar and the Simplify / Combine panels at the top left; a hint bar at the bottom centre naming the tool
-  and the next step; zoom controls bottom right; the globe minimap bottom left (*Centre on map*, *Bigger globe*).
+  and the next step (light on dark in both themes, with its own fixed colours; on a map 640 px wide or less it sits above the
+  minimap); zoom controls bottom right; the globe minimap bottom left (*Centre on map*, *Bigger globe*).
 - Forward/Back for parts live only on the map's *Layer order* bar (top left while a part is selected) and `]` / `[`;
   the bar stays while *Other maps* is open, and that panel opens below it.
 - Pin, Route and Comment use a shared popover at 768/1440 px and a bottom sheet at 375 px.
