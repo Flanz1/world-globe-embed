@@ -466,6 +466,8 @@ export function openEditor(o: EditorOptions): void {
   let id = o.feature?.id ?? idFor(hist.state.props.name ?? "");
   let sha = o.sha;
   let isNew = o.isNew;
+  /** The saved map as last known here: the one the editor opened with, or what the latest save wrote (a new map has none until its first save). */
+  let lastFeature = o.feature;
   let saved = isNew ? "" : JSON.stringify(live ? withNames(liveState(liveSources)) : hist.state);
   const dirty = () => JSON.stringify(hist.state) !== saved;
   /** Which maps' pins are this map's own (drawn at full strength, listed in the Pins section): a new region has none until it's saved. */
@@ -4597,6 +4599,11 @@ export function openEditor(o: EditorOptions): void {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !(t instanceof HTMLInputElement && ["range", "checkbox", "color"].includes(t.type));
     const mod = e.ctrlKey || e.metaKey;
     if (typing) return; // native editing and undo inside text fields
+    // Menus, popovers and other dialogs (Help, History, …) own their keys; controls that use the arrows or Home/End
+    // themselves (grips, tabs, sliders, toolbars) keep those keys, so they never nudge the map's parts.
+    const owner = t.closest('[role="menu"], [popover], dialog');
+    if (owner && owner !== dlg) return;
+    if (/^(Arrow|Home$|End$|PageUp$|PageDown$)/.test(e.key) && t.closest('[role="separator"], [role="tablist"], [role="tab"], [role="toolbar"], [role="slider"], [role="radiogroup"], [role="listbox"], [role="menubar"], input[type="range"], input[type="radio"]')) return;
     if (e.key === "Escape" && (pinTool.escape() || routeTool.escape() || commentTool.escape())) {
       e.preventDefault();
       return e.stopPropagation();
@@ -4761,8 +4768,8 @@ export function openEditor(o: EditorOptions): void {
   }
   /** History (⋮): the map's saved versions, to look at. Restoring one is done from the Maps list, with the editor closed. */
   function showHistory(): void {
-    if (isNew || live || !o.feature) return;
-    openHistory({ gh: o.gh, id, path: regionPath(id), feature: o.feature, map, noRestore: "Close the editor first: restoring saves an older version over this map.", act: async () => {} });
+    if (isNew || live || !lastFeature) return;
+    openHistory({ gh: o.gh, id, path: regionPath(id), feature: lastFeature, map, noRestore: "Close the editor first: restoring saves an older version over this map.", act: async () => {} });
   }
   /** Discard changes (⋮): back to the saved map, as one step that Undo takes back. */
   function discard(): void {
@@ -4902,6 +4909,7 @@ export function openEditor(o: EditorOptions): void {
         return [{ path, content: text }];
       });
       sha = await gitBlobSha(text);
+      lastFeature = feature;
       const wasNew = isNew;
       isNew = false;
       o.takenIds.add(id);
