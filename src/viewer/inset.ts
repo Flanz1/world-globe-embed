@@ -15,7 +15,7 @@
  * The maths (projection, outlines, sizes) lives in shared/inset.ts.
  */
 import { parseColour } from "../shared/embed-theme.ts";
-import { angleBetween, globeToImage, polygonsOf, type GlobeFrame, type Position } from "../shared/geo.ts";
+import { angleBetween, capBorder, globeToImage, polygonsOf, type GlobeFrame, type Position } from "../shared/geo.ts";
 import { INSET_FLOOR, insetSize, insetWanted, onLimb, orthoInverse, orthoProject, ringOnDisc, viewCentre, viewFootprint, wholeWorldVisible, type FootLine, type InsetView } from "../shared/inset.ts";
 import { parseInset } from "../shared/params.ts";
 import { regionFit, regionLayers, type RegionData } from "../shared/region.ts";
@@ -212,7 +212,13 @@ export function setupInset(host: InsetHost): Inset | null {
   function paintRegion(cg: CanvasRenderingContext2D, S: number, centre: Position, frame: GlobeFrame): void {
     const half = S / 2;
     const minStep = (0.7 * dpr) / half;
-    const layers = shape!.layers.map((l) => ({ color: l.color, rings: polygonsOf(l.geometry).flatMap((poly) => poly.map((ring) => ringOnDisc(ring, centre, frame, minStep).map((p) => toPx(S, p)))) }));
+    const disc = (ring: Position[]) => ringOnDisc(ring, centre, frame, minStep).map((p) => toPx(S, p));
+    const layers = shape!.layers.map((l) => {
+      const rings = polygonsOf(l.geometry).flat();
+      // A polar cap's seam and pole edge aren't border: its outline is the rest, as open lines.
+      const lines = rings.flatMap((ring) => (capBorder(ring) ?? [ring]).map((line) => ({ pts: disc(line), closed: line === ring })));
+      return { color: l.color, rings: rings.map(disc), lines };
+    });
     let x0 = Infinity;
     let y0 = Infinity;
     let x1 = -Infinity;
@@ -251,6 +257,11 @@ export function setupInset(host: InsetHost): Inset | null {
         cg.fillStyle = l.color;
         cg.fill("evenodd");
         cg.globalAlpha = 1;
+        cg.beginPath();
+        for (const line of l.lines) {
+          line.pts.forEach(([x, y], i) => (i ? cg.lineTo(x, y) : cg.moveTo(x, y)));
+          if (line.closed) cg.closePath();
+        }
         cg.lineWidth = 3 * dpr;
         cg.strokeStyle = "rgba(0,0,0,.45)";
         cg.stroke();

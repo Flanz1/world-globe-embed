@@ -12,9 +12,11 @@ import { migrateGroups, type LayerGroup } from "../../shared/groups.ts";
 import { isYear } from "../../shared/timeline.ts";
 import {
   MAX_VERTICES,
+  capPole,
   chaikin,
   checkGeometry,
   findSelfIntersection,
+  holeShift,
   lonSpan,
   openRing,
   pointInRing,
@@ -204,9 +206,9 @@ export function countVertices(parts: Parts): number {
   return n;
 }
 
-/** Shifts a ring by whole turns so its first longitude is nearest `lon`. */
-function nearCopy(ring: Ring, lon: number): Ring {
-  const k = Math.round((lon - ring[0][0]) / 360) * 360;
+/** Shifts a hole by whole turns into the copy of its outer ring (unwrapped) that holds it. */
+function nearCopy(ring: Ring, outer: Ring): Ring {
+  const k = holeShift(outer, ring[0][0]);
   return k ? ring.map(([x, y]) => [x + k, y]) : ring;
 }
 
@@ -214,7 +216,7 @@ function nearCopy(ring: Ring, lon: number): Ring {
 export function partsFromGeometry(g: RegionGeometry): Parts {
   return polygonsOf(g).map((poly) => {
     const rings = poly.map((r) => openRing(unwrapRing(r)));
-    return rings.map((r, i) => (i === 0 || !rings[0].length ? r : nearCopy(r, rings[0][0][0])));
+    return rings.map((r, i) => (i === 0 || !rings[0].length || !r.length ? r : nearCopy(r, rings[0])));
   });
 }
 
@@ -254,7 +256,9 @@ export function ringProblem(parts: Parts, only?: VRef[]): RingProblem | null {
   for (const t of targets.values()) {
     const ring = parts[t.p][t.r];
     if (ring.length < 3) continue;
-    if (lonSpan(ring) > 180) return { p: t.p, r: t.r, edges: [], message: "A ring may span at most 180° of longitude. Split it into two parts." };
+    // A part may close over a pole (a polar cap, see capPole); a hole may not.
+    if (lonSpan(ring) > 180 && !(t.r === 0 && capPole(ring)))
+      return { p: t.p, r: t.r, edges: [], message: "A ring may span at most 180° of longitude, unless it goes once round the globe and over a pole. Split it into two parts." };
     const hit = findSelfIntersection(ring, only ? t.edges : undefined);
     if (hit) return { p: t.p, r: t.r, edges: hit, message: "That would make the outline cross itself." };
   }
@@ -375,7 +379,7 @@ export function addHole(parts: Parts, ring: Ring): Parts | null {
   const p = parts.findIndex((rings) => rings[0] && pointInRing(ring[0], rings[0]));
   if (p < 0) return null;
   const out = cloneParts(parts);
-  const k = Math.round((out[p][0][0][0] - ring[0][0]) / 360) * 360;
+  const k = holeShift(out[p][0], ring[0][0]);
   out[p].push(ring.map(([x, y]) => [x + k, y] as Position));
   return out;
 }
