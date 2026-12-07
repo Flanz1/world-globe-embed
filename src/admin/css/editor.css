@@ -313,9 +313,9 @@ dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
   .ed-gtools { display: flex; flex: 1 1 0; min-width: 0; gap: 2px; }
   dialog.editor .ed-rail button { flex: 1 1 0; width: auto; min-width: 0; max-width: 72px; }
   dialog.editor .ed-rail > button { flex: 0 1 72px; }
-  /* A reason from a dimmed tool: across the map's width, above the minimap and the zoom controls, since the hint bar's
+  /* A reason from a dimmed tool: across the map's width, above the minimap (whose buttons rise over its top) and the zoom controls, since the hint bar's
      usual place between them is too narrow to read a sentence. */
-  .ed-hint.ed-hint-note { left: 8px; right: 8px; bottom: 88px; max-width: none; transform: none; }
+  .ed-hint.ed-hint-note { left: 8px; right: 8px; bottom: 124px; max-width: none; transform: none; }
   /* The bottom sheet: non-modal, no scrim, a hairline instead of a shadow. Heights: peek / half / full. */
   .ed-side, .ed-side[data-folded="true"] { position: static; width: auto; display: flex; flex-direction: column; gap: 0; padding: 0; min-height: 0; overflow: hidden; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); border-radius: 28px 28px 0 0; box-shadow: none; background: var(--md-sys-color-surface-container-high); }
   .ed-side > .ed-sheet-head, .ed-side[data-folded="true"] > .ed-sheet-head { display: block; flex: none; padding: 0; border: 0; touch-action: none; }
