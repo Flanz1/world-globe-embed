@@ -247,11 +247,14 @@ export function createPinTool(o: PinToolOptions): PinTool {
     if (!draft || busy) return;
     busy = true;
     const f = draft;
+    // No edits while it saves: the popover closes on success and would drop them.
+    popover.inert = true;
     let why: string | null;
     try {
       why = await savePinFrom(f, isNew);
     } finally {
       busy = false;
+      popover.inert = false;
     }
     if (why) {
       if (draft === f) err.textContent = why;
@@ -320,7 +323,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
           void open(hit);
           return;
         }
-        const editable = hit === draft ? (isNew ? can("regions") : canEdit(hit)) : canEdit(hit);
+        const editable = !(busy && hit === draft) && (hit === draft ? (isNew ? can("regions") : canEdit(hit)) : canEdit(hit));
         gesture = { kind: "pin", id: hit.id, x, y, moved: false, editable };
         if (hit !== draft) void open(hit);
       } else gesture = { kind: "map", x, y, moved: false };

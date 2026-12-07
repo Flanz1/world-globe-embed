@@ -831,6 +831,8 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
           draft.id = s.id;
           draft.properties.createdBy = s.properties.createdBy;
           draft.properties.created = s.properties.created;
+          draft.properties.updatedBy = s.properties.updatedBy;
+          draft.properties.updated = s.properties.updated;
           snapshot = JSON.stringify([s.properties, linesOf(s.geometry)]);
         }
         render();
