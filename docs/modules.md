@@ -21,7 +21,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/region-ui.ts` | Region embed UI shared by the globe and flat viewers: the view lock, the region label, the "Map not found" note and the legend (a chip with its row count that opens as a panel over the map on small embeds). |
 | `src/viewer/region-card.ts` | Region cards: clicking a part of a region embed opens a small card (a sheet from the bottom edge on phones) with its area (km² and share of the world), the regions it borders and the pins inside it, read from the build-time facts/<region>.json. |
 | `src/viewer/ruler.ts` | The embed's ruler: a reader tool (corner button) that measures distance along the globe's surface and the area of a shape, in km or miles, using the world radius an admin set for the slot. |
-| `src/viewer/timeline.ts` | The embed's year: the current year and its listeners, and the year slider at the bottom centre (ticks at change years, previous/next change buttons, keyboard) shown when the slot has a timeline and something shown is dated; swaps a region's eras, fetching each era file once. |
+| `src/viewer/timeline.ts` | The embed's date: the current date and its listeners, and the timeline scrubber at the bottom centre (one evenly spaced stop per timeline date and per change of what is shown, the date's name or written date as the readout, earlier/later buttons, keyboard, mouse wheel) shown when the slot has a timeline and something shown is dated; swaps the maps of a region made at several dates, fetching each file once. |
 | `src/viewer/compact.ts` | What small embeds share: asking and watching a media query, and closing a popup on a press outside or Escape. The thresholds themselves (under 480 px wide or 360 px tall: the legend is a chip; 480 px wide or less: the part card is a sheet) are in `src/shared/compact.ts`. |
 | `src/viewer/stack.ts` | The left-edge stack (top-left on phones) of "what's shown" panels in the embed: keeps the region legend and pin kind filter in one column so they never overlap. |
 
@@ -36,7 +36,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/clash.ts` | Where parts overlap ("clash"): shared by the editor, the build and the renderers. |
 | `src/shared/coast.ts` | Coastlines of a map, for snapping region edges to the shore in the admin editor. |
 | `src/shared/combine.ts` | Combining several saved regions into one new region. |
-| `src/shared/eras.ts` | Eras: a region's versions at points in time (`eraOf` its base), each lasting until the next starts. Finding the group and the era of a year, adding a new era in any year ("New era from year…"), and the validation rules. |
+| `src/shared/eras.ts` | A map at several dates: region files of one group (`eraOf` its base), each tied to the date it starts at and shown until the next starts. Finding the group and the map of a date, the derived ends for the build, copying a map to another date ("Add this map at another date…"), and the validation rules. |
 | `src/shared/embed.ts` | Embed snippets for regions. |
 | `src/shared/facts.ts` | Region facts, worked out at build time: each part's share of the world, the regions it borders (shared edges) and the pins inside it; also parses the file the embed fetches. |
 | `src/shared/flat-tiles.ts` | The close-up tile layer of a flat map on a 2D canvas (tile levels above 8192, see tiles.ts), for the flat embed and the admin region editor. |
@@ -64,7 +64,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/region-paint.ts` | Turns a region into what raster.ts paints: a colour per part, which parts overlap which, and the contested land where parts of different colours overlap. |
 | `src/shared/region.ts` | Region types and helpers shared by the build, the viewer and the admin page. |
 | `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it), rewriting the references to it, its pins' `region` included. |
-| `src/shared/timeline.ts` | Dates on regions and pins (`from` inclusive, `to` exclusive) and a slot's timeline: `activeAt`, overlap, change years for the slider's ticks, `?year=` parsing, checks and year formatting. Pure, generic over anything with `from`/`to`. |
+| `src/shared/timeline.ts` | Dates on regions, pins and routes (`from` inclusive, `to` exclusive) and a slot's timeline. Date numbers (year, month and day in one number), typed dates and `?year=`, the slot's calendar (months, formats) and the names its timeline gives dates, `activeAt`, overlap, the scrubber's stops, and the checks. Pure, generic over anything with `from`/`to`. |
 | `src/shared/theme-prefs.ts` | The colour theme of an account (accent seed + light/dark/system), as the admin page and the admin API both see it. |
 | `src/shared/tiers.ts` | Which texture to load next. |
 | `src/shared/tiles.ts` | Tile levels above 8192: the map at 16384 (and 32768) px wide, cut into square tiles, so a zoomed-in view loads only the few tiles it shows instead of a whole texture of half a gigabyte or more. |
@@ -95,7 +95,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/bulk.ts` | Bulk-selection mode (state and bottom action bar) shared by the Regions tab and the region editor's Pins list. |
 | `src/admin/categories.ts` | Region folders (categories) on the admin page: the state (content/categories.json), who may change what, and the dialogs to add, rename, reorder, move and delete folders and to move regions between them. |
 | `src/admin/comments.ts` | Reviewer comments on the admin page: one list read once and kept up to date by the person's own actions (never polled). |
-| `src/admin/dates.ts` | From/To year fields shared by the region editor and the pin form, and the slot preview's Timeline settings. |
+| `src/admin/dates.ts` | From/Until date fields shared by the region editor and the pin and route forms: typed dates, how they read in the slot's calendar, and the timeline's dates as suggestions. |
+| `src/admin/timeline-settings.ts` | The slot settings' Timeline row: the timeline's dates and their names, the calendar's months, how dates are written, and the date embeds open at. |
 | `src/admin/dom.ts` | Tiny DOM helpers for the admin page. |
 | `src/admin/editing.ts` | A live link to the admin API's "who has a region open" room (worker/src/presence.ts). |
 | `src/admin/editor-route.ts` | The map editor's address (`#regions/<id>/edit`): `enterEditor` (openEditor puts the address in place and leaves it on close), `initEditorRoute` (a reload, a link or Forward opens the map through regions.ts `openRegionById`; browser Back asks the editor to close), `focusMapRow`. |
@@ -115,7 +116,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/preview-pins.ts` | Sends this slot's pins and routes to a same-origin preview iframe, so the preview shows what the embed will (they aren't deployed yet), and works out which a map's preview shows (its own, and its layers' that start on). |
 | `src/admin/preview.ts` | The admin page's preview dialog: shows the real viewer (preview/?map=<id>) in a same-origin iframe and adjusts pole padding live with postMessage, then optionally saves to a slot. |
 | `src/admin/region-dialogs.ts` | Small dialogs for regions: embed code, rename, delete, preview, and a generic confirm. |
-| `src/admin/region-eras.ts` | Dates and eras on the Regions tab: the years badge, eras listed indented under their base, and the card's era line. |
+| `src/admin/region-eras.ts` | Dates on the Maps tab: the dates badge, a map's other dates listed indented under it, and the card's line about them. |
 | `src/admin/region-filter.ts` | Search, creator filter and sorting for lists of regions. |
 | `src/admin/region-history.ts` | Version history of one region: the saves that changed its file (who, when), a preview of an old outline dashed over the current one, and a one-click restore. |
 | `src/admin/router.ts` | Addresses inside the admin page (`#<tab>/<part>…` in the URL hash): `parseHash`, `routeHash`, `currentRoute`, `navigate` (a new history entry, or `replace`) and `onRoute` for the screens that follow them. |
@@ -142,7 +143,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/comments.ts` | The region editor's Comment tool: click the map to leave a comment, numbered markers, a popover to read, resolve, reopen or delete. |
 | `src/admin/editor/draft.ts` | Local copy of the editor's unsaved work, so a crash, a reload or a closed tab doesn't lose it. |
 | `src/admin/editor/editor.ts` | The region editor: a flat equirectangular canvas for drawing and editing, with the real globe (the preview page) beside it, updated live by postMessage. |
-| `src/admin/editor/era.ts` | The editor's Dates section (side panel): the region's years and the "New era from year…" dialog (editor.ts saves the new era and the end of the era before it in one commit). |
+| `src/admin/editor/era.ts` | The editor's Dates section (side panel): the region's dates and the "Add this map at another date…" dialog (editor.ts saves the copy, and the open map's unsaved edits, in one commit). |
 | `src/admin/editor/fill.ts` | The fill tool: click inside an area and get its outline, traced out to the coast and to the borders of other parts and regions. |
 | `src/admin/editor/hint.ts` | The hint bar at the bottom centre of the editor's map: the tool's name, the next step with its keys (`{Key}` in `TOOL_HINTS`), then the selected part's vertex count; `note()` shows a dimmed tool's reason in its place for a few seconds. |
 | `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |

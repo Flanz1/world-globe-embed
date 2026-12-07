@@ -144,11 +144,16 @@ describe("the embed's routes file", () => {
 });
 
 describe("route dates", () => {
-  it("are checked like pins: whole years, from before to", () => {
+  it("are checked like pins: real dates, from before to", () => {
     expect(checkRoute(route("a", { from: 1200, to: 1300 }))).toEqual([]);
     expect(checkRoute(route("a", { from: 1300, to: 1200 }))).not.toEqual([]);
     expect(validateRoute(route("a", { from: -40 }))).toBe(true);
-    expect(validateRoute({ ...route("a"), properties: { ...route("a").properties, from: 1.5 } })).toBe(false);
+    // A date may carry a month and day in its decimals; the schema takes any number in range, the check wants a real date.
+    expect(validateRoute(route("a", { from: 1200.0314 }))).toBe(true);
+    expect(checkRoute(route("a", { from: 1200.0314, to: 1200.0315 }))).toEqual([]);
+    expect(checkRoute(route("a", { from: 1200.00001 })).join("\n")).toMatch(/"from" must be a date/);
+    expect(validateRoute({ ...route("a"), properties: { ...route("a").properties, from: "1200" } })).toBe(false);
+    expect(validateRoute({ ...route("a"), properties: { ...route("a").properties, from: 2e6 } })).toBe(false);
   });
   it("travel to the embed and survive its re-check", () => {
     const j = JSON.parse(routesJson([route("a", { from: 1200, to: 1300 }), route("b")]));

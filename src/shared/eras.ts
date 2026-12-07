@@ -1,10 +1,11 @@
 /**
- * Eras: a region whose borders change over time is a group of region files, one per era. The first made (the base) is an
- * ordinary region; each other era is a copy with `eraOf: "<base id>"` and its own dates. Eras are points in time: each
- * starts in its year and lasts until the next one starts (insertEra keeps the files that way). An embed of any of them
- * (`?region=<id>`) shows the era of the group active at the chosen year. Pure; no DOM.
+ * A map at several dates: a region whose borders change over time is a group of region files, one per date. The first
+ * made (the base) is an ordinary region; each other one is a copy with `eraOf: "<base id>"`. Every map of the group is
+ * tied to the date it starts at (its `from`; the base may have none: it is there from the beginning) and shows until
+ * the group's next map starts, so adding, moving or deleting one never needs another file changed. An embed of any of
+ * them (`?region=<id>`) shows the map of the group at the chosen date. Pure; no DOM.
  */
-import { activeAt, isYear, type Dated } from "./timeline.ts";
+import { dateText, isYear, type Dated } from "./timeline.ts";
 import type { RegionFeature } from "./region.ts";
 import { REGION_ID } from "./region.ts";
 
@@ -38,63 +39,87 @@ export function eraGroup(all: (id: string) => EraInfo | undefined, ids: Iterable
   return out.length > 1 ? out.sort(order) : [];
 }
 
-/** The era shown at `year`: the active one (the latest-starting if several overlap), or null when none exists then. */
+const start = (e: Dated) => (isYear(e.from) ? e.from! : -Infinity);
+
+/**
+ * The map of the group shown at the date `year`: the latest one that has started by then (its own `to`, when it has
+ * one, may still hide it). Null before the first one starts.
+ */
 export function eraAt(group: readonly Era[], year: number): string | null {
   let best: Era | null = null;
-  for (const e of group) if (activeAt(e, year) && (!best || order(best, e) < 0)) best = e;
+  for (const e of group) if (start(e) <= year && (!best || order(best, e) < 0)) best = e;
   return best?.id ?? null;
 }
 
-/** The default id of a new era of `base` starting in `year`: `<base>-<year>` (a year before 0 as `<base>-minus-<n>`), within 64 characters. */
+/**
+ * When each map of the group stops showing: when the next one starts, or at its own `to` when that comes first
+ * (undefined: never). Embeds and facts read a map's dates through this, so no file has to store another one's start.
+ */
+export function eraEnds(group: readonly Era[]): Map<string, number | undefined> {
+  const sorted = [...group].sort(order);
+  const out = new Map<string, number | undefined>();
+  sorted.forEach((e, i) => {
+    const next = sorted[i + 1];
+    // Two maps starting together: the later id is the one shown (as eraAt picks), the other never is.
+    const until = next ? (isYear(next.from) ? next.from : e.from) : undefined;
+    out.set(e.id, isYear(until) && (!isYear(e.to) || until < e.to) ? until : e.to);
+  });
+  return out;
+}
+
+/** Every region's dates as embeds see them (eraEnds applied to each group), for the build: only the regions it changes. */
+export function groupEnds(regions: ReadonlyMap<string, { properties: EraInfo & { slot?: string } }>): Map<string, number> {
+  const bases = new Set<string>();
+  for (const r of regions.values()) if (r.properties.eraOf) bases.add(r.properties.eraOf);
+  const out = new Map<string, number>();
+  for (const base of bases) {
+    const b = regions.get(base);
+    if (!b) continue;
+    // Only maps on the base's own slot are its group (as the page index has it).
+    const ids = [...regions].filter(([id, r]) => id === base || (r.properties.eraOf === base && r.properties.slot === b.properties.slot)).map(([id]) => id);
+    const ends = eraEnds(eraGroup((id) => regions.get(id)?.properties, ids, base));
+    for (const [id, to] of ends) if (isYear(to) && to !== regions.get(id)?.properties.to) out.set(id, to);
+  }
+  return out;
+}
+
+/** The default id of the map of `base` at the date `year`: `<base>-<year>` ("kingdom-412", "kingdom-412-3-14"; a year before 0 as `<base>-minus-<n>`), within 64 characters. */
 export function eraId(base: string, year: number): string {
-  const suffix = year < 0 ? `-minus-${Math.abs(year)}` : `-${year}`;
+  const text = dateText(year);
+  const suffix = text.startsWith("-") ? `-minus-${text.slice(1)}` : `-${text}`;
   return base.slice(0, 64 - suffix.length).replace(/-+$/, "") + suffix;
 }
 
-/** What inserting an era does: the new region, and the era before it, which now ends where the new one starts (null: none). */
-export interface EraInsert {
-  next: RegionFeature;
-  /** The era the new one follows: it now lasts until the new one starts. May be `current` itself. */
-  prev: { id: string; to: number } | null;
-}
-
 /**
- * "New era from year…": a copy of `current` with the id `newId` starting in `year`, anywhere on the timeline (before,
- * between or after the group's other eras; `group` is eraGroup's list, or [] when `current` has none yet). The eras are
- * points in time: each lasts until the next one starts. So the era before `year` (if any) now ends there, and the new
- * one lasts until the next era starts, or, as the last one, until the group's end (the old last era's end, when later).
- * The copy belongs to the same group (its eraOf is the base). Returns why it can't be done instead.
+ * "Add this map at another date…": a copy of `current` with the id `newId`, tied to the date `year`, anywhere on the
+ * timeline (before, between or after the group's other maps; `group` is eraGroup's list, or [] when `current` is alone
+ * so far). Nothing else changes: each map shows until the next one starts. The copy belongs to the same group (its
+ * eraOf is the base) and keeps the original's end only when that lies after its own date. Returns why it can't be done
+ * instead.
  */
-export function insertEra(current: RegionFeature, group: readonly Era[], year: number, newId: string, taken: ReadonlySet<string>): EraInsert | string {
+export function eraCopy(current: RegionFeature, group: readonly Era[], year: number, newId: string, taken: ReadonlySet<string>): RegionFeature | string {
   const p = current.properties;
-  if (!isYear(year)) return "Enter a whole year.";
-  // The year first: its default id is usually the clashing era's own, which would only say the id is taken.
-  const eras: Era[] = group.length ? [...group] : [{ id: current.id, ...(isYear(p.from) ? { from: p.from } : {}), ...(isYear(p.to) ? { to: p.to } : {}) }];
+  if (!isYear(year)) return "Enter a date: a year, or year-month-day.";
+  // The date first: its default id is usually the clashing map's own, which would only say the id is taken.
+  const eras: Era[] = group.length ? [...group] : [{ id: current.id, ...(isYear(p.from) ? { from: p.from } : {}) }];
   const clash = eras.find((e) => e.from === year);
-  if (clash) return `"${clash.id}" already starts in ${year}. Pick another year, or open that map to change it.`;
+  if (clash) return `"${clash.id}" is already the map of that date. Pick another date, or open that map to change it.`;
   if (!REGION_ID.test(newId)) return "The id can only use lowercase letters, digits and dashes (up to 64), starting with a letter or digit.";
   if (newId === current.id || taken.has(newId)) return `There's already a map called "${newId}".`;
-  eras.sort(order);
-  const start = (e: Era) => (isYear(e.from) ? e.from : -Infinity);
-  const prev = eras.filter((e) => start(e) < year).pop() ?? null;
-  const after = eras.find((e) => start(e) > year);
-  const to = after ? after.from : prev && isYear(prev.to) && prev.to > year ? prev.to : undefined;
-  const base = p.eraOf ?? current.id;
   const next = structuredClone(current);
   next.id = newId;
-  next.properties.eraOf = base;
+  next.properties.eraOf = p.eraOf ?? current.id;
   next.properties.from = year;
-  if (isYear(to)) next.properties.to = to;
-  else delete next.properties.to;
+  if (!(isYear(p.to) && p.to > year)) delete next.properties.to;
   // The copy is a new region: a fresh history, owned by whoever saves it (the caller stamps it).
   delete next.properties.created;
   delete next.properties.createdBy;
   delete next.properties.updated;
   delete next.properties.updatedBy;
-  // Combined regions and suggestions aren't copied into a new era.
+  // Combined regions and suggestions aren't copied into a new map.
   delete next.properties.linked;
   delete next.properties.linkedNames;
-  return { next, prev: prev && prev.to !== year ? { id: prev.id, to: year } : null };
+  return next;
 }
 
 /** Problems with eraOf across all regions (for npm run validate): errors that fail the build, warnings that don't. */
