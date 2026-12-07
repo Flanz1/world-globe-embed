@@ -25,7 +25,7 @@ import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { port } from "./ports.mjs";
-import { newMap, pickRegion } from "./regions-ui.mjs";
+import { newMap, partAct, pickRegion } from "./regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { adminPages, box, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
@@ -227,9 +227,8 @@ await step(D, "a new map: what needs a part or a saved map is dimmed and says wh
   await page.click(sel("select"));
   await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5);
   await settle(page, 200);
-  // A part starts locked in this editor: unlock it (its dock button), then click it again so the focus is on the map.
-  const lock = page.locator('dialog.editor .ed-dock button[data-act="part-lock"]');
-  if ((await lock.isVisible()) && (await lock.getAttribute("aria-pressed")) === "true") await lock.click();
+  // The new part comes up locked: unlock it from the Parts list's dock, then click it again so the focus is on the map.
+  if (await page.evaluate(() => document.querySelector("dialog.editor").wgeEditor.state().locked?.[0] === true)) await partAct(page, 0, "part-lock");
   await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5);
   await settle(page, 200);
   const still = await parts(page);
