@@ -2,7 +2,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { checkAspect, inspect, joinParts, mapIdFromFilename, processImage, sniff } from "../scripts/lib/process.ts";
+import { checkAspect, inspect, joinParts, makeLqip, mapIdFromFilename, pool, processImage, sniff, tierConcurrency } from "../scripts/lib/process.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
 import { tempDir } from "./temp.ts";
 
@@ -113,6 +113,20 @@ describe("processImage", () => {
     expect(written.sizes).toEqual(meta.sizes);
   });
 
+  it("makes the LQIP from the 1024 texture and encodes each tier as it would on its own", async () => {
+    const paths = tempProject();
+    const src = path.join(paths.incomingDir, "tiers.png");
+    await gradient(4096, 2048).png().toFile(src);
+    const source = readFileSync(src);
+    const meta = await processImage(src, { paths, uploadedBy: "t", coast: false });
+    expect(Object.keys(meta.sizes)).toEqual(["1024", "2048", "4096"]);
+    expect(meta.lqip).toBe(await makeLqip(sharp(readFileSync(path.join(paths.publicDir, meta.sizes["1024"]!))), 2));
+    for (const [w, quality] of [[1024, 82], [2048, 82], [4096, 80]] as const) {
+      const alone = await sharp(source).rotate().resize(w, w / 2, { fit: "fill", kernel: "lanczos3" }).webp({ quality, effort: 5, smartSubsample: true }).toBuffer();
+      expect(readFileSync(path.join(paths.publicDir, meta.sizes[`${w}`]!)).equals(alone)).toBe(true);
+    }
+  }, 60_000);
+
   it("keeps a hand-edited name and replaces old textures on re-upload", async () => {
     const paths = tempProject();
     const a = path.join(paths.incomingDir, "terra.png");
@@ -154,6 +168,40 @@ describe("processImage", () => {
     const src = path.join(paths.incomingDir, "fake.png");
     writeFileSync(src, "this is not an image");
     expect((await inspect(src)).errors[0]).toMatch(/not a PNG, JPEG or WebP/);
+  });
+});
+
+describe("tier concurrency", () => {
+  it("is 2 to 4, fewer for huge sources and never more than the cores", () => {
+    expect(tierConcurrency(8192 * 4096, 12)).toBe(4);
+    expect(tierConcurrency(16384 * 8192, 12)).toBe(4);
+    expect(tierConcurrency(32768 * 16384, 12)).toBe(2);
+    expect(tierConcurrency(8192 * 4096, 2)).toBe(2);
+    expect(tierConcurrency(32768 * 16384, 1)).toBe(1);
+  });
+
+  const job = (log: string[], name: string, fail = false) => async () => {
+    log.push(`start ${name}`);
+    await new Promise((r) => setTimeout(r, 5));
+    log.push(`end ${name}`);
+    if (fail) throw new Error(name);
+  };
+
+  it("runs every job with no more than the limit in flight", async () => {
+    const log: string[] = [];
+    await pool(["a", "b", "c", "d", "e"].map((n) => job(log, n)), 2);
+    let running = 0;
+    let most = 0;
+    for (const l of log) most = Math.max(most, (running += l.startsWith("start") ? 1 : -1));
+    expect(most).toBe(2);
+    expect(log.filter((l) => l.startsWith("end"))).toHaveLength(5);
+  });
+
+  it("rejects only after the jobs in flight are done, and starts no more", async () => {
+    const log: string[] = [];
+    await expect(pool([job(log, "a", true), job(log, "b"), job(log, "c")], 2)).rejects.toThrow("a");
+    expect(log).toContain("end b");
+    expect(log).not.toContain("start c");
   });
 });
 
