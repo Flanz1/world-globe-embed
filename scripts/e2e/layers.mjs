@@ -565,6 +565,8 @@ if (want("editor")) {
     let s = await ed.state();
     const cl = await ed.clashes();
     check(A, "the overlap is detected live", cl.internal.some(([i, j]) => i === 0 && j === 1), JSON.stringify(cl));
+    // The list follows the live check once the drag has settled.
+    await page.waitForFunction(() => document.querySelectorAll("dialog.editor .ed-clashes li").length > 0, null, { timeout: 3000 }).catch(() => {});
     const listed = await page.evaluate(() => [...document.querySelectorAll("dialog.editor .ed-clashes li")].map((li) => li.textContent));
     check(A, "Overlaps says the two parts are contested", listed.length === 1 && /^Part 1 .* and part 2: contested, striped in both colours$/.test(listed[0]), JSON.stringify(listed));
     // The overlaps chip in the Parts footer: shown with the count, it opens the list (each item keeps data-clash).
