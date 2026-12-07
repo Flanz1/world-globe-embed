@@ -78,10 +78,11 @@ describe("Material You scheme", () => {
     expect(sheets.map((s) => s.f)).toEqual(expect.arrayContaining(["admin.css", "css/base.css", "css/shell.css", "css/maps.css", "css/editor.css", "css/base-maps.css"]));
     // Only tokens.css declares roles; the others use them.
     for (const { f, text } of sheets) expect(text, f).not.toMatch(/theme:(light|dark|end)|--md-sys-color-[a-z-]+:/);
-    // Hex colours left after the roles are data/map colours, each commented as such, or the map background token.
+    // Hex colours left after the roles are data/map colours, each commented as such, the map background token, or the
+    // editor hint's fixed colours (a dark panel in both themes: its text #e8dcc8 and a reason's amber marker #ffb775).
     const rules = [css.slice(css.indexOf("/* theme:end */")), ...sheets.map((s) => s.text)].join("\n");
     const hexes = [...rules.matchAll(/#[0-9a-f]{3,8}\b/gi)].map((m) => m[0].toLowerCase());
-    expect(hexes.filter((h) => !["#14120f", "#e8590c", "#e8dcc8", "#ece2d0", "#fff", "#000"].includes(h))).toEqual([]);
+    expect(hexes.filter((h) => !["#14120f", "#e8590c", "#e8dcc8", "#ffb775", "#ece2d0", "#fff", "#000"].includes(h))).toEqual([]);
   });
 });
 
