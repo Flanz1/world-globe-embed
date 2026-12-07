@@ -113,6 +113,16 @@ describe("preview page", () => {
     expect(data.globe).toBe("../assets/globe-abc.js");
     expect(data.maps.terra.textures[0]).toEqual({ w: 1024, url: "../maps/terra/abcdef012345-1024.webp" });
   });
+  it("passes each map's tile levels, smallest first, so the preview zooms in past 8192", () => {
+    const l = (w: number) => ({ w, h: w / 2, size: 2048, cols: w / 2048, rows: w / 4096, url: `maps/big/h-${w}` });
+    const big: MapMeta = { ...map, id: "big", tiles: { "32768": l(32768), "16384": l(16384) } };
+    const data = dataOf(generatePreviewPage({ ...content, maps: new Map([["terra", map], ["big", big]]) }, "", "g.js").html);
+    expect(data.maps.big.tiles.map((t: { w: number; url: string }) => [t.w, t.url])).toEqual([
+      [16384, "../maps/big/h-16384"],
+      [32768, "../maps/big/h-32768"],
+    ]);
+    expect(data.maps.terra.tiles).toBeUndefined();
+  });
 });
 
 describe("prime meridian shift", () => {
