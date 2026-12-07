@@ -84,6 +84,7 @@ if (data.maps) {
   }
   {
     cfg.textures = m.textures;
+    cfg.tiles = m.tiles;
     cfg.title = m.name;
     cfg.aspect = m.aspect;
     document.title = `${m.name} (preview)`;
