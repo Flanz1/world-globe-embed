@@ -341,7 +341,19 @@ for (const view of want("embed") ? ["flat", "globe"] : []) {
 
   await step(G, "other maps on the slot never mark this one", async () => {
     const data = await (await fetch(`${SITE}/regions/layers-test.json`)).json();
-    check(G, "regions/layers-test.json carries nothing about the neighbour", data.clash === undefined && !JSON.stringify(data).includes("#2979ff\"}]") === !JSON.stringify(data).includes("March"), JSON.stringify(data.clash));
+    // Its own two parts (P and Q, west of lon 46) and its own legend, and nothing else: the neighbour reaches lon 54.
+    const lons = (data.geometry?.coordinates ?? []).flat(3).filter((_, i) => i % 2 === 0);
+    const own =
+      data.clash === undefined &&
+      data.contested === undefined &&
+      data.occupied === undefined &&
+      !JSON.stringify(data).includes("contested-neighbour") &&
+      JSON.stringify(data.legend) === JSON.stringify([{ label: "March", color: "#2979ff" }]) &&
+      data.geometry?.type === "MultiPolygon" &&
+      data.geometry.coordinates.length === 2 &&
+      lons.length > 0 &&
+      lons.every((x) => x >= LY.P[0] && x <= LY.Q[2]);
+    check(G, "regions/layers-test.json carries nothing about the neighbour", own, JSON.stringify({ clash: data.clash, legend: data.legend, parts: data.geometry?.coordinates?.length, maxLon: Math.max(...lons) }));
     const on = await openEmbed(q("layers-test"));
     const off = await openEmbed(q("layers-test", "&clash=0"));
     const a = await raw(await canvasShot(on));

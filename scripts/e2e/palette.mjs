@@ -284,10 +284,19 @@ await step(K, "one Tab stop, arrow keys, Home and End, and the tool keys", async
   let list = await tools(page);
   check(K, "exactly one tool has tabindex 0, the current one", list.filter((t) => t.tab === 0).length === 1 && byId(list, "select").tab === 0, JSON.stringify(list.filter((t) => t.tab === 0).map((t) => t.id)));
   // A part selected, Select tool: arrow keys in the editor nudge the part; inside the toolbar they must only move the focus.
+  // The saved parts load locked (a locked part never nudges), so unlock this one (L) and check an arrow on the map
+  // does move it: otherwise "didn't move" below would pass however the toolbar handled the keys.
   const [x, y] = await at(page, -50, 0);
   await page.mouse.click(x, y);
   await settle(page, 200);
+  await page.keyboard.press("l");
+  await settle(page, 150);
+  await page.locator("dialog.editor canvas.ed-canvas").focus();
+  const unnudged = await parts(page);
+  await page.keyboard.press("ArrowRight");
+  await settle(page, 150);
   const before = await parts(page);
+  check(K, "control: the part is unlocked and an arrow on the map nudges it", before !== unnudged && (await page.evaluate(() => document.querySelector("dialog.editor").wgeEditor.state().locked?.[0])) === false, await page.evaluate(() => JSON.stringify(document.querySelector("dialog.editor").wgeEditor.state().locked)));
   await page.focus(sel("select"));
   check(K, "Tab from the rail leaves it in one step (the toolbar is one stop)", await (async () => {
     await page.keyboard.press("Tab");

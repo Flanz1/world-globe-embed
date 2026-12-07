@@ -66,12 +66,17 @@ const attrIs = async (page, loc, name, want, ms = 10000) => {
 const REGION = "provinces";
 const card = (id) => `.rcard[data-region="${id}"]`;
 const apiCalls = [];
+/** "who METHOD /path?query" for a comment API request (the query too: a per-map read is /comments?region=…). */
+const call = (who, r) => {
+  const u = new URL(r.url());
+  return `${who} ${r.method()} ${u.pathname}${u.search}`;
+};
 
 /** A comment made by Ann on the owner's region, from the suggestion editor. */
 const G = "comments";
 await step(G, "a contributor comments on someone else's map", async () => {
   const ann = await open("carto-ann");
-  ann.page.on("request", (r) => /\/comments/.test(r.url()) && apiCalls.push(`${r.method()} ${new URL(r.url()).pathname}`));
+  ann.page.on("request", (r) => /\/comments/.test(r.url()) && apiCalls.push(call("ann", r)));
   await ann.page.goto(ADMIN);
   await pickRegion(ann.page, REGION);
   check(G, "no comment link on a card without comments", (await ann.page.locator(`${card(REGION)} [data-action="comments"]`).count()) === 0);
@@ -112,7 +117,7 @@ await step(G, "a contributor comments on someone else's map", async () => {
 
 await step(G, "the owner sees it on the card, opens it and resolves it", async () => {
   const owner = await open("Flanz1");
-  owner.page.on("request", (r) => /\/comments/.test(r.url()) && apiCalls.push(`${r.method()} ${new URL(r.url()).pathname}`));
+  owner.page.on("request", (r) => /\/comments/.test(r.url()) && apiCalls.push(call("owner", r)));
   await owner.page.goto(`${ADMIN}#regions`);
   await owner.page.click("#tab-btn-regions").catch(() => {});
   await pickRegion(owner.page, REGION);
@@ -163,7 +168,9 @@ await step(G, "it works as a phone bottom sheet and on a tablet", async () => {
   }
 });
 
-check(G, "no comment request on opening the editor beyond the list read and the user's own actions", apiCalls.filter((c) => c.startsWith("GET")).length <= 6 && !apiCalls.some((c) => c.startsWith("GET /comments/")), apiCalls.join(" ; "));
+// The list is read once per page (src/admin/comments.ts): opening the editor or its Comment tool reads nothing more.
+const reads = (who) => apiCalls.filter((c) => c.startsWith(`${who} GET `));
+check(G, "no comment request on opening the editor beyond the list read and the user's own actions", ["ann", "owner"].every((who) => JSON.stringify(reads(who)) === JSON.stringify([`${who} GET /comments`])), apiCalls.join(" ; "));
 
 await browser.close();
 site.close();

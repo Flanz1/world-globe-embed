@@ -127,9 +127,14 @@ export async function useAdminApi(ctx, mock, { branch = "main", as = "Flanz1", a
   });
   if (as) {
     const token = await sessionFor(as);
+    // Seeded once per tab, on its first page: a reload keeps the session the page itself kept (or removed), so
+    // signing out stays signed out.
     await ctx.addInitScript((t) => {
       try {
-        if (!sessionStorage.getItem("wge-admin-session")) sessionStorage.setItem("wge-admin-session", t);
+        if (!sessionStorage.getItem("wge-e2e-seeded")) {
+          sessionStorage.setItem("wge-e2e-seeded", "1");
+          if (!sessionStorage.getItem("wge-admin-session")) sessionStorage.setItem("wge-admin-session", t);
+        }
       } catch {
         /* sandboxed frames */
       }
