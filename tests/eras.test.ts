@@ -93,8 +93,19 @@ describe("New era from year", () => {
     expect(end.prev).toEqual({ id: "duchy-1600", to: 2000 });
     expect(end.next.properties.to).toBeUndefined();
   });
-  it("refuses a year an era already starts in, a bad id or one that's taken", () => {
+  it("adds after an undated base, and leaves an era alone that already ends in the year", () => {
+    const undated = insertEra(feature("realm"), [], 1200, "realm-1200", new Set());
+    if (typeof undated === "string") throw new Error(undated);
+    expect(undated.prev).toEqual({ id: "realm", to: 1200 });
+    expect(undated.next.properties.to).toBeUndefined();
+    const atEnd = insertEra(cur, [], 1400, "duchy-1400", new Set());
+    if (typeof atEnd === "string") throw new Error(atEnd);
+    expect(atEnd.prev).toBeNull();
+    expect(atEnd.next.properties).toMatchObject({ from: 1400 });
+  });
+  it("refuses a year an era already starts in (before saying its default id is taken), a bad id or one that's taken", () => {
     expect(insertEra(cur, [], 1000, "x", new Set())).toMatch(/already starts in 1000/);
+    expect(insertEra(cur, [{ id: "duchy", from: 1000 }, { id: "duchy-1400", from: 1400 }], 1400, "duchy-1400", new Set(["duchy-1400"]))).toMatch(/already starts in 1400/);
     expect(insertEra(cur, [], 1.5, "x", new Set())).toMatch(/whole year/);
     expect(insertEra(cur, [], 1200, "Bad Id", new Set())).toMatch(/lowercase/);
     expect(insertEra(cur, [], 1200, "taken", new Set(["taken"]))).toMatch(/already/);

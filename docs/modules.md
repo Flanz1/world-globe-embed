@@ -36,7 +36,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/clash.ts` | Where parts overlap ("clash"): shared by the editor, the build and the renderers. |
 | `src/shared/coast.ts` | Coastlines of a map, for snapping region edges to the shore in the admin editor. |
 | `src/shared/combine.ts` | Combining several saved regions into one new region. |
-| `src/shared/eras.ts` | Eras: a region's later versions (`eraOf` its base). Finding the group and the era of a year, splitting a region into a new era ("New era from year…"), and the validation rules. |
+| `src/shared/eras.ts` | Eras: a region's versions at points in time (`eraOf` its base), each lasting until the next starts. Finding the group and the era of a year, adding a new era in any year ("New era from year…"), and the validation rules. |
 | `src/shared/embed.ts` | Embed snippets for regions. |
 | `src/shared/facts.ts` | Region facts, worked out at build time: each part's share of the world, the regions it borders (shared edges) and the pins inside it; also parses the file the embed fetches. |
 | `src/shared/flat-tiles.ts` | The close-up tile layer of a flat map on a 2D canvas (tile levels above 8192, see tiles.ts), for the flat embed and the admin region editor. |
@@ -142,7 +142,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/comments.ts` | The region editor's Comment tool: click the map to leave a comment, numbered markers, a popover to read, resolve, reopen or delete. |
 | `src/admin/editor/draft.ts` | Local copy of the editor's unsaved work, so a crash, a reload or a closed tab doesn't lose it. |
 | `src/admin/editor/editor.ts` | The region editor: a flat equirectangular canvas for drawing and editing, with the real globe (the preview page) beside it, updated live by postMessage. |
-| `src/admin/editor/era.ts` | The editor's Dates section (side panel): the region's years and the "New era from year…" dialog (editor.ts saves both files in one commit). |
+| `src/admin/editor/era.ts` | The editor's Dates section (side panel): the region's years and the "New era from year…" dialog (editor.ts saves the new era and the end of the era before it in one commit). |
 | `src/admin/editor/fill.ts` | The fill tool: click inside an area and get its outline, traced out to the coast and to the borders of other parts and regions. |
 | `src/admin/editor/hint.ts` | The hint bar at the bottom centre of the editor's map: the tool's name, the next step with its keys (`{Key}` in `TOOL_HINTS`), then the selected part's vertex count; `note()` shows a dimmed tool's reason in its place for a few seconds. |
 | `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |
