@@ -187,9 +187,13 @@ button.r-ov-look .badge { margin-left: 0; }
   .r-inspector.open::before { content: ""; display: block; width: 32px; height: 4px; margin: 0 auto 10px; border-radius: 2px; background: var(--md-sys-color-on-surface-variant); opacity: .4; }
   .r-insp-close { display: inline-flex; }
   .r-inspector .rcard .actions [data-action="edit"], .r-inspector .rcard .actions [data-action="suggest-changes"] { flex: 1 1 100%; justify-content: center; }
-  .r-insp-thumb > .rthumb { max-height: 28vh; object-fit: cover; }
+  .r-insp-thumb > .rthumb { max-height: min(28vh, 220px); object-fit: cover; }
   /* Room under the list, so its last rows can scroll out from under the sheet. */
   #tab-regions:has(.r-inspector.open) .r-listcol { margin-bottom: 50vh; }
+}
+/* Tablets: the rail is still there, so the sheet starts beside it. */
+@media (min-width: 721px) and (max-width: 860px) {
+  .r-inspector.open { left: 89px; }
 }
 @media (max-width: 720px) {
   .r-inspector.open { bottom: calc(77px + env(safe-area-inset-bottom)); max-height: calc(75vh - 77px); }
