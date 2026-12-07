@@ -68,7 +68,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "With layerGroups: the fill opacity of this map's own parts while at least one of its layers is shown (0 for no fill). Leave it out for automatic: the fill is hidden under a layer that has parts, and kept (at fillOpacity) under layers that only have pins or routes."
+          "description": "With layerGroups: the fill opacity of this map's own parts while at least one of its layers is shown (0 for no fill). Leave it out for automatic: the fill is hidden under a layer that has parts, and kept (at fillOpacity) under layers that only have pins or routes or that are not cut to the map (underClip false)."
         },
         "label": {
           "type": "boolean",
