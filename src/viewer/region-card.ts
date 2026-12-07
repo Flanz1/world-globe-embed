@@ -5,7 +5,7 @@
  * Everything from the data is set with textContent. A press that moves more than a few pixels stays a drag, and
  * clicks are ignored while the ruler is on.
  */
-import { pointInPolygon, polygonsOf, type Position, type Ring } from "../shared/geo.ts";
+import { capBorder, pointInPolygon, polygonsOf, type Position, type Ring } from "../shared/geo.ts";
 import { nameFromId, parseFacts, type FactsFile } from "../shared/facts.ts";
 import { sphereAreaKm2, validRadius } from "../shared/measure.ts";
 import { pinIcon } from "../shared/pin-icons.ts";
@@ -117,7 +117,8 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     for (const [width, color] of [[6, "rgba(255,255,255,.55)"], [2.5, "#ffd36a"]] as const) {
       g.lineWidth = width;
       g.strokeStyle = color;
-      for (const ring of shown) {
+      // A polar cap's seam and pole edge aren't border: highlight the rest.
+      for (const ring of shown.flatMap((r) => capBorder(r) ?? [r])) {
         g.beginPath();
         let pen = false;
         let prev: number | undefined;

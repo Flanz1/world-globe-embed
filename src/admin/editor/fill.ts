@@ -81,7 +81,9 @@ function fillWindow(at: Position, barriers: readonly Barrier[], ky: number, c: n
       for (let i = 0; i < m; i++) {
         const p = b.pts[i];
         const q = b.pts[(i + 1) % b.pts.length];
-        drawLine(grid, side, gx(p[0] + shift), gy(p[1]), gx(q[0] + shift), gy(q[1]));
+        // The closing edge goes to the first point's copy nearest the last (a coast right round the globe closes one turn on).
+        const qx = i + 1 < b.pts.length ? q[0] : q[0] + 360 * Math.round((p[0] - q[0]) / 360);
+        drawLine(grid, side, gx(p[0] + shift), gy(p[1]), gx(qx + shift), gy(q[1]));
       }
     }
   }

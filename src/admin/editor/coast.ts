@@ -38,7 +38,16 @@ export class Coast {
   constructor(data: CoastData, ky: number) {
     this.data = data;
     this.ky = ky;
-    this.full = data.lines.map((l, c) => snapRing(toPositions(l.pts), { kind: "coast", c }, !l.closed));
+    this.full = data.lines.map((l, c) => {
+      const pts = toPositions(l.pts);
+      // A coast right round the globe (a polar ice edge) is stored open, ending on its start one turn on. Here it's a
+      // loop whose closing edge goes to that next copy (see wrapsRound), so following it can cross where it starts.
+      if (!l.closed && pts.length >= 4) {
+        const [a, b] = [pts[0], pts[pts.length - 1]];
+        if (Math.abs(Math.abs(b[0] - a[0]) - 360) < 1e-9 && b[1] === a[1]) return snapRing(pts.slice(0, -1), { kind: "coast", c }, false);
+      }
+      return snapRing(pts, { kind: "coast", c }, !l.closed);
+    });
   }
 
   /** Every coast line at full detail. */
@@ -58,14 +67,29 @@ export class Coast {
         const [w, s, e, n] = r.box;
         if (e - w < t && (n - s) * this.ky < t) continue;
         const scaled = r.pts.map(([x, y]) => [x, y * this.ky] as Position);
+        let pts: Position[];
         // An open line keeps both its ends (simplifyRing would treat it as a ring and could drop the last one).
-        const pts = r.open ? douglasPeuckerIndices(scaled, t).map((i) => r.pts[i]) : simplifyRing(scaled, t).map(([x, y]) => [x, y / this.ky] as Position);
+        if (r.open) pts = douglasPeuckerIndices(scaled, t).map((i) => r.pts[i]);
+        else if (wrapsRound(r)) {
+          // Simplified as the line it is, on to its start one turn on, which is then left off again.
+          const [x0, y0] = scaled[0];
+          const end = x0 + 360 * Math.round((scaled[scaled.length - 1][0] - x0) / 360);
+          pts = douglasPeuckerIndices([...scaled, [end, y0]], t)
+            .slice(0, -1)
+            .map((i) => r.pts[i]);
+        } else pts = simplifyRing(scaled, t).map(([x, y]) => [x, y / this.ky] as Position);
         rings.push(snapRing(pts, r.src, r.open));
       }
       this.levels.set(level, rings);
     }
     return rings;
   }
+}
+
+/** Whether a closed snap ring's closing edge goes to its first point one turn east or west (a coast right round the globe). */
+export function wrapsRound(r: SnapRing): boolean {
+  const n = r.pts.length;
+  return !r.open && n > 1 && Math.abs(r.pts[n - 1][0] - r.pts[0][0]) > 180;
 }
 
 function toPositions(flat: Float64Array): Position[] {

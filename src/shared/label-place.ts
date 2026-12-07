@@ -4,7 +4,7 @@
  * ones, the direction of its long axis. Works in the map image's own frame (flat lon/lat); the viewers
  * project the axis, so the same numbers serve the flat map and the globe.
  */
-import { openRing, polygonsOf, unwrapRing, type Position, type RegionGeometry, type Ring } from "./geo.ts";
+import { capPole, holeShift, openRing, polygonsOf, unwrapRing, type Position, type RegionGeometry, type Ring } from "./geo.ts";
 
 export interface LabelPlacement {
   /** Label point, inside the part. Longitude may leave ±180 by up to one turn (an unwrapped part). */
@@ -221,11 +221,10 @@ export function placePart(rings: Ring[]): LabelPlacement | null {
 
 const unwrapPart = (poly: Ring[]): Ring[] => {
   const rings = poly.map((r) => openRing(unwrapRing(r)));
-  const lon0 = rings[0]?.[0]?.[0] ?? 0;
   // Holes move next to their outer ring, so parts across ±180° stay one piece.
   return rings.map((r, i) => {
     if (i === 0 || !r.length) return r;
-    const k = Math.round((lon0 - r[0][0]) / 360) * 360;
+    const k = holeShift(rings[0], r[0][0]);
     return k ? r.map(([x, y]) => [x + k, y] as Position) : r;
   });
 };
@@ -245,7 +244,14 @@ export function partPlacement(g: RegionGeometry, i: number): LabelPlacement | nu
   if (!Number.isInteger(i) || i < 0 || i >= polys.length) return null;
   const known = slots(g, polys.length);
   let p = known[i];
-  if (p === undefined) known[i] = p = placePart(unwrapPart(polys[i]));
+  if (p === undefined) {
+    const rings = unwrapPart(polys[i]);
+    p = placePart(rings);
+    // A polar cap is a strip one turn wide on the flat map, but on the globe that strip is a circle round the pole:
+    // the room along it is no longer than a few times its depth.
+    if (p && rings[0] && capPole(rings[0])) p = { ...p, length: Math.min(p.length, 2 * p.width) };
+    known[i] = p;
+  }
   return p;
 }
 
