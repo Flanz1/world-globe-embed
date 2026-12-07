@@ -68,11 +68,12 @@ export interface EraInsert {
 export function insertEra(current: RegionFeature, group: readonly Era[], year: number, newId: string, taken: ReadonlySet<string>): EraInsert | string {
   const p = current.properties;
   if (!isYear(year)) return "Enter a whole year.";
-  if (!REGION_ID.test(newId)) return "The id can only use lowercase letters, digits and dashes (up to 64), starting with a letter or digit.";
-  if (newId === current.id || taken.has(newId)) return `There's already a map called "${newId}".`;
+  // The year first: its default id is usually the clashing era's own, which would only say the id is taken.
   const eras: Era[] = group.length ? [...group] : [{ id: current.id, ...(isYear(p.from) ? { from: p.from } : {}), ...(isYear(p.to) ? { to: p.to } : {}) }];
   const clash = eras.find((e) => e.from === year);
   if (clash) return `"${clash.id}" already starts in ${year}. Pick another year, or open that map to change it.`;
+  if (!REGION_ID.test(newId)) return "The id can only use lowercase letters, digits and dashes (up to 64), starting with a letter or digit.";
+  if (newId === current.id || taken.has(newId)) return `There's already a map called "${newId}".`;
   eras.sort(order);
   const start = (e: Era) => (isYear(e.from) ? e.from : -Infinity);
   const prev = eras.filter((e) => start(e) < year).pop() ?? null;
