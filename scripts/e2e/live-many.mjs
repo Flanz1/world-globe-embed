@@ -72,6 +72,15 @@ async function saveAll(commits) {
   await page.waitForTimeout(600);
   return mock.log.slice(n0);
 }
+/** Save with nothing changed: waits for "Nothing to save" (cleared first) and a moment for a stray commit, not saveAll's full minute. */
+async function saveNothing() {
+  const n0 = mock.log.length;
+  await page.evaluate(() => (document.querySelector("dialog.editor .ed-msg").textContent = ""));
+  await page.click("dialog.editor .ed-save");
+  await page.waitForFunction(() => /Nothing to save/.test(document.querySelector("dialog.editor .ed-msg")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  return { commits: mock.log.slice(n0), msg: (await msg()) ?? "" };
+}
 async function openTogether(picked, link) {
   await page.goto(`${SITE}/admin/#regions`);
   await page.waitForSelector(`#regions .rrow[data-region="${ids[0]}"]`, { timeout: 20000 });
@@ -119,7 +128,8 @@ await step(E, "linked map over 20 maps", async () => {
   const last = c.at(-1)?.changes.map((x) => x.path) ?? [];
   check(E, "20 maps + the linked map: 2 commits, the linked map in the last", c.length === 2 && c.every((x) => x.changes.length <= 16) && last.includes("content/regions/many-link.json"), c.map((x) => x.changes.length).join("+"));
   check(E, "every map and the snapshot have the new labels", twenty.every((id) => read(id).properties.partLabels[0] === `L ${id}`) && read("many-link").properties.partLabels.every((l) => l.startsWith("L ")));
-  check(E, "saving again finds nothing to do", (await saveAll(1)).length === 0 && /Nothing to save/.test(await msg()), await msg());
+  const z = await saveNothing();
+  check(E, "saving again finds nothing to do", z.commits.length === 0 && /Nothing to save/.test(z.msg), z.msg);
   await page.click("dialog.editor .pv-head button.ghost");
 });
 

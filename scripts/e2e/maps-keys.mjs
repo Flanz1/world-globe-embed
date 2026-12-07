@@ -404,7 +404,9 @@ try {
   await step(B, "the editor", async () => {
     const p = ed.page;
     await p.evaluate(() => (location.hash = "#regions/dateline-box/edit"));
-    await p.waitForSelector("dialog.editor[open]", { timeout: 20000 }).catch(() => p.waitForTimeout(3000));
+    const opened = await p.waitForSelector("dialog.editor[open]", { timeout: 20000 }).then(() => true, () => false);
+    check(B, "the editor opens from its address", opened);
+    if (!opened) return;
     await p.evaluate(() => document.activeElement?.blur());
     const before = await p.locator("dialog.keys-dlg").count();
     for (const k of ["/", "?", "Delete"]) await press(p, k);

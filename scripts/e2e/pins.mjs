@@ -599,7 +599,12 @@ await step(A, "Legend names… in the Pins section sets the open map's own pinLe
   await dlg.locator('[data-action="reset-legend"]').click();
   await dlg.locator('[data-action="confirm-legend"]').click();
   await page.waitForTimeout(300);
-  check(A, "Reset all then Save clears the words", !/✓/.test((await btn.textContent()) ?? ""));
+  check(A, "Reset all takes the mark off the button", !/✓/.test((await btn.textContent()) ?? ""), (await btn.textContent()) ?? "");
+  const n1 = mock.log.length;
+  await page.click("dialog.editor .ed-save");
+  await waitCommit(page, n1);
+  const cleared = onBranch("content/regions/landmark-disc.json");
+  check(A, "Reset all then Save clears the words", mock.log.length > n1 && !!cleared && cleared.properties.pinLegend === undefined, `${mock.log.length - n1} commit(s); ${JSON.stringify(cleared?.properties.pinLegend)}`);
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });

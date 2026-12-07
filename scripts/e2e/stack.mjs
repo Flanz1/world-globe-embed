@@ -28,16 +28,29 @@ const { check, finish } = recorder();
 const dir = await makeFixture({ quiet: true });
 const file = path.join(dir, "content/regions/provinces.json");
 const f = JSON.parse(readFileSync(file, "utf8"));
+// Underlays that overlap the provinces (an underlay is clipped to the map's outline) and carry a colour label, so
+// toggling one paints pixels and a group lists colour keys. landmark-disc and dateline-box are elsewhere on the globe.
+const disc = JSON.parse(readFileSync(path.join(dir, "content/regions/landmark-disc.json"), "utf8"));
+const underlay = (id, name, color, colorLabel, [w, s, e, n]) => {
+  const u = structuredClone(disc);
+  u.id = id;
+  Object.assign(u.properties, { name, color, colorLabel, fillOpacity: 0.6, label: false });
+  delete u.properties.legend;
+  u.geometry = { type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] };
+  writeFileSync(path.join(dir, `content/regions/${id}.json`), JSON.stringify(u, null, 2) + "\n");
+};
+underlay("under-magenta", "Magenta underlay", "#ff00ff", "Magenta zone", [60, -40, 75, -30]);
+underlay("under-yellow", "Yellow underlay", "#ffd400", "Yellow zone", [79, -40, 94, -30]);
 f.properties.layerGroups = [
-  { name: "Magenta layer", regions: [{ id: "landmark-disc" }], on: true },
-  { name: "Yellow layer", regions: [{ id: "dateline-box" }], on: false },
+  { name: "Magenta layer", regions: [{ id: "under-magenta" }], on: true },
+  { name: "Yellow layer", regions: [{ id: "under-yellow" }], on: false },
 ];
 f.properties.layerLabel = "Provinces";
 writeFileSync(file, JSON.stringify(f, null, 2) + "\n");
 // A group of two regions: one switch, one section.
 const grouped = structuredClone(f);
 grouped.id = "grouped";
-grouped.properties.layerGroups = [{ name: "Overlays", regions: [{ id: "landmark-disc" }, { id: "dateline-box" }], on: true, fill: 0.6 }];
+grouped.properties.layerGroups = [{ name: "Overlays", regions: [{ id: "under-magenta" }, { id: "under-yellow" }], on: true, fill: 0.6 }];
 writeFileSync(path.join(dir, "content/regions/grouped.json"), JSON.stringify(grouped, null, 2) + "\n");
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
 const DIST = path.join(dir, "dist");
@@ -59,10 +72,13 @@ try {
     await page.waitForSelector(".rlayers label", { timeout: 15000 });
     check(`[${view}] toggles use the names set in the editor`, JSON.stringify(await names(page)) === JSON.stringify(["Magenta layer", "Yellow layer"]), (await names(page)).join(" | "));
     check(`[${view}] starts as set (on, off)`, JSON.stringify(await checked(page)) === JSON.stringify([true, false]));
-    const before = await page.locator("#globe, canvas").first().screenshot();
+    // The map alone: the legend, the toggles and the other HTML on top of the canvas are masked out, so a ticked
+    // checkbox can't pass for a redraw.
+    const mapShot = () => page.locator("#globe, canvas").first().screenshot({ mask: [page.locator(".rstack, .rlayers, #ui, .rlabel, .wge-inset, .wpin")], maskColor: "#000000" });
+    const before = await mapShot();
     await page.locator(".rlayers label", { hasText: "Yellow layer" }).locator("input").check();
     await page.waitForTimeout(500);
-    check(`[${view}] toggling a layer on redraws`, !before.equals(await page.locator("#globe, canvas").first().screenshot()));
+    check(`[${view}] toggling a layer on redraws`, !before.equals(await mapShot()));
     await page.screenshot({ path: path.join(OUT, `underlay-${view}.png`) });
     check(`[${view}] the map itself has no toggle`, !(await names(page)).includes("Provinces"));
     await page.locator(".rlayers label", { hasText: "Magenta layer" }).locator("input").uncheck();
@@ -86,9 +102,14 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(OUT, "embed-groups-375.png") });
   await page.setViewportSize({ width: 900, height: 520 });
+  const keys = page.locator(".rgroup-keys");
+  // The compact legend reopens on the media-query change after the resize, a frame or so later.
+  await keys.waitFor({ state: "visible", timeout: 2000 }).catch(() => {});
+  check("the group lists its colour keys while on", keysOn.length > 0 && (await keys.count()) === 1 && (await keys.isVisible()), keysOn.join("|"));
   await page.locator(".rgroup input").uncheck();
-  check("switching the group off folds its colour keys", await page.locator(".rgroup-keys").evaluate((e) => !e || e.hidden).catch(() => true), keysOn.join("|"));
+  check("switching the group off folds its colour keys", (await keys.count()) === 1 && (await keys.evaluate((e) => e.hidden, null, { timeout: 2000 })), keysOn.join("|"));
   await page.locator(".rgroup input").check();
+  check("…and switching it on shows them again", await keys.isVisible());
   await page.goto(`${SITE}/v/${SLOT.slug}/?region=provinces&view=flat&under=0`);
   await ready(page);
   await page.waitForTimeout(500);
