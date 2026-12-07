@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER,src/admin/base-maps.ts weight=2
+// e2e-suite: roots=VIEWER,src/admin/base-maps.ts weight=2 cut=src/admin/regions.ts,src/admin/pins.ts,src/admin/routes.ts,src/admin/session.ts,src/admin/categories.ts,src/admin/github.ts,src/admin/live.ts,src/admin/usage.ts,src/admin/more-menu.ts,src/admin/warp.ts,src/shared/access.ts,src/shared/categories.ts
 /**
  * Browser checks for the slot's default view (globe or flat map), in headless Chromium.
  *

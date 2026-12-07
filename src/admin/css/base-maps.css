@@ -35,6 +35,13 @@ details.size-tips p { margin: 6px 0 0; }
 #upload input[type=file] { width: 100%; max-width: 100%; min-width: 0; }
 @media (max-width: 600px) { .slot { grid-template-columns: minmax(0, 1fr); } .thumb { width: 100%; } .slot .actions { flex-wrap: wrap; overflow: visible; } }
 
+/* Touch: 44 px targets on the cards, the settings page and its folded rows. */
+@media (pointer: coarse) {
+  #new-slot-btn, #upload-btn, .sp-head button, .sp-bar button, .sp-row button, .sp-row select, .sp-row input[type=number], .sp-row input[type=color], .sp-range input[type=range], .pv-km input, .pv-tr input[type=text] { min-height: 44px; }
+  button.slot-copy, .sp-head button.icon { width: 44px; min-height: 44px; }
+  .slot-addr { display: inline-block; padding-block: 13px; }
+}
+
 /* Dialog headers (shared by every dialog) and the travel-speed rows. */
 .pv-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px 24px; margin: 0; }
 .pv-head h2 { margin: 0; font-size: 20px; font-weight: 600; }

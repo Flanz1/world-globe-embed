@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER,src/admin/base-maps.ts weight=4
+// e2e-suite: roots=VIEWER,src/admin/base-maps.ts weight=4 cut=src/admin/regions.ts,src/admin/pins.ts,src/admin/routes.ts,src/admin/session.ts,src/admin/categories.ts,src/admin/github.ts,src/admin/live.ts,src/admin/usage.ts,src/admin/more-menu.ts,src/admin/warp.ts,src/shared/access.ts,src/shared/categories.ts
 /**
  * The real-size ruler (npm run e2e -- ruler):
  *  1. Embed: a slot with a world radius gets the ruler button; one without doesn't; controls=0 hides it.

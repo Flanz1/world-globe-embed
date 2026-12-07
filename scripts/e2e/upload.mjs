@@ -1,4 +1,4 @@
-// e2e-suite: roots=src/admin/upload-image.ts,src/admin/images.ts,src/admin/base-maps.ts weight=3
+// e2e-suite: roots=src/admin/upload-image.ts,src/admin/images.ts,src/admin/base-maps.ts weight=3 cut=src/admin/regions.ts,src/admin/pins.ts,src/admin/routes.ts,src/admin/session.ts,src/admin/categories.ts,src/admin/github.ts,src/admin/live.ts,src/admin/usage.ts,src/admin/more-menu.ts,src/admin/warp.ts,src/shared/access.ts,src/shared/categories.ts
 /**
  * Browser check for big admin uploads, in headless Chromium against the in-memory GitHub API, which
  * (like GitHub) refuses blob uploads over ~40 MB.
