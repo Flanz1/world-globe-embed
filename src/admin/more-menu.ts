@@ -36,7 +36,8 @@ export function moreMenu(label: string, list: readonly (MoreItem | null)[], opts
   const close = () => {
     if (menu.matches(":popover-open")) menu.hidePopover();
   };
-  const enabled = () => buttons.filter((b) => !b.disabled);
+  // Not the hidden ones either (the editor's Preview item is CSS-hidden on desktop): they cannot take focus.
+  const enabled = () => buttons.filter((b) => !b.disabled && b.getClientRects().length > 0);
   menu.addEventListener("beforetoggle", (ev) => {
     if ((ev as ToggleEvent).newState !== "open") return;
     const r = more.getBoundingClientRect();
@@ -49,7 +50,7 @@ export function moreMenu(label: string, list: readonly (MoreItem | null)[], opts
     const open = (ev as ToggleEvent).newState === "open";
     more.setAttribute("aria-expanded", String(open));
     if (open) {
-      (enabled()[0] ?? buttons[0])?.focus();
+      (enabled()[0] ?? buttons.find((b) => !b.disabled) ?? buttons[0])?.focus();
       window.addEventListener("scroll", close, { capture: true, passive: true });
       window.addEventListener("resize", close);
     } else {
