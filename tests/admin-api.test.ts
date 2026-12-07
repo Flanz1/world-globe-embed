@@ -16,6 +16,10 @@ import { VALIDATORS_FILE, generateValidators } from "../scripts/build-worker-val
 import type { AccessFile } from "../src/shared/access.ts";
 import { MAX_MOVED_PER_COMMIT, type CategoriesFile } from "../src/shared/categories.ts";
 import { tempDir } from "./temp.ts";
+import { EditingRoom } from "../worker/src/index.ts";
+import { cleanText } from "../worker/src/comments.ts";
+import { headCodePoints } from "../worker/src/proposals.ts";
+import { validateCategories } from "../worker/src/generated/validators.js";
 
 const REPO = "Flanz1/world-globe-embed";
 const API = "https://admin-api.test";
@@ -659,6 +663,23 @@ describe("admin API reads", () => {
     } finally {
       globalThis.fetch = inner;
     }
+  });
+
+  it("the mock GitHub leaves big files' content out of /contents/ like GitHub, and both readers fall back to the blob", async () => {
+    resetCaches();
+    mock = new MockGitHub({ root: fixture(), branches: ["main"], contentsLimit: 200 });
+    const up = mockFetch(mock);
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => handle(new Request(input, init), env, up)) as typeof fetch;
+    const raw = await up(`https://api.github.com/repos/${REPO}/contents/content/regions/ann-land.json?ref=main`, { headers: { authorization: "Bearer x" } });
+    const body = (await raw.json()) as { content: string; encoding: string; size: number; sha: string };
+    const text = mock.read("main", "content/regions/ann-land.json")!;
+    expect(text.length).toBeGreaterThan(200);
+    expect(mock.read("main", "content/access.json")!.length).toBeGreaterThan(200); // so the worker's access read takes the blob path too
+    expect(body).toMatchObject({ content: "", encoding: "none", size: Buffer.byteLength(text) });
+    // The admin page's client (src/admin/github.ts) and the worker's access.json read (handler.ts) both read the blob instead.
+    const gh = await client(ANN);
+    expect((await gh.readFile("content/regions/ann-land.json")).text).toBe(text);
+    expect(mock.requests.some((r) => r.path.endsWith(`/git/blobs/${body.sha}`))).toBe(true);
   });
 
   it("reads access.json through its blob when /contents/ omits content", async () => {
@@ -1480,5 +1501,142 @@ describe("admin API rate-limit windows and the Cloudflare limiter", () => {
     const ip = { "CF-Connecting-IP": "203.0.113.52" };
     expect((await call(`${API}/`, { headers: ip })).status).toBe(200);
     expect(await rateLimited("203.0.113.53", "/session", { limit: () => Promise.reject(new Error("down")) })).toBe(false);
+  });
+});
+
+describe("review hardening: comments in the Durable Object, request sizes", () => {
+  /** Durable Object storage that yields on every call, so ops that weren't applied one at a time would interleave. */
+  class SlowStorage {
+    data = new Map<string, unknown>();
+    async get(key: string) {
+      await new Promise((r) => setTimeout(r, 1));
+      return this.data.get(key);
+    }
+    async put(key: string, value: string) {
+      await new Promise((r) => setTimeout(r, 1));
+      this.data.set(key, value);
+    }
+    async getAlarm() {
+      return null;
+    }
+    async setAlarm() {}
+  }
+  let rooms: Map<string, { room: EditingRoom; storage: SlowStorage }>;
+  const roomOf = (name: string) => {
+    let r = rooms.get(name);
+    if (!r) {
+      const storage = new SlowStorage();
+      const state = { storage, setWebSocketAutoResponse() {}, acceptWebSocket() {}, getWebSockets: () => [], getWebSocketAutoResponseTimestamp: () => null };
+      r = { room: new EditingRoom(state, env), storage };
+      rooms.set(name, r);
+    }
+    return r;
+  };
+  beforeEach(() => {
+    (globalThis as { WebSocketRequestResponsePair?: unknown }).WebSocketRequestResponsePair ??= class {};
+    rooms = new Map();
+    env.EDITING_ROOM = { idFromName: (n: string) => n, get: (id: unknown) => ({ fetch: (req: Request) => roomOf(id as string).room.fetch(req) }) };
+  });
+
+  it("keeps every comment when people post at once, and the per-person cap holds", async () => {
+    const ann = await client(ANN);
+    const simon = await client(SIMON);
+    const results = await Promise.allSettled([
+      ...Array.from({ length: 25 }, (_, i) => ann.addComment("simon-land", `a${i}`, 1, 1)),
+      ...Array.from({ length: 5 }, (_, i) => simon.addComment("simon-land", `s${i}`, 2, 2)),
+    ]);
+    const ok = results.filter((r) => r.status === "fulfilled");
+    expect(ok.length).toBe(25);
+    expect(results.filter((r) => r.status === "rejected").every((r) => /20 open/.test(String((r as PromiseRejectedResult).reason)))).toBe(true);
+    const all = await simon.comments("simon-land");
+    expect(all.length).toBe(25);
+    expect(all.filter((c) => c.by.login === ANN.login).length).toBe(20);
+    // Nothing went to KV.
+    expect(await kv.get("comments")).toBeNull();
+  });
+
+  it("never brings back a comment deleted while someone resolves it", async () => {
+    const ann = await client(ANN);
+    const simon = await client(SIMON);
+    for (let i = 0; i < 5; i++) {
+      const c = await ann.addComment("simon-land", `c${i}`, 1, 1);
+      await Promise.allSettled([simon.setCommentStatus(c.id, "resolved"), ann.removeComment(c.id)]);
+      expect((await simon.comments()).find((x) => x.id === c.id)).toBeUndefined();
+    }
+  });
+
+  it("moves the old KV list over on first use and leaves the KV key alone", async () => {
+    const legacy = [{ id: "simon-land~0000000a", region: "simon-land", by: ANN, at: new Date().toISOString(), text: "from KV", lon: 1, lat: 1, owner: SIMON.id, status: "open" }];
+    await kv.put("comments", JSON.stringify(legacy));
+    const simon = await client(SIMON);
+    expect((await simon.comments()).map((c) => c.text)).toEqual(["from KV"]);
+    const posted = await (await client(ANN)).addComment("simon-land", "new", 1, 1);
+    expect((await simon.comments()).map((c) => c.id).sort()).toEqual([posted.id, "simon-land~0000000a"].sort());
+    await simon.setCommentStatus("simon-land~0000000a", "resolved");
+    expect(JSON.parse((await kv.get("comments"))!)).toEqual(legacy);
+    // A later change to KV is never read again.
+    await kv.put("comments", "[]");
+    expect((await simon.comments()).length).toBe(2);
+    expect(rooms.has("comments")).toBe(true);
+    expect(rooms.get("editing")).toBeUndefined();
+  });
+
+  it("passes refusals from the Durable Object on with their status", async () => {
+    const c = await (await client(ANN)).addComment("simon-land", "hi", 1, 1);
+    await expect((await client(ANN)).setCommentStatus(c.id, "resolved")).rejects.toThrow(/can't resolve/);
+    await expect((await client(SIMON)).setCommentStatus("simon-land~ffffffff", "resolved")).rejects.toThrow(/gone/);
+    await expect((await client(MANAGER)).removeComment(c.id)).rejects.toThrow(/Only the person/);
+  });
+
+  it("refuses JSON bodies over the cap, by Content-Length and while streaming, before parsing them", async () => {
+    const hdr = { ...(await bearer(ANN)), "Content-Type": "application/json" };
+    const huge = JSON.stringify({ region: "simon-land", text: "x".repeat(70 * 1024), lon: 1, lat: 1 });
+    expect((await call(`${API}/comments`, { method: "POST", headers: hdr, body: huge })).status).toBe(413);
+    expect((await call(`${API}/comments`, { method: "POST", headers: { ...hdr, "Content-Length": String(10 * 1024 * 1024) }, body: "{}" })).status).toBe(413);
+    // No Content-Length: a stream that keeps going is cut off once it passes the cap.
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        sent += 16 * 1024;
+        if (sent > 4 * 1024 * 1024) ctl.close();
+        else ctl.enqueue(new Uint8Array(16 * 1024).fill(32));
+      },
+    });
+    const r = await call(`${API}/comments`, { method: "POST", headers: hdr, body: stream, duplex: "half" } as RequestInit);
+    expect(r.status).toBe(413);
+    expect(sent).toBeLessThan(256 * 1024);
+    expect((await call(`${API}/prefs`, { method: "PUT", headers: hdr, body: JSON.stringify({ seed: "#123456", mode: "dark", pad: "x".repeat(70 * 1024) }) })).status).toBe(413);
+    expect((await call(`${API}/proposals/simon-land~${ANN.id}/declined`, { method: "POST", headers: hdr, body: JSON.stringify({ reason: "x".repeat(70 * 1024) }) })).status).toBe(413);
+    expect((await call(`${API}/gh/repos/${REPO}/git/refs/heads/main`, { method: "PATCH", headers: hdr, body: JSON.stringify({ sha: "x".repeat(70 * 1024) }) })).status).toBe(413);
+    expect((await call(`${API}/gh/repos/${REPO}/git/trees`, { method: "POST", headers: hdr, body: JSON.stringify({ base_tree: "x", tree: [], pad: "x".repeat(1100 * 1024) }) })).status).toBe(413);
+    // Ordinary bodies still go through.
+    expect((await call(`${API}/comments`, { method: "POST", headers: hdr, body: JSON.stringify({ region: "simon-land", text: "fine", lon: 1, lat: 1 }) })).status).toBe(201);
+  });
+
+  it("clips comment text the same way as before, without copying the whole string", () => {
+    const old = (s: unknown) => {
+      let t = typeof s === "string" ? [...s.trim().replace(/\s+/g, " ")].slice(0, 240).join("") : "";
+      while (new TextEncoder().encode(t).length > 480) t = [...t].slice(0, -1).join("");
+      return t;
+    };
+    const parts = ["a", "b", " ", "  ", "\n\t", "é", "あ", "😀", "\u00a0", "x".repeat(50)];
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    for (let i = 0; i < 500; i++) {
+      const s = Array.from({ length: Math.floor(rnd() * 120) }, () => parts[Math.floor(rnd() * parts.length)]).join("");
+      expect(cleanText(s)).toBe(old(s));
+    }
+    expect(cleanText(42)).toBe("");
+    expect(cleanText(" ".repeat(2_000_000) + "end")).toBe("end");
+    expect(cleanText("y".repeat(5_000_000)).length).toBe(240);
+    expect(headCodePoints("😀😀😀", 2)).toBe("😀😀");
+    expect(headCodePoints("ab", 5)).toBe("ab");
+  });
+
+  it("counts string lengths in code points in the generated validators", () => {
+    const cats = (name: string) => ({ categories: [{ id: "f", name, regions: [] }] });
+    expect(validateCategories(cats("😀".repeat(60)))).toBe(true);
+    expect(validateCategories(cats("😀".repeat(61)))).toBe(false);
+    expect(validateCategories(cats("x".repeat(2_000_000)))).toBe(false);
   });
 });

@@ -164,10 +164,16 @@ class CfState implements RoomState {
   finishClose(ws: CfSock) {
     this.socks = this.socks.filter((s) => s !== ws);
   }
+  kv = new Map<string, unknown>();
   storage = {
     getAlarm: async () => this.alarm,
     setAlarm: async (t: number) => {
       this.alarm = t;
+    },
+    // The comment book's storage (EditingRoom keeps comments in the same Durable Object).
+    get: async (key: string) => this.kv.get(key),
+    put: async (key: string, value: string) => {
+      this.kv.set(key, value);
     },
   };
 }
@@ -311,12 +317,12 @@ describe("EditingRoom.fetch", () => {
 
   it("sets up the ping auto-response", () => {
     const state = new CfState();
-    new EditingRoom(state);
+    new EditingRoom(state, {} as never);
     expect(state.autoResponse).toEqual({ request: "ping", response: "pong" });
   });
 
   it("refuses requests that aren't a WebSocket upgrade", async () => {
-    const res = await new EditingRoom(new CfState()).fetch(new Request("https://room/editing", { headers: { "X-Editing-Actor": JSON.stringify({ id: 1, login: "ann", write: true }) } }));
+    const res = await new EditingRoom(new CfState(), {} as never).fetch(new Request("https://room/editing", { headers: { "X-Editing-Actor": JSON.stringify({ id: 1, login: "ann", write: true }) } }));
     expect(res.status).toBe(426);
     expect(pairs).toEqual([]);
   });
@@ -331,7 +337,7 @@ describe("EditingRoom.fetch", () => {
     ["a string exp", JSON.stringify({ id: 1, login: "ann", write: true, exp: "soon" })],
   ])("refuses an upgrade with %s", async (_label, actor) => {
     const state = new CfState();
-    const res = await new EditingRoom(state).fetch(upgrade(actor));
+    const res = await new EditingRoom(state, {} as never).fetch(upgrade(actor));
     expect(res.status).toBe(400);
     expect(pairs).toEqual([]);
     expect(state.socks).toEqual([]);
@@ -353,7 +359,7 @@ describe("EditingRoom.fetch", () => {
       },
     );
     const state = new CfState();
-    const res = (await new EditingRoom(state).fetch(upgrade(JSON.stringify({ id: 1, login: "ann", write: true, exp: 9_999_999_999 })))) as unknown as { status: number; webSocket: unknown; headers: Headers };
+    const res = (await new EditingRoom(state, {} as never).fetch(upgrade(JSON.stringify({ id: 1, login: "ann", write: true, exp: 9_999_999_999 })))) as unknown as { status: number; webSocket: unknown; headers: Headers };
     expect(res.status).toBe(101);
     expect(pairs).toHaveLength(1);
     const [client, server] = pairs[0];
@@ -362,5 +368,35 @@ describe("EditingRoom.fetch", () => {
     expect(state.socks).toEqual([server]);
     expect(server.last()).toEqual([]);
     expect(server.deserializeAttachment()).toMatchObject({ id: 1, login: "ann", write: true, exp: 9_999_999_999, regions: [] });
+  });
+});
+
+describe("presence broadcast and expired sessions (review hardening)", () => {
+  it("doesn't send the list to a socket whose session expired before the sweep, and closes it", async () => {
+    let now = 1_000_000;
+    const state = new FakeState();
+    const room = new PresenceRoom(state, () => now);
+    const ann = new FakeSock(state);
+    await room.join(ann, { id: 1, login: "ann", write: true, exp: 1010 });
+    const viewer = new FakeSock(state);
+    await room.join(viewer, { id: 5, login: "vi", write: false, exp: 1010 });
+    const bo = new FakeSock(state);
+    await room.join(bo, { id: 2, login: "bo", write: true, exp: 2000 });
+    room.message(ann, JSON.stringify({ regions: ["nordland"] }));
+    const annGot = ann.got.length;
+    const viewerGot = viewer.got.length;
+
+    // Both sessions expire; no sweep has run. Bo's change makes the room broadcast.
+    now = 1_011_000;
+    room.message(bo, JSON.stringify({ regions: ["south"] }));
+    expect(ann.got.length).toBe(annGot);
+    expect(viewer.got.length).toBe(viewerGot);
+    expect(ann.closed).toEqual({ code: 4001, reason: "Session expired." });
+    expect(viewer.closed).toEqual({ code: 4001, reason: "Session expired." });
+    expect(bo.last()).toEqual([{ login: "bo", regions: ["south"] }]);
+    // Ann's regions were cleared before the close, so the close handler doesn't broadcast again.
+    const boGot = bo.got.length;
+    room.closed(ann);
+    expect(bo.got.length).toBe(boGot);
   });
 });

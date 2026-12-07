@@ -62,7 +62,7 @@ export function saveFolderFile<F>(o: FolderFile<F>, message: string, edit: (f: F
         const fresh = await readFolderFile(o, o.gh());
         return [{ path: o.path, content: o.serialize(tidy(edit(fresh))) }];
       }),
-  });
+  }).then(() => {});
 }
 
 /** The aria label and data-* values the e2e suites find a name dialog by. */

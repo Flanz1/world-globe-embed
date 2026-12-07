@@ -118,14 +118,14 @@ function preparePin(source: PinFeature, isNew: boolean): PinSave | string {
   return { f, path, text, label: isNew ? `Place pin "${f.properties.name}"` : `Update pin "${f.properties.name}"` };
 }
 
-/** Shows the pin at once and saves it as one commit. */
-async function commitPin({ f, path, text, label }: PinSave, isNew: boolean): Promise<void> {
+/** Shows the pin at once and saves it as one commit. Resolves with why it wasn't saved, or null when it was. */
+function commitPin({ f, path, text, label }: PinSave, isNew: boolean): Promise<string | null> {
   const gh = deps.gh();
   const baseSha = entryOf(f.id)?.sha;
   // A second save of the same pin while the first is still being committed would find the file changed (by us).
   const followsOwnSave = (inFlight.get(f.id) ?? 0) > 0;
   inFlight.set(f.id, (inFlight.get(f.id) ?? 0) + 1);
-  await optimistic<PinEntry[]>({
+  return optimistic<PinEntry[]>({
     label,
     apply: () => {
       const before = entries;
@@ -152,24 +152,24 @@ async function commitPin({ f, path, text, label }: PinSave, isNew: boolean): Pro
 }
 
 /**
- * Saves a pin (the region editor's Pin tool): the save checks, one commit per pin, and it shows at once. Returns why it
- * can't be saved, or null when it is on its way.
+ * Saves a pin (the region editor's Pin tool): the save checks, one commit per pin, and it shows at once. Resolves once
+ * the commit is done: with why it couldn't be saved (refused, or the commit failed and the change was undone), or null
+ * when it was saved.
  */
 export async function savePinFrom(draft: PinFeature, isNew: boolean): Promise<string | null> {
   const prepared = preparePin(draft, isNew);
   if (typeof prepared === "string") return prepared;
-  await commitPin(prepared, isNew);
-  return null;
+  return commitPin(prepared, isNew);
 }
 
-/** Deletes a saved pin (the caller has already asked the person). Returns why not, or null. */
+/** Deletes a saved pin (the caller has already asked the person). Resolves once done: why not, or null when deleted. */
 export async function deletePinById(id: string): Promise<string | null> {
   const e = entryOf(id);
   if (!e?.feature) return "That pin is already gone.";
   const why = refusal({ path: e.path, before: serialize(e.feature), after: null });
   if (why) return why;
   const name = e.feature.properties.name;
-  await optimistic<PinEntry[]>({
+  return optimistic<PinEntry[]>({
     label: `Delete pin "${name}"`,
     apply: () => {
       const before = entries;
@@ -180,7 +180,6 @@ export async function deletePinById(id: string): Promise<string | null> {
     render: notify,
     commit: () => deps.gh().commit(`Delete pin "${name}"`, async () => [{ path: e.path, content: "", delete: true }]),
   });
-  return null;
 }
 
 /* ── Several pins at once (the region editor's Pins list) ── */

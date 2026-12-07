@@ -3,7 +3,7 @@
  * tiles (built at build time) and by the admin page. Pure: no DOM, no Node-only imports, so the browser, the Worker
  * and the build can all use it.
  */
-import { openRing, simplifyRing } from "./geo.ts";
+import { lonBounds, openRing, simplifyRing, unwrapRing } from "./geo.ts";
 import type { RegionFeature } from "./region.ts";
 
 /** Size of the box every outline and dot set is drawn in (an SVG viewBox of `0 0 OUTLINE_W OUTLINE_H`). */
@@ -17,6 +17,34 @@ type Ring = [number, number][];
 function polygons(r: RegionFeature): Ring[][] {
   const g = r.geometry as { type: string; coordinates: unknown };
   return (g.type === "MultiPolygon" ? g.coordinates : [g.coordinates]) as Ring[][];
+}
+
+/** `lon` in the copy of the world nearest `near`. */
+const nearLon = (lon: number, near: number): number => lon + 360 * Math.round((near - lon) / 360);
+
+/**
+ * The parts' rings, open and with continuous longitudes: each ring unwrapped, then moved into the copy of the world nearest
+ * the middle of the smallest longitude interval that holds every outer ring, so a map across the antimeridian is drawn in
+ * one piece and not stretched over the whole width of the world.
+ */
+function unwrapped(polys: Ring[][]): Ring[][] {
+  const [w, e] = lonBounds(polys.flatMap((p) => (p[0] ?? []).map(([x]) => x)));
+  const mid = (w + e) / 2;
+  // The outer ring goes to the copy nearest `mid`; its holes follow the outer ring, not `mid` (a part on the
+  // antimeridian of a map wider than 180° could otherwise get its hole drawn a world away).
+  return polys.map((p) => {
+    let near = mid;
+    return p.map((ring, i) => {
+      const u = unwrapRing(openRing(ring)) as Ring;
+      if (!u.length) return u;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const [x] of u) [lo, hi] = [Math.min(lo, x), Math.max(hi, x)];
+      const k = nearLon((lo + hi) / 2, near) - (lo + hi) / 2;
+      if (i === 0) near = (lo + hi) / 2 + k;
+      return k ? u.map(([x, y]) => [x + k, y] as [number, number]) : u;
+    });
+  });
 }
 
 const num = (n: number) => (Math.round(n * 10) / 10).toString();
@@ -34,17 +62,16 @@ function fit(x0: number, y0: number, x1: number, y1: number) {
 
 /** The map's outline as one SVG path in a 160×100 box, fitted to its bounding box and simplified to a few points per ring. "" when it has no parts. */
 export function outlinePath(r: RegionFeature): string {
-  const polys = polygons(r);
   // A map with no parts (only pins) has no outline.
-  if (!polys.length) return "";
+  if (!polygons(r).length) return "";
+  const polys = unwrapped(polygons(r));
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const p of polys) for (const [x, y] of p[0]) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   const f = fit(x0, y0, x1, y1);
   const tol = 0.6 / f.s; // about 0.6 box units
   const d: string[] = [];
   for (const p of polys)
-    for (const ring of p) {
-      const open = openRing(ring);
+    for (const open of p) {
       if (open.length < 3) continue;
       const pts = simplifyRing(open, tol);
       if (pts.length < 3) continue;
@@ -59,8 +86,11 @@ export function outlinePath(r: RegionFeature): string {
  * close together are spread no further than a few degrees apart so the dots stay a recognisable cluster.
  */
 export function pinDots(at: readonly (readonly [number, number])[]): [number, number][] {
-  const pts = at.filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
-  if (!pts.length) return [];
+  const valid = at.filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
+  if (!valid.length) return [];
+  // Each pin in the copy of the world nearest the middle of the pins, so pins either side of the antimeridian stay together.
+  const [w, e] = lonBounds(valid.map(([lon]) => lon));
+  const pts = valid.map(([lon, lat]) => [nearLon(lon, (w + e) / 2), lat] as const);
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of pts) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   // Never zoom in past about 4° across, or two neighbours would fill the box.
