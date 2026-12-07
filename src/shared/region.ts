@@ -89,6 +89,11 @@ export interface RegionProperties {
   /** Legend label of the region's own colour (the "Default colour" folder); listed in the legend when set. */
   colorLabel?: string;
   fillOpacity?: number;
+  /**
+   * The fill opacity of this map's own parts while one of its layers is shown. Missing: automatic (hidden under a
+   * layer that has parts, `fillOpacity` under layers of pins or routes only or not cut to the map). See fillUnderLayers.
+   */
+  layerFill?: number;
   label?: boolean;
   description?: string;
   /** Heading of the embed's legend; "Legend" when empty or missing. */
@@ -189,6 +194,8 @@ export interface RegionData {
   /** Legend label of `color` ("" for none: then it isn't listed in the legend). */
   colorLabel: string;
   fillOpacity: number;
+  /** RegionProperties.layerFill, when set. */
+  layerFill?: number;
   label: boolean;
   /** Legend heading (may be empty) and rows (may be empty: no legend). */
   legendTitle: string;
@@ -217,6 +224,11 @@ export interface RegionData {
   members?: RegionData[];
   /** With members: every region but the last is cut to the last one's outline (a region shown over its underlays). */
   clip?: boolean;
+  /**
+   * With members and no `clip`: the earlier members are still the last one's layers, shown whole (underClip: false).
+   * Plain stacked regions (?regions=a,b) have neither: each is a map of its own.
+   */
+  layered?: boolean;
   /**
    * On a member of a stack (?regions=a,b,c): this member is an underlay of the stacked member with this id, drawn
    * just below it and cut to its outline unless underClipped is false.
@@ -262,6 +274,9 @@ export interface RegionIndexEntry {
   e?: string;
 }
 
+/** Whether `v` is a usable fill opacity (a number from 0 to 1). */
+const isFill = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+
 export function regionData(f: RegionFeature): RegionData {
   const p = f.properties;
   const n = polygonsOf(f.geometry).length;
@@ -272,6 +287,7 @@ export function regionData(f: RegionFeature): RegionData {
     color: p.color,
     colorLabel: (p.colorLabel ?? "").slice(0, LEGEND_LABEL_MAX),
     fillOpacity: p.fillOpacity ?? DEFAULT_FILL_OPACITY,
+    ...(isFill(p.layerFill) ? { layerFill: p.layerFill } : {}),
     label: p.label ?? true,
     legendTitle: p.legendTitle ?? "",
     legend: (p.legend ?? []).map((e) => ({ label: e.label, color: e.color })),
@@ -351,9 +367,10 @@ export function parseRegionIds(v: string | null): string[] {
 /**
  * Several regions of one slot as one RegionData for the viewers: later regions are drawn over earlier
  * ones, each as its own map (they never mark each other as contested, see region-paint.ts). One region
- * comes back as it is.
+ * comes back as it is. `clip`: the earlier ones are the last one's layers, cut to its outline; `layered`:
+ * they are its layers, shown whole (underClip: false).
  */
-export function mergeRegions(list: readonly RegionData[], clip = false): RegionData {
+export function mergeRegions(list: readonly RegionData[], clip = false, layered = false): RegionData {
   if (list.length === 1) return list[0];
   const first = list[0];
   return {
@@ -371,7 +388,7 @@ export function mergeRegions(list: readonly RegionData[], clip = false): RegionD
     // A region over its underlays is framed by itself; plain stacked regions by all of them.
     geometry: clip ? list[list.length - 1].geometry : { type: "MultiPolygon", coordinates: list.flatMap((r) => polygonsOf(r.geometry)) },
     members: [...list],
-    ...(clip ? { clip: true } : {}),
+    ...(clip ? { clip: true } : layered ? { layered: true } : {}),
   };
 }
 
@@ -542,7 +559,7 @@ export function parseGeometry(v: unknown): RegionGeometry | null {
  */
 export function parseRegionData(v: unknown): RegionData | null {
   if (!isObj(v)) return null;
-  const { id, slot, name, color, colorLabel, fillOpacity, label, geometry, legend, legendTitle, parts, labels, occupied, provinceBorders, nationalBorders, labelHidden, from, to } = v;
+  const { id, slot, name, color, colorLabel, fillOpacity, layerFill, label, geometry, legend, legendTitle, parts, labels, occupied, provinceBorders, nationalBorders, labelHidden, from, to } = v;
   if (typeof id !== "string" || !REGION_ID.test(id)) return null;
   if (typeof slot !== "string" || !REGION_ID.test(slot)) return null;
   if (typeof name !== "string" || name.length > NAME_MAX) return null;
@@ -582,6 +599,8 @@ export function parseRegionData(v: unknown): RegionData | null {
     color,
     colorLabel: colorLabel ?? "",
     fillOpacity,
+    // Not a fill in range: dropped (automatic).
+    ...(isFill(layerFill) ? { layerFill } : {}),
     label,
     legendTitle: legendTitle ?? "",
     legend: lg,
