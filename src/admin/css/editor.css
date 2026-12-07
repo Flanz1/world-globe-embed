@@ -55,14 +55,25 @@ dialog.editor button[aria-pressed="true"], .ed-ov-btn.active { background-color:
 dialog.editor .ed-view-list button.ed-hb[aria-pressed="true"], dialog.editor .ed-view-list .ed-ov-btn.active { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
 dialog.editor .ed-view-list button.ed-hb[aria-pressed="true"] > .ed-ic { display: none; }
 dialog.editor .ed-view-list button.ed-hb[aria-pressed="true"]::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: var(--app-tick) center / 16px no-repeat; mask: var(--app-tick) center / 16px no-repeat; }
-/* The tool rail: icon over a short name; pressed = tonal fill. */
-.ed-rail { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; padding: 8px 4px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; background: var(--md-sys-color-surface-container); }
-dialog.editor .ed-rail button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; min-height: 52px; padding: 4px 0 4px; border: 0; border-radius: 16px; background: none; color: var(--md-sys-color-on-surface-variant); }
+/* The tool palette (palette.ts): a rail two columns wide. Select first on its own, then four named groups (Draw, Reshape, Tidy,
+   Place) with a small text heading each. Icon over a short name; pressed = tonal fill and a bold name. All 15 fit a window
+   700 px tall; shorter ones scroll the rail. On phones and tablets it becomes group tabs over one row of tools (below). */
+.ed-palette { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--md-sys-color-surface-container); }
+.ed-gtabs { display: none; }
+.ed-rail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; padding: 8px 6px 12px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.ed-tgroup { display: grid; flex: none; gap: 2px; }
+.ed-tgroup[hidden] { display: none; }
+.ed-gh { padding: 0 4px; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+.ed-gtools { display: grid; grid-template-columns: repeat(2, 58px); gap: 2px; }
+dialog.editor .ed-rail button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; min-height: 48px; padding: 4px 0; border: 0; border-radius: 16px; background: none; color: var(--md-sys-color-on-surface-variant); }
 /* M3 rail, as in the admin rail: the whole tool (icon and name) is one pill; the active tool fills it and its name turns bold, so it isn't colour-only. */
-dialog.editor .ed-rail button:hover:not(:disabled) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+dialog.editor .ed-rail button:hover:not(:disabled):not([aria-disabled="true"]) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
 dialog.editor .ed-rail button[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
 .ed-rail .ed-lbl { font-size: 11px; line-height: 13px; white-space: nowrap; }
-.ed-rail .sep { flex: none; width: 32px; height: 1px; margin: 4px 0; background: var(--md-sys-color-outline-variant); }
+/* A tool that needs something first: dimmed (icon and name; the focus ring stays full), no hover or press layer, and its
+   reason is its tooltip and description. Choosing it shows the reason in the hint bar. */
+dialog.editor .ed-rail button[aria-disabled="true"] { cursor: not-allowed; background-image: none; }
+dialog.editor .ed-rail button[aria-disabled="true"] > * { opacity: .5; }
 .ed-rail [data-act="comment-tool"] .ed-cm-count { position: absolute; top: 2px; right: 4px; min-width: 14px; height: 14px; margin: 0; padding: 0 3px; font-size: 10px; line-height: 14px; }
 /* Rail, map, docked inspector: the inspector sits beside the map, never over it. */
 .ed-body { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 0; }
@@ -73,6 +84,9 @@ dialog.editor .ed-rail button[aria-pressed="true"] { background-color: var(--md-
    map in both themes (the map background is dark in both), as the status line it replaced. */
 .ed-hint { position: absolute; left: 50%; bottom: 12px; z-index: 2; transform: translateX(-50%); max-width: calc(100% - 2 * 200px); padding: 6px 12px; border-radius: 8px; font-size: 12px; line-height: 18px; color: #e8dcc8; background: rgba(20, 18, 14, .84); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-hint-tool { color: #fff; font-weight: 700; }
+/* A dimmed tool was chosen: its reason replaces the hint for a few seconds, wrapped (it is a sentence), with a marker on the edge. */
+.ed-hint.ed-hint-note { white-space: normal; overflow: visible; text-overflow: clip; box-shadow: inset 3px 0 0 var(--app-warn); padding-left: 14px; }
+.ed-hint-note .ed-hint-at { display: none; }
 .ed-hint kbd { padding: 0 4px; border: 1px solid rgba(232, 220, 200, .45); border-radius: 4px; background: transparent; color: inherit; font-size: 11px; }
 .ed-hint-at { font-variant-numeric: tabular-nums; opacity: .75; }
 /* Bottom right: the zoom controls (and Undo / Redo on phones). */
@@ -282,11 +296,26 @@ dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
 .ed-map-tl > .ed-layer-bar, .ed-map-tl > .ed-opt-bar, .ed-map-tl > .ed-simplify, .ed-map-tl > .ed-combine { position: static; }
 .ed-sub { margin: 4px 0 -4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
 @media (max-width: 860px) {
-  .ed-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) var(--ed-sheet, 136px); overflow: hidden; }
-  /* The tools run across the top of the bottom sheet, above its tabs, and scroll sideways. */
-  .ed-rail { flex-direction: row; gap: 2px; padding: 0 16px 6px 8px; overflow-x: auto; overflow-y: hidden; background: transparent; touch-action: pan-x; }
-  .ed-rail .sep { width: 1px; height: 32px; margin: 0 4px; }
-  .ed-rail { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .ed-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) var(--ed-sheet, 180px); overflow: hidden; }
+  /* Tool groups, across the top of the bottom sheet above its tabs: four group tabs, then Select and the chosen group's
+     tools in one row that fits the width (nothing scrolls sideways). The tools of the other groups are hidden. */
+  .ed-palette { grid-template-rows: auto auto; gap: 6px; padding: 0 8px 6px; background: transparent; }
+  .ed-gtabs { display: flex; height: 36px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; overflow: hidden; }
+  dialog.editor button.ed-gtab { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0 4px; border: 0; border-left: 1px solid var(--md-sys-color-outline); border-radius: 0; background-color: transparent; color: var(--md-sys-color-on-surface); font-size: 14px; line-height: 20px; white-space: nowrap; }
+  dialog.editor button.ed-gtab:first-child { border-left: 0; }
+  dialog.editor button.ed-gtab[aria-selected="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+  /* Selected = tonal fill, a tick and a bold name, never colour alone. */
+  dialog.editor button.ed-gtab[aria-selected="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 4px -3px -2px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
+  dialog.editor button.ed-gtab:focus-visible { outline-offset: -3px; }
+  .ed-rail { flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 2px; padding: 0; overflow: visible; }
+  .ed-gh { display: none; }
+  .ed-tgroup { display: flex; flex: 0 1 calc(var(--n, 4) * 74px); min-width: 0; gap: 0; }
+  .ed-gtools { display: flex; flex: 1 1 0; min-width: 0; gap: 2px; }
+  dialog.editor .ed-rail button { flex: 1 1 0; width: auto; min-width: 0; max-width: 72px; }
+  dialog.editor .ed-rail > button { flex: 0 1 72px; }
+  /* A reason from a dimmed tool: across the map's width, above the minimap (whose buttons rise over its top) and the zoom controls, since the hint bar's
+     usual place between them is too narrow to read a sentence. */
+  .ed-hint.ed-hint-note { left: 8px; right: 8px; bottom: 124px; max-width: none; transform: none; }
   /* The bottom sheet: non-modal, no scrim, a hairline instead of a shadow. Heights: peek / half / full. */
   .ed-side, .ed-side[data-folded="true"] { position: static; width: auto; display: flex; flex-direction: column; gap: 0; padding: 0; min-height: 0; overflow: hidden; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); border-radius: 28px 28px 0 0; box-shadow: none; background: var(--md-sys-color-surface-container-high); }
   .ed-side > .ed-sheet-head, .ed-side[data-folded="true"] > .ed-sheet-head { display: block; flex: none; padding: 0; border: 0; touch-action: none; }
@@ -321,6 +350,7 @@ dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
   .ed-mini.big { width: 200px; height: 200px; --mini-k: .54; }
   .ed-map-tl { left: 8px; top: 8px; max-width: max(200px, calc(100% - var(--ed-view-w, 0px) - 24px)); }
 }
+@media (max-width: 860px) and (pointer: coarse) { .ed-gtabs { height: 44px; } }
 /* Phones and tablets: the editor fills the screen, so the sheet sits on the bottom edge with nothing showing under it. */
 @media (max-width: 860px) {
   .ed-side, .ed-side[data-folded="true"] { background: var(--md-sys-color-surface-container-low); }

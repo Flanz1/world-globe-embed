@@ -40,26 +40,60 @@ function stepNodes(step: string): (Node | string)[] {
   return step.split(/\{([^}]+)\}/).map((s, i) => (i % 2 ? h("kbd", { textContent: s }) : s));
 }
 
-export function hintBar(): { el: HTMLElement; set: (hint: Hint) => void; at: (text: string) => void } {
+/** How long a reason stays in the hint bar when nothing else changes. */
+const NOTE_MS = 6000;
+
+export function hintBar(): { el: HTMLElement; set: (hint: Hint) => void; at: (text: string) => void; note: (tool: string, why: string) => void; dispose: () => void } {
   const words = h("span", { className: "ed-hint-words" });
   const where = h("span", { className: "ed-hint-at" });
   // Not announced: it changes as the pointer moves. What a tool does is said by its button's name and tooltip.
   const el = h("div", { className: "ed-status ed-hint", ariaLive: "off" }, words, where);
   let shown = "";
   let at = "";
+  /** The reason a dimmed tool gave, kept until the tool changes, the hint changes or it times out; `latest` is what to show after it. */
+  let note: { key: string; timer: number } | null = null;
+  let latest: Hint | null = null;
+  const render = (hint: Hint): void => words.replaceChildren(h("b", { className: "ed-hint-tool", textContent: hint.tool }), ...hint.steps.flatMap((s) => [" · ", ...stepNodes(s)]));
+  const keyOf = (hint: Hint): string => `${hint.tool}\n${hint.steps.join("\n")}`;
+  const clear = (): void => {
+    if (!note) return;
+    window.clearTimeout(note.timer);
+    note = null;
+    el.classList.remove("ed-hint-note");
+    shown = "";
+    if (latest) {
+      shown = keyOf(latest);
+      render(latest);
+    }
+  };
   return {
     el,
     // Called every frame: the DOM only changes when the words do.
     set: (hint) => {
-      const key = `${hint.tool}\n${hint.steps.join("\n")}`;
-      if (key === shown) return;
+      latest = hint;
+      const key = keyOf(hint);
+      // A reason stays while the same words are on show; choosing another tool (other words) replaces it.
+      if (note && key !== note.key) clear();
+      if (note || key === shown) return;
       shown = key;
-      words.replaceChildren(h("b", { className: "ed-hint-tool", textContent: hint.tool }), ...hint.steps.flatMap((s) => [" · ", ...stepNodes(s)]));
+      render(hint);
     },
     at: (text) => {
       if (text === at) return;
       at = text;
       where.textContent = text ? ` · ${text}` : "";
+    },
+    dispose: () => {
+      if (note) window.clearTimeout(note.timer);
+      note = null;
+    },
+    /** A tool that can't be used now was chosen: show why in place of the hint. */
+    note: (tool, why) => {
+      if (note) window.clearTimeout(note.timer);
+      note = { key: latest ? keyOf(latest) : shown, timer: window.setTimeout(clear, NOTE_MS) };
+      el.classList.add("ed-hint-note");
+      shown = `note\n${tool}\n${why}`;
+      words.replaceChildren(h("b", { className: "ed-hint-tool", textContent: tool }), ` · ${why}`);
     },
   };
 }
