@@ -30,17 +30,21 @@ const nearLon = (lon: number, near: number): number => lon + 360 * Math.round((n
 function unwrapped(polys: Ring[][]): Ring[][] {
   const [w, e] = lonBounds(polys.flatMap((p) => (p[0] ?? []).map(([x]) => x)));
   const mid = (w + e) / 2;
-  return polys.map((p) =>
-    p.map((ring) => {
+  // The outer ring goes to the copy nearest `mid`; its holes follow the outer ring, not `mid` (a part on the
+  // antimeridian of a map wider than 180° could otherwise get its hole drawn a world away).
+  return polys.map((p) => {
+    let near = mid;
+    return p.map((ring, i) => {
       const u = unwrapRing(openRing(ring)) as Ring;
       if (!u.length) return u;
       let lo = Infinity;
       let hi = -Infinity;
       for (const [x] of u) [lo, hi] = [Math.min(lo, x), Math.max(hi, x)];
-      const k = nearLon((lo + hi) / 2, mid) - (lo + hi) / 2;
+      const k = nearLon((lo + hi) / 2, near) - (lo + hi) / 2;
+      if (i === 0) near = (lo + hi) / 2 + k;
       return k ? u.map(([x, y]) => [x + k, y] as [number, number]) : u;
-    }),
-  );
+    });
+  });
 }
 
 const num = (n: number) => (Math.round(n * 10) / 10).toString();

@@ -4030,7 +4030,7 @@ export function openEditor(o: EditorOptions): void {
       for (const off of offs) {
         if (sx(east + off) < 0 || sx(west + off) > w) continue;
         r.pts.forEach(([x, y], i) => (i ? g.lineTo(sx(x + off), sy(y)) : g.moveTo(sx(x + off), sy(y))));
-        g.closePath();
+        if (!r.open) g.closePath(); // an open coast line has no closing edge
       }
     }
     g.stroke();
