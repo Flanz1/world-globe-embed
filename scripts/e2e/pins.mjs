@@ -353,16 +353,23 @@ await step(A, "the map editor can show the slot's pins over the map", async () =
   // A pin never takes the click: the part under it is still selected by clicking there.
   await page.mouse.click(cv.x + at[0], cv.y + at[1]);
   check(A, "clicking a pin passes through to the map", (await page.evaluate(() => document.querySelector("dialog.editor").wgeEditor.selectedPart())) >= 0);
+  // On phones the view switches (Other maps among them) are folded into the View button.
+  const fold = page.locator('dialog.editor [data-act="view-fold"]');
+  const setFold = async (open) => {
+    if ((await fold.isVisible()) && ((await fold.getAttribute("aria-expanded")) === "true") !== open) await fold.click();
+  };
   for (const [w, hgt] of [[1440, 900], [768, 900], [375, 800]])
     for (const scheme of ["light", "dark"]) {
       await page.setViewportSize({ width: w, height: hgt });
       await page.emulateMedia({ colorScheme: scheme });
       await page.waitForTimeout(400);
       await page.screenshot({ path: path.join(OUT, `editor-pins-layer-${w}-${scheme}.png`) });
+      await setFold(true);
       await page.click('dialog.editor [data-act="overlays"]');
       await page.waitForTimeout(150);
       await page.screenshot({ path: path.join(OUT, `editor-pins-panel-${w}-${scheme}.png`) });
       await page.click('dialog.editor [data-act="overlays"]');
+      await setFold(false);
     }
   await page.setViewportSize({ width: 1440, height: 900 });
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
