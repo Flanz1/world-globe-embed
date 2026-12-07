@@ -79,6 +79,33 @@ arrow and a count, *Collapse all* above the tree (#121, #123, #124). Sort by Nam
   last, and its maps). At 860 px and below it is a bottom sheet (Close and Esc close it).
 - Pins have no tree of their own: they belong to a map and are listed in the map editor's Pins tab.
 
+### Keys (Maps tab)
+Code: `src/admin/maps-keys.ts`; the list a person reads: `src/admin/shortcuts-help.ts`.
+| Key | Does |
+|---|---|
+| `/` | Focus *Search maps* and select its text |
+| `N` | New map (with several slots, opens the slot menu) |
+| `↑` `↓` | Previous / next visible row in List view |
+| `→` `←` | Folder: open / close. `←` on a map or a closed folder goes up to its folder; `→` on an open folder goes to its first child |
+| arrows in Grid view | `←` `→` by one tile, `↑` `↓` by a row |
+| `Home` `End` | First / last visible row or tile |
+| `Space` | Tick or untick the focused map; on a folder, its maps |
+| `Enter` | Open the map in the editor |
+| `Esc` | Leave the ticks, then return the pane to the overview |
+| `Delete` | The selection bar's *Delete…* when maps are ticked, else the map in focus, else the picked map; always through its confirm dialog; nothing when the person may not delete, or on a folder |
+| `?` | The *Keyboard shortcuts* dialog (also in the ⋮ menu) |
+
+- A key never fires while the focus is in an input, textarea, select or contenteditable, while a dialog, menu or popup
+  is open, with Ctrl / Alt / Meta held, on another tab or on the editor page (`#regions/<id>/edit`). `/` and `?` never
+  type into anything.
+- List keys act only while the focus is on a row, folder or tile, so they never take page scrolling from elsewhere.
+  Arrows move focus only: they don't pick (picking changes the address and loads the pane).
+- The list is one Tab stop (a roving tabindex; checkboxes and folder arrows leave the Tab order). Focus stays on the
+  same row when the list is drawn again. The focus ring is the global one.
+- Buttons that have a key name it in their tooltip and carry `aria-keyshortcuts`. The ⋮ menu has *Keyboard
+  shortcuts…* on a fine pointer. Touch screens are unchanged.
+- Jump-to (Ctrl+K) is not built; a Ctrl / Alt / Meta combination is left to the browser.
+
 ## Touch
 On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed). The editor toolbar uses 40 px.
 
