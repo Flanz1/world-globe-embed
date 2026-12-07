@@ -92,20 +92,20 @@ export function createPalette(o: {
     });
     if (key === "comment") {
       const mo = new MutationObserver(() => {
-        const en = entries.get("comment")!;
-        if (btn.hasAttribute("disabled")) {
-          commentWhy = btn.title || COMMENT_OFF;
-          btn.removeAttribute("disabled");
-        } else if (commentWhy) commentWhy = "";
-        else return;
-        // comments.ts rewrites its own title each time it sets `disabled`: put the dimmed (or the plain) one back.
-        apply(en, commentWhy, true);
+        // Only comments.ts setting `disabled` again matters (our own removal below is dropped with takeRecords).
+        if (!btn.hasAttribute("disabled")) return;
+        commentWhy = btn.title || COMMENT_OFF;
+        btn.removeAttribute("disabled");
+        mo.takeRecords();
+        // comments.ts rewrites its own title each time it sets `disabled`: put the dimmed one back.
+        apply(entries.get("comment")!, commentWhy, true);
       });
       mo.observe(btn, { attributes: true, attributeFilter: ["disabled"] });
       stray.push(mo);
       if (own) {
         commentWhy = btn.title || COMMENT_OFF;
         btn.removeAttribute("disabled");
+        mo.takeRecords();
       }
     }
   }
@@ -114,10 +114,10 @@ export function createPalette(o: {
   const sections = new Map<GroupKey, HTMLElement>();
   rail.append(entries.get("select")!.btn);
   for (const g of GROUPS) {
-    const id = `ed-group-${g.key}`;
+    const id = `ed-tgroup-${g.key}`;
     const sec = h(
       "div",
-      { className: "ed-group", role: "group", dataset: { group: g.key } },
+      { className: "ed-tgroup", role: "group", dataset: { group: g.key } },
       h("span", { className: "ed-gh", id, textContent: g.title }),
       h("div", { className: "ed-gtools" }, ...g.tools.map((k) => entries.get(k)!.btn)),
     );
