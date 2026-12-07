@@ -90,7 +90,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/css/users.css` | The Users tab. |
 | `src/admin/css/signin.css` | The sign-in and Waiting for access cards. |
 | `src/admin/back-to-top.ts` | "Back to top" pill on phones that appears after scrolling past the first screen of the Regions tab. |
-| `src/admin/base-maps.ts` | The Base maps tab: the slot cards and base map cards, the + Slot… and Upload base map… dialogs and renaming a base map. `main.ts` hands it the loaded slots and base maps with `initBaseMaps`. |
+| `src/admin/base-maps.ts` | The Base maps tab: the slot cards and base map cards, the slot settings page (`#maps/slot/<slug>`, followed with `onRoute`), the + Slot… and Upload base map… dialogs and renaming a base map. `main.ts` hands it the loaded slots and base maps with `initBaseMaps`. |
+| `src/admin/slot-settings.ts` | The form of the slot settings page: live preview iframe, View / Base map / Scale and travel groups, the unsaved-changes bar and *Save to slot* (hands a `SlotPatch` to `base-maps.ts`). `preview.ts` is only a base map card's Preview. |
 | `src/admin/bulk.ts` | Bulk-selection mode (state and bottom action bar) shared by the Regions tab and the region editor's Pins list. |
 | `src/admin/categories.ts` | Region folders (categories) on the admin page: the state (content/categories.json), who may change what, and the dialogs to add, rename, reorder, move and delete folders and to move regions between them. |
 | `src/admin/comments.ts` | Reviewer comments on the admin page: one list read once and kept up to date by the person's own actions (never polled). |
