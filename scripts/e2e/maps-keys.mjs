@@ -438,6 +438,30 @@ try {
     await p.screenshot({ path: path.join(OUT, "dialog-phone.png") });
   });
   await phone.ctx.close();
+
+  // Pictures for the pull request: the focus ring on a row and the dialog, light and dark, at 1440 and 375 px.
+  for (const scheme of ["light", "dark"]) {
+    for (const [w, h] of [[1440, 900], [375, 812]]) {
+      const shot = await adminPage("Flanz1", { viewport: { width: w, height: h }, colorScheme: scheme, storage });
+      await step(D, `screenshots ${scheme} ${w}`, async () => {
+        const p = shot.page;
+        if (w === 1440) {
+          await focusItem(p, "r:big-ring");
+          await press(p, "ArrowDown");
+          await press(p, "ArrowDown");
+          await p.screenshot({ path: path.join(OUT, `focus-${scheme}-${w}.png`) });
+          await press(p, "?");
+        } else {
+          await p.click('#r-more button[data-action="more"]');
+          await p.click('.rmenu:popover-open [data-action="keys"]');
+        }
+        await p.waitForSelector("dialog.keys-dlg[open]");
+        await p.waitForTimeout(200);
+        await p.screenshot({ path: path.join(OUT, `keys-${scheme}-${w}.png`) });
+      });
+      await shot.ctx.close();
+    }
+  }
 } finally {
   await browser.close();
   site.close();
