@@ -287,8 +287,20 @@ await step(K, "one Tab stop, arrow keys, Home and End, and the tool keys", async
   check(K, "the Tab stop follows the focus: one tool, the focused one", list.filter((t) => t.tab === 0).length === 1 && byId(list, "select").tab === 0, JSON.stringify(list.filter((t) => t.tab === 0).map((t) => t.id)));
   check(K, "the arrow keys didn't move the selected part", (await parts(page)) === before);
   // Dimmed tools are reachable and say why on Enter.
+  await page.locator("dialog.editor canvas.ed-canvas").focus();
+  await page.keyboard.press("Escape");
+  await settle(page, 300);
+  await page.focus(sel("select"));
   for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowRight");
-  check(K, "a dimmed tool (Combine) takes the focus", (await activeId(page)) === "combine" && byId(await tools(page), "combine").title.includes("Combine"), await activeId(page));
+  const combine = byId(await tools(page), "combine");
+  check(K, "a dimmed tool (Combine) takes the focus", (await activeId(page)) === "combine" && combine.dim, `${await activeId(page)} ${combine.dim}`);
+  await page.keyboard.press("Enter");
+  await settle(page, 150);
+  check(K, "Enter on it says why (hint bar) and leaves the focus there", /Combine · Pick the parts to combine first/.test(await hintWords(page)) && (await activeId(page)) === "combine", await hintWords(page));
+  await page.locator("dialog.editor canvas.ed-canvas").focus();
+  await page.keyboard.press("c");
+  await settle(page, 150);
+  check(K, "the C key says why too while Combine is dimmed", /Combine · /.test(await hintWords(page)) && !(await page.locator("dialog.editor .ed-combine").isVisible()), await hintWords(page));
   // Tool keys.
   await page.locator("dialog.editor canvas.ed-canvas").focus();
   for (const [key, tool] of [["p", "polygon"], ["f", "freehand"], ["b", "fill"], ["v", "select"]]) {

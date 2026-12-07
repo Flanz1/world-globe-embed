@@ -138,7 +138,9 @@ export function createPalette(o: {
     tabRow.append(t);
   }
   tabRow.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // The editor's own arrow keys nudge the selected part: focus on a tab never does.
+    if (e.key.startsWith("Arrow")) e.stopPropagation();
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const i = GROUPS.findIndex((g) => g.key === group);
     const to = e.key === "ArrowRight" ? Math.min(GROUPS.length - 1, i + 1) : e.key === "ArrowLeft" ? Math.max(0, i - 1) : e.key === "Home" ? 0 : e.key === "End" ? GROUPS.length - 1 : -1;
     if (to < 0) return;
@@ -214,6 +216,7 @@ export function createPalette(o: {
     paint();
   });
   rail.addEventListener("keydown", (e) => {
+    if (e.key.startsWith("Arrow")) e.stopPropagation();
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if (!/^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(e.key)) return;
     const vis = visible();
