@@ -3403,7 +3403,7 @@ export function openEditor(o: EditorOptions): void {
     const coastR = coast && coastOn ? coastRings(tol) : [];
     const barriers: Barrier[] = [
       ...rings.map((r) => ({ pts: r.pts, closed: true })),
-      ...coastR.map((r) => ({ pts: r.pts, closed: r.src.kind === "coast" ? (coast!.data.lines[r.src.c]?.closed ?? false) : true })),
+      ...coastR.map((r) => ({ pts: r.pts, closed: !r.open })),
     ];
     const res = fillArea(w0, barriers, ky, tol);
     if (!res.ok) {
@@ -3422,8 +3422,7 @@ export function openEditor(o: EditorOptions): void {
     const at = (q: Position): Snap | null => findSnap(all, q, sc, 2.5, isCoast) ?? findSnap(all, q, sc, 2.5, (i) => !isCoast(i));
     // The whole outline along one closed line (an island): that line's own vertices.
     const first = at(res.ring[0]);
-    const src = first ? all[first.ring].src : null;
-    const isClosed = src ? src.kind !== "coast" || !!coast?.data.lines[src.c]?.closed : false;
+    const isClosed = !!first && !all[first.ring].open;
     const one = !!first && isClosed && res.ring.every((q) => at(q)?.ring === first.ring);
     let out = one ? all[first!.ring].pts.map((q) => [q[0], q[1]] as Position) : followBorders(res.ring, at, all, ky, res.cell, true).pts;
     if (out.length < 3) out = simplifyRing(res.ring.map(([x, y]) => [x, y * ky]), res.cell).map(([x, y]) => [x, y / ky] as Position);
@@ -3865,7 +3864,7 @@ export function openEditor(o: EditorOptions): void {
     const rings = snapRings();
     const ring = rings[next.ring];
     if (!ring) return [];
-    let tr = traceBetween(ring.pts, from, next, ky, traceFlip, ring.src.kind === "line");
+    let tr = traceBetween(ring.pts, from, next, ky, traceFlip, ring.open);
     // The coast is traced finely: add only as many of its points as the screen shows.
     if (ring.src.kind === "coast" && tr.length > 2) {
       const all = [from.pos, ...tr.map((t) => t.pos), next.pos];

@@ -65,3 +65,26 @@ describe("pin dots", () => {
     expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(2);
   });
 });
+
+describe("outlines and pin dots across the antimeridian", () => {
+  const poly = (ring: [number, number][]) => ({ type: "Polygon", coordinates: [ring] });
+  it("draws a ring across the antimeridian as it draws the same shape anywhere else", () => {
+    const across = outlinePath(region("x", {}, poly([[175, 0], [-175, 0], [-175, 5], [175, 5], [175, 0]])));
+    expect(across).toBe(outlinePath(region("x", {}, poly([[0, 0], [10, 0], [10, 5], [0, 5], [0, 0]]))));
+  });
+  it("keeps parts either side of the antimeridian together", () => {
+    const sq = (x: number): [number, number][] => [[x, 0], [x + 5, 0], [x + 5, 5], [x, 5], [x, 0]];
+    const across = outlinePath(region("m", {}, { type: "MultiPolygon", coordinates: [[sq(175)], [sq(-180)]] }));
+    expect(across).toBe(outlinePath(region("m", {}, { type: "MultiPolygon", coordinates: [[sq(0)], [sq(5)]] })));
+  });
+  it("keeps a hole across the antimeridian inside its ring", () => {
+    const outer: [number, number][] = [[170, 0], [-170, 0], [-170, 10], [170, 10], [170, 0]];
+    const hole: [number, number][] = [[-178, 4], [-176, 4], [-176, 6], [-178, 6], [-178, 4]];
+    const shifted = (r: [number, number][]) => r.map(([x, y]) => [((x + 360) % 360) - 170, y] as [number, number]);
+    const across = outlinePath(region("h", {}, { type: "Polygon", coordinates: [outer, hole] }));
+    expect(across).toBe(outlinePath(region("h", {}, { type: "Polygon", coordinates: [shifted(outer), shifted(hole)] })));
+  });
+  it("puts pins either side of the antimeridian next to each other", () => {
+    expect(pinDots([[170, 0], [-170, 0], [180, 5]])).toEqual(pinDots([[-10, 0], [10, 0], [0, 5]]));
+  });
+});
