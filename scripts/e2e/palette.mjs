@@ -223,6 +223,15 @@ await step(D, "a new map: what needs a part or a saved map is dimmed and says wh
   check(D, "after one part is drawn Cut, Split, Extend, Border, Simplify and Smooth are available", ["cut-hole", "split", "extend", "province-border", "simplify", "smooth"].every((id) => !byId(drawn, id).dim && byId(drawn, id).title !== "" && !byId(drawn, id).why), JSON.stringify(drawn.filter((t) => t.dim).map((t) => t.id)));
   check(D, "Combine still needs a second part; Pin and Route still need a saved map", byId(drawn, "combine").why === "Combine needs at least two parts." && !!byId(drawn, "pin-tool").why && !!byId(drawn, "route-tool").why, JSON.stringify(drawn.filter((t) => t.dim).map((t) => t.id)));
   check(D, "an available tool's tooltip is its own words again (no reason in it)", /Draw a shape to cut away/.test(byId(drawn, "cut-hole").title), byId(drawn, "cut-hole").title.slice(0, 60));
+  // The normal flow (the saved fixture's parts are locked, so it is checked on this new, unlocked part): choose Select in the palette, click the part, press an arrow. The click puts the focus on the map, so the key reaches the editor.
+  await page.click(sel("select"));
+  await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5);
+  await settle(page, 200);
+  const still = await parts(page);
+  check(D, "after the palette, a click on a part moves the focus to the map", await page.evaluate(() => document.activeElement?.matches("canvas.ed-canvas") === true), await activeId(page));
+  await page.keyboard.press("ArrowRight");
+  await settle(page, 100);
+  check(D, "…and an arrow key then nudges the part", (await parts(page)) !== still, "unchanged");
   await page.click(sel("cut-hole"));
   await settle(page, 150);
   check(D, "an available tool works: Cut arms the drawing tool and its hint names it", /Cut/.test(await hintWords(page)) && !(await hintNote(page)), await hintWords(page));
@@ -286,16 +295,6 @@ await step(K, "one Tab stop, arrow keys, Home and End, and the tool keys", async
   list = await tools(page);
   check(K, "the Tab stop follows the focus: one tool, the focused one", list.filter((t) => t.tab === 0).length === 1 && byId(list, "select").tab === 0, JSON.stringify(list.filter((t) => t.tab === 0).map((t) => t.id)));
   check(K, "the arrow keys didn't move the selected part", (await parts(page)) === before);
-  // The normal flow: choose Select in the palette, click a part, press an arrow. The click puts the focus on the map, so the key reaches the editor.
-  await page.click(sel("select"));
-  await page.mouse.click(x, y);
-  await settle(page, 200);
-  const still = await parts(page);
-  const onCanvas = await page.evaluate(() => document.activeElement?.matches("canvas.ed-canvas") === true);
-  await page.keyboard.press("ArrowRight");
-  await settle(page, 100);
-  check(K, "after the palette, a click on a part moves the focus to the map", onCanvas, await activeId(page));
-  check(K, "…and an arrow key then nudges the part", (await parts(page)) !== still, "unchanged");
   // Dimmed tools are reachable and say why on Enter.
   await page.locator("dialog.editor canvas.ed-canvas").focus();
   await page.keyboard.press("Escape");
