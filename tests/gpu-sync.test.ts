@@ -95,6 +95,19 @@ describe("uploadChecked", () => {
     expect(await uploadChecked(f.gl, f.upload, { later })).toBe(true);
   });
 
+  it("reports out of GPU memory even when another error is queued ahead of it", async () => {
+    const f = fakeGl({ uploadError: 0x0502 });
+    const orig = f.gl.getError;
+    let afterUpload = false;
+    let reads = 0;
+    f.gl.getError = () => {
+      if (!afterUpload) return orig();
+      reads++;
+      return reads === 1 ? 0x0502 : reads === 2 ? C.OUT_OF_MEMORY : C.NO_ERROR;
+    };
+    expect(await uploadChecked(f.gl, () => { f.upload(); afterUpload = true; }, { later })).toBe(false);
+  });
+
   it("counts a lost context as fine (the texture uploads again once it is restored)", async () => {
     const f = fakeGl({ uploadError: C.OUT_OF_MEMORY });
     const p = uploadChecked(f.gl, () => (f.upload(), f.lose()), { later });
