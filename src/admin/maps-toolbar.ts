@@ -70,6 +70,9 @@ export function initToolbar(onChange: () => void): void {
   list.setAttribute("aria-pressed", String(view === "list"));
   grid.setAttribute("aria-pressed", String(view === "grid"));
   $(".r-search").prepend(icon("search"));
+  const search = $<HTMLInputElement>("#r-search");
+  search.title = "Search maps (press / to come here)";
+  search.setAttribute("aria-keyshortcuts", "/");
 
   const btn = $<HTMLButtonElement>("#r-filter");
   const pop = $("#r-filter-pop");
@@ -138,7 +141,8 @@ export function renderNewMap(slots: [slug: string, title: string][], why: string
     b.className = "r-new";
     b.replaceChildren(icon("plus"), h("span", { className: "r-new-l", textContent: "New map" }));
     b.disabled = !!why;
-    b.title = why || (slots.length > 1 ? "Pick the slot the new map goes on" : "Draw a new map");
+    b.title = why || (slots.length > 1 ? "Pick the slot the new map goes on (N)" : "Draw a new map (N)");
+    b.setAttribute("aria-keyshortcuts", "N");
     b.dataset.action = "new-map";
   };
   if (slots.length <= 1) {

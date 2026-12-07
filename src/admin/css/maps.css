@@ -299,3 +299,16 @@ body.bulk-on { padding-bottom: 96px; }
 @media (max-width: 560px) { .bulk-bar { flex-flow: row wrap; } .bulk-count { order: 1; flex: 1 1 auto; } .bulk-actions { flex: 1 1 100%; } }
 .rcount-pill { padding: 0 8px; border-radius: 10px; font-size: 12px; font-weight: 500; line-height: 20px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-variant-numeric: tabular-nums; }
 .rcount-pill:empty { display: none; }
+
+/* ── Keys (maps-keys.ts): the focus ring on a row, folder or tile, and the Keyboard shortcuts dialog ── */
+.rrow-pick, .rfolder-pick, .r-tile-pick { scroll-margin-block: 56px; }
+button.r-tile-pick:focus-visible { outline-offset: -2px; }
+dialog.keys-dlg { width: min(560px, calc(100vw - 32px)); }
+dialog.keys-dlg .dlg-body { max-height: min(70vh, 560px); overflow: auto; gap: 16px; }
+.keys-group { display: grid; gap: 8px; min-width: 0; }
+.keys-group h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
+.keys-list { display: grid; grid-template-columns: minmax(auto, 9.5em) minmax(0, 1fr); gap: 8px 12px; align-items: baseline; margin: 0; }
+.keys-list dt { display: flex; flex-wrap: wrap; gap: 4px; }
+.keys-list dd { margin: 0; overflow-wrap: anywhere; font-size: 14px; }
+.keys-dlg kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; text-align: center; font: 12px ui-monospace, monospace; border: 1px solid var(--md-sys-color-outline-variant); border-bottom-width: 2px; border-radius: 6px; background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface); }
+@media (max-width: 560px) { .keys-list { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } .keys-list dd { margin-bottom: 8px; } }
