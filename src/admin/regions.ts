@@ -294,7 +294,7 @@ function card(e: RegionEntry): HTMLElement {
         "dl",
         { className: "r-facts" },
         ...fact("Folder", categorySelect(e) ?? h("span", { className: "muted", textContent: "No folders yet" })),
-        ...fact("Shows", countsText(e)),
+        ...fact("Shows", showsText(e)),
         ...fact("Slot", slotName, !slot ? h("span", { className: "badge error", textContent: "slot missing" }) : null, differs ? h("span", { className: "badge warn", textContent: "drawn on a different base map", title: `Drawn on base map "${p.map}"; the slot now shows "${slot!.map}".` }) : null),
         ...fact("Id", h("code", { className: "r-id", textContent: e.id })),
         ...fact("Created", h("span", { className: "rcreator", textContent: creatorName(e), title: "Created by" }), p.created ? ` · ${fmtDate(p.created)}` : ""),
@@ -620,6 +620,15 @@ const countsText = (e: RegionEntry): string => {
   const k = pinsOf(e.id).length;
   const r = routesOf(e.id).length;
   return [n ? plural(n, "part") : "", k ? plural(k, "pin") : "", r ? plural(r, "route") : ""].filter(Boolean).join(" · ") || "no parts or pins";
+};
+
+/** The pane's Shows fact: parts, pins and routes, always all three ("no parts · 2 pins · no routes"), as the mockup words it. */
+const showsText = (e: RegionEntry): string => {
+  if (!e.feature) return "can't be read";
+  const n = polygonsOf(e.feature.geometry).length;
+  const k = pinsOf(e.id).length;
+  const r = routesOf(e.id).length;
+  return [n ? plural(n, "part") : "no parts", k ? plural(k, "pin") : "no pins", r ? plural(r, "route") : "no routes"].join(" · ");
 };
 
 /** The map's outline (or pins) in its own colour. */
