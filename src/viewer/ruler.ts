@@ -244,6 +244,8 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
   const down = new Map<number, { x: number; y: number; t: number }>();
   let multi = false;
   host.canvas.addEventListener("pointerdown", (e) => {
+    // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
+    if (e.button !== 0) return;
     if (down.size) multi = true;
     down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   });
