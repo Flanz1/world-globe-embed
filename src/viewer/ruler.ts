@@ -265,6 +265,7 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
   };
   host.canvas.addEventListener("pointerup", (e) => release(e, true));
   host.canvas.addEventListener("pointercancel", (e) => release(e, false));
+  host.canvas.addEventListener("lostpointercapture", (e) => release(e, false)); // after pointerup it finds nothing left
 
   // Admin preview: the radius field above the iframe updates the ruler live.
   window.addEventListener("message", (e: MessageEvent) => {
