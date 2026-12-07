@@ -9,7 +9,7 @@
  * is never finer than the screen shows it.
  */
 import { decodeCoast, type CoastData } from "../../shared/coast.ts";
-import { simplifyRing, type Position } from "../../shared/geo.ts";
+import { douglasPeuckerIndices, simplifyRing, type Position } from "../../shared/geo.ts";
 import { snapRing, type SnapRing } from "./snap.ts";
 
 /** Coast data for a map, or null when it has none or it can't be loaded (the editor just goes without). */
@@ -38,7 +38,7 @@ export class Coast {
   constructor(data: CoastData, ky: number) {
     this.data = data;
     this.ky = ky;
-    this.full = data.lines.map((l, c) => snapRing(toPositions(l.pts), { kind: "coast", c }));
+    this.full = data.lines.map((l, c) => snapRing(toPositions(l.pts), { kind: "coast", c }, !l.closed));
   }
 
   /** Every coast line at full detail. */
@@ -58,8 +58,9 @@ export class Coast {
         const [w, s, e, n] = r.box;
         if (e - w < t && (n - s) * this.ky < t) continue;
         const scaled = r.pts.map(([x, y]) => [x, y * this.ky] as Position);
-        const pts = simplifyRing(scaled, t).map(([x, y]) => [x, y / this.ky] as Position);
-        rings.push(snapRing(pts, r.src));
+        // An open line keeps both its ends (simplifyRing would treat it as a ring and could drop the last one).
+        const pts = r.open ? douglasPeuckerIndices(scaled, t).map((i) => r.pts[i]) : simplifyRing(scaled, t).map(([x, y]) => [x, y / this.ky] as Position);
+        rings.push(snapRing(pts, r.src, r.open));
       }
       this.levels.set(level, rings);
     }

@@ -224,6 +224,28 @@ describe("what the flat view shows", () => {
     expect(lines[0].pts[0][0]).toBeCloseTo(-180);
     expect(lines[0].pts[lines[0].pts.length - 1][0]).toBeCloseTo(180);
   });
+  it("runs the top and bottom lines all the way round when the view spans every longitude", () => {
+    const lines = flatFootprint(flat(0, 30, 2.5, 900, 300), NO_FRAME);
+    for (const l of lines) {
+      const lons = l.pts.map((p) => p[0]);
+      // Not a dot at the date line: points all the way round, none more than a few degrees apart.
+      expect(Math.min(...lons)).toBeCloseTo(-180);
+      expect(Math.max(...lons)).toBeCloseTo(180);
+      for (let i = 1; i < lons.length; i++) expect(lons[i] - lons[i - 1]).toBeGreaterThan(0);
+      for (let i = 1; i < lons.length; i++) expect(lons[i] - lons[i - 1]).toBeLessThanOrEqual(3 + 1e-9);
+    }
+  });
+  it("outlines the side of the globe it shows when it is more than half the world wide", () => {
+    // 200° × 62.5° around (0, 0): its top edge goes from -100 to 100 by way of 0, not round the back by way of 180.
+    const line = flatFootprint(flat(0, 0, 4), NO_FRAME)[0];
+    const top = line.pts.filter((p) => p[1] > 31);
+    expect(top.some((p) => Math.abs(p[0]) < 3)).toBe(true);
+    expect(top.every((p) => Math.abs(p[0]) <= 100 + 1e-9)).toBe(true);
+  });
+  it("still densifies the short way round by default", () => {
+    expect(densify([[170, 0], [-170, 0]], 5).every((p) => p[0] >= 170 || p[0] <= -170)).toBe(true);
+    expect(densify([[170, 0], [190, 0]], 5, false).map((p) => p[0])).toEqual([170, 175, 180, 185, 190]);
+  });
   it("sees the whole world only when it spans every longitude and latitude", () => {
     const min = 800 / 360; // flatMinK for a 2:1 map in an 800×400 stage
     expect(wholeWorldVisible(flat(0, 0, min, 800, 400))).toBe(true);

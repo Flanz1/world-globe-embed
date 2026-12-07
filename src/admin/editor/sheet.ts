@@ -250,11 +250,12 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   });
 
   // Drag the handle (or the strip around it); a tap steps up one height, then back to peek.
-  let drag: { y: number; h0: number; moved: boolean } | null = null;
+  // `onHandle`: the press began on the handle (pointerup's target is sheetHead itself, which holds the capture).
+  let drag: { y: number; h0: number; moved: boolean; onHandle: boolean } | null = null;
   const sheetHead = el.firstElementChild as HTMLElement;
   sheetHead.addEventListener("pointerdown", (e) => {
     if (!mq.matches || (e.target as HTMLElement).closest(".ed-tab, .ed-palette, .ed-ib")) return;
-    drag = { y: e.clientY, h0: el.getBoundingClientRect().height, moved: false };
+    drag = { y: e.clientY, h0: el.getBoundingClientRect().height, moved: false, onHandle: !!(e.target as HTMLElement).closest(".ed-handle") };
     sheetHead.setPointerCapture(e.pointerId);
   });
   sheetHead.addEventListener("pointermove", (e) => {
@@ -271,7 +272,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     drag = null;
     if (sheetHead.hasPointerCapture(e.pointerId)) sheetHead.releasePointerCapture(e.pointerId);
     if (d.moved) setSnap(nearestSnap(el.getBoundingClientRect().height, total()));
-    else if ((e.target as HTMLElement).closest(".ed-handle")) setSnap(SNAPS[(SNAPS.indexOf(snap) + 1) % SNAPS.length]);
+    else if (d.onHandle && e.type === "pointerup") setSnap(SNAPS[(SNAPS.indexOf(snap) + 1) % SNAPS.length]);
   };
   sheetHead.addEventListener("pointerup", end);
   sheetHead.addEventListener("pointercancel", end);

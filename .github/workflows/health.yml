@@ -34,16 +34,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The script writes the job summary itself; --fail makes its exit code say whether a "problem" was found.
+      # The script writes the job summary itself; --fail makes it exit 3 when a "problem" was found (content that
+      # fails to load also exits 3, with its errors in the report). Any other non-zero code is the script crashing:
+      # that fails the job (and so the PR check) and never reaches the issue as a "report".
       - name: Check content
         id: health
         run: |
           set +e
-          npx tsx scripts/content-health.ts --fail > "$RUNNER_TEMP/health.md" 2>&1 # content that fails to load also exits 1, with its errors in the report
+          npx tsx scripts/content-health.ts --fail > "$RUNNER_TEMP/health.md" 2>&1
           code=$?
           set -e
-          if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then cat "$RUNNER_TEMP/health.md"; exit "$code"; fi
-          echo "problems=$([ "$code" -eq 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then cat "$RUNNER_TEMP/health.md"; echo "::error::content-health crashed (exit $code)"; exit "$code"; fi
+          echo "problems=$([ "$code" -eq 3 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "report=$(head -c 60000 "$RUNNER_TEMP/health.md" | base64 -w0)" >> "$GITHUB_OUTPUT"
 
   # A separate job without npm, so third-party packages never run next to a token that can write issues.

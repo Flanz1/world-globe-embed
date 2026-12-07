@@ -876,7 +876,9 @@ export class History {
     this.version++;
   }
 
+  /** Refused mid-drag (false): the drag's commit would otherwise land on top from its stale start. */
   undo(): boolean {
+    if (this.dragStart) return false;
     const c = this.undos.pop();
     if (!c) return false;
     this.redos.push(c);
@@ -885,6 +887,7 @@ export class History {
     return true;
   }
   redo(): boolean {
+    if (this.dragStart) return false;
     const c = this.redos.pop();
     if (!c) return false;
     this.undos.push(c);

@@ -93,10 +93,23 @@ export class PresenceRoom {
     return out;
   }
 
+  /** Sends the list to every open socket, and closes (instead of telling) those whose session has expired since the last sweep. */
   private broadcast(gone?: Sock): void {
+    const now = this.now();
     const msg = JSON.stringify({ editing: this.list(gone) });
     for (const ws of this.state.getWebSockets()) {
       if (ws === gone) continue;
+      const a = this.att(ws);
+      if (this.expired(a, now)) {
+        // list() already leaves it out; clearing its regions keeps the close handler from broadcasting again.
+        try {
+          if (a!.regions.length) ws.serializeAttachment({ ...a, regions: [] });
+          ws.close(4001, "Session expired.");
+        } catch {
+          /* already gone */
+        }
+        continue;
+      }
       try {
         ws.send(msg);
       } catch {
