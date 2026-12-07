@@ -225,6 +225,11 @@ export interface RegionData {
   /** With members: every region but the last is cut to the last one's outline (a region shown over its underlays). */
   clip?: boolean;
   /**
+   * With members and no `clip`: the earlier members are still the last one's layers, shown whole (underClip: false).
+   * Plain stacked regions (?regions=a,b) have neither: each is a map of its own.
+   */
+  layered?: boolean;
+  /**
    * On a member of a stack (?regions=a,b,c): this member is an underlay of the stacked member with this id, drawn
    * just below it and cut to its outline unless underClipped is false.
    */
@@ -362,9 +367,10 @@ export function parseRegionIds(v: string | null): string[] {
 /**
  * Several regions of one slot as one RegionData for the viewers: later regions are drawn over earlier
  * ones, each as its own map (they never mark each other as contested, see region-paint.ts). One region
- * comes back as it is.
+ * comes back as it is. `clip`: the earlier ones are the last one's layers, cut to its outline; `layered`:
+ * they are its layers, shown whole (underClip: false).
  */
-export function mergeRegions(list: readonly RegionData[], clip = false): RegionData {
+export function mergeRegions(list: readonly RegionData[], clip = false, layered = false): RegionData {
   if (list.length === 1) return list[0];
   const first = list[0];
   return {
@@ -382,7 +388,7 @@ export function mergeRegions(list: readonly RegionData[], clip = false): RegionD
     // A region over its underlays is framed by itself; plain stacked regions by all of them.
     geometry: clip ? list[list.length - 1].geometry : { type: "MultiPolygon", coordinates: list.flatMap((r) => polygonsOf(r.geometry)) },
     members: [...list],
-    ...(clip ? { clip: true } : {}),
+    ...(clip ? { clip: true } : layered ? { layered: true } : {}),
   };
 }
 

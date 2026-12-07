@@ -188,7 +188,7 @@ if (regionId !== null) {
           previewLayers.rev = (previewLayers.rev ?? 0) + 1;
           previewLayers.hidden = Array.isArray(u.hidden) ? u.hidden.filter((x: unknown): x is string => typeof x === "string") : [];
         }
-        const r = under.regions.length ? mergeRegions([...under.regions, own], under.clip) : own;
+        const r = under.regions.length ? mergeRegions([...under.regions, own], under.clip, true) : own;
         const f = e.data.focus;
         const focus = typeof f === "number" && Number.isInteger(f) && f >= 0 && f < 1000 ? f : -1;
         const centre = e.data.centre === true;
@@ -241,7 +241,7 @@ if (regionId !== null) {
           return us.length
             ? Promise.all([...us.map((u) => load(u.id, underFill(u.fill))), load(id, undefined)]).then((all) => {
                 if (all[all.length - 1] === null) return null;
-                return mergeRegions(all.filter((r): r is RegionData => !!r), inIndex(id)?.uc !== false);
+                return mergeRegions(all.filter((r): r is RegionData => !!r), inIndex(id)?.uc !== false, true);
               })
             : load(id, undefined);
         };
@@ -277,7 +277,7 @@ if (regionId !== null) {
               const found = all.filter((r): r is RegionData => !!r);
               // The region itself must be there; without it the underlays alone aren't what was asked for.
               if (under.length && all[all.length - 1] === null) return null;
-              return found.length ? mergeRegions(found, under.length > 0 && entry?.uc !== false) : null;
+              return found.length ? mergeRegions(found, under.length > 0 && entry?.uc !== false, under.length > 0) : null;
             })
           : load(ids[0], fillOf(ids[0]));
     }
