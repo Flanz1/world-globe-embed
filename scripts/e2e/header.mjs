@@ -137,7 +137,7 @@ try {
   };
   check("no hash opens the Maps tab", (await go("")) === "tab-regions" && (await d.getAttribute("#tab-btn-regions", "aria-selected")) === "true");
   check("#regions/<id> and #regions/<id>/edit show the Maps tab", (await go("#regions/provinces")) === "tab-regions" && (await go("#regions/provinces/edit")) === "tab-regions");
-  check("#maps/slot/<slug> shows the Base maps tab", (await go("#maps/slot/inara")) === "tab-maps");
+  check("#maps/slot/<slug> shows the Base maps tab with that slot's settings", (await go("#maps/slot/inara")) === "tab-maps" && (await d.waitForSelector("#slot-page:not([hidden]) .sp-body:not([hidden])", { timeout: 15000 }).then(() => true, () => false)) && /^Slot settings: /.test(await d.innerText("#pv-title")));
   check("#pins (where the Pins tab was) shows the Maps tab", (await go("#pins")) === "tab-regions");
   await go("#regions");
   await d.click("#tab-btn-health");
