@@ -131,6 +131,15 @@ describe("the editor's address", async () => {
     expect(entries.length).toBe(n + 1);
   });
 
+  it("a map with no file of its own goes back to the Maps address it came from", async () => {
+    go("#regions/linked-one");
+    const a = enterEditor(NO_FILE.together, () => {});
+    expect(location.hash).toBe("#regions/_together/edit");
+    a.closed("#regions");
+    await Promise.resolve();
+    expect(location.hash).toBe("#regions/linked-one");
+  });
+
   it("a new map gets its real address when it is first saved", () => {
     go("#regions");
     const a = enterEditor(NO_FILE.new, () => {});
