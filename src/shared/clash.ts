@@ -5,7 +5,7 @@
  * A polygon inside the other's hole doesn't clash with it, and touching along a shared edge or at a
  * vertex doesn't either. Longitudes are compared modulo 360, so parts across the antimeridian work.
  */
-import { openRing, pointSegmentDistance, unwrapRing, type Position, type Ring } from "./geo.ts";
+import { holeShift, openRing, pointSegmentDistance, unwrapRing, type Position, type Ring } from "./geo.ts";
 
 /** Distances below this (degrees) count as "on the border". Stored coordinates have 4 decimals. */
 const ON_EDGE = 1e-7;
@@ -31,7 +31,6 @@ export interface Prepared {
 /** Prepares one polygon (outer ring then holes; open or closed, wrapped or unwrapped). */
 export function prepare(poly: readonly Ring[]): Prepared {
   const un = poly.map((r) => openRing(unwrapRing(r)));
-  const lon0 = un[0]?.[0]?.[0] ?? 0;
   let x0 = Infinity;
   let x1 = -Infinity;
   for (const [x] of un[0] ?? []) {
@@ -41,7 +40,7 @@ export function prepare(poly: readonly Ring[]): Prepared {
   // Holes into the outer ring's copy, and the whole polygon shifted so its west edge is in [-180, 180).
   const k0 = Number.isFinite(x0) ? Math.floor((x0 + 180) / 360) * 360 : 0;
   const rings = un.map((r, i) => {
-    const k = (i === 0 || !r.length ? 0 : Math.round((lon0 - r[0][0]) / 360) * 360) - k0;
+    const k = (i === 0 || !r.length ? 0 : holeShift(un[0], r[0][0])) - k0;
     return k ? r.map(([x, y]) => [x + k, y] as Position) : r;
   });
   if (Number.isFinite(x0)) {
