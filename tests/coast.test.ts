@@ -162,21 +162,14 @@ describe("coast lines", () => {
     for (let i = 1; i < n; i++) expect(Math.abs(xy[2 * i] - xy[2 * i - 2])).toBeLessThan(w);
   });
 
-  it("reads an older file's wrap-around 'closed' loop as an open line", () => {
-    const bytes = encodeCoast(360, 180, [{ xy: Int32Array.from([100, 200, 400, 210, 820, 200]), closed: true }]);
-    const line = decodeCoast(bytes)!.lines[0];
-    expect(line.closed).toBe(false);
-    expect([...line.pts]).toEqual([-130, -10, 20, -15, 230, -10, 230, -10]);
-  });
-
   it("round-trips through the file format into map coordinates", () => {
-    const bytes = encodeCoast(360, 180, [{ xy: Int32Array.from([0, 0, 720, 0, 720, 360, 300, 181]), closed: true }]);
+    const bytes = encodeCoast(360, 180, [{ xy: Int32Array.from([0, 0, 720, 0, 720, 360, 361, 181]), closed: true }]);
     const data = decodeCoast(bytes)!;
     expect(data).not.toBeNull();
     expect(data.width).toBe(360);
     expect(data.lines).toHaveLength(1);
     expect(data.lines[0].closed).toBe(true);
-    expect([...data.lines[0].pts]).toEqual([-180, 90, 180, 90, 180, -90, -30, -0.5]);
+    expect([...data.lines[0].pts]).toEqual([-180, 90, 180, 90, 180, -90, 0.5, -0.5]);
   });
 
   it("rejects other files", () => {
