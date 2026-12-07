@@ -198,9 +198,14 @@ function flood(st: Uint8Array, w: number, h: number, seed: number, bit: number, 
 export function looksLikeLettering(rgb: Uint8Array, ch: number, w: number, pixels: Int32Array, count: number, seaLike: (i: number) => boolean): boolean {
   const f = letteringFeatures(rgb, ch, w, pixels, count, seaLike);
   if (!f) return false;
-  const votes = +(f.trans < 0.9) + +(f.white > 0.38) + +(f.roughness >= 0 && f.roughness < 0.75) + +(f.cv >= 0 && f.cv < 0.6);
+  const crisp = f.trans < 0.9;
+  const votes = +crisp + +(f.white > 0.38) + +(f.roughness >= 0 && f.roughness < 0.75) + +(f.cv >= 0 && f.cv < 0.6);
   // Drifting ice only shows up towards the poles; away from them one sign of lettering is enough.
-  return votes >= (Math.abs(f.lat) < 45 ? 1 : 2);
+  if (Math.abs(f.lat) < 45) return votes >= 1;
+  // Towards the poles the edge decides: lettering is always crisp (0.6–0.9 here), floes always soft
+  // (1 and up). A plain, solid floe looks flat and evenly thick too, so without that it went for a
+  // letter and was wiped into the sea.
+  return crisp && votes >= 2;
 }
 
 export interface LetteringFeatures {
@@ -807,7 +812,17 @@ export function traceCoast(land: Uint8Array, w: number, h: number, simplify = 0.
       px = x;
       e = next.get(e);
     }
-    const closed = e === start;
+    let closed = e === start;
+    // A loop that runs once around the globe (a polar ice edge, a band of land right round the map)
+    // comes back to its start a whole map width east or west of it. Closing it would draw a line
+    // straight back across the map: it is an open line instead, ending at its start one turn on.
+    if (closed && xs.length >= 4) {
+      const endX = xs[0] + 2 * w * Math.round((xs[xs.length - 2] - xs[0]) / (2 * w));
+      if (endX !== xs[0]) {
+        closed = false;
+        xs.push(endX, xs[1]);
+      }
+    }
     lines.push({ xy: simplifyLine(xs, closed, 2 * simplify, 2 * w), closed });
   };
   for (const e of next.keys()) if (!hasIn.has(e)) walk(e);
