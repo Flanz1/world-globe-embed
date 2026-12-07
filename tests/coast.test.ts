@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildLandMask, findSeaColour, traceCoast } from "../scripts/lib/coast-mask.ts";
 import { buildCoast } from "../scripts/lib/coast-build.ts";
 import { decodeCoast, encodeCoast } from "../src/shared/coast.ts";
-import { thinTrace } from "../src/admin/editor/coast.ts";
+import { Coast, thinTrace } from "../src/admin/editor/coast.ts";
 
 const W = 2048;
 const H = 1024;
@@ -146,5 +146,22 @@ describe("thinTrace", () => {
     for (let i = 0; i <= 10; i++) pts.push([i, 0]);
     for (let i = 1; i <= 10; i++) pts.push([10, i]);
     expect(thinTrace(pts, 0.1, 1)).toEqual([0, 10, 20]);
+  });
+});
+
+describe("Coast snap rings", () => {
+  // An open coast line (it runs off the map's edge, say): a zigzag from (0, 0) to (20, 0.5).
+  const zig = Float64Array.from(Array.from({ length: 41 }, (_, i) => [i * 0.5, i % 2 ? 0.5 : 0]).flat());
+  const coast = new Coast({ width: 2048, height: 1024, lines: [{ pts: zig, closed: false }, { pts: Float64Array.from([0, 10, 5, 10, 5, 15]), closed: true }] }, 1);
+
+  it("keeps whether each line is open", () => {
+    expect(coast.rings().map((r) => r.open)).toEqual([true, false]);
+    expect(coast.ringsAt(0.02).map((r) => r.open)).toEqual([true, false]);
+  });
+
+  it("keeps both ends of an open line when simplifying it", () => {
+    const line = coast.ringsAt(1).find((r) => r.src.kind === "coast" && r.src.c === 0)!;
+    expect(line.pts[0]).toEqual([0, 0]);
+    expect(line.pts[line.pts.length - 1]).toEqual([20, 0]);
   });
 });
