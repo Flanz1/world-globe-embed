@@ -404,6 +404,10 @@ async function signIn(token: string): Promise<void> {
       $("#signin").hidden = true;
       $("#waiting").hidden = false;
       $("#waiting-who").textContent = e.login;
+      // Who to ask: the owner of the repository the site is built from.
+      const owner = __REPO__.split("/")[0];
+      $<HTMLAnchorElement>("#waiting-owner").textContent = owner;
+      $<HTMLAnchorElement>("#waiting-owner").href = `https://github.com/${encodeURIComponent(owner)}`;
       return;
     }
     if (e instanceof GitHubError && e.status === 401) store.clear();

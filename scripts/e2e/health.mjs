@@ -1,14 +1,15 @@
 // e2e-suite: roots=ADMIN,WORKER,src/shared/health.ts weight=1
 /**
  * Browser checks for the Health tab: a region drawn on a map its slot no longer shows is listed under
- * "Drawn on a different map" (open, with a count on the tab), its id opens the region, nothing scrolls sideways
- * at 375 px, and once the problem is gone the tab says all clear. E2E_SHOTS=1 also saves screenshots
+ * "Drawn on a different base map" (open, with a count on the tab), the row names the map and its one button,
+ * Fix in editor, opens it; a group of ten or more starts folded; the checks that passed are one folded line with
+ * ticks; nothing scrolls sideways at 375 px, and once the problem is gone the tab says all clear. E2E_SHOTS=1 also saves screenshots
  * (375/768/1440, light and dark, problems and all clear) to .e2e/health.
  *
  *   npm run e2e -- health
  */
 import { mkdir } from "node:fs/promises";
-import { writeFileSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { makeFixture } from "./fixture.mjs";
@@ -67,12 +68,16 @@ await step(T, "a problem is listed, grouped and openable", async () => {
   check(T, "the summary counts the problem with a glyph and text", /✕ 1 problem/.test(summary), summary);
   check(T, "the tab button shows the count, named \"Health, …\"", (await page.getAttribute("#tab-btn-health", "aria-label"))?.startsWith("Health, 1 problem"), await page.getAttribute("#tab-btn-health", "aria-label"));
   const group = page.locator('details[data-check="older-map"]');
-  check(T, "the \"Drawn on a different map\" group is open and names the map", (await group.getAttribute("open")) !== null && (await group.textContent()).includes("old-map-region") && (await group.textContent()).includes("retired-map"));
-  check(T, "checks with nothing found are named in one closing line", (await page.textContent("#tab-health")).includes("Also checked:"));
+  check(T, "the \"Drawn on a different base map\" group is open and names the map", (await group.getAttribute("open")) !== null && (await group.textContent()).includes("Old Province") && (await group.textContent()).includes("retired-map"));
+  const passed = page.locator("details.hl-checked");
+  check(T, "checks with nothing found are one folded line, each with a tick", (await passed.count()) === 1 && (await passed.getAttribute("open")) === null && (await passed.locator("li .hl-tick").count()) >= 5 && /Also checked/.test(await passed.locator("summary").textContent()), await passed.textContent());
+  const row = group.locator(".hl-row");
+  check(T, "the row names the map by its name and has one button, Fix in editor", (await row.locator("button").count()) === 1 && (await row.locator("button").textContent()) === "Fix in editor" && (await row.locator(".hl-maps").textContent()) === "Old Province", await row.textContent());
+  check(T, "the card head has the count pill and Check again", (await page.locator("#tab-health .card-head .rcount-pill").textContent()) === "1" && (await page.locator("#tab-health .card-head button").textContent()) === "Check again");
   await shot(page, "1440-light-problems");
-  await page.click('details[data-check="older-map"] button.link');
+  await row.locator("button").click();
   await waitFor(page, () => page.locator("#editor, .editor, dialog[open]").count().then((n) => n > 0), 10000);
-  check(T, "the id opens the map", (await page.locator("dialog[open], .editor").count()) > 0);
+  check(T, "Fix in editor opens the map", (await page.locator("dialog[open], .editor").count()) > 0);
   check(T, "no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
   for (const [width, scheme] of [[375, "light"], [768, "light"], [768, "dark"], [1440, "dark"], [375, "dark"]]) {
@@ -85,6 +90,25 @@ await step(T, "a problem is listed, grouped and openable", async () => {
     }
     await shot(c.page, `${width}-${scheme}-problems`);
     await c.ctx.close();
+  }
+});
+
+await step(T, "a group of ten or more starts folded, a smaller one open", async () => {
+  const base = JSON.parse(readFileSync(path.join(dir, "content/regions/old-map-region.json"), "utf8"));
+  const extra = Array.from({ length: 9 }, (_, i) => `old-map-${i + 2}`);
+  for (const id of extra) writeFileSync(path.join(dir, "content/regions", `${id}.json`), JSON.stringify({ ...base, id, properties: { ...base.properties, name: `Old Province ${id.slice(8)}` } }, null, 2) + "\n");
+  try {
+    const many = new MockGitHub({ root: dir, branches: ["main"] });
+    const { ctx, page } = await open("Flanz1", { mockOf: many });
+    await page.goto(ADMIN + "#health");
+    await loaded(page);
+    const group = page.locator('details[data-check="older-map"]');
+    check(T, "ten problems in one group: folded", (await group.locator(".hl-row").count()) === 10 && (await group.getAttribute("open")) === null, String(await group.locator(".hl-row").count()));
+    await group.locator("summary").click();
+    check(T, "and it opens on a click", (await group.getAttribute("open")) !== null && (await group.locator(".hl-row button").first().isVisible()));
+    await ctx.close();
+  } finally {
+    for (const id of extra) rmSync(path.join(dir, "content/regions", `${id}.json`));
   }
 });
 
