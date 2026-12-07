@@ -433,7 +433,7 @@ export function setupInset(host: InsetHost): Inset | null {
       setShape(r);
       regionPending = false;
       interactive();
-      // Another era (the year slider) or a live update from the admin page: outline that instead.
+      // Another map of the group (the timeline scrubber) or a live update from the admin page: outline that instead.
       R.subscribe?.((next) => {
         if (gone) return;
         setShape(next);

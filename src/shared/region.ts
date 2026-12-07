@@ -165,7 +165,7 @@ export interface RegionProperties {
   from?: number;
   /** The first year it no longer exists (exclusive). Missing: it never ends. */
   to?: number;
-  /** On a later era of a region: the id of the group's first region (the base, which has no eraOf). See shared/eras.ts. */
+  /** On an era of a region (other than its first): the id of the group's first region (the base, which has no eraOf). See shared/eras.ts. */
   eraOf?: string;
   updated?: string;
   /** When the region was first saved. */
@@ -618,7 +618,7 @@ export function parseRegionData(v: unknown): RegionData | null {
     // Malformed province borders are dropped (the region still loads).
     ...(provinceBorders !== undefined && parseProvinceBorders(provinceBorders)?.length ? { provinceBorders: parseProvinceBorders(provinceBorders)! } : {}),
     ...(nationalBorders === true ? { nationalBorders: true } : {}),
-    // Dates that aren't whole years in range are dropped (the region then always shows).
+    // Dates that aren't dates (shared/timeline.ts isYear) are dropped (the region then always shows).
     ...(isYear(from) ? { from } : {}),
     ...(isYear(to) ? { to } : {}),
   };

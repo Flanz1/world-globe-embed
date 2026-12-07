@@ -156,8 +156,8 @@ import { Coast, loadCoast, thinTrace, wrapsRound } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
 import { borderLoop, carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { askNewEra, eraPanel } from "./era.ts";
-import { splitEra } from "../../shared/eras.ts";
-import { isYear } from "../../shared/timeline.ts";
+import { eraGroup, eraCopy, type Era } from "../../shared/eras.ts";
+import { dateText, formatDate, isYear, type Dated } from "../../shared/timeline.ts";
 import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
 import { createSpotBar, drawSpotRing } from "./spot-ui.ts";
 
@@ -733,9 +733,10 @@ export function openEditor(o: EditorOptions): void {
       switchRow("National borders", borderIn, { help: "Dark line where colours meet" }),
     ),
   );
-  // Dates and eras (./era.ts): the years the region exists, and "New era from year…".
+  // Dates (./era.ts): when the region exists, and "Add this map at another date…".
   const eraUi = eraPanel(hist.state.props, {
     id: () => id,
+    calendar: slot.timeline,
     onDates: (d) => {
       hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, from: d.from, to: d.to } }, "prop:dates");
       changed("panel");
@@ -984,6 +985,7 @@ export function openEditor(o: EditorOptions): void {
     canvas,
     pins: pinsLayer,
     slot: slotName,
+    calendar: slot.timeline,
     mapId: map?.id ?? "",
     // New pins belong to the open map (editing several: the region new parts go to), once it has been saved.
     home: () =>
@@ -1053,6 +1055,7 @@ export function openEditor(o: EditorOptions): void {
   const routeTool = createRouteTool({
     canvas,
     slot: slotName,
+    calendar: slot.timeline,
     mapId: map?.id ?? "",
     frame,
     radius: validRadius(slot.radius) ? slot.radius! : 0,
@@ -5106,9 +5109,12 @@ export function openEditor(o: EditorOptions): void {
   }
 
   /**
-   * New era from year…: this region (with any unsaved edits) ends in the year asked for, and a copy of it starts then as
-   * a new region of the same era group (shared/eras.ts). Both files are written in one commit; the editor stays on this one.
+   * Add this map at another date…: a copy of this region (with any unsaved edits) is tied to the date asked for, anywhere
+   * on the timeline, as a new region of the same group (shared/eras.ts eraCopy). Each map shows until the next one starts,
+   * so only this region (its unsaved edits) and the copy are written, in one commit; the editor stays here.
    */
+  /** Maps written by newEra since the editor opened (`o.neighbours` doesn't have them), by id. */
+  const erasMade = new Map<string, RegionFeature["properties"]>();
   async function newEra(): Promise<void> {
     if (saving || isNew || live || link || propose || review) return;
     if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave())) return;
@@ -5117,23 +5123,45 @@ export function openEditor(o: EditorOptions): void {
     const built = featureOf(hist.state, id);
     if (typeof built === "string") return setMsg(built, "error");
     const base = built.properties.eraOf ?? id;
-    const ans = await askNewEra({ id, base, dates: built.properties, taken: o.takenIds });
+    const cal = slot.timeline;
+    // The group as it is (with the maps added from here since the editor opened), with this region's own (unsaved) dates.
+    const props = new Map<string, RegionFeature["properties"]>(o.neighbours.map((f) => [String(f.id), f.properties]));
+    for (const [k, v] of erasMade) props.set(k, v);
+    props.set(id, built.properties);
+    const group: Era[] = eraGroup((x) => props.get(x), props.keys(), id);
+    const when = (e: Dated) => (isYear(e.from) ? formatDate(e.from, cal) : "the beginning");
+    const all: Era[] = group.length ? group : [{ id, ...(isYear(built.properties.from) ? { from: built.properties.from } : {}) }];
+    const maps = `It has ${all.length === 1 ? "one map" : `${all.length} maps`} so far: ${all.map((e) => `"${e.id}" from ${when(e)}`).join(", ")}.`;
+    const ans = await askNewEra({
+      id,
+      base,
+      maps,
+      calendar: cal,
+      check: (year, newId) => {
+        const r = eraCopy(built, group, year, newId, o.takenIds);
+        if (typeof r === "string") return { error: r };
+        const after = all.filter((e) => isYear(e.from) && e.from > year).sort((a, b) => a.from! - b.from!)[0];
+        const end = isYear(r.properties.to) && (!after || r.properties.to < after.from!) ? ` until ${formatDate(r.properties.to, cal)}` : after ? ` until "${after.id}" starts (${when(after)})` : " on";
+        return { summary: `Saving: "${newId}" shows from ${formatDate(year, cal)}${end}.` };
+      },
+    });
     if (!ans) return;
-    const split = splitEra(built, ans.year, ans.id, o.takenIds);
-    if (typeof split === "string") return setMsg(split, "error");
+    const copy = eraCopy(built, group, ans.year, ans.id, o.takenIds);
+    if (typeof copy === "string") return setMsg(copy, "error");
     const me = account();
     const now = stamp();
-    const cur: RegionFeature = { ...split.current, properties: { ...split.current.properties, updated: now, ...creatorFields(false), updatedBy: me } };
+    const cur: RegionFeature = { ...built, properties: { ...built.properties, updated: now, ...creatorFields(false), updatedBy: me } };
     // The copy is a new region, owned by whoever makes it (the Worker's rules for new regions apply).
-    const next: RegionFeature = { ...split.next, properties: { ...split.next.properties, created: now, createdBy: me, updated: now, updatedBy: me } };
+    const next: RegionFeature = { ...copy, properties: { ...copy.properties, created: now, createdBy: me, updated: now, updatedBy: me } };
     const path = regionPath(id);
     const nextPath = regionPath(next.id);
     const text = serialize(cur);
+    const date = formatDate(ans.year, cal);
     saving = true;
     saveBtn.disabled = true;
-    setMsg("Saving both eras…");
+    setMsg("Saving the new map…");
     try {
-      const commitSha = await o.gh.commit(`New era ${next.id} of map ${base} from ${ans.year}`, async () => {
+      const commitSha = await o.gh.commit(`Map ${base} at ${dateText(ans.year)}: ${next.id}`, async () => {
         const c = await o.gh.fileSha(path);
         if (c !== sha) throw new Conflict(c ? "changed" : "gone");
         if (await o.gh.fileSha(nextPath)) throw new Error(`There's already a map called "${next.id}".`);
@@ -5144,13 +5172,12 @@ export function openEditor(o: EditorOptions): void {
       });
       sha = await gitBlobSha(text);
       o.takenIds.add(next.id);
+      erasMade.set(next.id, next.properties);
       lastFeature = cur;
-      hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, to: ans.year } }, "prop:dates");
       saved = JSON.stringify(hist.state);
       draftSync(!dirty());
-      // changed(), not only the panel: the Dates step is on the undo stack now.
       changed();
-      setMsg(`Saved in commit ${commitSha.slice(0, 7)}: this map now ends in ${ans.year}, and the new era "${next.id}" starts then. Open it from the Maps tab to redraw its borders.`, "ok");
+      setMsg(`Saved in commit ${commitSha.slice(0, 7)}: "${next.id}" is this map from ${date}. Open it from the Maps tab to redraw its borders.`, "ok");
       void o.afterCommit(commitSha);
     } catch (e) {
       if (e instanceof Conflict) void conflict(e.message === "gone");
