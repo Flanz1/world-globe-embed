@@ -1,6 +1,7 @@
 /**
  * The Users tab: who may use the admin page and what they may do (content/access.json), plus the people
- * who signed in but aren't on the list yet. Editing happens in the table; "Save changes" is one commit.
+ * who signed in but aren't on the list yet (Asked for access, above People while someone is waiting, one button each).
+ * Editing happens in the table; "Save changes" is one commit. "+ Add person…" opens a dialog.
  * The admin API checks the same rules on save (src/shared/access.ts): someone who isn't the owner can't
  * change their own entry or the owner's, and can only give or take away permissions they hold themselves.
  */
@@ -8,6 +9,8 @@ import { ACCESS_PATH, LOGIN, PERMISSIONS, PERMISSION_LABELS, PRESETS, presetOf, 
 import { $, h, switchPopup, switchRow } from "./dom.ts";
 import { GitHubError, type GitHub } from "./github.ts";
 import { stamp } from "./helpers.ts";
+import { moreMenu } from "./more-menu.ts";
+import { modal } from "./region-dialogs.ts";
 import { OWNER_ID, can, currentUser } from "./session.ts";
 
 export interface UsersDeps {
@@ -98,6 +101,20 @@ function row(u: AccessUser): HTMLElement {
     else openPermissions(u, permBtn);
   });
   if (reopen === u.login) queueMicrotask(() => openPermissions(u, permBtn, reopenPerm));
+  const removable = editable(u) && !u.permissions.some((p) => !editable(u, p));
+  const remove = () => {
+    draft = draft.filter((x) => x !== u);
+    render();
+  };
+  const removeWhy = editable(u) ? "" : "You can't change this person.";
+  const more = moreMenu(
+    `More actions for ${u.login}`,
+    [
+      { text: "Permissions…", action: "permissions", onclick: () => openPermissions(u, permBtn) },
+      { text: "Remove", action: "remove", danger: true, onclick: remove, why: removable ? "" : removeWhy || "You can't take away permissions you don't hold yourself." },
+    ],
+    { data: { userMenu: u.login }, wrap: "rmore umore" },
+  );
   return h(
     "div",
     { className: `urow${isNew ? " new" : ""}`, dataset: { user: u.login } },
@@ -110,7 +127,7 @@ function row(u: AccessUser): HTMLElement {
       me && u.id === me.id ? h("span", { className: "badge", textContent: "you" }) : null,
       isNew ? h("span", { className: "badge warn", textContent: "not saved" }) : null,
     ),
-    isOwner ? h("span", { className: "muted small", textContent: "Can always do everything." }) : preset,
+    isOwner ? h("span", { className: "muted small uowner", textContent: "Can always do everything." }) : preset,
     isOwner
       ? null
       : h(
@@ -123,16 +140,15 @@ function row(u: AccessUser): HTMLElement {
       ? null
       : h("button", {
           type: "button",
-          className: "ghost danger",
+          className: "ghost danger uremove",
           textContent: "Remove",
-          disabled: !editable(u) || u.permissions.some((p) => !editable(u, p)),
-          title: editable(u) ? "" : "You can't change this person.",
+          disabled: !removable,
+          title: removeWhy,
           dataset: { action: "remove-user" },
-          onclick: () => {
-            draft = draft.filter((x) => x !== u);
-            render();
-          },
+          onclick: remove,
         }),
+    // Under 600 px Permissions and Remove sit in the shared More… menu instead of in the row.
+    isOwner ? null : more,
   );
 }
 
@@ -140,7 +156,9 @@ function render(): void {
   permPopup?.close();
   const owner = draft.find((u) => u.id === OWNER_ID);
   const rest = draft.filter((u) => u !== owner);
-  $("#users").replaceChildren(...[...(owner ? [owner] : []), ...rest].map(row));
+  // A header over the columns (name, role, what they may do); under 600 px the rows stack and it is hidden.
+  const head = h("div", { className: "urow uhead", ariaHidden: "true" }, h("span", { textContent: "Name" }), h("span", { textContent: "Role" }), h("span", { textContent: "What they may do" }), h("span"));
+  $("#users").replaceChildren(head, ...[...(owner ? [owner] : []), ...rest].map(row));
   $("#users-count").textContent = String(draft.length);
   if (!owner) $("#users").prepend(h("p", { className: "muted small", textContent: "The repository owner isn't listed, but can always do everything." }));
   const d = dirty();
@@ -148,10 +166,6 @@ function render(): void {
   $<HTMLButtonElement>("#users-reset").disabled = !d;
   // The Save / Undo bar only shows while something is unsaved.
   $("#users-bar").hidden = !d;
-  // Presets in the add form: only those the signed-in person can hand out.
-  const sel = $<HTMLSelectElement>("#user-preset");
-  const keep = sel.value;
-  sel.replaceChildren(...PRESETS.filter((p) => p.permissions.every(can)).map((p) => h("option", { value: p.name, textContent: p.name, selected: p.name === keep })));
 }
 
 export async function loadUsers(): Promise<void> {
@@ -182,27 +196,38 @@ async function renderWaiting(): Promise<void> {
     box.replaceChildren(h("p", { className: "error small", textContent: (e as Error).message }));
     return;
   }
-  const presets = PRESETS.filter((p) => p.permissions.every(can));
+  // Someone is waiting: that card goes above People (users.css).
+  $("#tab-users").dataset.waiting = list.length ? "some" : "none";
+  // One button per person: they join as Contributor (the first preset); the role can be changed in People afterwards.
+  const preset = PRESETS[0];
+  const may = preset.permissions.every(can);
   $("#waiting-count").textContent = String(list.length);
   box.replaceChildren(
     ...(list.length
       ? list.map((w) => {
-          const sel = h("select", { ariaLabel: `Access for ${w.login}` }, ...presets.map((p) => h("option", { value: p.name, textContent: p.name })));
+          const dismiss = () => void deps.gh().dismissWaiting(w.id).then(renderWaiting, (e) => note((e as Error).message, "error small"));
           return h(
             "div",
             { className: "urow", dataset: { waiting: w.login } },
-            h("div", { className: "uname" }, h("span", { className: "uavatar", ariaHidden: "true", textContent: w.login.slice(0, 1).toUpperCase() }), h("a", { href: `https://github.com/${encodeURIComponent(w.login)}`, target: "_blank", rel: "noopener noreferrer", textContent: w.login }), h("span", { className: "muted small", textContent: ` asked ${new Date(w.at).toLocaleString()}` })),
-            sel,
+            h(
+              "div",
+              { className: "uname" },
+              h("span", { className: "uavatar", ariaHidden: "true", textContent: w.login.slice(0, 1).toUpperCase() }),
+              h("a", { href: `https://github.com/${encodeURIComponent(w.login)}`, target: "_blank", rel: "noopener noreferrer", textContent: w.login }),
+              h("span", { className: "muted small", textContent: `asked ${new Date(w.at).toLocaleString()}` }),
+            ),
             h("button", {
               type: "button",
-              textContent: "Approve",
+              className: "tonal",
+              textContent: `Add as ${preset.name}`,
+              disabled: !may,
+              title: may ? "" : `You can't give ${preset.name} access.`,
               dataset: { action: "approve" },
               onclick: () => {
-                const p = PRESETS.find((x) => x.name === sel.value)!;
                 if (dirty()) return note("Save or undo your other changes first.", "error small");
                 const before = clone(draft);
-                draft.push(newUser(w, p.permissions));
-                void save(`Give ${w.login} ${p.name} access to the admin page`, () => deps.gh().dismissWaiting(w.id).catch(() => {})).then((ok) => {
+                draft.push(newUser(w, preset.permissions));
+                void save(`Give ${w.login} ${preset.name} access to the admin page`, () => deps.gh().dismissWaiting(w.id).catch(() => {})).then((ok) => {
                   if (!ok) {
                     draft = before;
                     render();
@@ -210,13 +235,8 @@ async function renderWaiting(): Promise<void> {
                 });
               },
             }),
-            h("button", {
-              type: "button",
-              className: "ghost",
-              textContent: "Dismiss",
-              dataset: { action: "dismiss" },
-              onclick: () => void deps.gh().dismissWaiting(w.id).then(renderWaiting, (e) => note((e as Error).message, "error small")),
-            }),
+            // Not letting someone in is the less common answer, so it sits in the row's More… menu.
+            moreMenu(`More actions for ${w.login}`, [{ text: "Dismiss", action: "dismiss", onclick: dismiss }], { data: { waitingMenu: w.login } }),
           );
         })
       : [h("p", { className: "muted small", textContent: "Nobody is waiting." })]),
@@ -261,26 +281,57 @@ export function initUsers(d: UsersDeps): void {
     note("");
     render();
   });
-  $<HTMLFormElement>("#user-add").addEventListener("submit", (e) => {
+  const addBtn = $<HTMLButtonElement>("#user-add-btn");
+  addBtn.addEventListener("click", () => openAddDialog(addBtn));
+}
+
+/** + Add person…: a dialog (title and Close, the main action in the footer); focus goes to the username and back to the button. */
+function openAddDialog(opener: HTMLElement): void {
+  const m = modal("Add person", "user-dlg");
+  const login = h("input", { id: "user-login", name: "login", required: true, autocomplete: "off", spellcheck: false, maxLength: 39, placeholder: "e.g. octocat" });
+  const sel = h("select", { id: "user-preset", name: "access" }, ...PRESETS.filter((p) => p.permissions.every(can)).map((p) => h("option", { value: p.name, textContent: p.name })));
+  const err = h("p", { id: "user-add-error", className: "error small", role: "alert", hidden: true });
+  const say = (text: string, cls = "error small") => {
+    err.textContent = text;
+    err.className = cls;
+    err.hidden = !text;
+  };
+  const fail = (text: string) => say(text);
+  const form = h(
+    "form",
+    { id: "user-add", className: "dlg-form dlg-body", noValidate: true },
+    h("p", { className: "muted small", textContent: "They can sign in with that GitHub account. What they may do is set by the access level; you can change it in the list afterwards." }),
+    h("label", {}, "GitHub username", login),
+    h("label", {}, "Access", sel),
+    err,
+  );
+  const go = h("button", { type: "submit", textContent: "Add person", dataset: { action: "user-add-go" } });
+  go.setAttribute("form", "user-add");
+  m.body.replaceWith(form);
+  m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
+  m.dlg.addEventListener("close", () => opener.focus());
+  form.addEventListener("submit", (e) => {
     e.preventDefault();
-    const input = $<HTMLInputElement>("#user-login");
-    const login = input.value.trim().replace(/^@/, "");
-    if (!LOGIN.test(login)) return note("That isn't a GitHub username.", "error small");
-    if (draft.some((u) => u.login.toLowerCase() === login.toLowerCase())) return note(`${login} is already on the list.`, "error small");
-    const preset = PRESETS.find((p) => p.name === $<HTMLSelectElement>("#user-preset").value) ?? PRESETS[0];
-    note(`Looking up ${login}…`);
+    const name = login.value.trim().replace(/^@/, "");
+    if (!LOGIN.test(name)) return fail("That isn't a GitHub username.");
+    if (draft.some((u) => u.login.toLowerCase() === name.toLowerCase())) return fail(`${name} is already on the list.`);
+    const preset = PRESETS.find((p) => p.name === sel.value) ?? PRESETS[0];
+    go.disabled = true;
+    say(`Looking up ${name}…`, "muted small");
     void deps
       .gh()
-      .lookupUser(login)
+      .lookupUser(name)
       .then(
         (a) => {
-          if (draft.some((u) => u.id === a.id)) return note(`${a.login} is already on the list.`, "error small");
+          if (draft.some((u) => u.id === a.id)) return fail(`${a.login} is already on the list.`);
           draft.push(newUser(a, preset.permissions.filter(can)));
-          input.value = "";
           render();
+          m.close();
           note(`${a.login} added as ${preset.name}. Press Save changes to give them access.`, "warn small");
         },
-        (err) => note((err as Error).message, "error small"),
-      );
+        (e) => fail((e as Error).message),
+      )
+      .finally(() => (go.disabled = false));
   });
+  login.focus();
 }

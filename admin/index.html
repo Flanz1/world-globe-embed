@@ -58,19 +58,25 @@
 </nav>
 <main id="app">
   <div id="error-banner" class="error-banner" role="alert" hidden><span id="error-banner-text"></span><button id="error-banner-close" type="button" class="text" aria-label="Dismiss this message">Dismiss</button></div>
-  <section id="signin" class="card" hidden>
-    <h2>Sign in</h2>
-    <p>Sign in with your GitHub account. You'll only see the parts of the admin page you've been given access to.</p>
-    <label class="sw-row single"><span class="sw-text"><span>Keep me signed in on this browser</span></span><span class="sw-ctl word"><input id="signin-remember" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label>
-    <p><button id="signin-github" type="button">Sign in with GitHub</button></p>
-    <p class="muted small">GitHub asks once whether to let this site know your username. The page never sees your GitHub password or a token that can change your repositories, and the sign-in lasts 12 hours in this tab, or 30 days (renewed whenever you use the page) if you tick "Keep me signed in". Only tick it on a browser that's yours.</p>
+  <section id="signin" class="card entry-card" aria-labelledby="signin-title" hidden>
+    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3c-2.5 2.7-3.8 5.7-3.8 9s1.3 6.3 3.8 9"/></svg>
+    <h2 id="signin-title">Globe maps admin</h2>
+    <p class="entry-line">Sign in with GitHub to draw and edit the maps. You'll only see what you've been given access to.</p>
+    <button id="signin-github" type="button">Sign in with GitHub</button>
     <p id="signin-setup" class="warn small" hidden>Sign-in isn't set up for this copy of the site yet (it was built without VITE_ADMIN_API).</p>
     <p id="signin-error" class="error" role="alert"></p>
+    <label class="sw-row single"><span class="sw-text"><span>Keep me signed in</span></span><span class="sw-ctl word"><input id="signin-remember" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label>
+    <details class="how">
+      <summary>How sign-in works</summary>
+      <p class="muted small">GitHub asks once whether to let this site know your username. The page never sees your GitHub password or a token that can change your repositories, and the sign-in lasts 12 hours in this tab, or 30 days (renewed whenever you use the page) if you tick "Keep me signed in". Only tick it on a browser that's yours.</p>
+    </details>
   </section>
 
-  <section id="waiting" class="card" hidden>
-    <h2>Waiting for access</h2>
-    <p>You're signed in as <strong id="waiting-who"></strong>, but you aren't on the admin list yet. Your name now shows up for the site's owner in the Users tab: once they add you, reload this page.</p>
+  <section id="waiting" class="card entry-card" aria-labelledby="waiting-title" hidden>
+    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3c-2.5 2.7-3.8 5.7-3.8 9s1.3 6.3 3.8 9"/></svg>
+    <h2 id="waiting-title">Waiting for access</h2>
+    <p class="entry-line">You're signed in as <strong id="waiting-who"></strong>, but you aren't on the admin list yet.</p>
+    <p>Ask <a id="waiting-owner" target="_blank" rel="noopener noreferrer">the site's owner</a> to add you in the Users tab. Your name already shows up for them there; once they add you, reload this page.</p>
     <button id="waiting-out" type="button" class="ghost">Sign out</button>
   </section>
 
@@ -229,14 +235,9 @@
 
     <div id="tab-users" role="tabpanel" aria-labelledby="tab-btn-users" class="tabpanel" hidden>
       <section class="card">
-        <div class="card-head"><h2>People <span id="users-count" class="rcount-pill"></span></h2></div>
+        <div class="card-head"><h2>People <span id="users-count" class="rcount-pill"></span></h2><button type="button" id="user-add-btn" class="ghost" aria-haspopup="dialog">+ Add person…</button></div>
         <p class="muted small">Everyone who may use this admin page, and what they may do. The repository owner can always do everything. Changes save as one commit with <em>Save changes</em>.</p>
         <div id="users" class="users"></div>
-        <form id="user-add" class="row user-add">
-          <label>GitHub username <input id="user-login" required autocomplete="off" spellcheck="false" maxlength="39" placeholder="e.g. octocat"></label>
-          <label>Access <select id="user-preset"></select></label>
-          <button type="submit" class="ghost">Add person</button>
-        </form>
         <p id="users-note" class="muted small" aria-live="polite"></p>
         <div id="users-bar" class="users-bar" role="group" aria-label="Unsaved changes" hidden>
           <span class="warn small">Unsaved changes</span>
@@ -244,9 +245,9 @@
           <button id="users-reset" type="button" class="ghost" disabled>Undo changes</button>
         </div>
       </section>
-      <section class="card">
+      <section id="waiting-card" class="card">
         <div class="card-head"><h2>Asked for access <span id="waiting-count" class="rcount-pill"></span></h2></div>
-        <p class="muted small">People who signed in but aren't on the list yet (kept for 30 days).</p>
+        <p class="muted small">People who signed in but aren't on the list yet (kept for 30 days). Adding one saves right away; you can change their role in People afterwards.</p>
         <div id="waiting-list" class="users"></div>
       </section>
     </div>
