@@ -312,7 +312,7 @@ function card(e: RegionEntry): HTMLElement {
         : null,
       usageLine("region", e.id),
       renamedNotes.has(e.id) ? h("div", { className: "small warn", role: "status", ariaLive: "polite", dataset: { renamed: e.id }, textContent: renamedNotes.get(e.id) }) : null,
-      !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small r-comments", textContent: `${openCountFor(e.id)} open comment${openCountFor(e.id) > 1 ? "s" : ""}…`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
+      !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small r-comments", textContent: `${openCountFor(e.id)} comment${openCountFor(e.id) > 1 ? "s" : ""}`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
     ),
     linked ? null : recentSaves(deps.gh(), e.path, e.sha, () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act })),
   );
