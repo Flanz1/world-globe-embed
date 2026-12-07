@@ -15,6 +15,7 @@ import { flatUnder, groupRegionIds, regionGroups } from "../../src/shared/groups
 import { cleanLegends, pinsJson, type PinFeature } from "../../src/shared/pins.ts";
 import { linesOf, routeSummary, routesJson, type RouteFeature } from "../../src/shared/routes.ts";
 import { isYear } from "../../src/shared/timeline.ts";
+import { groupEnds } from "../../src/shared/eras.ts";
 import type { Content } from "./content.ts";
 
 export interface GeneratedPage {
@@ -146,13 +147,17 @@ function framePoints(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> |
   return pts;
 }
 
-/** A region's years and era group for the inline index (the boot script picks the era to load from them). */
-function datesIndex(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | undefined): Pick<RegionIndexEntry, "f" | "t" | "e"> {
+/**
+ * A region's dates and its group for the inline index (the boot script picks the map of the date from them). `ends` is
+ * eras.ts groupEnds: a map of a group ends when the group's next map starts.
+ */
+function datesIndex(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | undefined, ends: ReadonlyMap<string, number>): Pick<RegionIndexEntry, "f" | "t" | "e"> {
   const p = r.properties;
   const base = p.eraOf ? all?.get(p.eraOf) : undefined;
+  const to = ends.get(r.id) ?? p.to;
   return {
     ...(isYear(p.from) ? { f: p.from } : {}),
-    ...(isYear(p.to) ? { t: p.to } : {}),
+    ...(isYear(to) ? { t: to } : {}),
     // Only a base that exists on the same slot (and isn't an era itself) makes a group.
     ...(base && base.properties.slot === p.slot && !base.properties.eraOf ? { e: p.eraOf } : {}),
   };
@@ -175,8 +180,9 @@ export function regionIndex(content: Content, slug: string): Record<string, Regi
   for (const pin of content.pins?.values() ?? []) if (pin.properties.region && pin.properties.slot === slug) add(pin.properties.region, [pin.geometry.coordinates]);
   for (const route of slotRoutes(content, slug)) if (route.properties.region) add(route.properties.region, linesOf(route.geometry).flat());
   const whole = { lon: slot.lon ?? DEFAULT_VIEW.lon, lat: slot.lat ?? DEFAULT_VIEW.lat, zoom: slot.zoom ?? DEFAULT_VIEW.zoom };
+  const ends = groupEnds(content.regions ?? new Map());
   for (const [id, r] of content.regions ?? [])
-    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole), ...underIndex(r, content.regions, counts), ...datesIndex(r, content.regions) };
+    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole), ...underIndex(r, content.regions, counts), ...datesIndex(r, content.regions, ends) };
   return out;
 }
 
@@ -250,8 +256,10 @@ export function regionJson(f: RegionFeature): string {
 }
 
 export function generateRegionFiles(content: Content): { path: string; json: string }[] {
-  const regions = [...(content.regions ?? new Map<string, RegionFeature>()).values()];
-  return regions.map((r) => ({ path: `regions/${r.id}.json`, json: regionJson(r) }));
+  const all = content.regions ?? new Map<string, RegionFeature>();
+  // A map of a group (eras.ts) ends when the group's next map starts: the embed's file says so, the content file needn't.
+  const ends = groupEnds(all);
+  return [...all.values()].map((r) => ({ path: `regions/${r.id}.json`, json: regionJson(ends.has(r.id) ? { ...r, properties: { ...r.properties, to: ends.get(r.id) } } : r) }));
 }
 
 /** pins/<slot>.json for every slot that has pins: the places an embed draws with ?pins=… (minified, re-checked on the way out). */

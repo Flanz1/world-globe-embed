@@ -35,6 +35,7 @@ import {
 import { drawArrows, lineSample, strokeCasing, strokeRuns } from "../../shared/route-draw.ts";
 import { SITE, copyText, h, switchRow } from "../dom.ts";
 import { applyDates, datesFields } from "../dates.ts";
+import type { Calendar } from "../../shared/timeline.ts";
 import { confirmBox, modal } from "../region-dialogs.ts";
 import { can, canDelete, canEdit } from "../session.ts";
 import { deleteRouteById, saveRouteFrom } from "../routes.ts";
@@ -42,6 +43,8 @@ import { deleteRouteById, saveRouteFrom } from "../routes.ts";
 export interface RouteToolOptions {
   canvas: HTMLCanvasElement;
   slot: string;
+  /** The slot's timeline, when it has one: its calendar writes the dates typed in the form. */
+  calendar?: Calendar | null;
   /** The slot's map id (saved in each route). */
   mapId: string;
   /** The slot's pole padding and prime meridian shift: routes are great circles on the globe, so they bend on the flat map. */
@@ -704,7 +707,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the route's note)", autocomplete: "off", ariaLabel: "Link", name: "route-link" });
     const err = h("p", { className: "error small", role: "alert" });
     // The years the route exists (src/admin/dates.ts); only applied while they make sense.
-    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the route" });
+    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the route", calendar: o.calendar });
     const save = h("button", { type: "submit", textContent: "Save route", dataset: { action: "save-route" } });
     const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete route", dataset: { action: "delete-route" } });
     const sync = () => {

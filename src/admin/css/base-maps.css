@@ -105,6 +105,19 @@ dialog.small-dlg.bm-preview { width: min(900px, calc(100vw - 32px)); }
 .sp-more-body { display: grid; gap: 8px; }
 .sp-more .row label { min-width: 0; }
 .sp-more .row input { width: 100%; min-width: 0; }
+/* Timeline settings (timeline-settings.ts): the timeline's dates and the calendar's months, a row each. */
+.pv-tl { display: grid; gap: 14px; }
+.pv-tl[hidden] { display: none; }
+.tl-group > label { display: grid; gap: 4px; min-width: 0; }
+.tl-group > label input { width: 100%; min-width: 0; box-sizing: border-box; }
+.tl-rows { display: grid; gap: 6px; }
+.tl-rows:empty { display: none; }
+.tl-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tl-row input { flex: 1 1 0; min-width: 0; }
+.tl-row input[name="timeline-date"] { flex: 0 0 13ch; }
+.tl-row input[name="timeline-month-days"] { flex: 0 0 6ch; }
+.tl-n { flex: 0 0 2.4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.tl-x { flex: none; min-width: 40px; min-height: 40px; padding: 0; font-size: 18px; line-height: 1; }
 /* The unsaved-changes bar: the Users tab's, as it floats at the bottom of the page. */
 .sp-bar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; background: var(--md-sys-color-surface-container-high); border: 1px solid var(--md-sys-color-outline-variant); border-radius: 16px; box-shadow: var(--app-shadow); }
 .sp-bar .warn { margin-right: auto; font-weight: 600; }
