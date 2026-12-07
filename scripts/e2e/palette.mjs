@@ -231,7 +231,10 @@ await step(D, "a new map: what needs a part or a saved map is dimmed and says wh
   check(D, "after the palette, a click on a part moves the focus to the map", await page.evaluate(() => document.activeElement?.matches("canvas.ed-canvas") === true), await activeId(page));
   await page.keyboard.press("ArrowRight");
   await settle(page, 100);
-  check(D, "…and an arrow key then nudges the part", (await parts(page)) !== still, "unchanged");
+  check(D, "…and an arrow key then nudges the part", (await parts(page)) !== still, await page.evaluate(() => {
+    const d = document.querySelector("dialog.editor");
+    return `tool ${d.querySelector(".ed-rail [aria-pressed=true]")?.dataset.tool}; selected ${d.wgeEditor.selectedPart()}; drawing ${JSON.stringify(d.wgeEditor.drawing())}; msg "${d.querySelector(".ed-msg")?.textContent}"; hint "${d.querySelector(".ed-hint")?.textContent}"`;
+  }));
   await page.click(sel("cut-hole"));
   await settle(page, 150);
   check(D, "an available tool works: Cut arms the drawing tool and its hint names it", /Cut/.test(await hintWords(page)) && !(await hintNote(page)), await hintWords(page));
