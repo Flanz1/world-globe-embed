@@ -33,11 +33,23 @@ describe("bordering", () => {
   });
   it("matches across the antimeridian and orders by shared length", () => {
     const west = box(170, 0, 180, 10);
-    const east: Ring = [[-180, 0], [-170, 0], [-170, 10], [-180, 10], [-180, 0]];
-    const long = region("c", [box(160, 0, 170, 10)]);
-    const r = bordering([region("a", [west]), region("b", [east]), long]);
-    expect(r[0][0].sort()).toEqual([1, 2]);
+    // The neighbour across the antimeridian has extra vertices along the shared line (6 matches vs 4),
+    // and sits after the plainer neighbour, so index order and match order disagree.
+    const east: Ring = [[-180, 0], [-170, 0], [-170, 10], [-180, 10], [-180, 7], [-180, 3], [-180, 0]];
+    const plain = region("b", [box(160, 0, 170, 10)]);
+    const r = bordering([region("a", [west]), plain, region("c", [east])]);
+    expect(r[0][0]).toEqual([2, 1]);
+    expect(r[1][0]).toEqual([0]);
     expect(r[2][0]).toEqual([0]);
+  });
+  it("orders a part's neighbours by matched vertices, then by index on a tie", () => {
+    const a = box(0, 0, 10, 10);
+    // North neighbour: 4 matches. East neighbour: extra vertices along the shared edge, 6 matches.
+    const east: Ring = [[10, 0], [20, 0], [20, 10], [10, 10], [10, 6], [10, 3], [10, 0]];
+    const north = region("n", [box(0, 10, 10, 20)]);
+    const south = region("s", [box(0, -10, 10, 0)]);
+    const r = bordering([region("a", [a]), north, region("e", [east]), south]);
+    expect(r[0][0]).toEqual([2, 1, 3]);
   });
   it("keeps each part's neighbours separate", () => {
     const r = bordering([region("a", [box(0, 0, 10, 10), box(100, 0, 110, 10)]), region("b", [box(10, 0, 20, 10)])]);

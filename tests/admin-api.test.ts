@@ -6,7 +6,7 @@
 import { generateKeyPairSync, createVerify } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitHub, GitHubError, NotListed, mapLimit, retrying, type FileChange } from "../src/admin/github.ts";
 import { MAX_KEYS, rateLimited, rateLimitSize, resetRateLimits } from "../worker/src/ratelimit.ts";
 import { handle, resetCaches, returnAllowed, type Env, type KV } from "../worker/src/handler.ts";
@@ -14,7 +14,7 @@ import { appJwt, fromB64url, sign, verify } from "../worker/src/crypto.ts";
 import { MockGitHub, mockFetch } from "../scripts/e2e/mock-github.mjs";
 import { VALIDATORS_FILE, generateValidators } from "../scripts/build-worker-validators.ts";
 import type { AccessFile } from "../src/shared/access.ts";
-import type { CategoriesFile } from "../src/shared/categories.ts";
+import { MAX_MOVED_PER_COMMIT, type CategoriesFile } from "../src/shared/categories.ts";
 import { tempDir } from "./temp.ts";
 
 const REPO = "Flanz1/world-globe-embed";
@@ -1260,5 +1260,225 @@ describe("reviewer comments", () => {
   it("answers 501 where there's no key-value store", async () => {
     env.WAITING = undefined;
     await expect((await client(ANN)).comments()).rejects.toThrow(/aren't set up/);
+  });
+});
+
+/* ── Security gaps: sign-in failures, empty permissions, access.json, big moves, big blobs, rate limits ── */
+
+describe("admin API sign-in failures", () => {
+  const NONCE = "f".repeat(24);
+  const startState = async () => {
+    const start = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}`);
+    return new URL(start.headers.get("Location")!).searchParams.get("state")!;
+  };
+  /** The fragment the callback sends the admin page back with, or null when it didn't redirect there. */
+  const fragment = (r: Response): URLSearchParams | null => {
+    const loc = r.headers.get("Location");
+    if (r.status !== 302 || !loc?.startsWith(`${ADMIN}#`)) return null;
+    return new URLSearchParams(loc.slice(ADMIN.length + 1));
+  };
+  const callback = (state: string, code?: string, extra = "", upstream = mockFetch(mock)) =>
+    handle(new Request(`${API}/auth/callback?state=${encodeURIComponent(state)}${code === undefined ? "" : `&code=${encodeURIComponent(code)}`}${extra}`), env, upstream);
+
+  it("a cancelled sign-in (GitHub sends error=access_denied, no code) goes back with an error and no session", async () => {
+    const r = await callback(await startState(), undefined, "&error=access_denied&error_description=denied");
+    const f = fragment(r)!;
+    expect(f.get("signin-error")).toMatch(/cancelled/);
+    expect(f.get("nonce")).toBe(NONCE);
+    expect(f.has("session")).toBe(false);
+  });
+
+  it("a code GitHub doesn't accept, or one used twice, signs nobody in", async () => {
+    const state = await startState();
+    const bad = fragment(await callback(state, "made-up-code"))!;
+    expect(bad.get("signin-error")).toMatch(/didn't confirm/);
+    expect(bad.has("session")).toBe(false);
+    const code = mock.oauthCode("carto-ann");
+    expect(fragment(await callback(state, code))!.has("session")).toBe(true);
+    const again = fragment(await callback(state, code))!;
+    expect(again.has("session")).toBe(false);
+    expect(again.get("signin-error")).toMatch(/didn't confirm/);
+  });
+
+  it("GitHub failing to exchange the code, or to say who signed in, signs nobody in", async () => {
+    const base = mockFetch(mock);
+    const failing = (match: string, res: () => Response) => async (url: string, init?: RequestInit) => (url.includes(match) ? res() : base(url, init));
+    for (const up of [
+      failing("/login/oauth/access_token", () => new Response("down", { status: 502 })),
+      failing("/login/oauth/access_token", () => new Response("not json", { status: 200 })),
+    ]) {
+      const f = fragment(await callback(await startState(), mock.oauthCode("carto-ann"), "", up))!;
+      expect(f.get("signin-error")).toMatch(/didn't confirm/);
+      expect(f.has("session")).toBe(false);
+    }
+    for (const up of [
+      failing("api.github.com/user", () => new Response(JSON.stringify({ message: "Bad credentials" }), { status: 401 })),
+      failing("api.github.com/user", () => new Response(JSON.stringify({ id: "5002", login: "carto-ann" }), { status: 200 })),
+      failing("api.github.com/user", () => new Response(JSON.stringify({ id: 5002 }), { status: 200 })),
+    ]) {
+      const f = fragment(await callback(await startState(), mock.oauthCode("carto-ann"), "", up))!;
+      expect(f.get("signin-error")).toMatch(/Couldn't read your GitHub account/);
+      expect(f.has("session")).toBe(false);
+    }
+  });
+
+  it("a missing or expired state is refused before anything reaches GitHub", async () => {
+    let calls = 0;
+    const base = mockFetch(mock);
+    const counting = async (url: string, init?: RequestInit) => (calls++, base(url, init));
+    const expired = await sign({ r: ADMIN, c: NONCE, exp: Math.floor(Date.now() / 1000) - 5 }, KEY);
+    expect((await handle(new Request(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}`), env, counting)).status).toBe(400);
+    expect((await callback(expired, mock.oauthCode("carto-ann"), "", counting)).status).toBe(400);
+    expect(calls).toBe(0);
+  });
+});
+
+describe("admin API listed user with no permissions", () => {
+  const ZED = { id: 8002, login: "zero-zed" };
+  beforeEach(() => {
+    mock.externalWrite("main", "content/access.json", JSON.stringify({ ...ACCESS, users: [...ACCESS.users, { ...ZED, permissions: [] }] }, null, 2) + "\n");
+    resetCaches();
+  });
+
+  it("can sign in and look around, but isn't put on the waiting list", async () => {
+    const me = await (await client(ZED)).whoAmI();
+    expect(me).toMatchObject({ ...ZED, owner: false, permissions: [] });
+    expect((await call(`${API}/gh/repos/${REPO}/contents/content/slots.json`, { headers: await bearer(ZED) })).status).toBe(200);
+    expect(kv.puts).toBe(0);
+  });
+
+  it("can't write anything: no blobs, no commits, no regions, no access changes", async () => {
+    const h = { ...(await bearer(ZED)), "Content-Type": "application/json" };
+    const api = `${API}/gh/repos/${REPO}/git`;
+    for (const p of ["blobs", "trees", "commits"]) {
+      const r = await call(`${api}/${p}`, { method: "POST", headers: h, body: JSON.stringify({ content: "x", encoding: "utf-8" }) });
+      expect(r.status).toBe(403);
+    }
+    const gh = await client(ZED);
+    expect(await tryCommit(gh, [put("content/regions/zed-land.json", region("zed-land", ZED))])).toMatch(/don't have permission to change anything/);
+    expect(await tryCommit(gh, [put("content/access.json", JSON.stringify({ ...ACCESS, users: [...ACCESS.users, { ...ZED, permissions: ["regions"] }] }, null, 2) + "\n")])).toMatch(/don't have permission to change anything/);
+    expect(mock.read("main", "content/regions/zed-land.json")).toBeNull();
+  });
+
+  it("joins the live editing room as a watcher only", async () => {
+    const seen: Request[] = [];
+    env.EDITING_ROOM = { idFromName: (n: string) => n, get: () => ({ fetch: async (r: Request) => (seen.push(r), new Response("room", { status: 200 })) }) };
+    const r = await call(`${API}/editing/live`, { headers: { Upgrade: "websocket", Origin: new URL(ADMIN).origin, "Sec-WebSocket-Protocol": `presence, ${await session(ZED)}` } });
+    expect(r.status).toBe(200);
+    expect(JSON.parse(seen[0].headers.get("X-Editing-Actor")!)).toMatchObject({ id: ZED.id, write: false });
+  });
+});
+
+describe("admin API access.json can't be deleted", () => {
+  it("not by the owner, a user manager or anyone else", async () => {
+    for (const who of [OWNER, MANAGER]) expect(await tryCommit(await client(who), [del("content/access.json")])).toMatch(/access\.json can't be deleted/);
+    expect(await tryCommit(await client(ANN), [del("content/access.json")])).toMatch(/permission to manage users/);
+    expect(mock.read("main", "content/access.json")).not.toBeNull();
+  });
+});
+
+describe("admin API category moves per commit", () => {
+  const CATS = "content/categories.json";
+  const ids = Array.from({ length: MAX_MOVED_PER_COMMIT + 1 }, (_, i) => `bulk-${String(i).padStart(2, "0")}`);
+  const write = (regions: string[]) => put(CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions }] }, null, 2) + "\n");
+  beforeEach(() => {
+    for (const id of ids) mock.externalWrite("main", `content/regions/${id}.json`, region(id, ANN));
+    mock.externalWrite("main", CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: [] }] }, null, 2) + "\n");
+  });
+
+  it(`lets anyone but the owner move at most ${MAX_MOVED_PER_COMMIT} maps in one commit`, async () => {
+    const ann = await client(ANN);
+    expect(await tryCommit(ann, [write(ids)])).toMatch(new RegExp(`moves ${MAX_MOVED_PER_COMMIT + 1} maps between categories`));
+    expect(await tryCommit(ann, [write(ids.slice(0, MAX_MOVED_PER_COMMIT))])).toBeNull();
+  });
+
+  it("the owner isn't limited", async () => {
+    expect(await tryCommit(await client(OWNER), [write(ids)])).toBeNull();
+  });
+});
+
+describe("admin API upload part size", () => {
+  const BLOBS = `${API}/gh/repos/${REPO}/git/blobs`;
+  const LIMIT = 16 * 1024 * 1024;
+  const watched = () => {
+    const base = mockFetch(mock);
+    const blobs: string[] = [];
+    const up = async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/git/blobs")) blobs.push(url);
+      return base(url, init);
+    };
+    return { up, blobs };
+  };
+
+  it("refuses a blob that says it's too big before reading it", async () => {
+    const { up, blobs } = watched();
+    const r = await handle(new Request(BLOBS, { method: "POST", headers: { ...(await bearer(ANN)), "Content-Length": String(LIMIT + 1) }, body: "{}" }), env, up);
+    expect(r.status).toBe(413);
+    expect(blobs).toEqual([]);
+  });
+
+  it("refuses a blob over the limit that doesn't say its size, and passes one at the limit", async () => {
+    const { up, blobs } = watched();
+    const pad = (n: number) => JSON.stringify({ encoding: "utf-8", content: "x".repeat(n) });
+    const overhead = pad(0).length;
+    const stream = (s: string) => new Blob([s]).stream();
+    const big = await handle(new Request(BLOBS, { method: "POST", headers: await bearer(ANN), body: stream(pad(LIMIT - overhead + 1)), duplex: "half" } as RequestInit), env, up);
+    expect(big.status).toBe(413);
+    expect(blobs).toEqual([]);
+    const ok = await handle(new Request(BLOBS, { method: "POST", headers: await bearer(ANN), body: pad(LIMIT - overhead) }), env, up);
+    expect(ok.status).toBeLessThan(300);
+    expect(blobs).toHaveLength(1);
+  });
+});
+
+describe("admin API rate-limit windows and the Cloudflare limiter", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("opens again once the window has passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+    const ip = "203.0.113.50";
+    for (let i = 0; i < 20; i++) expect(await rateLimited(ip, "/auth/login")).toBe(false);
+    expect(await rateLimited(ip, "/auth/login")).toBe(true);
+    // The other bucket for the same address is counted apart.
+    expect(await rateLimited(ip, "/session")).toBe(false);
+    vi.setSystemTime(new Date("2026-12-01T00:00:59.999Z"));
+    expect(await rateLimited(ip, "/auth/login")).toBe(true);
+    vi.setSystemTime(new Date("2026-12-01T00:01:00Z"));
+    // A fresh window: the full allowance again, then refused.
+    for (let i = 0; i < 20; i++) expect(await rateLimited(ip, "/auth/login")).toBe(false);
+    expect(await rateLimited(ip, "/auth/login")).toBe(true);
+  });
+
+  it("never counts a request without an address, and doesn't ask the limiter about it", async () => {
+    let asked = 0;
+    const limiter = { limit: async () => (asked++, { success: false }) };
+    for (let i = 0; i < 30; i++) expect(await rateLimited(null, "/auth/login", limiter)).toBe(false);
+    expect(asked).toBe(0);
+    expect(rateLimitSize()).toBe(0);
+  });
+
+  it("asks the limiter per bucket and address, and the local limit still applies when it says yes", async () => {
+    const keys: string[] = [];
+    env.RATE_LIMITER = { limit: async ({ key }) => (keys.push(key), { success: true }) };
+    const ip = { "CF-Connecting-IP": "203.0.113.51" };
+    expect((await call(`${API}/`, { headers: ip })).status).toBe(200);
+    for (let i = 0; i < 20; i++) expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip })).status).toBe(302);
+    expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip })).status).toBe(429);
+    expect(keys[0]).toBe("api:203.0.113.51");
+    expect(keys[1]).toBe("auth:203.0.113.51");
+  });
+
+  it("fails open when the Cloudflare limiter errors", async () => {
+    env.RATE_LIMITER = {
+      limit: async () => {
+        throw new Error("limiter down");
+      },
+    };
+    const ip = { "CF-Connecting-IP": "203.0.113.52" };
+    expect((await call(`${API}/`, { headers: ip })).status).toBe(200);
+    expect(await rateLimited("203.0.113.53", "/session", { limit: () => Promise.reject(new Error("down")) })).toBe(false);
   });
 });
