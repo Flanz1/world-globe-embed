@@ -30,7 +30,7 @@ import {
 import { findClashes, prepare, type Prepared } from "../../shared/clash.ts";
 import { formatArea, sphereAreaKm2, validRadius } from "../../shared/measure.ts";
 import { paintLayerStack, paintSpec, traceGeometry, traceRing, type PaintLayer } from "../../shared/raster.ts";
-import { paintSpecOf, partColours, regionPaintLayers, type Clashes } from "../../shared/region-paint.ts";
+import { fillUnderLayers, paintSpecOf, partColours, regionPaintLayers, type Clashes, type LayersShown } from "../../shared/region-paint.ts";
 import {
   LEGEND_LABEL_MAX,
   LEGEND_MAX,
@@ -453,6 +453,7 @@ export function openEditor(o: EditorOptions): void {
     delete next.props.underClip;
     delete next.props.ownToggle;
     delete next.props.layerLabel;
+    delete next.props.layerFill;
     return next;
   };
   /** The state as it splits back into the regions: a linked region's own names stay out of them. */
@@ -629,6 +630,26 @@ export function openEditor(o: EditorOptions): void {
   const underClipIn = h("input", { type: "checkbox", checked: true, name: "under-clip" });
   const ownToggleIn = h("input", { type: "checkbox", name: "own-toggle" });
   const layerLabelIn = h("input", { type: "text", maxLength: LEGEND_LABEL_MAX, placeholder: "This map", name: "layer-label", ariaLabel: "Name of this map's own toggle" });
+  /** The map's own fill while a layer is on (RegionProperties.layerFill): a slider, or Automatic when not set. */
+  const layerFillIn = h("input", { type: "range", min: "0", max: "1", step: "0.05", value: "0", name: "layer-fill", id: "layer-fill" });
+  const layerFillOut = h("output", { ariaLive: "polite" });
+  const layerFillAuto = btn(
+    "Automatic",
+    "Go back to automatic",
+    () => {
+      const props = { ...hist.state.props };
+      delete props.layerFill;
+      hist.apply("Fill under layers", { ...hist.state, props }, "prop:layerFill");
+      changed();
+    },
+    "layer-fill-auto",
+  );
+  const layerFillBox = h(
+    "div",
+    { className: "ed-layer-fill" },
+    h("div", { className: "ed-under-fill" }, h("label", { className: "small" }, "This map's fill while a layer is on", layerFillIn, layerFillOut), layerFillAuto),
+    h("p", { className: "muted small", textContent: "Automatic: hidden under a layer that has parts, kept under a layer that only has pins or routes." }),
+  );
   /** The Legend tab's sections fold; each remembers being open or closed while the editor is open. */
   const legendOpen = new Map<string, boolean>();
   type LegendSection = { el: HTMLElement; title: HTMLElement; count: HTMLElement; body: HTMLElement; open: () => void; sync: () => void };
@@ -657,6 +678,7 @@ export function openEditor(o: EditorOptions): void {
       h("p", { className: "muted small", textContent: "Other maps drawn under this one; each group is one legend switch." }),
       lgList,
       switchRow("Clip groups to this map", underClipIn, { help: "Only what lies inside its outline shows." }),
+      layerFillBox,
     ],
     () => true,
   );
@@ -1794,13 +1816,13 @@ export function openEditor(o: EditorOptions): void {
     return l;
   };
   let underBg: { key: string; canvas: HTMLCanvasElement } | null = null;
-  function drawUnder(p: Parts, offs: number[], viewKey: string): boolean {
+  function drawUnder(p: Parts, offs: number[], viewKey: string): LayersShown {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const layers = underOn().flatMap((e) => {
       const l = underPaint(e.id);
       return l ? [{ ...l, opacity: underFill(e.fill) ?? l.opacity }] : [];
     });
-    if (!layers.length || !p.length) return false;
+    if (!layers.length || !p.length) return "none";
     const key = `${viewKey}|${underOn().map((e) => `${e.id}:${e.fill ?? ""}`).join(",")}`;
     if (!underBg || underBg.key !== key) {
       const c = underBg?.canvas ?? document.createElement("canvas");
@@ -1820,7 +1842,7 @@ export function openEditor(o: EditorOptions): void {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(underBg.canvas, 0, 0);
     g.restore();
-    return true;
+    return layers.some((l) => l.spec.parts.length) ? "parts" : "pins";
   }
   let bg: { key: string; img: HTMLImageElement | null; canvas: HTMLCanvasElement } | null = null;
   /*
@@ -1918,10 +1940,10 @@ export function openEditor(o: EditorOptions): void {
     const s = hist.state.props;
     const cs = clashState();
     syncClashList(cs);
-    // The layers are shown over the region (as in the embed): it keeps its borders but gives up its fill.
-    const over = drawUnder(p, offs, bgKey);
+    // The layers are shown under the region (as in the embed): it keeps its borders, its fill follows fillUnderLayers.
+    const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, bgKey));
     if (p.length) {
-      paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: simplifyPreview ? s.fillOpacity * 0.4 : s.fillOpacity, lineWidth: 2, noFill: over }, { w, h: hh });
+      paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simplifyPreview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
       const sl = (hist.state.lines ?? [])[selLine];
       if (sl) {
         g.save();
@@ -2413,6 +2435,7 @@ export function openEditor(o: EditorOptions): void {
     color: hist.state.props.color,
     colorLabel: hist.state.props.colorLabel.trim().slice(0, LEGEND_LABEL_MAX),
     fillOpacity: hist.state.props.fillOpacity,
+    ...(typeof hist.state.props.layerFill === "number" ? { layerFill: hist.state.props.layerFill } : {}),
     label: hist.state.props.label,
     legendTitle: hist.state.props.legendTitle.slice(0, LEGEND_TITLE_MAX),
     ...(hist.state.props.nationalBorders ? { nationalBorders: true } : {}),
@@ -2652,6 +2675,11 @@ export function openEditor(o: EditorOptions): void {
     if (document.activeElement !== layerLabelIn) layerLabelIn.value = p.layerLabel ?? "";
     // On a linked region only the groups count: the other settings belong to each region.
     const any = lg.some((g) => g.regions.length);
+    // Not set reads Automatic (the slider then rests at the map's own fill, which a layer of pins or routes leaves).
+    layerFillBox.hidden = !any || !!live;
+    layerFillAuto.hidden = p.layerFill === undefined;
+    layerFillOut.value = p.layerFill === undefined ? "Automatic" : `${Math.round(p.layerFill * 100)}%`;
+    if (document.activeElement !== layerFillIn) layerFillIn.value = String(p.layerFill ?? p.fillOpacity);
     (underClipIn.closest("label") as HTMLElement).hidden = !any || !!link;
     // The region's own switch belongs to one region: not shown when editing together (linked or not).
     ownBox.hidden = !any || !!live;
@@ -2757,6 +2785,7 @@ export function openEditor(o: EditorOptions): void {
       }),
     );
   }
+  layerFillIn.addEventListener("input", () => (setProp("layerFill", Number(layerFillIn.value), "Fill under layers"), changed()));
   underClipIn.addEventListener("change", () => (setProp("underClip", underClipIn.checked, "Groups inside only"), changed()));
   ownToggleIn.addEventListener("change", () => (setProp("ownToggle", ownToggleIn.checked, "Map's own toggle"), changed()));
   layerLabelIn.addEventListener("input", () => (setProp("layerLabel", layerLabelIn.value.slice(0, LEGEND_LABEL_MAX), "Own toggle name"), typed()));
@@ -4850,6 +4879,7 @@ export function openEditor(o: EditorOptions): void {
               layerGroups: keptGroups,
               ...(props.underClip === false ? { underClip: false } : {}),
               ...(props.ownToggle ? { ownToggle: true } : {}),
+              ...(typeof props.layerFill === "number" ? { layerFill: Math.round(Math.min(1, Math.max(0, props.layerFill)) * 100) / 100 } : {}),
               ...(props.ownToggle && props.layerLabel?.trim() ? { layerLabel: props.layerLabel.trim().slice(0, LEGEND_LABEL_MAX) } : {}),
             }
           : {}),

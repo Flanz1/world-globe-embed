@@ -162,6 +162,8 @@ describe("region helpers", () => {
   it("parseRegionData accepts good data and rejects anything off", () => {
     const d = { id: "a", slot: "s", name: "A", color: "#abc", fillOpacity: 0.3, label: true, geometry: good().geometry };
     expect(parseRegionData(d)).toEqual({ ...d, colorLabel: "", legendTitle: "", legend: [], parts: [-1], labels: [""] });
+    expect(parseRegionData({ ...d, layerFill: 0.2 })?.layerFill).toBe(0.2);
+    expect(parseRegionData({ ...d, layerFill: 2 })).not.toHaveProperty("layerFill");
     expect(parseRegionData({ ...d, color: "#abc;x" })).toBeNull();
     expect(parseRegionData({ ...d, id: "../x" })).toBeNull();
     expect(parseRegionData({ ...d, fillOpacity: Number.NaN })).toBeNull();

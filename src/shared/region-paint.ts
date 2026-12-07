@@ -161,6 +161,19 @@ function presentRows(m: RegionData, within: Prepared[]): LegendEntry[] {
     .map(({ label, color }) => ({ label, color }));
 }
 
+/** What a map has under it: no layer, layers that only hold pins or routes, or at least one layer that has parts. */
+export type LayersShown = "none" | "pins" | "parts";
+
+/**
+ * The opacity a map paints its own parts with, or null for no fill. The one rule the embed, the admin preview and the
+ * editor share: with no layer shown it is `fillOpacity`; with layers, `layerFill` when set (0: no fill); else the fill
+ * is hidden under a layer that has parts and kept under layers that only have pins or routes.
+ */
+export function fillUnderLayers(fillOpacity: number, layerFill: number | undefined, shown: LayersShown): number | null {
+  const o = shown === "none" ? fillOpacity : layerFill !== undefined ? layerFill : shown === "parts" ? 0 : fillOpacity;
+  return o > 0 ? Math.min(1, o) : null;
+}
+
 /**
  * What the embed paints: one layer per region, in drawing order (a lone region is one layer). Stacked regions
  * (see mergeRegions) are each their own map: parts are only ever compared within a region, never across
@@ -170,18 +183,22 @@ export function regionPaintLayers(r: PaintInput & { members?: RegionData[]; clip
   if (!r.members) return [{ spec: regionPaintSpec(r), opacity: r.fillOpacity ?? 0.35 }];
   const top = r.members[r.members.length - 1];
   const clip = r.clip ? polygonsOf(top.geometry) : undefined;
-  // The underlays are shown over the region: it keeps its borders but gives up its fill, which only muddied their colours.
   const members = r.members;
+  // Once per stack: which members have parts (a map of pins or routes only paints no fill of its own).
+  const hasParts = new Map(members.map((m) => [m, polygonsOf(m.geometry).length > 0]));
   return members.map((m, i) => {
-    // An underlay of a stacked region is cut to that region, which keeps its borders but gives up its fill.
+    // An underlay of a stacked region is cut to that region.
     const host = m.underOf && m.underClipped !== false ? members.find((h) => h.id === m.underOf) : undefined;
     const hostClip = host ? polygonsOf(host.geometry) : undefined;
-    const hasUnder = members.some((x) => x.underOf === m.id);
+    // The layers shown under this map: all the others of a clipped stack, else the members that are its underlays.
+    const layers = members.filter((x) => x !== m && ((r.clip && i === members.length - 1) || x.underOf === m.id));
+    // Over layers the map keeps its borders; its fill follows fillUnderLayers.
+    const fill = layers.length ? fillUnderLayers(m.fillOpacity, m.layerFill, layers.some((x) => hasParts.get(x)) ? "parts" : "pins") : m.fillOpacity;
     return {
       spec: regionPaintSpec(m),
-      opacity: m.fillOpacity,
+      opacity: fill ?? m.fillOpacity,
       ...(clip && i < members.length - 1 ? { clip } : hostClip ? { clip: hostClip } : {}),
-      ...((r.clip && i === members.length - 1) || hasUnder ? { noFill: true } : {}),
+      ...(fill === null ? { noFill: true } : {}),
     };
   });
 }
