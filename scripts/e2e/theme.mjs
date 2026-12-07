@@ -151,7 +151,7 @@ await step(T, "system mode follows the OS", async () => {
   await ctx.close();
 });
 
-await step(T, "editor has the switch too", async () => {
+await step(T, "the editor follows the account's mode (no switch of its own)", async () => {
   const { ctx, page } = await open("Flanz1");
   await page.goto(ADMIN);
   await signedIn(page);
@@ -159,10 +159,8 @@ await step(T, "editor has the switch too", async () => {
   await page.waitForSelector("#regions .rrow", { state: "visible", timeout: 15000 });
   await pickRegion(page, "landmark-disc");
   await page.click('#regions [data-region="landmark-disc"] [data-action="edit"]');
-  await page.waitForSelector("dialog.editor .theme-mode", { timeout: 15000 });
-  const before = await page.getAttribute("dialog.editor .theme-mode", "aria-pressed");
-  await page.click("dialog.editor .theme-mode");
-  check(T, "the editor's header switch flips light and dark", (await page.getAttribute("dialog.editor .theme-mode", "aria-pressed")) !== before);
+  await page.waitForSelector("dialog.editor[open]", { timeout: 15000 });
+  check(T, "the editor's top bar has no light/dark switch: it follows the account", (await page.locator("dialog.editor .theme-mode").count()) === 0);
   await page.screenshot({ path: path.join(OUT, "editor.png") });
   await ctx.close();
 });

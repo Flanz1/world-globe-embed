@@ -27,6 +27,7 @@ import { initStrip, setBranch, setChecks, setDeploysBadge, setStrip, type Check 
 import { ago } from "../shared/activity.ts";
 import { initErrorBanner, initSnackbar, showError, showSnackbar } from "./snackbar.ts";
 import { currentRoute, navigate, onRoute, type Route } from "./router.ts";
+import { initEditorRoute } from "./editor-route.ts";
 
 declare const __REPO__: string;
 /** The admin API (worker/). Set with VITE_ADMIN_API at build time; empty means it isn't set up yet. */
@@ -467,6 +468,7 @@ if (framed) {
   initPins({ gh: () => gh!, regions: regionFeatures });
   initRoutes({ gh: () => gh! });
   initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById });
+  initEditorRoute(openRegionById, () => loaded);
   // Embed usage (usage.json) and "Not live yet" both add to the cards; when either learns something the open tab redraws.
   const redraw = () => {
     if (!loaded) return;

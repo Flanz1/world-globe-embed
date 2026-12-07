@@ -98,6 +98,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/dates.ts` | From/To year fields shared by the region editor and the pin form, and the slot preview's Timeline settings. |
 | `src/admin/dom.ts` | Tiny DOM helpers for the admin page. |
 | `src/admin/editing.ts` | A live link to the admin API's "who has a region open" room (worker/src/presence.ts). |
+| `src/admin/editor-route.ts` | The map editor's address (`#regions/<id>/edit`): `enterEditor` (openEditor puts the address in place and leaves it on close), `initEditorRoute` (a reload, a link or Forward opens the map through regions.ts `openRegionById`; browser Back asks the editor to close), `focusMapRow`. |
 | `src/admin/folder-dialogs.ts` | What region folders share: reading and optimistically saving their file, the name and move-folder dialogs, the delete confirmation text. |
 | `src/admin/github.ts` | Minimal GitHub REST client for the admin page. |
 | `src/admin/health.ts` | Health tab: lists what the content health check finds, from the regions, pins and folders already loaded (no extra requests); the gap and sliver search runs in slices after the tab is drawn, and each row names its maps and has one button, Fix in editor. |
@@ -143,20 +144,23 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/editor.ts` | The region editor: a flat equirectangular canvas for drawing and editing, with the real globe (the preview page) beside it, updated live by postMessage. |
 | `src/admin/editor/era.ts` | The editor's Dates section (side panel): the region's years and the "New era from year…" dialog (editor.ts saves both files in one commit). |
 | `src/admin/editor/fill.ts` | The fill tool: click inside an area and get its outline, traced out to the coast and to the borders of other parts and regions. |
+| `src/admin/editor/hint.ts` | The hint bar at the bottom centre of the editor's map: the tool's name, the next step with its keys (`{Key}` in `TOOL_HINTS`), then the selected part's vertex count. |
 | `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |
 | `src/admin/editor/live.ts` | Editing several saved regions together ("Edit together" in the Combine regions dialog): their parts load into one editor state, each part tagged with the region it belongs to (`owners`), and saving splits the state back into one… |
+| `src/admin/editor/map-controls.ts` | Controls floating on the editor's map: the view switches (top right, one View button on phones) and the zoom controls (bottom right: −, percent, +, Fit). |
 | `src/admin/editor/merge.ts` | Combining parts and extending a part with a drawn shape: polygon unions that also close small gaps between the shapes. |
 | `src/admin/editor/model.ts` | The region editor's data model: pure functions on an immutable-ish state, plus an undo/redo command stack. |
-| `src/admin/editor/overlay-filter.ts` | The editor's "Other regions" tool: a button at the right end of the toolbar that opens a panel (top right of the map) to choose which other regions are drawn as outlines (and used as snap targets). |
+| `src/admin/editor/overlay-filter.ts` | The editor's "Other maps" tool: the last of the view switches at the map's top right, opening a panel below them to choose which other regions are drawn as outlines (and used as snap targets). |
 | `src/admin/editor/pin-tool.ts` | The region editor's Pin tool: click the map to drop a pin, click to edit, or drag to move pins from inside the editor (each pin saved on its own through admin/pins.ts). A new pin belongs to the open map; the last kind is remembered. |
 | `src/admin/editor/pins-layer.ts` | Pins overlay painted on the editor canvas beneath region handles: the open map's own pins always, the slot's other pins dimmed under the "Show other pins" switch. |
 | `src/admin/editor/presence.ts` | "Someone is editing this": an editor tab tells the admin API's editing room which regions it has open (../editing.ts keeps a WebSocket to it), and hears straight away who else has regions open. |
 | `src/admin/editor/route-tool.ts` | The region editor's Route tool: click the map to draw a route on the open map (double-click or Enter finishes), click a route to edit it: drag points, add one from a midpoint, Alt+click to delete, snap to pins, + Section, the form with years and Embed code (each route saved on its own through admin/routes.ts). |
 | `src/admin/editor/sheet-math.ts` | Pure calculations for the editor's inspector: the bottom sheet's heights and snap points (`peek`, `half`, `full`) and the tab it opens on (`startTab`: a stale remembered tab falls back to the first). |
-| `src/admin/editor/sheet.ts` | The editor's tabbed inspector (one header row: tabs, Embed code, Fold; a floating card that folds to an icon strip on wide screens, a bottom sheet on phones/tablets; each tab can have a fixed toolbar above and a docked bar below its scrolling body) and the bottom-left globe minimap with Centre on region and Bigger globe. |
+| `src/admin/editor/sheet.ts` | The editor's tabbed inspector (Map, Parts, Pins, Routes, Legend; every tab shows its icon and name): docked beside the map on wide screens (its left edge drags it narrower or wider, Fold leaves an icon strip), a bottom sheet (peek / half / full) on phones and tablets; each tab can have a toolbar above and a docked bar below its scrolling body. Also the globe minimap. |
 | `src/admin/editor/spot.ts` | Gaps and slivers in the editor, the maths: where to look when the Health tab opens the editor on a spot, and Snap to neighbour (vertices near the spot onto the neighbour's border, the border's own vertices added along it). Pure. |
 | `src/admin/editor/spot-ui.ts` | The marker (a dashed ring or box on the canvas) and the bar (what it is, Snap to neighbour, Hide marker) for a spot. |
 | `src/admin/editor/snap.ts` | Snapping, border tracing and attached (glued) vertices for the region editor. |
+| `src/admin/editor/topbar.ts` | The editor's top bar: Back, the map's name (click to rename) over slot · base map, the Saved / Unsaved changes chip, who else has it open, Undo, Redo, Preview, Save and ⋮ (Embed code…, History, Help, Discard changes). |
 
 ## Admin API (`worker/src/`)
 

@@ -76,7 +76,13 @@ import { createOverlayFilter, type OverlayCategory, type OverlayMeta } from "./o
 import { flatTiles } from "../../shared/flat-tiles.ts";
 import { TILE_LEVELS, levelFor, type TileLevel } from "../../shared/tiles.ts";
 import type { RegionMessage } from "../../viewer/contract.ts";
-import { alertBox, askText, confirmBox, modal, openEmbedDialog, previewUrl, sendRegion } from "../region-dialogs.ts";
+import { alertBox, askText, confirmBox, modal, openEmbedDialog, openRegionPreview, previewUrl, sendRegion } from "../region-dialogs.ts";
+import { openHistory } from "../region-history.ts";
+import { NO_FILE, enterEditor, focusMapRow, type EditorAddress } from "../editor-route.ts";
+import { routeHash } from "../router.ts";
+import { topBar } from "./topbar.ts";
+import { TOOL_HINTS, hintBar, type Hint } from "./hint.ts";
+import { shield, viewSwitches, zoomControls } from "./map-controls.ts";
 import { regionPath, serialize, stamp } from "../regions.ts";
 import { account, currentUser } from "../session.ts";
 import { editingNote, startPresence } from "./presence.ts";
@@ -145,7 +151,6 @@ import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.
 import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
 import { carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
-import { modeButton } from "../theme.ts";
 import { askNewEra, eraPanel } from "./era.ts";
 import { splitEra } from "../../shared/eras.ts";
 import { isYear } from "../../shared/timeline.ts";
@@ -238,6 +243,8 @@ const COAST_COLOUR = "rgba(255,196,64,.8)";
 
 /** How long after the last change the local draft is written (a closed tab flushes it at once). */
 const DRAFT_DELAY_MS = 800;
+/** One step of the zoom buttons (and the + / − keys). */
+const ZOOM_STEP = 1.25;
 
 /** Git's blob SHA-1 of a text file, to know the file's SHA after our own commit without asking GitHub. */
 async function gitBlobSha(text: string): Promise<string> {
@@ -312,6 +319,8 @@ export const SHORTCUT_GROUPS: { title: string; rows: [string, string][] }[] = [
     title: "View and history",
     rows: [
       ["Wheel / pinch", "Zoom"],
+      ["+  /  −", "Zoom in / out"],
+      ["0", "Fit the map's parts in view"],
       ["Space+drag / middle drag", "Pan"],
       ["Ctrl+Z", "Undo"],
       ["Ctrl+Shift+Z / Ctrl+Y", "Redo"],
@@ -357,16 +366,16 @@ export function openEditor(o: EditorOptions): void {
     const p = layerBarPart();
     if (p >= 0) moveLayer(p, dir);
   }
-  /** Other regions opens below the Layer order bar (and whatever sits above it at the map's top left), not over it. */
+  /** Other maps opens below the view switches, and below the Layer order bar (and what sits above it at the map's top left), never over them. */
   function placeOverlayPanel(): void {
     const pn = overlays.panel;
-    if (pn.hidden || layerBar.el.hidden) {
-      pn.style.removeProperty("top");
-      pn.style.removeProperty("max-height");
-      return;
+    if (pn.hidden) return;
+    const sw = viewSw.el;
+    let top = Math.round(sw.offsetTop + sw.offsetHeight + 8);
+    if (!layerBar.el.hidden) {
+      const tl = layerBar.el.parentElement as HTMLElement;
+      top = Math.max(top, Math.round(tl.offsetTop + layerBar.el.offsetTop + layerBar.el.offsetHeight + 8));
     }
-    const tl = layerBar.el.parentElement as HTMLElement;
-    const top = Math.round(tl.offsetTop + layerBar.el.offsetTop + layerBar.el.offsetHeight + 8);
     pn.style.top = `${top}px`;
     pn.style.maxHeight = `min(70vh, 520px, calc(100% - ${top + 40}px))`;
   }
@@ -536,7 +545,10 @@ export function openEditor(o: EditorOptions): void {
   const mainCtx = canvas.getContext("2d")!;
   /** The context the draw helpers use: the canvas, or the cached background layer while that is being painted. */
   let g = mainCtx;
-  const status = h("div", { className: "ed-status", ariaLive: "off" });
+  /** The hint bar at the bottom centre of the map (hint.ts): the tool, the next step and its keys. */
+  const hint = hintBar();
+  /** The Saved / Unsaved changes check waits for edits to pause (chipSoon). */
+  let chipTimer = 0;
   const msg = h("p", { className: "ed-msg", role: "status", ariaLive: "polite" });
   /** "Ann has this region open too": filled by the presence beat. */
   const editingBanner = h("p", { className: "ed-editing", role: "status", ariaLive: "polite", hidden: true });
@@ -780,7 +792,6 @@ export function openEditor(o: EditorOptions): void {
     close();
   };
   const declineBtn = review ? h("button", { type: "button", className: "ghost danger", textContent: "Decline", dataset: { act: "decline-suggestion" }, onclick: () => void review.decline().then((ok) => ok && dropDraftAndClose()) }) : null;
-  const closeBtn = h("button", { type: "button", className: "ghost", textContent: "Close" });
 
   const simpRange = h("input", { type: "range", min: "0", max: "100", value: "30", ariaLabel: "Simplify tolerance" });
   const simpInfo = h("span", { className: "small" });
@@ -832,15 +843,16 @@ export function openEditor(o: EditorOptions): void {
     legendBtn.hidden = !!live;
   };
   syncLegendBtn();
-  const pinsBox = h(
-    "fieldset",
-    { className: "ed-pins", hidden: true },
-    h("legend", { textContent: "Pins on this map" }),
-    h("p", { className: "muted small", textContent: "The pins that belong to this map: its embed shows them. Place more with the Pin tool. Pins save on their own, not with Save." }),
-    h("div", { className: "row ed-pins-tools" }, pinsSearch, pinsSelectBtn, legendBtn),
-    pinsBulk,
-    pinsRows,
+  const pinsIntro = h("p", { className: "muted small", textContent: "The pins that belong to this map: its embed shows them. Place more with the Pin tool. Pins save on their own, not with Save." });
+  const pinsTools = h("div", { className: "row ed-pins-tools" }, pinsSearch, pinsSelectBtn, legendBtn);
+  /** No pins yet: what the tab is for and how to add the first one. */
+  const pinsEmpty = h(
+    "div",
+    { className: "empty ed-empty-tab", hidden: true, dataset: { empty: "pins" } },
+    h("p", { textContent: "No pins on this map yet. Pick the Pin tool (I) and click the map to place one; pins save on their own, as soon as you place them." }),
+    h("button", { type: "button", className: "tonal", textContent: "Place a pin", dataset: { act: "pins-first" }, onclick: () => void pinTool.toggle(true) }),
   );
+  const pinsBox = h("fieldset", { className: "ed-pins" }, h("legend", { textContent: "Pins on this map" }), pinsEmpty, pinsIntro, pinsTools, pinsBulk, pinsRows);
   /* The Routes section: this map's own routes (hidden while it has none). Clicking one opens it in the Route tool; Select ticks several to move or delete. */
   const routesSearch = h("input", { type: "search", placeholder: "Name or kind", autocomplete: "off", ariaLabel: "Search this map's routes", name: "ed-routes-search" });
   const routesSelectBtn = btn("Select", "Tick routes to move or delete several at once", () => setRoutesSelecting(!routeSel.on), "routes-select");
@@ -850,17 +862,17 @@ export function openEditor(o: EditorOptions): void {
   const routesDeleteBtn = h("button", { type: "button", className: "ghost danger", textContent: "Delete…", dataset: { act: "routes-delete" }, onclick: () => deleteRoutesDialog() });
   const routesBulk = h("div", { className: "ed-pins-bulk", hidden: true }, routesCount, h("div", { className: "row" }, routesMoveBtn, routesDeleteBtn));
   const routesRows = h("div", { className: "ed-pins-list", dataset: { role: "own-routes" } });
-  const routesBox = h(
-    "fieldset",
-    { className: "ed-pins ed-routes", hidden: true },
-    h("legend", { textContent: "Routes on this map" }),
-    h("p", { className: "muted small", textContent: "The routes that belong to this map: its embed shows them. Draw more with the Route tool. Routes save on their own, not with Save." }),
-    h("div", { className: "row ed-pins-tools" }, routesSearch, routesSelectBtn),
-    routesBulk,
-    routesRows,
+  const routesIntro = h("p", { className: "muted small", textContent: "The routes that belong to this map: its embed shows them. Draw more with the Route tool. Routes save on their own, not with Save." });
+  const routesTools = h("div", { className: "row ed-pins-tools" }, routesSearch, routesSelectBtn);
+  const routesEmpty = h(
+    "div",
+    { className: "empty ed-empty-tab", hidden: true, dataset: { empty: "routes" } },
+    h("p", { textContent: "No routes on this map yet. Pick the Route tool (R), click the map to add points and double-click (or Enter) to finish; routes save on their own." }),
+    h("button", { type: "button", className: "tonal", textContent: "Draw a route", dataset: { act: "routes-first" }, onclick: () => void routeTool.toggle(true) }),
   );
+  const routesBox = h("fieldset", { className: "ed-pins ed-routes" }, h("legend", { textContent: "Routes on this map" }), routesEmpty, routesIntro, routesTools, routesBulk, routesRows);
 
-  /* The side panel: tabbed sections (Region, Parts, Pins, Layers) in a floating foldable card (wide) or a bottom sheet (phones, tablets). */
+  /* The inspector: tabbed sections (Map, Parts, Pins, Routes, Legend), docked beside the map (wide) or a bottom sheet (phones, tablets). */
   const side = sidePanel({
     frame: frameEl,
     banners: [draftBar, editingBanner, msg],
@@ -878,6 +890,8 @@ export function openEditor(o: EditorOptions): void {
           h("label", {}, "Description", descIn),
           eraUi.el,
           appearBox,
+          // Editing together there is no one map to embed, so no Embed code button.
+          live ? null : h("div", { className: "row ed-embed-row" }, btn("Embed code…", "The code to put this map on a page", () => embed(), "inspector-embed")),
         ],
       },
       {
@@ -893,22 +907,14 @@ export function openEditor(o: EditorOptions): void {
       // Everything that changes the embed's legend. ("Layers" keeps one meaning in the editor: the stacking order of parts.)
       { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, ownBox] },
     ],
-    // Editing together there is no one region to embed, so no Embed code button anywhere (head, folded strip).
-    embed: live ? undefined : () => embed(),
     centre: () => sendPreview(true),
     start: o.isNew ? "region" : "parts",
-    // Folding the inspector (or crossing into the bottom sheet) changes the visible map: re-centre in it.
+    // Folding the inspector (or crossing into the bottom sheet) changes the map's size: re-measure it.
     onLayout: () => {
       measure();
       draw();
     },
   });
-  const title = h("h2", {});
-  /** "Edit region: rogyn": the words before the colon go in their own span, which phones hide visually so the name fits. */
-  const setTitle = (text: string): void => {
-    const i = text.indexOf(": ");
-    title.replaceChildren(...(i < 0 ? [text] : [h("span", { className: "ed-title-verb", textContent: text.slice(0, i + 2) }), text.slice(i + 2)]));
-  };
   // The Pin tool: place, edit and move pins on this map (they save on their own, apart from the region).
   const pinTool = createPinTool({
     canvas,
@@ -1035,7 +1041,6 @@ export function openEditor(o: EditorOptions): void {
       .flatMap((rid) => ownPins(rid).map((e) => e.feature))
       .filter((f) => f.properties.slot === slotName)
       .sort((a, b) => a.properties.name.localeCompare(b.properties.name) || a.id.localeCompare(b.id));
-  let pinsShown = false;
   function renderPinsList(): void {
     const all = ownPinsNow();
     pinSel.keepOnly(new Set(all.map((f) => f.id)));
@@ -1081,11 +1086,9 @@ export function openEditor(o: EditorOptions): void {
     pinsDeleteBtn.disabled = !!delWhy;
     pinsDeleteBtn.title = delWhy || "Delete the ticked pins";
     side.badge("pins", all.length ? String(all.length) : "");
-    pinsBox.hidden = !all.length;
-    if (!!all.length !== pinsShown) {
-      pinsShown = !!all.length;
-      side.refresh();
-    }
+    // Always there; with no pins it says how to add the first one.
+    pinsEmpty.hidden = !!all.length;
+    for (const el of [pinsIntro, pinsTools, pinsRows]) el.hidden = !all.length;
   }
   function setPinsSelecting(on: boolean, render = true): void {
     pinSel.setMode(on);
@@ -1140,7 +1143,6 @@ export function openEditor(o: EditorOptions): void {
       .flatMap((rid) => ownRoutes(rid).map((e) => e.feature))
       .filter((f) => f.properties.slot === slotName)
       .sort((a, b) => a.properties.name.localeCompare(b.properties.name) || a.id.localeCompare(b.id));
-  let routesShown = false;
   function renderRoutesList(): void {
     const all = ownRoutesNow();
     routeSel.keepOnly(new Set(all.map((f) => f.id)));
@@ -1183,11 +1185,8 @@ export function openEditor(o: EditorOptions): void {
     routesDeleteBtn.disabled = !!delWhy;
     routesDeleteBtn.title = delWhy || "Delete the ticked routes";
     side.badge("routes", all.length ? String(all.length) : "");
-    routesBox.hidden = !all.length;
-    if (!!all.length !== routesShown) {
-      routesShown = !!all.length;
-      side.refresh();
-    }
+    routesEmpty.hidden = !!all.length;
+    for (const el of [routesIntro, routesTools, routesRows]) el.hidden = !all.length;
   }
   function setRoutesSelecting(on: boolean, render = true): void {
     routeSel.setMode(on);
@@ -1241,7 +1240,7 @@ export function openEditor(o: EditorOptions): void {
     }
     return b;
   };
-  /** A button in the title bar: outlined (view toggles) or plain (Undo, Redo, Help). Not .ghost: Close is the title bar's one .ghost button. */
+  /** A view switch on the map: outlined, tonal while on. Not .ghost: Back is the top bar's first .ghost button. */
   const onHead = <T extends HTMLButtonElement>(b: T, plain = false): T => {
     b.classList.remove("ghost");
     b.classList.add("ed-hb");
@@ -1278,52 +1277,64 @@ export function openEditor(o: EditorOptions): void {
     onRail(withIcon(commentTool.button, "comment"), "comment"),
   );
   rail.setAttribute("aria-orientation", "vertical");
-  /** The title bar's view group: Snap, Coast, Grid, Other regions and Help. On phones it floats over the map's top right. */
-  const viewTools = h(
-    "div",
-    { className: "ed-view-tools", role: "group", ariaLabel: "View" },
-    onHead(snapBtn),
-    onHead(coastBtn),
-    onHead(gridBtn),
-    onHead(overlays.button),
-    onHead(iconify(btn("Help", "Keyboard shortcuts and what each tool does", () => showHelp(), "help"), "help", false), true),
-  );
-  const themeBtn = modeButton();
-  const subtitle = h("span", { className: "ed-subtitle", textContent: `${slotName} · ${slot.map}` });
-  const headRow = h(
-    "div",
-    { className: "row ed-head-row" },
-    onHead(undoBtn, true),
-    onHead(redoBtn, true),
-    h("span", { className: "head-sep ed-head-sep", ariaHidden: "true" }),
-    viewTools,
-    h("span", { className: "head-sep ed-head-sep", ariaHidden: "true" }),
-    themeBtn,
-    saveBtn,
-    declineBtn,
-    closeBtn,
-  );
-  // Opening Other regions places it at once (before the next frame), below the Layer order bar.
+  /** The view switches at the map's top right: Snap, Coast, Grid, Other maps (one View button on phones). */
+  const viewSw = viewSwitches([onHead(snapBtn), onHead(coastBtn), onHead(gridBtn), onHead(overlays.button)]);
+  /** Bottom right of the map: the zoom controls, and Undo and Redo on phones (the top bar moves them here). */
+  const zoomCtl = zoomControls({
+    zoomIn: () => zoomAt(ZOOM_STEP, size().vw / 2, size().h / 2),
+    zoomOut: () => zoomAt(1 / ZOOM_STEP, size().vw / 2, size().h / 2),
+    fit: () => fitNow(),
+  });
+  const mapBR = shield(h("div", { className: "ed-map-br" }, zoomCtl.el));
+  /** Where the map's name, the save chip and the main actions live (topbar.ts). */
+  const top = topBar({
+    back: () => void tryClose(),
+    subtitle: `${slot.title?.trim() || slotName} · ${map?.name ?? slot.map}`,
+    rename: live
+      ? null
+      : {
+          get: () => hist.state.props.name ?? "",
+          set: (name) => {
+            nameIn.value = name.slice(0, NAME_MAX);
+            nameIn.dispatchEvent(new Event("input"));
+          },
+          max: NAME_MAX,
+        },
+    undo: undoBtn,
+    redo: redoBtn,
+    preview: () => preview(),
+    save: saveBtn,
+    decline: declineBtn,
+    undoHome: mapBR,
+    menu: [
+      ...(live ? [] : [{ text: "Embed code…", action: "embed", onclick: () => embed(), hint: "The code to put this map on a page" }]),
+      { text: "History", action: "history", onclick: () => showHistory(), why: () => (isNew ? "The map has no saved versions yet." : live ? "Open a map on its own to see its history." : "") },
+      { text: "Help", action: "help", onclick: () => showHelp(), hint: "Keyboard shortcuts and what each tool does (?)" },
+      { text: "Discard changes", action: "discard", onclick: () => discard(), danger: true, why: () => (dirty() ? "" : "There are no unsaved changes.") },
+    ],
+  });
+  // Opening Other maps places it at once (before the next frame), below the view switches and the Layer order bar.
   const ovPlace = new MutationObserver(() => placeOverlayPanel());
   ovPlace.observe(overlays.panel, { attributes: true, attributeFilter: ["hidden"] });
-  const canvasWrap = h("div", { className: "ed-canvas-wrap" }, canvas, pinsLayer.tip, commentTool.markers, pinTool.popover, routeTool.popover, commentTool.popover, overlays.panel, h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, combPanel), ctxMenu, tip, side.minimap, status);
-  const dlg = h(
-    "dialog",
-    { className: "editor", ariaLabel: "Map editor" },
-    h("div", { className: "pv-head" }, h("div", { className: "ed-title" }, title, subtitle), headRow),
-    h("div", { className: "ed-body" }, rail, canvasWrap, side.el),
+  const canvasWrap = h(
+    "div",
+    { className: "ed-canvas-wrap" },
+    canvas,
+    pinsLayer.tip,
+    commentTool.markers,
+    pinTool.popover,
+    routeTool.popover,
+    commentTool.popover,
+    viewSw.el,
+    overlays.panel,
+    h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, combPanel),
+    ctxMenu,
+    tip,
+    side.minimap,
+    hint.el,
+    mapBR,
   );
-  // Phones: the view group floats over the top right of the map, so the title bar keeps to Undo, Redo, Save and Close.
-  const phoneQuery = matchMedia("(max-width: 600px)");
-  const placeViewTools = (): void => {
-    // (the sun/moon switch isn't a map control: phones change it on the admin page, so the region's name has room)
-    if (phoneQuery.matches) canvasWrap.append(viewTools);
-    else headRow.querySelector(".ed-head-sep")!.after(viewTools);
-    themeBtn.hidden = phoneQuery.matches;
-    viewTools.classList.toggle("floating", phoneQuery.matches);
-  };
-  placeViewTools();
-  phoneQuery.addEventListener("change", placeViewTools);
+  const dlg = h("dialog", { className: "editor", ariaLabel: "Map editor" }, top.el, h("div", { className: "ed-body" }, rail, canvasWrap, side.el));
   // Phones and tablets: the tools run across the top of the bottom sheet, above its tabs; wide screens: the rail on the left.
   const sheetQuery = matchMedia(SHEET_QUERY);
   const placeRail = (): void => {
@@ -1374,8 +1385,8 @@ export function openEditor(o: EditorOptions): void {
   let cssSize = { w: 1, h: 1, vw: 1 };
   const measure = () => {
     const w = Math.max(1, canvas.clientWidth);
-    const cover = side.el.dataset.mode === "panel" && side.el.dataset.folded !== "true" ? Math.min(w / 2, side.el.offsetWidth + 24) : 0;
-    cssSize = { w, h: Math.max(1, canvas.clientHeight), vw: Math.max(1, w - cover) };
+    // The inspector is docked beside the map (or a sheet under it), so the whole canvas is visible.
+    cssSize = { w, h: Math.max(1, canvas.clientHeight), vw: w };
   };
   const size = () => cssSize;
   const sx = (lon: number) => (lon - view.cx) * view.k + size().vw / 2;
@@ -1396,6 +1407,13 @@ export function openEditor(o: EditorOptions): void {
     const b: [number, number, number, number] = hist.state.parts.length ? geometryBounds(toGeometry(hist.state.parts)) : own.length ? pinsBounds(own) : [-180, -90, 180, 90];
     const v = flatFit(b, aspect, vw, hh);
     view = { cx: v.cx, cy: v.cy, k: v.k };
+  }
+  /** Fit (the zoom controls' button, or 0): the map's parts in view. */
+  function fitNow(): void {
+    fitView();
+    touched = true;
+    maybeUpgrade();
+    draw();
   }
   function zoomAt(f: number, x: number, y: number): void {
     const lon = wx(x);
@@ -1648,6 +1666,8 @@ export function openEditor(o: EditorOptions): void {
   function setMsg(text: string, kind: "muted" | "error" | "ok" = "muted"): void {
     msg.textContent = text;
     msg.className = `ed-msg ${kind}`;
+    // Saving, reloading and restoring all end with a message: the chip catches up then.
+    chipSoon();
   }
 
   /* ── Rendering ── */
@@ -2308,24 +2328,45 @@ export function openEditor(o: EditorOptions): void {
     g.restore();
   }
 
+  /** The hint bar's words (hint.ts): the tool, then the next step with its keys, then the selected part and its vertices. */
+  function hintNow(): Hint {
+    if (commentTool.active()) return { tool: "Comment", steps: TOOL_HINTS.comment };
+    if (pinTool.active()) return { tool: "Pin", steps: TOOL_HINTS.pin };
+    if (routeTool.active()) return { tool: "Route", steps: TOOL_HINTS.route };
+    const snapStep = snapHint && snapOn ? [`snaps to ${snapName(snapHint.snap, snapHint.rings)}`] : [];
+    if (tool === "select") {
+      if (selPart < 0) return { tool: "Select", steps: [...TOOL_HINTS.select, ...snapStep] };
+      const nv = countVertices([parts()[selPart]]);
+      return { tool: "Select", steps: [pickHint || `Part ${selPart + 1} selected`, `${nv.toLocaleString()} vertices`, "{Delete} removes it", "{[} {]} layer order", ...snapStep] };
+    }
+    if (tool === "fill") return { tool: "Fill", steps: TOOL_HINTS.fill };
+    const name = tool === "polygon" ? "Polygon" : "Freehand";
+    const what = target === "cut" ? "Cut" : target === "split" ? "Split" : target === "border" ? "Province border" : target === "extend" ? (extendTarget >= 0 ? `Extend part ${extendTarget + 1}` : "Extend") : "";
+    const label = what ? `${name} (${what})` : name;
+    if (tool === "freehand" && drawing && !lineTarget()) return { tool: "Open line", steps: [`${drawing.length} points`, "tap the first point or press {Enter} to close", "{Backspace} takes a stroke back", ...snapStep] };
+    if (drawing && tool === "polygon") {
+      const traced = pendingTail()?.traced ? [`follows the border${traceFlip ? " the other way" : ""} ({Tab}: ${traceFlip ? "back" : "other way"})`] : [];
+      const close = lineTarget() ? "double-click or {Enter} finishes" : "click the first point or {Enter} closes";
+      return { tool: label, steps: [`${drawing.length} points`, close, "{Backspace} takes one back", "{Esc} cancels", ...traced, ...snapStep] };
+    }
+    const resting = TOOL_HINTS[target === "part" ? tool : target] ?? TOOL_HINTS[tool];
+    return { tool: label, steps: [...resting, ...snapStep] };
+  }
+  /** The zoom as a percentage of the whole base map fitting the map's width and height. */
+  let fullFit = { w: 0, h: 0, k: 1 };
+  function zoomPercent(): number {
+    const { vw, h: hh } = size();
+    if (fullFit.w !== vw || fullFit.h !== hh) fullFit = { w: vw, h: hh, k: flatFit([-180, -90, 180, 90], aspect, vw, hh).k };
+    return (view.k / fullFit.k) * 100;
+  }
+
   let lastArea = -1;
   function updateStatus(): void {
     const n = countVertices(parts());
     const parts_ = parts().length;
-    const what = target === "cut" ? "Cut" : target === "split" ? "Split" : target === "border" ? "Province border" : target === "extend" ? (extendTarget >= 0 ? `Extend part ${extendTarget + 1}` : "Extend") : "";
-    let line = `${tool === "select" ? "Select" : tool === "fill" ? "Fill" : `${tool === "polygon" ? "Polygon" : "Freehand"}${what ? ` (${what})` : ""}`} · ${n} vertices`;
-    if (tool === "freehand" && drawing && !lineTarget()) line = `Open line · ${drawing.length} points · tap the first point or press Enter to close`;
-    if (tool === "select" && selPart >= 0) line += ` · ${pickHint || `Part ${selPart + 1} selected`}`;
-    if (snapHint && snapOn) line += ` · snaps to ${snapName(snapHint.snap, snapHint.rings)}`;
-    if (tool === "polygon" && drawing && pendingTail()?.traced) line += ` · follows the border${traceFlip ? " the other way" : ""} (Tab: ${traceFlip ? "back" : "other way"})`;
-    if (cursor) {
-      const lon = wrapLonHalfOpen(cursor[0]);
-      line += ` · lon ${round(lon, 3)}, lat ${round(cursor[1], 3)}`;
-    }
-    if (commentTool.active()) line = `Comment · click the map to leave a comment, click a marker to read it${cursor ? line.slice(line.indexOf(" · lon ")) : ""}`;
-    if (pinTool.active()) line = `Pin · click the map to place a pin, click a pin to edit it${cursor ? line.slice(line.indexOf(" · lon ")) : ""}`;
-    if (routeTool.active()) line = `Route · click the map to draw a route, click a route to edit it${cursor ? line.slice(line.indexOf(" · lon ")) : ""}`;
-    status.textContent = line;
+    hint.set(hintNow());
+    hint.at(cursor ? `lon ${round(wrapLonHalfOpen(cursor[0]), 3)}, lat ${round(cursor[1], 3)}` : "");
+    zoomCtl.setPercent(zoomPercent());
     undoBtn.disabled = !hist.canUndo;
     redoBtn.disabled = !hist.canRedo;
     histTitles();
@@ -2493,10 +2534,16 @@ export function openEditor(o: EditorOptions): void {
     if (document.activeElement !== nameIn) nameIn.value = s.name ?? "";
     if (isNew && !o.feature && !live && !link) id = idFor(s.name ?? "");
     renderId();
-    setTitle(live
-      ? link
-        ? `${link.sha ? "Edit" : "New"} linked map ${link.id}: ${live.map((x) => x.id).join(", ")}`
-        : `Edit together: ${live.map((x) => x.id).join(", ")}` : review ? `Suggestion from ${review.by} for ${id}` : propose ? `Suggest changes to ${id}` : `${isNew ? "New map" : "Edit map"}: ${s.name?.trim() || id || "(no id yet)"}`);
+    syncTitle();
+  }
+  /** The top bar's heading. A plain map shows just its name (click to rename); the words before it are for screen readers. */
+  function syncTitle(): void {
+    const name = hist.state.props.name?.trim() ?? "";
+    if (live) top.setTitle(link ? `${link.sha ? "Edit" : "New"} linked map ${link.id}: ` : "Edit together: ", live.map((x) => x.id).join(", "), false);
+    else if (review) top.setTitle(`Suggestion from ${review.by} for `, id, false);
+    else if (propose) top.setTitle("Suggest changes to ", id, false);
+    else if (isNew && !name) top.setTitle("", "New map", true);
+    else top.setTitle(`${isNew ? "New map" : "Edit map"}: `, name || id, true);
   }
   const setProp = <K extends keyof EditorState["props"]>(k: K, v: EditorState["props"][K], label: string) =>
     hist.apply(label, { ...hist.state, props: { ...hist.state.props, [k]: v } }, `prop:${k}`);
@@ -2506,7 +2553,7 @@ export function openEditor(o: EditorOptions): void {
     if (isNew && !o.feature && !live && !link) {
       id = idFor(nameIn.value);
       renderId();
-      setTitle(`New map: ${nameIn.value.trim() || id}`);
+      syncTitle();
     }
     changed();
   });
@@ -3134,6 +3181,7 @@ export function openEditor(o: EditorOptions): void {
    */
   let typingTimer = 0;
   function typed(): void {
+    chipSoon();
     undoBtn.disabled = !hist.canUndo;
     redoBtn.disabled = !hist.canRedo;
     histTitles();
@@ -3143,9 +3191,24 @@ export function openEditor(o: EditorOptions): void {
       if (dlg.isConnected) changed();
     }, 200);
   }
+  /**
+   * The top bar's Saved / Unsaved changes chip, checked once edits pause: comparing with the saved state costs a few
+   * milliseconds on a big map, too much for every keystroke or drag frame.
+   */
+  function chipSoon(now = false): void {
+    window.clearTimeout(chipTimer);
+    const check = (): void => {
+      chipTimer = 0;
+      if (hist.dragging) return;
+      top.setDirty(dirty());
+    };
+    if (now) check();
+    else chipTimer = window.setTimeout(check, 300);
+  }
   /** After any state change: redraw, update the panel and the globe. */
   function changed(only?: "panel"): void {
     draftSync();
+    chipSoon();
     if (only === "panel") {
       // An edit that neither moves nor recolours anything (the description): skip the map redraw and the globe update.
       if (combine && combine.version !== hist.version) closeCombine(true);
@@ -4620,6 +4683,9 @@ export function openEditor(o: EditorOptions): void {
     else if (k === "c" && !drawing) openCombine();
     else if (k === "e" && !drawing) startExtend();
     else if (k === "o") toggleCoast();
+    else if (e.key === "+" || e.key === "=") zoomAt(ZOOM_STEP, size().vw / 2, size().h / 2);
+    else if (e.key === "-") zoomAt(1 / ZOOM_STEP, size().vw / 2, size().h / 2);
+    else if (e.key === "0" && !drawing) fitNow();
     else if (e.key === "?") showHelp();
   });
   dlg.addEventListener("keyup", (e) => {
@@ -4633,6 +4699,7 @@ export function openEditor(o: EditorOptions): void {
     e.preventDefault();
     if (!ctxMenu.hidden) return hideMenu();
     if (!overlays.panel.hidden) return overlays.close();
+    if (viewSw.close()) return;
     if (combine) return closeCombine();
     if (drawing || drag?.kind === "free") {
       drawing = null;
@@ -4657,7 +4724,7 @@ export function openEditor(o: EditorOptions): void {
   function showHelp(): void {
     const m = modal("Keyboard shortcuts", "help-dlg");
     // The toolbar's icons, named (touch screens have no tooltips): icon, name, shortcut and what it does.
-    const named = [...dlg.querySelectorAll<HTMLButtonElement>(".ed-rail button[data-icon], .pv-head button[data-icon]")].filter((b) => !b.hidden);
+    const named = [...dlg.querySelectorAll<HTMLButtonElement>(".ed-rail button[data-icon], .ed-view-list button[data-icon]")].filter((b) => !b.hidden);
     if (named.length)
       m.body.append(
         h(
@@ -4687,6 +4754,24 @@ export function openEditor(o: EditorOptions): void {
   function embed(): void {
     if (isNew) return alertBox("Save first", "Save the map before copying its embed code: the embed loads the saved map by its id.");
     openEmbedDialog({ region: { id, name: hist.state.props.name?.trim() || id, label: hist.state.props.label, hasLegend: hist.state.props.legend.length > 0, hasParts: parts().length > 0 }, slot: slotName, slotTitle: slot.title ?? map?.name ?? slotName });
+  }
+  /** Preview: the map's embed as readers will see it, with the unsaved changes. */
+  function preview(): void {
+    openRegionPreview(regionNow(), slot, slot.title ?? map?.name ?? slotName, pinShow(), legendsNow());
+  }
+  /** History (⋮): the map's saved versions, to look at. Restoring one is done from the Maps list, with the editor closed. */
+  function showHistory(): void {
+    if (isNew || live || !o.feature) return;
+    openHistory({ gh: o.gh, id, path: regionPath(id), feature: o.feature, map, noRestore: "Close the editor first: restoring saves an older version over this map.", act: async () => {} });
+  }
+  /** Discard changes (⋮): back to the saved map, as one step that Undo takes back. */
+  function discard(): void {
+    if (!dirty()) return;
+    const base: EditorState = saved ? (JSON.parse(saved) as EditorState) : stateOf(o.feature, undefined, { region: regionName });
+    hist.apply("Discard changes", base);
+    selectPart(-1);
+    changed();
+    setMsg("Discarded the unsaved changes. Undo (Ctrl+Z) brings them back.", "ok");
   }
 
   /* ── Save ── */
@@ -4820,10 +4905,11 @@ export function openEditor(o: EditorOptions): void {
       const wasNew = isNew;
       isNew = false;
       o.takenIds.add(id);
-      // Saved for the first time: it has an id now, so pins can be placed on it.
+      // Saved for the first time: it has an id now, so pins can be placed on it, and an address to reload.
       if (wasNew) {
         syncOwn();
         renderPinsList();
+        address.rename(id);
       }
       saved = snap;
       draftSync(!dirty());
@@ -5035,6 +5121,7 @@ export function openEditor(o: EditorOptions): void {
       const groups = cleanLayerGroups(groupsNow());
       link.feature = { ...link.feature, properties: { ...props, ...(groups.length ? { layerGroups: groups } : {}), ...(names ? { linkedNames: names } : {}) } };
     }
+    address.handOver();
     close();
     const ids = new Set(sources.map((x) => x.id));
     openEditor({ ...o, feature: sources[0].feature, sha: sources[0].sha, neighbours: o.live.neighboursFor(ids), live: { ...o.live, sources, view: { ...view }, ...(link ? { link } : {}) } });
@@ -5167,9 +5254,11 @@ export function openEditor(o: EditorOptions): void {
     () => (live ? live.map((x) => x.id) : isNew ? [] : [id]),
     currentUser()?.id,
     (others) => {
-      const note = editingNote(others, live ? live.map((x) => x.id) : [id]);
+      const ids = live ? live.map((x) => x.id) : [id];
+      const note = editingNote(others, ids);
       editingBanner.textContent = note;
       editingBanner.hidden = !note;
+      top.setOthers([...new Set(ids.flatMap((i) => others.get(i) ?? []))], note);
     },
   );
 
@@ -5180,7 +5269,7 @@ export function openEditor(o: EditorOptions): void {
   window.addEventListener("beforeunload", beforeUnload);
   async function tryClose(): Promise<void> {
     if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave()) || !(await commentTool.okToLeave())) return;
-    if (dirty() && !(await confirmBox("Unsaved changes", "Close the editor and lose the changes you haven't saved?", "Discard changes", "Keep editing"))) return;
+    if (dirty() && !(await confirmBox("Unsaved changes", "Leave the editor and lose the changes you haven't saved?", "Discard changes", "Keep editing"))) return;
     // Closed on purpose (saved, or discarded): nothing to recover. (A crash or a closed tab never gets here, so the draft stays.)
     draftHold = true;
     window.clearTimeout(draftTimer);
@@ -5191,9 +5280,10 @@ export function openEditor(o: EditorOptions): void {
     window.removeEventListener("beforeunload", beforeUnload);
     window.removeEventListener("pagehide", draftFlush);
     document.removeEventListener("visibilitychange", onHide);
-    phoneQuery.removeEventListener("change", placeViewTools);
     sheetQuery.removeEventListener("change", placeRail);
     side.dispose();
+    top.dispose();
+    viewSw.dispose();
     stopPinsSent();
     stopPinsWatch();
     stopRoutesWatch();
@@ -5207,6 +5297,7 @@ export function openEditor(o: EditorOptions): void {
     panTimer = 0;
     window.clearTimeout(typingTimer);
     typingTimer = 0;
+    window.clearTimeout(chipTimer);
     draftFlush();
     presence.stop();
     ro.disconnect();
@@ -5214,9 +5305,12 @@ export function openEditor(o: EditorOptions): void {
     frameEl.src = "about:blank";
     dlg.close();
     dlg.remove();
+    // Back to the Maps list with this map picked (a map with no file yet: just the list), and the keyboard on its row.
+    const mine = !live && !isNew && REGION_ID.test(id);
+    address.closed(mine ? routeHash("regions", id) : "#regions");
+    if (mine) focusMapRow(id);
   }
   saveBtn.addEventListener("click", () => void save());
-  closeBtn.addEventListener("click", () => void tryClose());
 
   const ro = new ResizeObserver(() => {
     measure();
@@ -5227,6 +5321,8 @@ export function openEditor(o: EditorOptions): void {
 
   dlg.addEventListener("close", () => commentTool.dispose());
   dlg.showModal();
+  /** The editor's address (editor-route.ts): `#regions/<id>/edit`, or a placeholder for a map with no file yet. */
+  const address: EditorAddress = enterEditor(live ? NO_FILE.together : isNew ? NO_FILE.new : id, () => tryClose());
   side.refresh();
   measure();
   fitView();
