@@ -1,11 +1,11 @@
-// e2e-suite: roots=VIEWER,src/admin/preview.ts weight=4
+// e2e-suite: roots=VIEWER,src/admin/base-maps.ts weight=4 cut=src/admin/regions.ts,src/admin/pins.ts,src/admin/routes.ts,src/admin/session.ts,src/admin/categories.ts,src/admin/github.ts,src/admin/live.ts,src/admin/usage.ts,src/admin/more-menu.ts,src/admin/warp.ts,src/shared/access.ts,src/shared/categories.ts
 /**
  * The real-size ruler (npm run e2e -- ruler):
  *  1. Embed: a slot with a world radius gets the ruler button; one without doesn't; controls=0 hides it.
  *  2. Flat map: two clicks give the great-circle distance for that radius (checked against an independent
  *     calculation), the area tool measures a triangle, km/mi switches, undo/clear work, drags don't add points.
  *  3. Globe: a click lands where it was clicked (pick and projection agree), and a second one measures.
- *  4. Admin preview: typing a radius shows the button live; saving writes `radius` to slots.json; blank removes it.
+ *  4. Slot settings page: typing a radius shows the button live; saving writes `radius` to slots.json; blank removes it.
  *
  * Screenshots and report.json go to .e2e/ruler/. Exits non-zero if any check fails.
  */
@@ -191,7 +191,7 @@ await step(G, "picking and measuring on the globe", async () => {
   await ctx.close();
 });
 
-/* ═════════════ 4. Admin preview ═════════════ */
+/* ═════════════ 4. Slot settings page ═════════════ */
 const A = "admin";
 const mock = new MockGitHub({ root: dir });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -207,18 +207,23 @@ const waitCommit = async (n) => {
   await page.waitForTimeout(300);
 };
 const frame = () => page.frame({ url: /\/preview\// });
-const openSlotPreview = async (slug) => {
-  await page.locator(".slot", { has: page.locator("code", { hasText: slug }) }).getByRole("button", { name: "Preview" }).click();
-  await page.waitForSelector("dialog#preview[open]");
+/** Settings… on the slot's card opens its page (#maps/slot/<slug>); Back returns to the lists. */
+const openSlotSettings = async (slug) => {
+  await page.locator(`.slot[data-slug="${slug}"]`).getByRole("button", { name: "Settings…" }).click();
+  await page.waitForSelector("#slot-page:not([hidden]) #pv-save", { state: "attached" });
   await page.waitForTimeout(300);
   await ready(frame());
 };
+const closeSlotSettings = async () => {
+  await page.click("#slot-back");
+  await page.waitForSelector("#slots .slot", { timeout: 15000 });
+};
 
-await step(A, "world size in the preview dialog", async () => {
+await step(A, "world radius on the slot settings page", async () => {
   await page.goto(`${SITE}/admin/#maps`);
   await page.waitForSelector("#slots .slot", { timeout: 15000 });
 
-  await openSlotPreview("inara");
+  await openSlotSettings("inara");
   check(A, "a slot without a radius starts empty, ruler hidden", (await page.inputValue("#pv-radius")) === "" && !(await frame().locator("#btn-ruler").isVisible()));
   await page.fill("#pv-radius", "50");
   check(A, "a too-small radius is refused", (await page.isDisabled("#pv-save")) && /between 100/.test(await page.innerText("#pv-radius-hint")));
@@ -235,9 +240,9 @@ await step(A, "world size in the preview dialog", async () => {
   check(A, "saving writes the radius in km", mock.log.length === n + 1 && Math.abs(s.radius - 6371) < 0.2, JSON.stringify(s));
   check(A, "commit message names the radius", /world radius/.test(mock.log.at(-1)?.message ?? ""), mock.log.at(-1)?.message);
 
-  await page.waitForSelector("#slots .slot", { timeout: 15000 });
+  await closeSlotSettings();
   await page.waitForTimeout(500);
-  await openSlotPreview("inara");
+  await openSlotSettings("inara");
   check(A, "reopening shows it again", Math.abs(Number(await page.inputValue("#pv-radius")) - 6371) < 0.2);
   await page.fill("#pv-radius", "");
   await page.waitForTimeout(300);
@@ -247,12 +252,14 @@ await step(A, "world size in the preview dialog", async () => {
   await waitCommit(n);
   s = slotsOnBranch().inara;
   check(A, "saving a blank radius removes it", !("radius" in s), JSON.stringify(s));
-  await page.waitForSelector("#slots .slot", { timeout: 15000 });
+  await closeSlotSettings();
   await page.waitForTimeout(500);
-  await openSlotPreview("inara");
-  check(A, "travel speeds are disabled with a reason until a world size is set", (await page.isDisabled("#pv-tr-foot")) && /Set a world size first/.test(await page.innerText("#pv-travel-hint")));
+  await openSlotSettings("inara");
+  check(A, "travel speeds are folded, and say what they need until a world radius is set", !(await page.locator("#pv-travel-det").evaluate((d) => d.open)) && /Needs a world radius/.test(await page.innerText("#pv-travel-count")));
+  await page.click("#pv-travel-l");
+  check(A, "…disabled with a reason", (await page.isDisabled("#pv-tr-foot")) && /Set a world radius first/.test(await page.innerText("#pv-travel-hint")));
   await page.fill("#pv-radius", "6371");
-  check(A, "…and open up with one", !(await page.isDisabled("#pv-tr-foot")));
+  check(A, "…and open up with one", !(await page.isDisabled("#pv-tr-foot")) && /0 of 5 on/.test(await page.innerText("#pv-travel-count")));
   await page.check("#pv-tr-foot");
   await page.check("#pv-tr-custom");
   check(A, "a ticked custom speed without a name is refused", await page.isDisabled("#pv-save"));
@@ -266,10 +273,12 @@ await step(A, "world size in the preview dialog", async () => {
   s = slotsOnBranch().inara;
   check(A, "saving writes the ticked speeds", JSON.stringify(s.travel) === JSON.stringify([{ label: "On foot", kmPerDay: 30 }, { label: "Dragon", kmPerDay: 900 }]), JSON.stringify(s));
   check(A, "commit message names them", /On foot 30 km\/day/.test(mock.log.at(-1)?.message ?? ""), mock.log.at(-1)?.message);
-  await page.waitForSelector("#slots .slot", { timeout: 15000 });
+  await closeSlotSettings();
   await page.waitForTimeout(500);
-  await openSlotPreview("inara");
+  await openSlotSettings("inara");
+  await page.click("#pv-travel-l");
   check(A, "reopening shows them again", (await page.isChecked("#pv-tr-foot")) && (await page.inputValue("#pv-tr-custom-name")) === "Dragon" && !(await page.isChecked("#pv-tr-horse")));
+  check(A, "the folded row counts them", /2 of 5 on/.test(await page.innerText("#pv-travel-count")));
   await page.uncheck("#pv-tr-foot");
   await page.uncheck("#pv-tr-custom");
   await page.fill("#pv-radius", "");
