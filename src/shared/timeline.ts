@@ -132,7 +132,7 @@ export function checkTimeline(t: SlotTimeline, where: string): string[] {
   const out: string[] = [];
   const text = (v: unknown, max: number) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
   if (!isYear(t.year)) out.push(`${where}: the timeline's year (the date embeds open at) ${NOT_A_DATE}`);
-  if (t.label !== undefined && (typeof t.label !== "string" || t.label.length > TIMELINE_LABEL_MAX)) out.push(`${where}: the timeline's label must be at most ${TIMELINE_LABEL_MAX} characters`);
+  if (t.label !== undefined && !text(t.label, TIMELINE_LABEL_MAX)) out.push(`${where}: the timeline's label must be 1 to ${TIMELINE_LABEL_MAX} characters`);
   if (t.months !== undefined) {
     if (!Array.isArray(t.months) || t.months.length > MONTHS_MAX) out.push(`${where}: the timeline can have at most ${MONTHS_MAX} months`);
     else

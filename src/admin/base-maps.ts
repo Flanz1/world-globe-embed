@@ -20,6 +20,7 @@ import { can } from "./session.ts";
 import { notLiveBadge } from "./live.ts";
 import { usageLine } from "./usage.ts";
 import { currentRoute, navigate, onRoute, routeHash, type Route } from "./router.ts";
+import { dateText } from "../shared/timeline.ts";
 
 export interface BaseMapsDeps {
   gh: () => GitHub;
@@ -323,7 +324,7 @@ function syncPage(): void {
 function saveSlot(slug: string, patch: SlotPatch): void {
   void deps.act(`Saving ${slug}…`, async () => {
     const sha = await gh().commit(
-      `Update slot "${slug}": base map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline ${patch.timeline.start} to ${patch.timeline.end}` : ""}`,
+      `Update slot "${slug}": base map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline of ${patch.timeline.dates?.length ?? 0} date${patch.timeline.dates?.length === 1 ? "" : "s"} opening at ${dateText(patch.timeline.year)}` : ""}`,
       async () => [
         await slotsChange((s) => {
           const cur = s.slots[slug];

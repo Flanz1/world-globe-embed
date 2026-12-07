@@ -112,7 +112,7 @@
           "required": ["year"],
           "description": "The timeline readers scroll through in this slot's embeds, and the world's calendar. Regions, pins and routes with from/to show only at the dates they exist; a map made at several dates shows the one of the date chosen. Without a timeline, dates are ignored unless an embed has ?year=. A date is one number: the year, plus the month as hundredths and the day as ten-thousandths (412.0314 is day 14 of month 3 of the year 412; 412 alone is the start of that year). npm run validate checks that each is a real date.",
           "properties": {
-            "year": { "type": "number", "minimum": -1000000, "maximum": 1000001, "description": "The date embeds open at." },
+            "year": { "type": "number", "minimum": -1000000, "exclusiveMaximum": 1000001, "description": "The date embeds open at." },
             "label": { "type": "string", "minLength": 1, "maxLength": 12, "description": "Shown after every year (\"1200 AR\"), unless formats say otherwise. Plain text." },
             "months": {
               "type": "array",
@@ -147,7 +147,7 @@
                 "additionalProperties": false,
                 "required": ["at"],
                 "properties": {
-                  "at": { "type": "number", "minimum": -1000000, "maximum": 1000001, "description": "The date, as a number." },
+                  "at": { "type": "number", "minimum": -1000000, "exclusiveMaximum": 1000001, "description": "The date, as a number." },
                   "name": { "type": "string", "minLength": 1, "maxLength": 60, "description": "Shown instead of the written date (\"The Sundering\"). Plain text." }
                 }
               }
