@@ -227,10 +227,12 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     if (down.size) multi = true;
     down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   });
-  host.canvas.addEventListener("pointercancel", (e) => {
-    down.delete(e.pointerId);
-    if (!down.size) multi = false;
-  });
+  // Capture lost without a pointerup (focus loss, a system gesture): drop the press so the next click isn't swallowed.
+  for (const type of ["pointercancel", "lostpointercapture"] as const)
+    host.canvas.addEventListener(type, (e) => {
+      down.delete(e.pointerId);
+      if (!down.size) multi = false;
+    });
   host.canvas.addEventListener("pointerup", (e) => {
     const s = down.get(e.pointerId);
     down.delete(e.pointerId);

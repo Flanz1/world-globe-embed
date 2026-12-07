@@ -641,6 +641,9 @@ export async function start(ctx: StartContext): Promise<void> {
   let onScreen = true;
   /** The GPU dropped the WebGL context (a reset, or the tab backgrounded on a phone): nothing renders until it's back. */
   let contextLost = gl.isContextLost(); // (it can go while the first texture loads, before the listeners below)
+  if (contextLost) root.dataset.context = "lost";
+  /** Set when the context comes back: the canvas shows again on the frame after the next real render. */
+  let revealAfterRender = false;
   const active = () => onScreen && document.visibilityState === "visible" && !contextLost;
   const euler = new Euler(0, 0, 0, "XYZ");
 
@@ -694,6 +697,12 @@ export async function start(ctx: StartContext): Promise<void> {
       world.quaternion.setFromEuler(euler);
       camera.position.set(0, 0, view.distance);
       renderer.render(scene, camera);
+      if (revealAfterRender) {
+        revealAfterRender = false;
+        requestAnimationFrame(() => {
+          if (!contextLost) root.classList.add("ready");
+        });
+      }
       fenceUpload();
       placeLabel();
       ruler.redraw();
@@ -748,10 +757,9 @@ export async function start(ctx: StartContext): Promise<void> {
     uploadFence = null;
     delete root.dataset.context;
     resize();
+    // Shown once a frame has actually rendered (an embed scrolled off-screen renders only when it's back).
+    revealAfterRender = true;
     invalidate();
-    requestAnimationFrame(() => {
-      if (!contextLost) root.classList.add("ready");
-    });
   });
 
   /* ── Input: direct manipulation only, no inertia ── */
