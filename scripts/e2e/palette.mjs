@@ -229,7 +229,7 @@ await step(D, "a new map: what needs a part or a saved map is dimmed and says wh
   await settle(page, 200);
   // A part starts locked in this editor: unlock it (its dock button), then click it again so the focus is on the map.
   const lock = page.locator('dialog.editor .ed-dock button[data-act="part-lock"]');
-  if ((await lock.getAttribute("aria-pressed")) === "true") await lock.click();
+  if ((await lock.isVisible()) && (await lock.getAttribute("aria-pressed")) === "true") await lock.click();
   await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5);
   await settle(page, 200);
   const still = await parts(page);
