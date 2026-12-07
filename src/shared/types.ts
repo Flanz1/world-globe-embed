@@ -136,4 +136,6 @@ export interface PreviewMap {
   aspect: number;
   lqip: string;
   textures: { w: number; url: string }[];
+  /** Tile levels past 8192, as ViewerConfig.tiles (without them the preview stopped at the 8192 texture). */
+  tiles?: TileLevel[];
 }
