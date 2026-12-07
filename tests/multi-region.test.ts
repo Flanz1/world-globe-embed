@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Position } from "../src/shared/geo.ts";
-import { hasContestedLayers, legendRowsFor, regionPaintLayers } from "../src/shared/region-paint.ts";
+import { fillUnderLayers, hasContestedLayers, legendRowsFor, regionPaintLayers } from "../src/shared/region-paint.ts";
 import { legendRows, mergeRegions, parseRegionIds, regionLabelPoints, REGIONS_MAX, type RegionData } from "../src/shared/region.ts";
 
 const square = (x: number, y: number, s = 10): Position[][] => [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]];
@@ -97,5 +97,63 @@ describe("stacked regions with underlays of their own", () => {
   });
   it("lists only the colours of an underlay that lie inside its region", () => {
     expect(legendRowsFor(m).map((e) => e.label)).toEqual(["u", "h", "z"]);
+  });
+});
+
+describe("fill under layers", () => {
+  it("fillUnderLayers: set wins, else hidden under parts and kept under pins, normal with no layer", () => {
+    expect(fillUnderLayers(0.5, 0.2, "parts")).toBe(0.2);
+    expect(fillUnderLayers(0.5, 0.2, "pins")).toBe(0.2);
+    expect(fillUnderLayers(0.5, 0, "pins")).toBeNull();
+    expect(fillUnderLayers(0.5, undefined, "parts")).toBeNull();
+    expect(fillUnderLayers(0.5, undefined, "pins")).toBe(0.5);
+    expect(fillUnderLayers(0.5, 0.2, "none")).toBe(0.5);
+    expect(fillUnderLayers(0.5, undefined, "none")).toBe(0.5);
+  });
+  const host = region("h", "#ff0000", [square(5, 5)]);
+  const withParts = region("p", "#00ff00", [square(0, 0, 30)]);
+  const pinsOnly = region("n", "#0000ff", []);
+  const top = (m: RegionData[], clip = true) => regionPaintLayers(mergeRegions(m, clip)).slice(-1)[0];
+  it("clipped stack: layerFill set paints the top with that opacity", () => {
+    const l = top([withParts, { ...host, layerFill: 0.2 }]);
+    expect(l.noFill).toBeUndefined();
+    expect(l.opacity).toBe(0.2);
+    expect(top([withParts, { ...host, layerFill: 0 }]).noFill).toBe(true);
+  });
+  it("clipped stack: missing layerFill hides the fill under a layer with parts, keeps it under pins only", () => {
+    expect(top([withParts, host]).noFill).toBe(true);
+    const l = top([pinsOnly, host]);
+    expect(l.noFill).toBeUndefined();
+    expect(l.opacity).toBe(0.5);
+    expect(top([pinsOnly, withParts, host]).noFill).toBe(true);
+  });
+  it("no layer: the normal fill", () => {
+    expect(regionPaintLayers(host)[0].opacity).toBe(0.5);
+    expect(regionPaintLayers(mergeRegions([host, withParts])).map((l) => l.noFill)).toEqual([undefined, undefined]);
+  });
+  it("layers shown whole (underClip: false): the fill stays by default, layerFill still applies", () => {
+    const whole = (m: RegionData[]) => regionPaintLayers(mergeRegions(m, false, true)).slice(-1)[0];
+    expect(fillUnderLayers(0.5, undefined, "parts", true)).toBe(0.5);
+    expect(fillUnderLayers(0.5, 0, "parts", true)).toBeNull();
+    expect(whole([withParts, host]).noFill).toBeUndefined();
+    expect(whole([withParts, host]).opacity).toBe(0.5);
+    expect(whole([withParts, { ...host, layerFill: 0.2 }]).opacity).toBe(0.2);
+    expect(whole([withParts, { ...host, layerFill: 0 }]).noFill).toBe(true);
+    expect(whole([pinsOnly, { ...host, layerFill: 0.2 }]).opacity).toBe(0.2);
+    // Plain stacked maps are not each other's layers.
+    expect(regionPaintLayers(mergeRegions([withParts, { ...host, layerFill: 0.2 }])).slice(-1)[0].opacity).toBe(0.5);
+    // A stacked host whose underlays are shown whole answers the same way.
+    const u = (r: RegionData) => ({ ...r, underOf: "h", underClipped: false });
+    expect(regionPaintLayers(mergeRegions([u(withParts), host]))[1].noFill).toBeUndefined();
+    expect(regionPaintLayers(mergeRegions([u(withParts), { ...host, layerFill: 0.3 }]))[1].opacity).toBe(0.3);
+  });
+  it("stacked host decides with its own underlays", () => {
+    const u = (r: RegionData) => ({ ...r, underOf: "h" });
+    expect(regionPaintLayers(mergeRegions([u(pinsOnly), host])).map((l) => !!l.noFill)).toEqual([false, false]);
+    expect(regionPaintLayers(mergeRegions([u(withParts), host])).map((l) => !!l.noFill)).toEqual([false, true]);
+    const l = regionPaintLayers(mergeRegions([u(withParts), { ...host, layerFill: 0.3 }, withParts]));
+    expect(l[1].opacity).toBe(0.3);
+    expect(l[1].noFill).toBeUndefined();
+    expect(l[2].noFill).toBeUndefined();
   });
 });

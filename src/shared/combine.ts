@@ -235,6 +235,7 @@ export function resolveLinked(f: RegionFeature, lookup: (id: string) => RegionFe
     ...(p.underTitle ? { underTitle: p.underTitle } : {}),
     ...(p.underClip === false ? { underClip: false } : {}),
     ...(p.ownToggle ? { ownToggle: true } : {}),
+    ...(typeof p.layerFill === "number" ? { layerFill: p.layerFill } : {}),
     ...(p.layerLabel ? { layerLabel: p.layerLabel } : {}),
     ...(p.provinceBorders?.length ? { provinceBorders: p.provinceBorders } : {}),
     ...(p.nationalBorders ? { nationalBorders: true } : {}),
