@@ -233,7 +233,12 @@
 
     <div id="tab-health" role="tabpanel" aria-labelledby="tab-btn-health" class="tabpanel" hidden></div>
 
-    <div id="tab-users" role="tabpanel" aria-labelledby="tab-btn-users" class="tabpanel" hidden>
+    <div id="tab-users" role="tabpanel" aria-labelledby="tab-btn-users" class="tabpanel" data-waiting="none" hidden>
+      <section id="waiting-card" class="card">
+        <div class="card-head"><h2>Asked for access <span id="waiting-count" class="rcount-pill"></span></h2></div>
+        <p class="muted small">People who signed in but aren't on the list yet (kept for 30 days). Adding one saves right away; you can change their role in People afterwards.</p>
+        <div id="waiting-list" class="users"></div>
+      </section>
       <section class="card">
         <div class="card-head"><h2>People <span id="users-count" class="rcount-pill"></span></h2><button type="button" id="user-add-btn" class="ghost" aria-haspopup="dialog">+ Add person…</button></div>
         <p class="muted small">Everyone who may use this admin page, and what they may do. The repository owner can always do everything. Changes save as one commit with <em>Save changes</em>.</p>
@@ -244,11 +249,6 @@
           <button id="users-save" type="button" disabled>Save changes</button>
           <button id="users-reset" type="button" class="ghost" disabled>Undo changes</button>
         </div>
-      </section>
-      <section id="waiting-card" class="card">
-        <div class="card-head"><h2>Asked for access <span id="waiting-count" class="rcount-pill"></span></h2></div>
-        <p class="muted small">People who signed in but aren't on the list yet (kept for 30 days). Adding one saves right away; you can change their role in People afterwards.</p>
-        <div id="waiting-list" class="users"></div>
       </section>
     </div>
     </div>

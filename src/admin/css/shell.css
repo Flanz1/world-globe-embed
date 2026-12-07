@@ -16,6 +16,8 @@ main { min-width: 0; width: 100%; margin: 0; padding: 16px; display: grid; gap: 
 }
 /* The rail's column is painted on the shell, so it runs the page's full height while the rail itself stays in view. */
 .shell { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-height: calc(100vh - 56px); }
+/* Signed out there is no rail, so the page would land in the rail's auto-width column: span the whole shell. */
+main:has(> .entry-card:not([hidden])) { grid-column: 1 / -1; }
 .shell:has(> .nav-rail:not([hidden])) { background: linear-gradient(to right, var(--md-sys-color-surface-container) 88px, var(--md-sys-color-outline-variant) 88px 89px, transparent 89px); }
 .content { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 /* Rail: icon in a pill over a short name. The selected item fills its pill and its name turns bold, so it isn't colour-only. */
