@@ -90,6 +90,8 @@ try {
   await page.screenshot({ path: path.join(OUT, "embed-groups-375.png") });
   await page.setViewportSize({ width: 900, height: 520 });
   const keys = page.locator(".rgroup-keys");
+  // The compact legend reopens on the media-query change after the resize, a frame or so later.
+  await keys.waitFor({ state: "visible", timeout: 2000 }).catch(() => {});
   check("the group lists its colour keys while on", keysOn.length > 0 && (await keys.count()) === 1 && (await keys.isVisible()), keysOn.join("|"));
   await page.locator(".rgroup input").uncheck();
   check("switching the group off folds its colour keys", (await keys.count()) === 1 && (await keys.evaluate((e) => e.hidden, null, { timeout: 2000 })), keysOn.join("|"));
