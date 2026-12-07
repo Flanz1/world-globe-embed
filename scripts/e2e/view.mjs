@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER weight=2
+// e2e-suite: roots=VIEWER,src/admin/base-maps.ts weight=2 cut=src/admin/regions.ts,src/admin/pins.ts,src/admin/routes.ts,src/admin/session.ts,src/admin/categories.ts,src/admin/github.ts,src/admin/live.ts,src/admin/usage.ts,src/admin/more-menu.ts,src/admin/warp.ts,src/shared/access.ts,src/shared/categories.ts
 /**
  * Browser checks for the slot's default view (globe or flat map), in headless Chromium.
  *
@@ -6,9 +6,10 @@
  *
  * 1. Embeds: a slot with view "flat" opens flat (no Three.js), ?view=globe overrides it, and the
  *    corner switch shows on plain slot embeds and swaps the view.
- * 2. Admin preview: the Default view switch reloads the iframe in the chosen view, keeps the
+ * 2. Slot settings page (#maps/slot/<slug>): "Opens as" reloads the preview in the chosen view, keeps the
  *    padding and grid live in the flat view, and "Save to slot" commits view to slots.json
- *    (and removes it again when set back to globe).
+ *    (and removes it again when set back to globe). The address, Back, the unsaved-changes bar and the
+ *    question before leaving with unsaved changes.
  *
  * Screenshots and report.json go to .e2e/view/. Exits non-zero if any check fails.
  */
@@ -82,7 +83,7 @@ await step(E, "slot defaults", async () => {
   await ctx.close();
 });
 
-/* ═════════════ 2. Admin preview ═════════════ */
+/* ═════════════ 2. Slot settings page ═════════════ */
 const A = "admin";
 const mock = new MockGitHub({ root: dir });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -98,18 +99,64 @@ const waitCommit = async (n) => {
   await page.waitForTimeout(300);
 };
 const frame = () => page.frame({ url: /\/preview\// });
-const openSlotPreview = async (slug) => {
-  await page.locator(".slot", { has: page.locator("code", { hasText: slug }) }).getByRole("button", { name: "Preview" }).click();
-  await page.waitForSelector("dialog#preview[open]");
+/** Settings… on the slot's card opens its page (#maps/slot/<slug>); Back returns to the lists. */
+const openSlotSettings = async (slug) => {
+  await page.locator(`.slot[data-slug="${slug}"]`).getByRole("button", { name: "Settings…" }).click();
+  await page.waitForSelector("#slot-page:not([hidden]) #pv-save", { state: "attached" });
   await page.waitForTimeout(300);
   await ready(frame());
+};
+const closeSlotSettings = async () => {
+  await page.click("#slot-back");
+  await page.waitForSelector("#slots .slot", { timeout: 15000 });
 };
 
 await step(A, "default view in the preview", async () => {
   await page.goto(`${SITE}/admin/#maps`);
   await page.waitForSelector("#slots .slot", { timeout: 15000 });
 
-  await openSlotPreview(SLOT.slug);
+  // The card: Settings…, Copy embed code, More…; no base map dropdown and no Switch base map button.
+  const card = page.locator(`.slot[data-slug="${SLOT.slug}"]`);
+  const cardButtons = await card.locator(".actions > button, .actions [data-action=more]").allInnerTexts();
+  check(A, "the slot card has Settings…, Copy embed code and More…", cardButtons.map((t) => t.trim()).join("|") === "Settings…|Copy embed code|More…", cardButtons.join("|"));
+  check(A, "…and no base map dropdown or Switch base map button", (await card.locator("select").count()) === 0 && (await page.locator('#slots button:has-text("Switch base map")').count()) === 0);
+  check(A, "…it shows the address with a copy button and which base map it shows", (await card.locator(".slot-addr").innerText()).trim() === `/v/${SLOT.slug}/` && (await card.locator('[data-action="copy-address"]').count()) === 1 && /^shows /.test(await card.locator(".slot-shows").innerText()));
+  const n0 = mock.log.length;
+  await openSlotSettings(SLOT.slug);
+  check(A, "Settings… goes to #maps/slot/<slug>", new URL(page.url()).hash === `#maps/slot/${SLOT.slug}` && (await page.isHidden("#maps-home")) && (await page.locator("#pv-title").innerText()).startsWith("Slot settings: "), page.url());
+  check(A, "the settings are in three groups", (await page.locator(".sp-group h3").allTextContents()).join("|") === "View|Base map|Scale and travel");
+  check(A, "no unsaved-changes bar until something changes", await page.isHidden("#pv-bar"));
+  const north0 = await page.inputValue("#pv-north");
+  await page.fill("#pv-north", "7");
+  await page.dispatchEvent("#pv-north", "input");
+  check(A, "changing a value shows Unsaved changes · Undo changes · Save to slot", (await page.innerText("#pv-bar")).replace(/\s+/g, " ").trim() === "Unsaved changes Undo changes Save to slot");
+  await page.click("#pv-undo");
+  check(A, "Undo changes restores the value and hides the bar", (await page.inputValue("#pv-north")) === north0 && (await page.isHidden("#pv-bar")));
+  // Leaving with unsaved changes asks first.
+  await page.fill("#pv-north", "7");
+  await page.dispatchEvent("#pv-north", "input");
+  await page.click("#slot-back");
+  await page.waitForSelector("dialog[open]");
+  check(A, "Back with unsaved changes asks first", /Leave without saving/.test(await page.innerText("dialog[open] .pv-head")));
+  await page.click('dialog[open] button:has-text("Keep editing")');
+  await page.waitForTimeout(200);
+  check(A, "Keep editing stays on the page with the value", new URL(page.url()).hash === `#maps/slot/${SLOT.slug}` && (await page.inputValue("#pv-north")) === "7" && (await page.isVisible("#pv-bar")), page.url());
+  await page.goBack();
+  await page.waitForSelector("dialog[open]");
+  await page.click('dialog[open] button:has-text("Discard changes")');
+  await page.waitForSelector("#slots .slot");
+  check(A, "…Discard changes returns to #maps", new URL(page.url()).hash === "#maps" && (await page.isVisible("#maps-home")));
+  // A reload or a link opens the page; an unknown slot falls back to #maps.
+  await page.goto(`${SITE}/admin/#maps/slot/${SLOT.slug}`);
+  await page.waitForSelector("#slot-page:not([hidden]) .sp-body:not([hidden])", { timeout: 15000 });
+  check(A, "a link to #maps/slot/<slug> opens its settings", (await page.locator("#pv-title").innerText()).startsWith("Slot settings: "));
+  await page.goto(`${SITE}/admin/#maps/slot/no-such-slot`);
+  await page.waitForSelector("#slots .slot", { timeout: 15000 });
+  check(A, "an unknown slot falls back to #maps", new URL(page.url()).hash === "#maps" && (await page.isVisible("#maps-home")), page.url());
+  check(A, "nothing was committed by any of that", mock.log.length === n0);
+  await page.screenshot({ path: path.join(OUT, "admin-slots.png") });
+
+  await openSlotSettings(SLOT.slug);
   check(A, "opens in the slot's saved view (flat)", (await page.getAttribute("#pv-view-flat", "aria-pressed")) === "true" && (await isFlat(frame())));
   check(A, "preview iframe has no corner switch of its own", !(await frame().locator("#btn-view").isVisible()));
   // Live settings reach the flat viewer: turning the grid on changes the picture.
@@ -134,9 +181,9 @@ await step(A, "default view in the preview", async () => {
   check(A, "saving Globe removes view from slots.json", mock.log.length === n + 1 && !("view" in s), JSON.stringify(s));
   check(A, "commit message names the view", /globe view/.test(mock.log.at(-1)?.message ?? ""), mock.log.at(-1)?.message);
 
-  await page.waitForSelector("#slots .slot", { timeout: 15000 });
+  await closeSlotSettings();
   await page.waitForTimeout(500);
-  await openSlotPreview("inara");
+  await openSlotSettings("inara");
   check(A, "slot without view opens as Globe", (await page.getAttribute("#pv-view-globe", "aria-pressed")) === "true");
   await page.click("#pv-view-flat");
   await page.waitForTimeout(300);

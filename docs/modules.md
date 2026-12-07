@@ -90,6 +90,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/css/users.css` | The Users tab. |
 | `src/admin/css/signin.css` | The sign-in and Waiting for access cards. |
 | `src/admin/back-to-top.ts` | "Back to top" pill on phones that appears after scrolling past the first screen of the Regions tab. |
+| `src/admin/base-maps.ts` | The Base maps tab: the slot cards and base map cards, the slot settings page (`#maps/slot/<slug>`, followed with `onRoute`), the + Slot… and Upload base map… dialogs and renaming a base map. `main.ts` hands it the loaded slots and base maps with `initBaseMaps`. |
+| `src/admin/slot-settings.ts` | The form of the slot settings page: live preview iframe, View / Base map / Scale and travel groups, the unsaved-changes bar and *Save to slot* (hands a `SlotPatch` to `base-maps.ts`). `preview.ts` is only a base map card's Preview. |
 | `src/admin/bulk.ts` | Bulk-selection mode (state and bottom action bar) shared by the Regions tab and the region editor's Pins list. |
 | `src/admin/categories.ts` | Region folders (categories) on the admin page: the state (content/categories.json), who may change what, and the dialogs to add, rename, reorder, move and delete folders and to move regions between them. |
 | `src/admin/comments.ts` | Reviewer comments on the admin page: one list read once and kept up to date by the person's own actions (never polled). |
@@ -103,7 +105,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/images.ts` | Same-origin map images for the admin page's canvases (thumbnails and the region editor), cached. |
 | `src/admin/legend-names.ts` | "Legend names" dialog for a map's own `pinLegend` (the embed legend's title and per-kind labels), opened from the region editor's Pins section. |
 | `src/admin/live.ts` | "Not live yet": reads the live site's version.txt and the save log, keeps what is waiting (re-checking version.txt while something waits), and gives the badges and the strip's "N changes waiting to go live · about 4 min". |
-| `src/admin/main.ts` | Admin page: list maps and slots, upload a map, switch a slot's map, draw regions, manage users. |
+| `src/admin/main.ts` | Admin page: tabs, sign-in, the save chip, and loading what the tabs share (base maps, slots, then the tabs' own data). |
 | `src/admin/more-menu.ts` | Shared "More…" popover menu used by region and folder rows (keyboard navigation and viewport flipping). |
 | `src/admin/optimistic.ts` | Optimistic saves for the admin page. |
 | `src/admin/pins.ts` | Map pins on the admin page: places (cities, ruins, battle sites…) that belong to a map; loads them and saves, moves and deletes them (one commit per pin, batched for several) for the region editor, the Regions tab and Health. |
