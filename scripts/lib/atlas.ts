@@ -226,7 +226,7 @@ export function generateAtlasPages(content: Content, cats?: CategoriesFile): Gen
       path: `v/${slug}/atlas/index.html`,
       html: `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${publicCsp(hash)}"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>Atlas: ${escapeHtml(title)}</title><style>${CSS}</style></head>
+<meta name="robots" content="noindex"><title>Atlas: ${escapeHtml(title)}</title><link rel="icon" href="../../../favicon.svg" type="image/svg+xml"><style>${CSS}</style></head>
 <body><header class="top"><div><div class="intro"><h1>${escapeHtml(title)} atlas</h1>
 <p class="muted">Every map on this slot, by folder. Load a live view, or copy a map's embed code for your notes.</p></div>
 <div class="links"><a class="btn ghost" href="../../">Open the embed</a><a class="btn ghost" href="../../../">All embeds</a></div></div></header>
