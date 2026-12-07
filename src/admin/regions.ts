@@ -53,7 +53,8 @@ import { recentSaves } from "./map-saves.ts";
 import { overviewPane } from "./maps-overview.ts";
 import { initToolbar, isNarrow, noticesOnly, renderMoreMenu, renderNewMap, showFilterCount, viewMode } from "./maps-toolbar.ts";
 import { addressLoaded, followAddress, pickedChanged } from "./maps-address.ts";
-import { endsLongPress, listKeys } from "./maps-keys.ts";
+import { endsLongPress, holdFocus, listKeys, pageKeys } from "./maps-keys.ts";
+import { openShortcuts } from "./shortcuts-help.ts";
 import { currentRoute, navigate, routeHash } from "./router.ts";
 
 export interface RegionEntry {
@@ -354,7 +355,7 @@ function regionMore(e: RegionEntry, f: RegionFeature, map: MapMeta | undefined, 
     item("Duplicate", () => duplicate(e), noCreate),
     item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act }), linked ? "A linked map has no history of its own: open the maps it combines." : ""),
     canTransfer() ? item("Transfer", () => transfer(e, f), "") : null,
-    item("Delete", () => del(e), noDelete, "", true),
+    item("Delete", () => del(e), noDelete, "Shortcut: the Delete key", true),
   ], { data: { region: e.id } });
 }
 
@@ -1052,10 +1053,12 @@ export function renderRegions(): void {
   else if (!cats.length) out = eraOrder(shown).map((e) => row(e, null));
   else out = folderNodes(shown, filtering, ({ id, title, k, members, kids, total, pos }) => folder(id, title, members, k, pos, filtering, kids, total));
   // The tree is built in both views (the folder pane reads what it found); only one is shown.
+  const keepFocus = holdFocus([$("#r-tree"), $("#r-grid")]);
   $("#r-tree").replaceChildren(...out);
   $("#r-tree").hidden = grid || !entries.length;
   $("#r-grid").hidden = !grid || !entries.length;
   $("#r-grid").replaceChildren(...(grid && shown.length ? gridGroups(shown) : grid ? out : []));
+  keepFocus();
   $("#r-tree").classList.toggle("selecting", sel.on);
   $("#r-grid").classList.toggle("selecting", sel.on);
   $("#r-summary").textContent = !entries.length
@@ -1070,6 +1073,8 @@ export function renderRegions(): void {
     isNarrow() ? { text: "+ Folder", action: "new-folder", onclick: () => newCategory(), why: canAddCategory() ? "" : "You don't have permission to create folders." } : null,
     { text: "Recently deleted…", action: "trash", onclick: () => openTrash({ gh: deps.gh(), act: deps.act }), hint: "Maps, pins and routes deleted in the last 3 days, with a Restore button" },
     cats.length ? { text: allClosed() ? "Expand all" : "Collapse all", action: "collapse-all", onclick: collapseAll } : null,
+    // Keys are for a keyboard: touch screens don't get the entry.
+    finePointer() ? { text: "Keyboard shortcuts…", action: "keys", onclick: showKeys, hint: "The keys that work on this screen (?)" } : null,
   ]);
   renderInspector();
   markPicked();
@@ -1891,6 +1896,32 @@ function bulkDelete(ids: string[]): void {
   bulkDeleteDialog({ ids, noun: "map", perSave: perCommit(), effect: `They fall back to the plain globe with a small “Map not found” note.${held.length ? ` The ${heldCount(held)} on them ${held.length === 1 ? "is" : "are"} deleted with them.` : ""}`, run: removeMany, extra: usageWarning("region", ids, "Their embeds fall back to the plain globe. You can still go ahead.") });
 }
 
+/** Space on a folder: tick every map in it (all ticked already: untick them), as a folder's checkbox does while ticking. */
+function tickFolder(id: string): void {
+  const f = folderInfo.get(id);
+  if (!f) return;
+  const ids = shownInside(f.k).filter((m) => m.feature).map((m) => m.id);
+  if (!ids.length) return;
+  sel.setMany(ids, !ids.every((x) => sel.has(x)));
+  selChanged();
+}
+
+/** The Delete key: the selection bar's Delete when maps are ticked, else the map in focus, else the picked map. Always through the confirm dialog. */
+function removeByKey(t: { map: string | null; folder: boolean }): void {
+  if (sel.ids.size) {
+    const ids = [...sel.ids];
+    if (!bulkWhy.delete(ids)) bulkDelete(ids);
+    return;
+  }
+  if (t.folder) return;
+  const id = t.map ?? (picked?.kind === "region" ? picked.id : "");
+  const e = entries.find((x) => x.id === id);
+  if (e?.feature && !regionWhy(e, e.feature).noDelete) del(e);
+}
+
+/** `?` and the ⋮ menu's Keyboard shortcuts…. */
+const showKeys = (): void => openShortcuts(() => document.querySelector<HTMLElement>('#r-more button[data-action="more"]'));
+
 /** Deleting regions takes their own pins and routes along, in the same save. */
 const removeMany = (ids: string[]): Promise<void> => {
   for (const id of ids) keepPicked.delete(id);
@@ -1963,12 +1994,13 @@ export function initRegions(d: RegionsDeps): void {
     if (ev.detail >= 2) return editById(id);
     pick({ kind: "region", id }, true);
   };
-  const keys = { edit: editById, tick: (id: string) => (sel.toggle(id, true), selChanged()) };
+  const keys = { edit: editById, tick: (id: string) => (sel.toggle(id, true), selChanged()), tickFolder };
   for (const root of [$("#r-tree"), $("#r-grid")]) {
     root.addEventListener("click", onClick);
     listKeys(root, keys);
   }
   $("#r-collapse").addEventListener("click", collapseAll);
+  pageKeys({ remove: removeByKey, help: showKeys });
   // Escape lets the picked map or folder go when nothing else is open: the sheet closes on phones and tablets, and the
   // pane goes back to the overview on a desktop (where it has no Close button). Not while typing in a field.
   document.addEventListener("keydown", (ev) => {

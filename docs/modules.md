@@ -106,6 +106,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/legend-names.ts` | "Legend names" dialog for a map's own `pinLegend` (the embed legend's title and per-kind labels), opened from the region editor's Pins section. |
 | `src/admin/live.ts` | "Not live yet": reads the live site's version.txt and the save log, keeps what is waiting (re-checking version.txt while something waits), and gives the badges and the strip's "N changes waiting to go live · about 4 min". |
 | `src/admin/main.ts` | Admin page: tabs, sign-in, the save chip, and loading what the tabs share (base maps, slots, then the tabs' own data). |
+| `src/admin/maps-keys.ts` | The Maps list's keyboard and touch handling, DOM only: the page keys (`/` search, `N` New map, `Delete`, `?`), the list keys (arrows, Home / End, Space, Enter, folders opening and closing), the roving Tab stop and `holdFocus` (keeps the focused row across a redraw), and the long press that ticks a row. |
 | `src/admin/more-menu.ts` | Shared "More…" popover menu used by region and folder rows (keyboard navigation and viewport flipping). |
 | `src/admin/optimistic.ts` | Optimistic saves for the admin page. |
 | `src/admin/pins.ts` | Map pins on the admin page: places (cities, ruins, battle sites…) that belong to a map; loads them and saves, moves and deletes them (one commit per pin, batched for several) for the region editor, the Regions tab and Health. |
@@ -120,6 +121,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/regions.ts` | The Regions tab: a tree list of folders and saved regions beside an inspector (a sheet on phones and tablets) showing the selected folder or region's thumbnail, details and actions (edit, rename, duplicate, delete, preview, copy embed code), plus combining and editing several regions together. |
 | `src/admin/session-token.ts` | Reads expiry and the "Keep me signed in" flag from the signed session token so the admin page knows where to store it and when to renew it. |
 | `src/admin/session.ts` | Who is signed in to the admin page and what they may do. |
+| `src/admin/shortcuts-help.ts` | The Maps tab's "Keyboard shortcuts" dialog (`?` and the ⋮ menu): the list of keys, in the shared `modal`. |
 | `src/admin/snackbar.ts` | Bottom-of-screen snackbar for brief action confirmations and Undo actions (pauses on hover or keyboard focus). |
 | `src/admin/status.ts` | The save chip in the admin header (saved / saving / deploying / failed, branch tag; only its icon on phones) and its Activity · Deploys · Checks popup. |
 | `src/admin/suggestions.ts` | Suggested changes, on the Regions tab. |
