@@ -10,20 +10,24 @@ import {
   holeShift,
   lonDelta,
   pointInGeometry,
+  pointInRing,
   toStoredGeometry,
   type Position,
   type RegionGeometry,
 } from "../src/shared/geo.ts";
-import { partsFromGeometry, ringProblem } from "../src/admin/editor/model.ts";
-import { borderLoop, findSnap, snapRing, traceBetween } from "../src/admin/editor/snap.ts";
+import { partsFromGeometry, ringProblem, simplifyParts } from "../src/admin/editor/model.ts";
+import { borderLoop, findSnap, lineOwners, snapRing, traceBetween } from "../src/admin/editor/snap.ts";
 import { Coast } from "../src/admin/editor/coast.ts";
 import { traceOutline } from "../src/shared/raster.ts";
 
 /** A wavy south polar coast from lon `x0` once round the globe eastward, `n` points (not repeating the start one turn on). */
 const coast = (x0 = -170, n = 24): Position[] => Array.from({ length: n }, (_, i) => [x0 + (360 * i) / n, -60 + 5 * Math.sin(i)] as Position);
 
+/** An outline once round: the coast, then its start one turn on (the editor adds that when it's closed there). */
+const roundOnce = (pts: Position[]): Position[] => [...pts, [pts[0][0] + 360, pts[0][1]]];
+
 /** The coast closed over the south pole as the editor does it. */
-const southCap = (x0 = -170): Position[] => closeOverPole(coast(x0));
+const southCap = (x0 = -170): Position[] => closeOverPole(roundOnce(coast(x0)));
 
 describe("closing an outline over a pole", () => {
   it("closes an outline that went once round the globe over the nearer pole", () => {
@@ -39,7 +43,7 @@ describe("closing an outline over a pole", () => {
 
   it("closes a northern one over the north pole", () => {
     const north = coast().map(([x, y]) => [x, -y] as Position);
-    expect(capPole(closeOverPole(north))).toBe(1);
+    expect(capPole(closeOverPole(roundOnce(north)))).toBe(1);
   });
 
   it("leaves an ordinary outline alone", () => {
@@ -56,10 +60,23 @@ describe("closing an outline over a pole", () => {
     // a seam from the start down to the pole would cut it.
     const c = coast();
     const curl: Position[] = [c[0], [-176, -62], [-164, -66], ...c.slice(2)];
-    const ring = closeOverPole(curl);
+    const ring = closeOverPole(roundOnce(curl));
     expect(capPole(ring)).toBe(-1);
-    expect(ring[0]).toEqual([-176, -62]);
+    // Not from the start: from the point nearest the pole, which nothing of the coast lies beyond.
+    expect(ring[0]).toEqual([-164, -66]);
     expect(checkGeometry(toStoredGeometry([[ring]]))).toEqual([]);
+  });
+
+  it("leaves an outline that's only over 180° wide alone (it isn't closed on the start's next copy)", () => {
+    const wide: Position[] = [
+      [-100, 10],
+      [0, 20],
+      [85, 15],
+    ];
+    expect(closeOverPole(wide)).toBe(wide);
+    expect(ringProblem([[wide]])?.message).toMatch(/180/);
+    // The coast once round, not closed on the start's copy: not a cap either.
+    expect(capPole(closeOverPole(coast()))).toBe(0);
   });
 
   it("is a valid ring in the editor", () => {
@@ -121,6 +138,37 @@ describe("stored polar caps", () => {
     expect(parts[0][1][0][0]).toBeLessThan(190);
   });
 
+  it("rejects rings that only look like caps", () => {
+    const closed = (r: Position[]): RegionGeometry => ({ type: "Polygon", coordinates: [[...r, r[0]]] });
+    // A band a full turn wide that only touches the pole at its two ends: no pole edge, no seam.
+    const band: Position[] = [
+      [-180, -90],
+      [-90, -60],
+      [0, -60],
+      [90, -60],
+      [180, -90],
+      [90, -30],
+      [0, -30],
+      [-90, -30],
+    ];
+    expect(capPole(band)).toBe(0);
+    expect(checkGeometry(closed(band)).length).toBeGreaterThan(0);
+    // A pole edge a full turn wide, but the border then runs round the globe again.
+    const twice: Position[] = [
+      [-180, -90],
+      [-90, -90],
+      [0, -90],
+      [90, -90],
+      [180, -90],
+      [180, -10],
+      [300, -10],
+      [400, -15],
+      [500, -20],
+      [-180, -20],
+    ];
+    expect(capPole(twice)).toBe(0);
+  });
+
   it("still rejects a ring that goes round a pole without closing over it", () => {
     const ring = coast();
     const g: RegionGeometry = { type: "Polygon", coordinates: [[...ring, ring[0]]] };
@@ -155,6 +203,37 @@ describe("the seam and the pole edge aren't border", () => {
     // Nothing is drawn at the pole, and no line runs down a meridian to it.
     expect(lines.some(([, y]) => y === -90)).toBe(false);
     expect(moves.length).toBeGreaterThan(0);
+  });
+
+  it("simplifying keeps it a cap, with its pole edge in short steps", () => {
+    const [[s]] = simplifyParts([[southCap()]], 3, 1).parts;
+    expect(capPole(s)).toBe(-1);
+    expect(ringProblem([[s]])).toBeNull();
+    for (let i = 1; i < s.length; i++) if (s[i][1] === -90 && s[i - 1][1] === -90) expect(Math.abs(s[i][0] - s[i - 1][0])).toBeLessThanOrEqual(10 + 1e-9);
+    // And it still contains its far side once unwrapped again.
+    expect(pointInGeometry([150, -80], toStoredGeometry([[s]]))).toBe(true);
+  });
+
+  it("finds a point in a part of the border that wiggles past the seam", () => {
+    // Seam at 0; the border swings west of it to -15 just after the start.
+    const pts: Position[] = [[0, -60], [-15, -56], [-5, -52], ...Array.from({ length: 20 }, (_, i) => [15 + 17 * i, -60] as Position)];
+    const cap = closeOverPole(roundOnce(pts));
+    expect(capPole(cap)).toBe(-1);
+    const g = toStoredGeometry([[cap]]);
+    expect(checkGeometry(g)).toEqual([]);
+    // Inside the overhang (just west of the seam) and in the cap well east of it.
+    expect(pointInRing([-8, -56], cap)).toBe(true);
+    expect(pointInRing([350, -56], cap)).toBe(true);
+    expect(pointInRing([180, -75], cap)).toBe(true);
+    expect(pointInRing([180, -40], cap)).toBe(false);
+  });
+
+  it("province borders in the far side of a cap belong to it", () => {
+    const line: Position[] = [
+      [150, -80],
+      [160, -78],
+    ];
+    expect(lineOwners([[southCap()]], [line])).toEqual([0]);
   });
 
   it("smoothing keeps the seam and the pole where they are", () => {

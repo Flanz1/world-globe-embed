@@ -135,20 +135,35 @@ const atPole = (lat: number, pole: number): boolean => pole * lat >= 90 - CAP_EP
  * Returns the cap's pole for an open, unwrapped ring: 1 north, -1 south, 0 when the ring isn't a cap.
  */
 export function capPole(unwrapped: Ring): 1 | -1 | 0 {
-  if (unwrapped.length < 4) return 0;
-  // The pole edge spans exactly one turn (the border itself may wiggle a little past its seam).
+  const n = unwrapped.length;
+  if (n < 4) return 0;
   let pole = 0;
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const [x, y] of unwrapped) {
+  let count = 0;
+  for (const [, y] of unwrapped) {
     if (Math.abs(y) < 90 - CAP_EPS) continue;
     const p = y > 0 ? 1 : -1;
     if (pole && p !== pole) return 0;
     pole = p;
-    lo = Math.min(lo, x);
-    hi = Math.max(hi, x);
+    count++;
   }
-  return pole && Math.abs(hi - lo - 360) < CAP_EPS ? (pole as 1 | -1) : 0;
+  if (!pole || count < 2 || count > n - 2) return 0;
+  // The pole vertices are one run (round the ring): a starts it, b ends it.
+  const on = (i: number) => atPole(unwrapped[((i % n) + n) % n][1], pole);
+  let a = -1;
+  for (let i = 0; i < n; i++) if (on(i) && !on(i - 1)) a = a < 0 ? i : -2;
+  if (a < 0) return 0;
+  const b = (a + count - 1) % n;
+  for (let k = 0; k < count; k++) if (!on(a + k)) return 0;
+  const pa = unwrapped[a];
+  const pb = unwrapped[b];
+  const before = unwrapped[(a - 1 + n) % n];
+  const after = unwrapped[(b + 1) % n];
+  // The pole edge spans exactly one turn and the seam comes down and goes up the same meridian, at the same point
+  // of the border one turn apart. (The border itself may wiggle a little past the seam, but not go round again.)
+  if (Math.abs(Math.abs(pb[0] - pa[0]) - 360) > CAP_EPS) return 0;
+  if (Math.abs(before[0] - pa[0]) > CAP_EPS || Math.abs(after[0] - pb[0]) > CAP_EPS || Math.abs(before[1] - after[1]) > CAP_EPS) return 0;
+  if (lonSpan(unwrapped) > 540) return 0;
+  return pole as 1 | -1;
 }
 
 /** Whether the edge a → b of a cap round `pole` (capPole) is its pole edge or its seam, which aren't drawn as border. */
@@ -189,8 +204,8 @@ export function capBorder(ring: Ring): Ring[] | null {
 }
 
 /**
- * An open, unwrapped outline that goes once round the globe (it ends one turn east or west of where it
- * began, so closing it would cross the whole map) closed over the nearer pole as a cap: on to the start's
+ * An open, unwrapped outline that goes once round the globe (its last point is its first one turn east or
+ * west, so closing it would cross the whole map) closed over the nearer pole as a cap: on to the start's
  * copy, down to the pole, back along it and up the seam. Any other ring is returned as it is.
  */
 export function closeOverPole(ring: Ring): Ring {
@@ -200,8 +215,11 @@ export function closeOverPole(ring: Ring): Ring {
   const last = ring[n - 1];
   const turn = 360 * Math.round((last[0] - x0) / 360);
   if (Math.abs(Math.abs(turn) - 360) > CAP_EPS) return ring;
+  // Only an outline that ends on its start one turn on (the editor adds that point when it's closed there): one whose
+  // last point is merely over 180° from its start is just too wide.
+  if (Math.abs(last[0] - x0 - turn) > CAP_EPS || Math.abs(last[1] - y0) > CAP_EPS) return ring;
   // The outline as a loop: point i + m is point i one turn on.
-  const loop = Math.abs(last[0] - x0 - turn) < CAP_EPS && Math.abs(last[1] - y0) < CAP_EPS ? ring.slice(0, -1) : ring;
+  const loop = ring.slice(0, -1);
   const m = loop.length;
   if (m < 3) return ring;
   const at = (i: number): Position => {
@@ -226,9 +244,12 @@ export function closeOverPole(ring: Ring): Ring {
     }
     return true;
   };
+  // From the start if that's clear, else from the point nearest the pole (nothing of the outline lies beyond it).
   let s = 0;
-  while (s < m && !clear(s)) s++;
-  if (s === m) return ring;
+  if (!clear(0)) {
+    for (let i = 1; i < m; i++) if (loop[i][1] * lat > loop[s][1] * lat) s = i;
+    if (!clear(s)) return ring;
+  }
   const out: Ring = [];
   for (let i = s; i <= s + m; i++) out.push(at(i));
   const start = out[0][0];
@@ -243,7 +264,7 @@ export function holeShift(outer: Ring, lon: number): number {
   if (capPole(outer)) {
     // A cap is a full turn wide: put the hole inside its strip, not just near its first vertex.
     let w = Infinity;
-    for (const [x] of outer) w = Math.min(w, x);
+    for (const [x, y] of outer) if (Math.abs(y) >= 90 - CAP_EPS) w = Math.min(w, x);
     return -360 * Math.floor((lon - w) / 360) || 0;
   }
   return Math.round((outer[0][0] - lon) / 360) * 360;
@@ -254,7 +275,7 @@ export function holeShift(outer: Ring, lon: number): number {
  * slot's pole padding (where latitude ±90 of the map is a circle on the globe) it stays close to that circle.
  */
 const POLE_STEP = 10;
-function splitPoleEdges(ring: Ring): Ring {
+export function splitPoleEdges(ring: Ring): Ring {
   const out: Ring = [];
   const n = ring.length;
   for (let i = 0; i < n; i++) {
@@ -387,7 +408,8 @@ export function pointInRing(p: Position, ring: Ring): boolean {
       const [xj, yj] = r[j];
       if (yi > p[1] !== yj > p[1] && x < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
     }
-    return inside;
+    // A ring at most 180° wide holds one copy of the point at most; a polar cap that wiggles past its seam may hold the next one.
+    if (inside) return true;
   }
   return false;
 }

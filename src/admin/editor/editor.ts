@@ -2120,7 +2120,7 @@ export function openEditor(o: EditorOptions): void {
         g.fillStyle = SNAP_COLOUR;
         g.lineWidth = 3;
         g.beginPath();
-        g.arc(sx(pts[0][0]), sy(pts[0][1]), CLOSE_R, 0, Math.PI * 2);
+        g.arc(sx(nearest(pts[0][0], cursor[0])), sy(pts[0][1]), CLOSE_R, 0, Math.PI * 2);
         g.globalAlpha = 0.25;
         g.fill();
         g.globalAlpha = 1;
@@ -3391,11 +3391,21 @@ export function openEditor(o: EditorOptions): void {
     });
   }
 
-  /** Closes the open freehand line into an outline (a stroke overshooting the start is trimmed back to the loop). */
-  function closeOpenLine(): void {
+  /**
+   * The outline `ring` closed on the copy of its first point nearest longitude `lon` (where it was closed): when that's
+   * the next copy, the start one turn on is added, so finishRing closes it over the pole (see closeOverPole).
+   */
+  function closedAt(ring: Position[], lon: number): Position[] {
+    if (!ring.length) return ring;
+    const [x0, y0] = ring[0];
+    const x = nearest(x0, lon);
+    return x === x0 ? ring : [...ring, [x, y0]];
+  }
+  /** Closes the open freehand line into an outline where it was closed (`lon`); a stroke overshooting the start is trimmed back to the loop. */
+  function closeOpenLine(lon = drawing?.[0]?.[0] ?? 0): void {
     if (!drawing) return;
     const ring = drawing.length > 1 ? trimStrokeOvershoot(drawing.map((q) => [...q] as Position), ky) : drawing;
-    if (!finishRing(ring)) draw();
+    if (!finishRing(closedAt(ring, lon))) draw();
   }
 
   /** Validates and adds a closed outline from the polygon or freehand tool. */
@@ -3965,7 +3975,9 @@ export function openEditor(o: EditorOptions): void {
     let tr = traceBetween(ring.pts, from, next, ky, traceFlip, ring.open);
     // The coast is traced finely: add only as many of its points as the screen shows.
     if (ring.src.kind === "coast" && tr.length > 2) {
-      const all = [from.pos, ...tr.map((t) => t.pos), next.pos];
+      // (`next` in the copy the trace gets to: closing once round the globe, that's the start's next copy.)
+      const reach = tr[tr.length - 1].pos[0];
+      const all: Position[] = [from.pos, ...tr.map((t) => t.pos), [nearest(next.pos[0], reach), next.pos[1]]];
       // (Never finer than a pixel of the raster the coast was traced on: finer is just its stair-steps.)
       const tol = Math.max(0.75 / view.k, coast ? 360 / coast.data.width : 0);
       tr = thinTrace(all, tol, ky)
@@ -3982,7 +3994,8 @@ export function openEditor(o: EditorOptions): void {
     if (!drawing || !cursor || tool !== "polygon") return null;
     if (closesAt(sx(cursor[0]), sy(cursor[1]))) {
       const tr = traceTo(drawSnaps[0]);
-      return { pts: [...tr.map((t) => t.pos), drawing[0]], traced: tr.length > 0 };
+      // The first point in the copy being closed on (the next one, for an outline once round the globe).
+      return { pts: [...tr.map((t) => t.pos), [nearest(drawing[0][0], cursor[0]), drawing[0][1]]], traced: tr.length > 0 };
     }
     const sn = snapHint?.snap ?? null;
     const tr = traceTo(sn);
@@ -4266,7 +4279,7 @@ export function openEditor(o: EditorOptions): void {
         // Closing on the first point: follow the border back to it when both ends are on one.
         const tr = free ? [] : traceTo(drawSnaps[0]);
         traceFlip = false;
-        return void finishRing([...drawing, ...tr.map((t) => t.pos)]);
+        return void finishRing(closedAt([...drawing, ...tr.map((t) => t.pos)], w0[0]));
       } else {
         const last = drawing[drawing.length - 1];
         if (Math.hypot(sx(last[0]) - sx(at[0]), sy(last[1]) - sy(at[1])) > 2) {
@@ -4283,7 +4296,7 @@ export function openEditor(o: EditorOptions): void {
     }
     if (tool === "freehand") {
       // An open line (Keep open): tapping its first point closes it.
-      if (drawing && !lineTarget() && closesAt(x, y)) return void closeOpenLine();
+      if (drawing && !lineTarget() && closesAt(x, y)) return void closeOpenLine(w0[0]);
       drag = { kind: "free", pts: [w0] };
       return draw();
     }
@@ -4599,7 +4612,7 @@ export function openEditor(o: EditorOptions): void {
         drawing.push(...part);
         drawSnaps = drawing.map(() => null);
         const end = drawing[drawing.length - 1];
-        if (drawing.length >= 4 && Math.hypot(sx(nearest(drawing[0][0], end[0])) - sx(end[0]), sy(drawing[0][1]) - sy(end[1])) <= CLOSE_R) return void closeOpenLine();
+        if (drawing.length >= 4 && Math.hypot(sx(nearest(drawing[0][0], end[0])) - sx(end[0]), sy(drawing[0][1]) - sy(end[1])) <= CLOSE_R) return void closeOpenLine(end[0]);
         setMsg("");
         return changed();
       }
