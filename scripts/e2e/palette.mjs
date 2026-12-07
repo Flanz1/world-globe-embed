@@ -11,12 +11,16 @@
  *    was never saved; one part is not enough to Combine; Combine needs a picked part. The reasons go when the need is met.
  * 3. The palette is one toolbar: one Tab stop, the arrow keys, Home and End move between the tools (dimmed ones too) and
  *    never move the selected part; V, P, F and B still pick their tools.
- * 4. Phones and tablets (860 px and below): a row of four group tabs, Select first in every group, nothing scrolls
- *    sideways at 375 px, tools are at least 44 px, only the tool row shows at the sheet's peek height, choosing a tool from
- *    the keyboard switches to its group, a dimmed tool's reason is on screen.
+ * 4. Phones and tablets (860 px and below): a row of four group buttons (a radio group named Tool groups), Select first
+ *    in every group, nothing scrolls sideways at 375 px, tools are at least 44 px, only the tool row shows at the sheet's
+ *    peek height, a tap on the top edge of a group button picks the group (the sheet's handle doesn't take it), choosing a
+ *    tool from the keyboard switches to its group and keeps the focus in the toolbar (or where it was, outside it), a dimmed
+ *    tool's reason is on screen.
+ * 5. A narrow map on a wide screen (900 px, inspector docked): the hint and a reason sit above the minimap, wide enough to
+ *    read, clear of the zoom controls and the minimap.
  *
- * Runs against the mock GitHub and admin API. Screenshots (light and dark, 375, 768, 1440 and 1440 x 700, a dimmed tool
- * with its reason) and report.json go to .e2e/palette/.
+ * Runs against the mock GitHub and admin API. Screenshots (light and dark, 375, 768, 900, 1440 and 1440 x 700, each with a
+ * dimmed tool's reason too) and report.json go to .e2e/palette/.
  */
 import { mkdir } from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -154,7 +158,7 @@ await step(W, "grouping, columns, tooltips and the 700 px fit", async () => {
   check(W, "Draw has Polygon, Freehand, Fill, Part; Reshape Cut, Split, Combine, Extend, Border; Tidy Simplify, Smooth; Place Pin, Route, Comments",
     JSON.stringify(layout.groups.map((g) => g.tools)) === JSON.stringify([["polygon", "freehand", "fill", "add-part"], ["cut-hole", "split", "combine", "extend", "province-border"], ["simplify", "smooth"], ["pin-tool", "route-tool", "comment-tool"]]),
     JSON.stringify(layout.groups.map((g) => g.tools)));
-  check(W, "headings are text, not buttons, and every group is two columns wide", layout.headButtons === 0 && layout.groups.every((g) => g.headTag === "SPAN" && g.cols <= 2), JSON.stringify(layout.groups.map((g) => g.cols)));
+  check(W, "headings are text, not buttons, and every group is two columns wide", layout.headButtons === 0 && layout.groups.every((g) => g.headTag === "SPAN" && g.cols === 2), JSON.stringify(layout.groups.map((g) => g.cols)));
   check(W, "the palette is narrow: under 150 px", layout.width < 150, String(layout.width));
   const title = (id) => byId(list, id).title;
   check(W, "the tooltips keep the keys: Select (V), Polygon (P), Freehand (F), Fill (B), Pin (I), Route (R)", /\(V\)/.test(title("select")) && /\(P\)/.test(title("polygon")) && /\(F\)/.test(title("freehand")) && /\(B\)/.test(title("fill")) && /\(I\)/.test(title("pin-tool")) && /\(R\)/.test(title("route-tool")), [title("select"), title("polygon"), title("fill")].map((t) => t.slice(0, 20)).join(" | "));
@@ -334,14 +338,19 @@ await step(K, "one Tab stop, arrow keys, Home and End, and the tool keys", async
 /* ── 4. Phones and tablets: tool groups ── */
 const GROUP_TOOLS = { Draw: ["select", "polygon", "freehand", "fill", "add-part"], Reshape: ["select", "cut-hole", "split", "combine", "extend", "province-border"], Tidy: ["select", "simplify", "smooth"], Place: ["select", "pin-tool", "route-tool", "comment-tool"] };
 const shownTools = async (page) => (await tools(page)).filter((t) => t.shown).map((t) => t.id);
+/** The group buttons (a radio group): name, chosen, Tab stop, on screen. */
 const tabs = (page) =>
-  page.evaluate(() => [...document.querySelectorAll("dialog.editor .ed-gtabs [role=tab]")].map((t) => ({ name: t.textContent.trim(), on: t.getAttribute("aria-selected") === "true", tab: t.tabIndex, shown: t.getClientRects().length > 0 })));
+  page.evaluate(() => [...document.querySelectorAll("dialog.editor .ed-gtabs [role=radio]")].map((t) => ({ name: t.textContent.trim(), on: t.getAttribute("aria-checked") === "true", tab: t.tabIndex, shown: t.getClientRects().length > 0 })));
+/** Where the focus is: in the toolbar, on the map, or else. */
+const focusIn = (page) => page.evaluate(() => (document.activeElement?.closest("dialog.editor .ed-rail") ? "rail" : document.activeElement?.matches("canvas.ed-canvas") ? "canvas" : document.activeElement?.tagName ?? "none"));
 
-await step(P, "375 px: four group tabs, Select first in each, nothing scrolls sideways, 44 px tools", async () => {
+await step(P, "375 px: four group buttons, Select first in each, nothing scrolls sideways, 44 px tools", async () => {
   const { ctx, page, errors } = await openMap("Flanz1", "three-parts", { viewport: { width: 375, height: 812 } });
   let tb = await tabs(page);
-  check(P, "four group tabs in a tablist: Draw, Reshape, Tidy, Place; Draw is on first", JSON.stringify(tb.map((t) => t.name)) === JSON.stringify(["Draw", "Reshape", "Tidy", "Place"]) && tb[0].on && tb.every((t) => t.shown), JSON.stringify(tb));
-  check(P, "the tablist has a name and one Tab stop", (await page.getAttribute("dialog.editor .ed-gtabs", "role")) === "tablist" && tb.filter((t) => t.tab === 0).length === 1, JSON.stringify(tb.map((t) => t.tab)));
+  check(P, "four group buttons in a radio group: Draw, Reshape, Tidy, Place; Draw is chosen first", JSON.stringify(tb.map((t) => t.name)) === JSON.stringify(["Draw", "Reshape", "Tidy", "Place"]) && tb[0].on && tb.every((t) => t.shown), JSON.stringify(tb));
+  const named = await page.getByRole("radiogroup", { name: "Tool groups", exact: true }).count();
+  const radios = await page.getByRole("radiogroup", { name: "Tool groups", exact: true }).getByRole("radio").count();
+  check(P, "the radio group is named Tool groups, holds the four, has one Tab stop and no tab roles", named === 1 && radios === 4 && tb.filter((t) => t.tab === 0).length === 1 && (await page.locator("dialog.editor .ed-gtabs [role=tab], dialog.editor .ed-gtabs[role=tablist]").count()) === 0, JSON.stringify([named, radios, tb.map((t) => t.tab)]));
   for (const [name, ids] of Object.entries(GROUP_TOOLS)) {
     await page.click(`dialog.editor .ed-gtab[data-group="${name.toLowerCase()}"]`);
     await settle(page, 150);
@@ -375,6 +384,17 @@ await step(P, "peek: the group tabs and the tool row show, with the inspector's 
   });
   check(P, "the sheet opens at peek, the group tabs and the tool row are inside it, the inspector's tabs too", m.snap === "peek" && m.tabsIn && m.railIn && m.inspectorTabs && m.within, JSON.stringify(m));
   check(P, "peek leaves the map most of the screen (at least 70%)", m.canvas / 812 > 0.7, JSON.stringify([m.height, m.canvas]));
+  // The handle's touch area hangs below it, over the group buttons' top edge: the buttons must be on top of it.
+  const sheet = () => page.evaluate(() => { const s = document.querySelector("dialog.editor .ed-side"); return { snap: s.dataset.snap, height: Math.round(s.getBoundingClientRect().height) }; });
+  const before = await sheet();
+  for (const g of ["reshape", "tidy"]) {
+    const b = await page.locator(`dialog.editor .ed-gtab[data-group="${g}"]`).boundingBox();
+    await page.mouse.click(b.x + b.width / 2, b.y + 3);
+    await settle(page, 300);
+    const on = (await tabs(page)).find((t) => t.on)?.name.toLowerCase();
+    const after = await sheet();
+    check(P, `a tap 3 px below the top of ${g} picks the group and leaves the sheet's height alone`, on === g && after.snap === before.snap && after.height === before.height, JSON.stringify({ on, before, after }));
+  }
   await ctx.close();
 });
 
@@ -395,12 +415,54 @@ await step(P, "choosing a tool from the keyboard switches to its group", async (
   await page.keyboard.press("e");
   await settle(page, 250);
   check(P, "E (Extend) brings Reshape forward", (await on()) === "Reshape", `${await on()}`);
-  // Group tabs by keyboard.
-  await page.focus('dialog.editor .ed-gtab[aria-selected="true"]');
+  // Group buttons by keyboard: a part is selected, and the arrows on the group buttons must not nudge it.
+  const before = await parts(page);
+  await page.focus('dialog.editor .ed-gtab[aria-checked="true"]');
   await page.keyboard.press("ArrowRight");
-  check(P, "→ on the tabs moves along them (Tidy), focus with it", (await on()) === "Tidy" && (await page.evaluate(() => document.activeElement?.textContent)) === "Tidy", `${await on()}`);
+  check(P, "→ on the group buttons moves along them (Tidy), focus with it", (await on()) === "Tidy" && (await page.evaluate(() => document.activeElement?.textContent)) === "Tidy", `${await on()}`);
   await page.keyboard.press("Home");
   check(P, "Home goes to Draw", (await on()) === "Draw", `${await on()}`);
+  await page.keyboard.press("ArrowLeft");
+  check(P, "← from Draw wraps to Place, as in any radio group", (await on()) === "Place", `${await on()}`);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowUp");
+  check(P, "↓ and ↑ move too (↓ Draw, End Place, ↑ Tidy)", (await on()) === "Tidy", `${await on()}`);
+  check(P, "the arrows on the group buttons never moved the selected part", (await parts(page)) === before);
+  await ctx.close();
+});
+
+await step(P, "the focus stays in the toolbar when a key switches the group", async () => {
+  const { ctx, page } = await openMap("Flanz1", "three-parts", { viewport: { width: 375, height: 812 } });
+  const on = async () => (await tabs(page)).find((t) => t.on)?.name;
+  await page.click('dialog.editor .ed-gtab[data-group="reshape"]');
+  await page.focus(sel("cut-hole"));
+  await page.keyboard.press("i");
+  await settle(page, 250);
+  const a = await activeId(page);
+  check(P, "on Cut, I (Pin) brings Place forward and the focus moves to a tool on show in the toolbar, not the page", (await on()) === "Place" && (await focusIn(page)) === "rail" && (await shownTools(page)).includes(a), `${await on()} ${await focusIn(page)} ${a}`);
+  await page.keyboard.press("i");
+  await settle(page, 150);
+  await page.keyboard.press("Escape");
+  await page.locator("dialog.editor canvas.ed-canvas").focus();
+  await page.keyboard.press("p");
+  await settle(page, 250);
+  check(P, "on the map, P (Polygon) brings Draw forward and the focus stays on the map", (await on()) === "Draw" && (await focusIn(page)) === "canvas", `${await on()} ${await focusIn(page)}`);
+  // Crossing 860 px with the focus on a tool of a group that isn't shown on the other side.
+  await page.setViewportSize({ width: 1200, height: 812 });
+  await settle(page, 300);
+  await page.focus(sel("smooth"));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await settle(page, 300);
+  check(P, "on Smooth, narrowing the window past 860 px keeps the focus in the toolbar", (await focusIn(page)) === "rail" && (await shownTools(page)).includes(await activeId(page)), `${await focusIn(page)} ${await activeId(page)}`);
+  await page.focus(sel("polygon"));
+  await page.setViewportSize({ width: 1200, height: 812 });
+  await settle(page, 300);
+  check(P, "on Polygon, widening it keeps the focus on Polygon", (await activeId(page)) === "polygon", String(await activeId(page)));
+  await page.locator("dialog.editor canvas.ed-canvas").focus();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await settle(page, 300);
+  check(P, "on the map, crossing 860 px leaves the focus on the map", (await focusIn(page)) === "canvas", String(await focusIn(page)));
   await ctx.close();
 });
 
@@ -412,26 +474,53 @@ await step(P, "a dimmed tool's reason is on screen on a phone", async () => {
   const m = await page.evaluate(() => {
     const el = document.querySelector("dialog.editor .ed-hint");
     const r = el.getBoundingClientRect();
-    return { text: el.querySelector(".ed-hint-words").textContent, left: r.left, right: r.right, top: r.top, bottom: r.bottom, clipped: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 };
+    const sheet = document.querySelector("dialog.editor .ed-side").getBoundingClientRect().top;
+    return { text: el.querySelector(".ed-hint-words").textContent, left: r.left, right: r.right, top: r.top, bottom: r.bottom, sheet, radius: getComputedStyle(el).borderTopLeftRadius, clipped: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 };
   });
-  check(P, "the reason shows whole, inside the screen, above the sheet", /Draw a part first, then cut it\./.test(m.text) && m.left >= 0 && m.right <= 375 && !m.clipped, JSON.stringify(m));
+  check(P, "the reason shows whole, inside the screen, above the sheet", /Draw a part first, then cut it\./.test(m.text) && m.left >= 0 && m.right <= 375 && m.top >= 0 && m.bottom <= m.sheet && !m.clipped, JSON.stringify(m));
+  check(P, "the reason floats with rounded corners", m.radius !== "0px", m.radius);
   await page.screenshot({ path: path.join(OUT, "palette-dimmed-reason-375-light.png") });
   await ctx.close();
 });
 
-/* ── Pictures: light and dark at 375, 768 and 1440 ── */
+/* ── 5. A narrow map on a wide screen: the hint and a reason ── */
+const N = "narrow";
+/** The hint's box and the boxes it must stay clear of. */
+const hintPlace = (page) =>
+  page.evaluate(() => {
+    const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; };
+    const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    const hint = box("dialog.editor .ed-hint"), map = box("dialog.editor .ed-canvas-wrap"), zoom = box("dialog.editor .ed-map-br"), mini = box("dialog.editor .ed-mini");
+    const el = document.querySelector("dialog.editor .ed-hint");
+    return { hint, map: map.w, note: el.classList.contains("ed-hint-note"), inside: hint.l >= map.l && hint.r <= map.r && hint.t >= map.t && hint.b <= map.b, overZoom: hit(hint, zoom), overMini: hit(hint, mini), docked: !document.querySelector("dialog.editor .ed-side").matches("[data-folded=true]"), clipped: el.scrollHeight > el.clientHeight + 1 };
+  });
+await step(N, "900 px, inspector docked: the hint and a dimmed tool's reason are readable and clear of the map's controls", async () => {
+  const { ctx, page, errors } = await openNew("Flanz1", { viewport: { width: 900, height: 800 } });
+  const plain = await hintPlace(page);
+  check(N, "the inspector is docked and the map is narrow (under 640 px)", plain.docked && plain.map <= 640, JSON.stringify(plain));
+  check(N, "the hint is wider than 200 px, inside the map, clear of the zoom controls and the minimap", plain.hint.w > 200 && plain.inside && !plain.overZoom && !plain.overMini, JSON.stringify(plain));
+  for (const tool of ["cut-hole", "combine"]) {
+    await choose(page, tool);
+    await settle(page, 200);
+    const m = await hintPlace(page);
+    check(N, `${tool}: the reason is wider than 200 px, whole, inside the map, clear of the zoom controls and the minimap`, m.note && m.hint.w > 200 && !m.clipped && m.inside && !m.overZoom && !m.overMini, JSON.stringify(m));
+  }
+  await page.screenshot({ path: path.join(OUT, "palette-dimmed-reason-900-light.png") });
+  check(N, "no errors in the admin page", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+});
+
+/* ── Pictures: light and dark at 375, 768, 900 and 1440, each with a dimmed tool's reason ── */
 await step(W, "screenshots", async () => {
   for (const scheme of ["light", "dark"]) {
-    for (const [w, h] of [[1440, 900], [768, 900], [375, 812]]) {
+    for (const [w, h] of [[1440, 900], [900, 800], [768, 900], [375, 812]]) {
       const { ctx, page } = await openMap("Flanz1", "three-parts", { viewport: { width: w, height: h }, colorScheme: scheme });
       if (w < 861) await page.click('dialog.editor .ed-gtab[data-group="reshape"]');
       await settle(page, 200);
       await page.screenshot({ path: path.join(OUT, `palette-${w}-${scheme}.png`) });
-      if (w === 1440) {
-        await choose(page, "combine");
-        await settle(page, 200);
-        await page.screenshot({ path: path.join(OUT, `palette-dimmed-reason-1440-${scheme}.png`) });
-      }
+      await choose(page, "combine");
+      await settle(page, 200);
+      await page.screenshot({ path: path.join(OUT, `palette-dimmed-reason-${w}-${scheme}.png`) });
       await ctx.close();
     }
   }
