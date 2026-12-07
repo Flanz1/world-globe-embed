@@ -482,8 +482,15 @@ export function openEditor(o: EditorOptions): void {
   syncOwn(false);
 
   /* ── Crash recovery: a local copy of unsaved work (draft.ts) ── */
-  const draftId = live ? `live:${live.map((x) => x.id).sort().join(",")}${link ? `|link:${link.id}` : ""}` : isNew ? `new:${slotName}` : `region:${id}`;
-  const draftName = draftKey(o.gh.branch, account().login, draftId);
+  /**
+   * The draft's key, from what is open now: a new map's changes from `new:<slot>` to `region:<id>` once it's saved. A
+   * suggestion (sent or reviewed) has a key of its own, so declining or sending one never touches the region's own draft.
+   */
+  const draftName = (): string => {
+    const what = live ? `live:${live.map((x) => x.id).sort().join(",")}${link ? `|link:${link.id}` : ""}` : isNew ? `new:${slotName}` : `region:${id}`;
+    const ns = review ? `review:${review.by}|` : propose ? "propose|" : "";
+    return draftKey(o.gh.branch, account().login, ns + what);
+  };
   /** True until the stored draft has been looked at and answered, so a new edit can't overwrite it unseen. */
   let draftHold = true;
   let draftTimer = 0;
@@ -492,8 +499,8 @@ export function openEditor(o: EditorOptions): void {
   async function draftWrite(): Promise<void> {
     draftTimer = 0;
     if (draftHold) return;
-    if (!dirty() || (isNew && !hist.state.parts.length)) return clearDraft(draftName);
-    await saveDraft(draftName, { v: 1, at: Date.now(), shas: draftShas(), state: hist.state, ...(isNew ? { id } : {}) });
+    if (!dirty() || (isNew && !hist.state.parts.length)) return clearDraft(draftName());
+    await saveDraft(draftName(), { v: 1, at: Date.now(), shas: draftShas(), state: hist.state, ...(isNew ? { id } : {}) });
   }
   /** Writes the draft soon after a change, or removes it when nothing is unsaved. */
   function draftSync(now = false): void {
@@ -511,7 +518,7 @@ export function openEditor(o: EditorOptions): void {
   document.addEventListener("visibilitychange", onHide);
   window.addEventListener("pagehide", draftFlush);
   async function draftOffer(): Promise<void> {
-    const d = await loadDraft(draftName);
+    const d = await loadDraft(draftName());
     if (!d) {
       draftHold = false;
       return draftSync();
@@ -530,7 +537,7 @@ export function openEditor(o: EditorOptions): void {
         changed();
         setMsg("Restored your unsaved work. Undo (Ctrl+Z) goes back to the saved version.", "ok");
       } else {
-        void clearDraft(draftName).then(() => draftSync());
+        void clearDraft(draftName()).then(() => draftSync());
         return;
       }
       draftSync(true);
@@ -817,7 +824,7 @@ export function openEditor(o: EditorOptions): void {
   const dropDraftAndClose = (): void => {
     draftHold = true;
     window.clearTimeout(draftTimer);
-    void clearDraft(draftName);
+    void clearDraft(draftName());
     close();
   };
   const declineBtn = review ? h("button", { type: "button", className: "ghost danger", textContent: "Decline", dataset: { act: "decline-suggestion" }, onclick: () => void review.decline().then((ok) => ok && dropDraftAndClose()) }) : null;
@@ -2587,7 +2594,10 @@ export function openEditor(o: EditorOptions): void {
   const regionTitle = (rid: string) => neighbours.find((n) => n.id === rid)?.properties.name || rid;
   const n0 = (rid: string | undefined) => neighbours.find((x) => x.id === rid);
   let underKey = "";
-  let underStruct = "";
+  /** The group list's shape (groups and their maps) as last built: while it holds, the cards are updated in place. */
+  let underShape = "";
+  /** Per group card, as last built: brings its name, switch and fill up to date without rebuilding it. */
+  let groupPatches: ((g: LayerGroup) => void)[] = [];
   const groupsNow = (): LayerGroup[] => hist.state.props.layerGroups ?? [];
   const setGroups = (list: LayerGroup[], label: string) => setProp("layerGroups", list.length ? list : undefined, label);
   /** Folded state per group ("r0", "r1"…); undefined: the first starts open. */
@@ -2660,14 +2670,16 @@ export function openEditor(o: EditorOptions): void {
     const p = hist.state.props;
     const lg = p.layerGroups ?? [];
     const key = JSON.stringify([lg, pinEntries().length, [...groupOpen]]);
-    const struct = JSON.stringify([lg.map((g) => g.regions.map((e) => e.id))]);
-    // Undo/redo rebuilds the cards, but never while the user is typing in a name.
-    const active = document.activeElement;
-    const typing = active instanceof HTMLInputElement && active.type === "text" && lgList.contains(active);
-    if (key !== underKey && (struct !== underStruct || !typing)) {
+    const shape = JSON.stringify([lg.map((g) => g.regions.map((e) => e.id)), pinEntries().length]);
+    // Same groups and maps (a name typed, the switch, the Fill slider dragged, or their undo): the cards are updated in
+    // place, so the control in use keeps its focus (and a slider its drag) and open menus stay open. Otherwise rebuilt.
+    if (key !== underKey) {
       underKey = key;
-      underStruct = struct;
-      renderRegionGroups(lg);
+      if (shape === underShape) lg.forEach((g, gi) => groupPatches[gi]?.(g));
+      else {
+        underShape = shape;
+        renderRegionGroups(lg);
+      }
     }
     underClipIn.checked = p.underClip !== false;
     if (document.activeElement !== layerLabelIn) layerLabelIn.value = p.layerLabel ?? "";
@@ -2695,6 +2707,7 @@ export function openEditor(o: EditorOptions): void {
       const q = n?.properties;
       return (q?.colorLabel?.trim() ? 1 : 0) + (q?.legend ?? []).filter((e) => e.label.trim()).length;
     };
+    groupPatches = [];
     lgList.replaceChildren(
       ...lg.map((g, gi) => {
         const update = (fn: (x: LayerGroup) => LayerGroup, label: string) => setGroups(groupsNow().map((x, j) => (j === gi ? fn(x) : x)), label);
@@ -2750,13 +2763,11 @@ export function openEditor(o: EditorOptions): void {
           changed();
         });
         const fillLine = h("div", { className: "ed-under-fill" }, h("label", { className: "small", title: "How strongly the group's maps are filled: raise it to make them stand out" }, "Fill", fillIn, fillOut));
-        if (g.fill !== undefined)
-          fillLine.append(
-            btn("Reset", "Use each map's own fill again", () => {
-              update((x) => ({ ...x, fill: undefined }), "Group fill");
-              changed();
-            }),
-          );
+        const resetFill = btn("Reset", "Use each map's own fill again", () => {
+          update((x) => ({ ...x, fill: undefined }), "Group fill");
+          changed();
+        });
+        if (g.fill !== undefined) fillLine.append(resetFill);
         const menu = groupMenu(
           g.name || "this group",
           gi,
@@ -2766,6 +2777,7 @@ export function openEditor(o: EditorOptions): void {
             const cur = [...groupsNow()];
             [cur[gi], cur[gi + d]] = [cur[gi + d], cur[gi]];
             groupOpen.clear();
+            underShape = ""; // fold state was reset: rebuild even when the swapped groups have the same maps (two empty ones)
             setGroups(cur, "Group order");
             changed();
           },
@@ -2775,11 +2787,28 @@ export function openEditor(o: EditorOptions): void {
           },
           "group",
         );
-        return groupCard(`r${gi}`, g.name, plural(g.regions.length, "map"), (v) => (update((x) => ({ ...x, name: v.slice(0, GROUP_NAME_MAX) }), "Group name"), typed()), onIn, menu, [
+        const card = groupCard(`r${gi}`, g.name, plural(g.regions.length, "map"), (v) => (update((x) => ({ ...x, name: v.slice(0, GROUP_NAME_MAX) }), "Group name"), typed()), onIn, menu, [
           ...(rows.length ? [h("div", { className: "ed-group-rows" }, ...rows)] : [h("p", { className: "muted small", textContent: "No maps yet." })]),
           add,
           fillLine,
         ]);
+        const nameIn = card.querySelector<HTMLInputElement>("input[name=group-name]")!;
+        groupPatches.push((x) => {
+          if (document.activeElement !== nameIn) nameIn.value = x.name;
+          for (const el of menu.querySelectorAll("button[data-action=more], .rmenu")) el.setAttribute("aria-label", `More for ${x.name || "this group"}`);
+          add.setAttribute("aria-label", `Add a map to ${x.name || "this group"}`);
+          onIn.setAttribute("aria-label", `Show ${x.name || "this group"} when the embed opens`);
+          fillIn.setAttribute("aria-label", `Fill for ${x.name}`);
+          onIn.checked = x.on ?? gi === 0;
+          fillIn.disabled = !onIn.checked;
+          const v = underFill(x.fill) ?? firstOwn;
+          // Written only when it differs, so the slider being dragged isn't touched (undo still moves it).
+          if (Number(fillIn.value) !== v) fillIn.value = String(v);
+          fillOut.value = `${Math.round(v * 100)}%`;
+          if (x.fill === undefined) resetFill.remove();
+          else if (!resetFill.isConnected) fillLine.append(resetFill);
+        });
+        return card;
       }),
     );
   }
@@ -3999,7 +4028,9 @@ export function openEditor(o: EditorOptions): void {
     }
     changed();
   }
+  /** Ctrl+Z / Ctrl+Y mid-drag (a vertex, border point or part still held): ignored, the drag ends first. */
   function undo(): void {
+    if (hist.dragging) return;
     if (drawing) {
       drawing = null;
       return changed();
@@ -4009,6 +4040,7 @@ export function openEditor(o: EditorOptions): void {
     changed();
   }
   function redo(): void {
+    if (hist.dragging) return;
     if (hist.redo()) setMsg("Redone.");
     selection.clear();
     changed();
@@ -4731,6 +4763,18 @@ export function openEditor(o: EditorOptions): void {
   // Esc: cancel the outline being drawn first; only then close (asking if there are unsaved changes).
   dlg.addEventListener("cancel", (e) => {
     e.preventDefault();
+    // Mid-drag (a vertex, border point or part still held): Esc drops the move and puts it back, nothing else.
+    if (drag && drag.kind !== "pan" && hist.dragging) {
+      hist.cancel();
+      if (drag.kind === "shape") canvas.style.cursor = "default";
+      drag = null;
+      problem = null;
+      dragBase = null;
+      snapHint = null;
+      edgePick = null;
+      setMsg("Move cancelled.");
+      return changed();
+    }
     if (!ctxMenu.hidden) return hideMenu();
     if (!overlays.panel.hidden) return overlays.close();
     if (viewSw.close()) return;
@@ -4920,6 +4964,7 @@ export function openEditor(o: EditorOptions): void {
       try {
         await propose.send(feature, note);
         saved = snap;
+        draftSync(!dirty());
         setMsg("Suggestion sent. The people who can edit this map will see it in their Maps tab. Sending again replaces it.", "ok");
       } catch (e) {
         setMsg((e as Error).message, "error");
@@ -4941,6 +4986,8 @@ export function openEditor(o: EditorOptions): void {
       sha = await gitBlobSha(text);
       lastFeature = feature;
       const wasNew = isNew;
+      // A new map's draft was kept under its slot; from now on it is under the map's id (draftSync below).
+      if (wasNew) void clearDraft(draftName());
       isNew = false;
       o.takenIds.add(id);
       // Saved for the first time: it has an id now, so pins can be placed on it, and an address to reload.
@@ -5148,7 +5195,7 @@ export function openEditor(o: EditorOptions): void {
     // The new editor (other set of regions) keeps its own draft; this set's is stale.
     draftHold = true;
     window.clearTimeout(draftTimer);
-    void clearDraft(draftName);
+    void clearDraft(draftName());
     // Names of the linked region's own that haven't been saved yet come along.
     if (link && keepLinkEdits) {
       const names = linkedNamesOf(hist.state, liveSources);
@@ -5312,7 +5359,7 @@ export function openEditor(o: EditorOptions): void {
     // Closed on purpose (saved, or discarded): nothing to recover. (A crash or a closed tab never gets here, so the draft stays.)
     draftHold = true;
     window.clearTimeout(draftTimer);
-    await clearDraft(draftName);
+    await clearDraft(draftName());
     close();
   }
   function close(): void {
