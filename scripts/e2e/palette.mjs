@@ -141,7 +141,7 @@ await step(W, "grouping, columns, tooltips and the 700 px fit", async () => {
   check(W, "15 tools in the order Select, Draw, Reshape, Tidy, Place, each with its name under the icon", JSON.stringify(list.map((t) => [t.id, t.name])) === JSON.stringify(ORDER), JSON.stringify(list.map((t) => [t.id, t.name])));
   const layout = await page.evaluate(() => {
     const rail = document.querySelector("dialog.editor .ed-rail");
-    const groups = [...rail.querySelectorAll(".ed-group")].map((g) => {
+    const groups = [...rail.querySelectorAll(".ed-tgroup")].map((g) => {
       const head = g.querySelector(".ed-gh");
       const bs = [...g.querySelectorAll("button")];
       return { name: head.textContent, headTag: head.tagName, label: g.getAttribute("aria-labelledby") === head.id, role: g.getAttribute("role"), tools: bs.map((b) => b.dataset.tool ?? b.dataset.act), cols: new Set(bs.map((b) => Math.round(b.getBoundingClientRect().left))).size, headBelowPrev: head.getBoundingClientRect().height > 0 };
@@ -287,7 +287,7 @@ await step(K, "one Tab stop, arrow keys, Home and End, and the tool keys", async
   check(K, "the Tab stop follows the focus: one tool, the focused one", list.filter((t) => t.tab === 0).length === 1 && byId(list, "select").tab === 0, JSON.stringify(list.filter((t) => t.tab === 0).map((t) => t.id)));
   check(K, "the arrow keys didn't move the selected part", (await parts(page)) === before);
   // Dimmed tools are reachable and say why on Enter.
-  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+  for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowRight");
   check(K, "a dimmed tool (Combine) takes the focus", (await activeId(page)) === "combine" && byId(await tools(page), "combine").title.includes("Combine"), await activeId(page));
   // Tool keys.
   await page.locator("dialog.editor canvas.ed-canvas").focus();
@@ -366,7 +366,6 @@ await step(P, "choosing a tool from the keyboard switches to its group", async (
   check(P, "E (Extend) brings Reshape forward", (await on()) === "Reshape", `${await on()}`);
   // Group tabs by keyboard.
   await page.focus('dialog.editor .ed-gtab[aria-selected="true"]');
-  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   check(P, "→ on the tabs moves along them (Tidy), focus with it", (await on()) === "Tidy" && (await page.evaluate(() => document.activeElement?.textContent)) === "Tidy", `${await on()}`);
   await page.keyboard.press("Home");
