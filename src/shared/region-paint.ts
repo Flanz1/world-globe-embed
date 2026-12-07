@@ -6,7 +6,7 @@
  */
 import { regionBorders } from "./borders.ts";
 import { clash, findClashes, prepare, type Prepared } from "./clash.ts";
-import { polygonsOf, type Position, type Ring } from "./geo.ts";
+import { normalizeWinding, polygonsOf, type Position, type Ring } from "./geo.ts";
 import type { PaintLayer, PaintSpec } from "./raster.ts";
 import { OWN_COLOUR, legendRows, regionLayers, type LegendEntry, type RegionData } from "./region.ts";
 
@@ -31,6 +31,8 @@ export function regionClashes(polys: Ring[][], prepared?: Prepared[]): Clashes {
 
 /** At most this many contested areas are drawn (a safety cap: real regions have a handful). */
 const CELL_MAX = 4000;
+/** At most this many sets are looked at: many parts of one colour all overlapping each other add no cells but would make the search exponential. */
+const STEP_MAX = 50_000;
 
 /**
  * Contested land: every set of parts that all overlap each other and have two or more colours between
@@ -40,8 +42,9 @@ const CELL_MAX = 4000;
 export function contestedCells(colours: readonly string[], overlaps: readonly number[][]): PaintSpec["cells"] {
   const cells: PaintSpec["cells"] = [];
   const nb = overlaps.map((o) => new Set(o));
+  let steps = 0;
   const grow = (set: number[], cand: number[]): void => {
-    for (let k = 0; k < cand.length && cells.length < CELL_MAX; k++) {
+    for (let k = 0; k < cand.length && cells.length < CELL_MAX && steps++ < STEP_MAX; k++) {
       const v = cand[k];
       const next = [...set, v];
       const distinct = [...new Set(next.map((i) => colours[i]))];
@@ -183,14 +186,14 @@ export function fillUnderLayers(fillOpacity: number, layerFill: number | undefin
 export function regionPaintLayers(r: PaintInput & { members?: RegionData[]; clip?: boolean; layered?: boolean; fillOpacity?: number }): PaintLayer[] {
   if (!r.members) return [{ spec: regionPaintSpec(r), opacity: r.fillOpacity ?? 0.35 }];
   const top = r.members[r.members.length - 1];
-  const clip = r.clip ? polygonsOf(top.geometry) : undefined;
+  const clip = r.clip ? polygonsOf(top.geometry).map(normalizeWinding) : undefined;
   const members = r.members;
   // Once per stack: which members have parts (a map of pins or routes only paints no fill of its own).
   const hasParts = new Map(members.map((m) => [m, polygonsOf(m.geometry).length > 0]));
   return members.map((m, i) => {
     // An underlay of a stacked region is cut to that region.
     const host = m.underOf && m.underClipped !== false ? members.find((h) => h.id === m.underOf) : undefined;
-    const hostClip = host ? polygonsOf(host.geometry) : undefined;
+    const hostClip = host ? polygonsOf(host.geometry).map(normalizeWinding) : undefined;
     // The layers shown under this map: all the others when it is the top of a map with its layers (cut to it or
     // not), else the members that are its underlays (a stacked host).
     const topOfLayers = (r.clip || r.layered) && i === members.length - 1;

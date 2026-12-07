@@ -31,7 +31,8 @@ export function dayGroup(iso: string, now = new Date()): "Today" | "Yesterday" |
   if (Number.isNaN(t.getTime())) return "Earlier";
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   if (t.getTime() >= start) return "Today";
-  if (t.getTime() >= start - 86_400_000) return "Yesterday";
+  // Local midnight a day earlier, not 24 h earlier (a day is 23 or 25 h long when the clocks change).
+  if (t.getTime() >= new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime()) return "Yesterday";
   return "Earlier";
 }
 

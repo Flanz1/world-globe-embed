@@ -1,4 +1,5 @@
 /** Pin icons: line drawings in a 24×24 box, built as SVG elements (never from strings of markup). */
+import { onColour } from "./embed-theme.ts";
 import type { PinKind } from "./pins.ts";
 
 /** Path data per kind; each string is one stroked path. */
@@ -37,11 +38,9 @@ export function pinIcon(kind: PinKind, size = 14): SVGSVGElement {
   return svg;
 }
 
-/** Light or dark ink for a marker background colour. */
+/** Light or dark ink for a marker background colour: whichever has the higher WCAG contrast on it. */
 export function inkFor(hex: string): string {
   const h = hex.replace("#", "");
-  const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
-  const n = parseInt(full, 16);
-  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.62 ? "#1b1812" : "#ffffff";
+  const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h.slice(0, 6);
+  return /^[0-9a-f]{6}$/i.test(full) ? onColour(`#${full}`) : "#ffffff";
 }

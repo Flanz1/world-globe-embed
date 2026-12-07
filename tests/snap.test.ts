@@ -66,6 +66,20 @@ describe("tracing", () => {
     expect(traceBetween(ring, a, b, 1).map((t) => t.at)).toEqual([2]);
     expect(traceBetween(ring, a, b, 1, true).map((t) => t.at)).toEqual([0, 7, 6, 5, 4]);
   });
+  it("traceBetween takes the shorter way when the two snaps are on different copies of the map", () => {
+    // Forward via (40, 0) is about 50 long, backward via (0, 1) 51; the end was snapped one copy west (zoomed out).
+    const r: Position[] = [
+      [0, 0],
+      [40, 0],
+      [50, 1],
+      [0, 1],
+    ];
+    const a = { pos: [0, 0] as Position, ring: 0, at: 0, kind: "vertex" as const };
+    const b = { pos: [50, 1] as Position, ring: 0, at: 2, kind: "vertex" as const };
+    expect(traceBetween(r, a, b, 1).map((t) => t.at)).toEqual([1]);
+    expect(traceBetween(r, a, { ...b, pos: [-310, 1] }, 1).map((t) => t.at)).toEqual([1]);
+    expect(traceBetween(r, a, { ...b, pos: [410, 1] }, 1).map((t) => t.at)).toEqual([1]);
+  });
   it("traced longitudes follow on across the antimeridian", () => {
     const r: Position[] = [
       [170, 0],
@@ -102,6 +116,14 @@ describe("followBorders", () => {
     expect(i2).toBeGreaterThan(i1);
     // Not the long way round through (0, 10).
     expect(pts).not.toContainEqual([0, 10]);
+  });
+  it("follows the whole ring when the pen went right round it", () => {
+    // Round the square from the middle of its bottom side, back past where it started.
+    const sketch: Position[] = [[5, 0.2], [9.7, 0.3], [10.2, 5], [9.8, 9.7], [5, 10.2], [0.2, 9.8], [-0.2, 5], [0.3, 0.2], [4, 0.1], [6, -0.2]];
+    const { pts, followed } = followBorders(sketch, snapAt, rings, 1, 0.2, true);
+    expect(followed).toBe(1);
+    for (const c of square(0, 0)) expect(pts).toContainEqual(c);
+    expect(pts).toHaveLength(5);
   });
   it("leaves a stroke that only crosses a border as drawn", () => {
     const sketch: Position[] = [[5, 5], [8, 5], [10.1, 5], [12, 5], [15, 5], [15, 15], [5, 15]];

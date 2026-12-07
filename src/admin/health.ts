@@ -14,7 +14,7 @@ import { pinEntries } from "./pins.ts";
 import { routeEntries } from "./routes.ts";
 import { regionDisplayName, regionEntries } from "./regions.ts";
 import { canEdit } from "./session.ts";
-import { brokenEmbedsSection } from "./usage-health.ts";
+import { brokenEmbedsSection, currentBrokenEmbeds } from "./usage-health.ts";
 import type { SlotsFile } from "../shared/types.ts";
 
 export interface HealthDeps {
@@ -53,6 +53,8 @@ function findSpots(input: HealthInput, key: string, checked: boolean): void {
   let job: SpotJob | null = null;
   const next = (): void => {
     if (spotsRunning !== key) return;
+    // Left the tab: stop. Coming back draws the tab again, which starts over (renderHealth).
+    if ($("#tab-health").hidden) return void (spotsRunning = "");
     // A few milliseconds of work, then back to the page.
     const until = performance.now() + SLICE_MS;
     while (performance.now() < until) {
@@ -89,18 +91,21 @@ export function renderHealth(checked = false): void {
   }
   const pending = loaded && !spots;
   const issues = loaded ? checkHealth(input, { spots: spots?.issues ?? [] }) : [];
-  const problems = issues.filter((i) => i.severity === "problem").length;
-  const notices = issues.length - problems;
+  // Broken embeds are listed in their own section below, but they're problems too: they count here and keep "All clear" away.
+  const broken = loaded ? currentBrokenEmbeds(deps.slots()).length : 0;
+  const problems = issues.filter((i) => i.severity === "problem").length + broken;
+  const total = issues.length + broken;
+  const notices = total - problems;
 
   const btn = $("#tab-btn-health");
   // The rail item keeps its icon and name; only the small count pill on its icon changes.
   btn.querySelector(".nav-badge")?.remove();
-  if (issues.length) btn.append(h("span", { className: `nav-badge ${problems ? "error" : "warn"}`, textContent: String(issues.length), ariaHidden: "true" }));
+  if (total) btn.append(h("span", { className: `nav-badge ${problems ? "error" : "warn"}`, textContent: String(total), ariaHidden: "true" }));
   const count = problems && notices ? `${plural(problems, "problem")}, ${plural(notices, "notice")}` : problems ? plural(problems, "problem") : plural(notices, "notice");
-  btn.setAttribute("aria-label", issues.length ? `Health, ${count}` : "Health");
+  btn.setAttribute("aria-label", total ? `Health, ${count}` : "Health");
 
   const counts = [problems ? `✕ ${plural(problems, "problem")}` : "", notices ? `! ${plural(notices, "notice")}` : ""].filter(Boolean);
-  const summary = !loaded ? "Loading…" : pending ? [...counts, "Looking for gaps and slivers…"].join(" · ") : !issues.length ? "✓ All clear · nothing to fix" : counts.join(" · ");
+  const summary = !loaded ? "Loading…" : pending ? [...counts, "Looking for gaps and slivers…"].join(" · ") : !total ? "✓ All clear · nothing to fix" : counts.join(" · ");
 
   // Groups holding a problem first (open), then notice-only groups (closed).
   const groups = groupIssues(issues);
@@ -109,7 +114,7 @@ export function renderHealth(checked = false): void {
   const found = new Set(groups.map((g) => g.check.code));
   const clear = HEALTH_CHECKS.filter((c) => !found.has(c.code)).map((c) => c.title);
 
-  const passedLine = loaded && clear.length && !pending ? checkedLine(clear, issues.length > 0) : "";
+  const passedLine = loaded && clear.length && !pending ? checkedLine(clear, total > 0) : "";
   panel.replaceChildren(
     h(
       "section",
@@ -117,7 +122,7 @@ export function renderHealth(checked = false): void {
       h(
         "div",
         { className: "card-head" },
-        h("h2", {}, "Content health", issues.length ? h("span", { className: "rcount-pill", textContent: String(issues.length) }) : null),
+        h("h2", {}, "Content health", total ? h("span", { className: "rcount-pill", textContent: String(total) }) : null),
         h("button", { type: "button", className: "ghost", textContent: "Check again", onclick: () => ((spots = null), (spotsRunning = ""), renderHealth(true)) }),
       ),
       h("p", { className: "muted small", textContent: "Things in maps, pins and folders worth a look. Nothing here blocks saving." }),

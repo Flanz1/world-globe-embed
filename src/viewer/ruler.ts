@@ -29,7 +29,7 @@ export interface Ruler {
 const CSS = `
 #globe[data-ruler=on]{cursor:crosshair}
 .rl-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.rl{position:absolute;right:8px;top:8px;display:grid;gap:6px;padding:6px;max-width:min(260px,calc(100% - 16px));border-radius:6px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);color:var(--wge-on);font:12px/1.3 system-ui,sans-serif}
+.rl{position:absolute;right:8px;top:8px;z-index:3;display:grid;gap:6px;padding:6px;max-width:min(260px,calc(100% - 16px));border-radius:6px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);color:var(--wge-on);font:12px/1.3 system-ui,sans-serif}
 .rl[hidden]{display:none}
 .rl-row{display:flex;gap:4px;flex-wrap:wrap}
 .rl button{all:unset;box-sizing:border-box;padding:3px 8px;border-radius:5px;cursor:pointer;background:var(--wge-hover)}
@@ -237,7 +237,11 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
 
   btn?.addEventListener("click", () => setOn(!on));
   window.addEventListener("keydown", (e) => {
-    if (on && e.key === "Escape") setOn(false);
+    if (!on || e.key !== "Escape") return;
+    // Focus on one of the panel's buttons would drop to the page as the panel hides: back to the ruler button.
+    const inPanel = panel.contains(document.activeElement);
+    setOn(false);
+    if (inPanel && btn && !btn.hidden) btn.focus();
   });
 
   // A click is a press and release in nearly the same place, so drags (and pinches) still move the view.

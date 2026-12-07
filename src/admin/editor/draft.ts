@@ -56,9 +56,38 @@ export function draftKey(branch: string, login: string, what: string): string {
   return `${branch}|${login}|${what}`;
 }
 
+const isArr = (x: unknown, each: (v: unknown) => boolean): boolean => Array.isArray(x) && x.every(each);
+const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const isPos = (v: unknown) => Array.isArray(v) && v.length >= 2 && isNum(v[0]) && isNum(v[1]);
+const isRing = (v: unknown) => isArr(v, isPos);
+
+/**
+ * Whether a stored value looks like a draft this editor wrote: the shape the editor state needs to load (parts as rings of
+ * points, the per-part lists, the properties with a legend). Anything else (an older or damaged copy) is ignored.
+ */
+export function validDraft(d: unknown): d is Draft {
+  if (!d || typeof d !== "object") return false;
+  const x = d as Partial<Draft>;
+  if (x.v !== 1 || !isNum(x.at) || !x.shas || typeof x.shas !== "object" || (x.id !== undefined && typeof x.id !== "string")) return false;
+  const s = x.state as Record<string, unknown> | null | undefined;
+  if (!s || typeof s !== "object") return false;
+  const props = s.props as { legend?: unknown } | null | undefined;
+  return (
+    isArr(s.parts, (p) => isArr(p, isRing)) &&
+    isArr(s.styles, isNum) &&
+    isArr(s.labels, (v) => typeof v === "string") &&
+    isArr(s.contested, isNum) &&
+    isArr(s.locked, (v) => typeof v === "boolean") &&
+    (s.labelHidden === undefined || isArr(s.labelHidden, (v) => typeof v === "boolean")) &&
+    (s.lines === undefined || isArr(s.lines, isRing)) &&
+    (s.owners === undefined || isArr(s.owners, (v) => typeof v === "string")) &&
+    !!props && typeof props === "object" && Array.isArray(props.legend)
+  );
+}
+
 export async function loadDraft(key: string): Promise<Draft | null> {
-  const d = (await run("readonly", (s) => s.get(key))) as Draft | null;
-  if (!d || d.v !== 1 || typeof d.at !== "number" || !d.state || typeof d.state !== "object" || !Array.isArray((d.state as { parts?: unknown }).parts)) return null;
+  const d = await run("readonly", (s) => s.get(key));
+  if (!validDraft(d)) return null;
   if (Date.now() - d.at > MAX_AGE_MS) {
     void clearDraft(key);
     return null;

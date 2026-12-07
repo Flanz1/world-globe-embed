@@ -159,7 +159,16 @@ export function colourMenu(): HTMLElement {
   const custom = h("input", { type: "color", ariaLabel: "Custom colour", value: current.seed });
   custom.addEventListener("input", () => choose({ seed: custom.value.toLowerCase() }));
   const isPreset = () => PRESETS.some((p) => p.seed === current.seed);
-  const customRow = h("label", { className: "theme-item theme-custom", role: "menuitemradio" }, "Custom…", custom);
+  // The row itself is the menu item (focusable, checked or not); the colour well inside is only for the mouse, and
+  // Enter or Space on the row opens it.
+  custom.tabIndex = -1;
+  custom.setAttribute("aria-hidden", "true");
+  const customRow = h("label", { className: "theme-item theme-custom", role: "menuitemradio", tabIndex: 0 }, "Custom…", custom);
+  customRow.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    ev.preventDefault();
+    custom.click();
+  });
   items.push({
     el: customRow,
     sync: () => {
@@ -169,9 +178,10 @@ export function colourMenu(): HTMLElement {
   });
 
   const modeBtn = (label: Mode, text: string) => {
-    const b = h("button", { type: "button", className: "ghost", textContent: text, dataset: { group: "mode", mode: label } });
+    // Menu items, like the colours above (a menu holds menu items only), so checked rather than pressed.
+    const b = h("button", { type: "button", className: "ghost", role: "menuitemradio", textContent: text, dataset: { group: "mode", mode: label } });
     b.addEventListener("click", () => choose({ mode: label }));
-    items.push({ el: b, sync: () => b.setAttribute("aria-pressed", String(current.mode === label)) });
+    items.push({ el: b, sync: () => b.setAttribute("aria-checked", String(current.mode === label)) });
     return b;
   };
   const seg = h("div", { className: "seg theme-seg", role: "group", ariaLabel: "Mode" }, modeBtn("light", "Light"), modeBtn("dark", "Dark"), modeBtn("system", "System"));
@@ -195,7 +205,7 @@ export function colourMenu(): HTMLElement {
   views.push({ el: swatch, sync, mounted: swatch.isConnected });
   sync();
 
-  const focusable = () => [...menu.querySelectorAll<HTMLElement>("button, input")];
+  const focusable = () => [...menu.querySelectorAll<HTMLElement>('button, [role="menuitemradio"]')];
   const close = () => {
     if (menu.matches(":popover-open")) menu.hidePopover();
   };

@@ -91,9 +91,10 @@ interface Poly {
   y1: number;
 }
 
-/** Distance from (px, py) to the segment, with px moved to the segment's copy of the world. */
+/** Distance from (px, py) to the segment, with px moved to the segment's copy of the world (the one nearest its middle, so a long edge's far end counts too). */
 function distToSeg(px: number, py: number, s: Seg): number {
-  px = s.ax + lonDelta(s.ax, px);
+  const mid = (s.ax + s.bx) / 2;
+  px = mid + lonDelta(mid, px);
   const dx = s.bx - s.ax;
   const dy = s.by - s.ay;
   const len2 = dx * dx + dy * dy;

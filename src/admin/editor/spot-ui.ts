@@ -51,7 +51,8 @@ export interface SpotBar {
 export function createSpotBar(spot: SpotFocus, o: { snap: () => void; onHide: () => void }): SpotBar {
   let shown = true;
   const snap = h("button", { type: "button", className: "ghost", textContent: "Snap to neighbour", dataset: { act: "spot-snap" }, onclick: o.snap });
-  const hide = h("button", { type: "button", className: "ghost", textContent: "Hide marker", ariaPressed: "false", dataset: { act: "spot-hide" } });
+  // Its name says what it does next (Hide marker / Show marker), so it isn't also a pressed toggle.
+  const hide = h("button", { type: "button", className: "ghost", textContent: "Hide marker", dataset: { act: "spot-hide" } });
   const text = h("span", { className: "ed-spot-text", textContent: spot.text ?? (spot.kind === "gap" ? "A gap between borders." : "A thin overlap of borders.") });
   const el = h("div", { className: "ed-spot-bar", role: "group", ariaLabel: spot.kind === "gap" ? "Gap to fix" : "Sliver to fix", dataset: { spot: spot.kind } }, text, h("span", { className: "ed-spot-act" }, snap, hide));
   for (const t of ["pointerdown", "mousedown", "wheel"] as const) el.addEventListener(t, (e) => e.stopPropagation());

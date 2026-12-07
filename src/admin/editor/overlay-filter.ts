@@ -123,6 +123,9 @@ export function createOverlayFilter(o: { items: OverlayItem[]; categories: Overl
   }
 
   function render(): void {
+    // A ticked box is rebuilt with the list: the keyboard stays on it.
+    const f = document.activeElement;
+    const refocus = f instanceof HTMLInputElement && list.contains(f) ? f.name : "";
     const shown = listed();
     info.textContent = !o.items.length
       ? "There are no other maps on this slot."
@@ -141,6 +144,7 @@ export function createOverlayFilter(o: { items: OverlayItem[]; categories: Overl
       }),
     );
     if (o.items.length && !shown.length) list.append(h("p", { className: "muted small", textContent: "No maps match." }));
+    if (refocus) list.querySelector<HTMLInputElement>(`input[name="${CSS.escape(refocus)}"]`)?.focus();
   }
 
   const panel = h(

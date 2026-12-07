@@ -924,7 +924,13 @@ export function trimStrokeOvershoot(open: Position[], ky = 1): Position[] {
     }
   }
   if (!best) return open;
-  const out = [best.x, ...open.slice(best.j + 1, best.i + 1)];
+  // A crossing exactly on a vertex (where the loop starts or ends) is that vertex: keep it once.
+  const x = best.x;
+  const same = (p: Position) => Math.abs(p[0] - x[0]) < 1e-12 && Math.abs(p[1] - x[1]) < 1e-12;
+  const loop = open.slice(best.j + 1, best.i + 1);
+  if (loop.length && same(loop[0])) loop.shift();
+  if (loop.length && same(loop[loop.length - 1])) loop.pop();
+  const out = [x, ...loop];
   return out.length >= 3 ? out : open;
 }
 

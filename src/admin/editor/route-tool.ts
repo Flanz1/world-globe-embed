@@ -305,6 +305,8 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
       return { x: o.sx(lon), y: o.sy(p[1]) };
     };
     lines.forEach((l, li) => {
+      // Each section starts in the copy nearest the centre, as its line is drawn (runsOf), not where the last one ended.
+      ref = cx;
       const pts = l.map((p) => at(p));
       if (li === drawing && hoverAt && l.length) {
         const last = l[l.length - 1];
@@ -589,6 +591,8 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
   function key(e: KeyboardEvent): boolean {
     if (!on || drawing === null || document.querySelector("dialog[open] dialog[open]")) return false;
     if (e.key === "Enter") {
+      // Enter on a focused button (the popover's Cancel, a toolbar button) presses that button instead.
+      if (e.target instanceof Element && e.target.closest("button, a[href], summary, [role='button']")) return false;
       finish();
       return true;
     }

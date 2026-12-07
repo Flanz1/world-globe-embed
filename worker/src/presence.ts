@@ -20,6 +20,8 @@ export const STALE_MS = 150_000;
 /** How often the room looks for stale sockets while anyone is connected. */
 export const SWEEP_MS = 60_000;
 export const MAX_EDITING_REGIONS = 200;
+/** Open sockets one account may hold (a tab each); more are closed at once, so one person can't fill the room. */
+export const MAX_SOCKETS_PER_PERSON = 20;
 const REGION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export interface Editing {
@@ -36,7 +38,7 @@ export interface Who {
   login: string;
   /** May this person change anything? Viewers can watch the list but never appear in it. */
   write: boolean;
-  /** When the session expires (Unix seconds). */
+  /** When this socket's authorization ends (Unix seconds): the session's expiry, or sooner so the tab reconnects and is checked again. */
   exp?: number;
 }
 
@@ -123,8 +125,20 @@ export class PresenceRoom {
   }
 
   async join(ws: Sock, who: Who): Promise<void> {
-    this.state.acceptWebSocket(ws);
     const now = this.now();
+    const theirs = this.state.getWebSockets().filter((s) => {
+      const a = this.att(s);
+      return a?.id === who.id && !this.expired(a, now);
+    }).length;
+    this.state.acceptWebSocket(ws);
+    if (theirs >= MAX_SOCKETS_PER_PERSON) {
+      try {
+        ws.close(4008, "Too many open tabs.");
+      } catch {
+        /* already gone */
+      }
+      return;
+    }
     const a: Attachment = { id: who.id, login: who.login, write: who.write, ...(who.exp !== undefined ? { exp: who.exp } : {}), tab: tabId(), regions: [], at: now, seen: now };
     ws.serializeAttachment(a);
     if (this.expired(a, now)) {

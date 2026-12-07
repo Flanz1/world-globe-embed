@@ -3,15 +3,23 @@ import tseslint from "typescript-eslint";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", ".e2e/", "public/"] },
+  // public/ is copied as is (map textures, coast files), but the admin page's theme boot script is code.
+  { ignores: ["dist/", "node_modules/", ".e2e/", "public/*", "!public/admin-theme-boot.js"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    languageOptions: { globals: { ...globals.browser, ...globals.node } },
     rules: {
       "no-console": ["error", { allow: ["warn", "error", "log"] }],
     },
   },
+  // Each runtime gets only its own globals, so a browser-only or Node-only name used in the wrong place is caught (in .js/.mjs
+  // files: for TypeScript, typescript-eslint leaves undefined names to tsc). Tests and scripts span both (Node, plus
+  // page.evaluate callbacks that run in the browser).
+  { files: ["src/**", "admin/**", "public/**"], languageOptions: { globals: globals.browser } },
+  { files: ["worker/**"], languageOptions: { globals: globals.serviceworker } },
+  { files: ["tests/**", "scripts/**"], languageOptions: { globals: { ...globals.browser, ...globals.node } } },
+  { files: ["*.js", "*.ts"], languageOptions: { globals: globals.node } },
+  { files: ["public/admin-theme-boot.js"], languageOptions: { sourceType: "script" } },
   {
     // The admin page handles a personal access token: never log anything there.
     files: ["src/admin/**"],

@@ -187,11 +187,11 @@ export function parsePinsFile(j: unknown): PinsFile | null {
     const r = raw as Partial<PinData> | null;
     if (!r || typeof r !== "object") continue;
     const at = r.at;
-    if (!PIN_ID.test(String(r.id)) || !isPinKind(r.kind) || !text(r.name, PIN_NAME_MAX) || !r.name.trim()) continue;
+    if (typeof r.id !== "string" || !PIN_ID.test(r.id) || !isPinKind(r.kind) || !text(r.name, PIN_NAME_MAX) || !r.name.trim()) continue;
     if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === "number" && Number.isFinite(n)) || Math.abs(at[0]) > 180 || Math.abs(at[1]) > 90) continue;
     const link = r.link === undefined ? undefined : safeLink(r.link);
     out.push({
-      id: r.id as string,
+      id: r.id,
       name: r.name,
       kind: r.kind,
       at: [at[0], at[1]],
@@ -235,7 +235,13 @@ export const pinShown = (sel: PinSelection, p: { kind: PinKind; region?: string 
   sel === "all" || sel.has(p.kind) || (!!p.region && (sel.has(p.region) || sel.has(REGION_SEL + p.region)));
 
 /** The ids (maps) a selection string lists, in order, without the `region:` prefix: what picks the legend words. */
-export const selectionIds = (v: string | undefined): string[] => (v ? v.split(",").map((x) => (x.startsWith(REGION_SEL) ? x.slice(REGION_SEL.length) : x)) : []);
+export const selectionIds = (v: string | undefined): string[] =>
+  v
+    ? v
+        .split(",")
+        .map((x) => x.trim().toLowerCase())
+        .map((x) => (x.startsWith(REGION_SEL) ? x.slice(REGION_SEL.length) : x))
+    : [];
 
 /** Pin markers shrink a little on small embeds so they don't swamp the map. */
 export const markerSize = (stageMin: number): number => Math.round(clamp(stageMin / 18, 18, 28));

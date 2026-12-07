@@ -44,8 +44,19 @@ describe("TileCache", () => {
     expect(gone).toEqual(["b"]); // over budget rather than drop what's on screen
     expect(c.size).toBe(3);
     c.set("e", "e");
-    expect(gone.length).toBe(3);
+    expect(gone).toEqual(["b", "a", "c"]); // the oldest two go: a and c, now that nothing keeps them
+    expect([...c.entries()].map(([k]) => k)).toEqual(["d", "e"]);
     c.clear();
     expect(c.size).toBe(0);
+  });
+  it("replacing a tile under the same key keeps one entry", () => {
+    const gone: string[] = [];
+    const c = new TileCache<string>(2, (v) => gone.push(v));
+    c.set("a", "a1");
+    c.set("b", "b");
+    c.set("a", "a2");
+    expect(c.size).toBe(2);
+    expect(c.get("a")).toBe("a2");
+    expect(gone).toEqual([]);
   });
 });

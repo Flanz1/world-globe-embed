@@ -19,7 +19,7 @@ const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day:
 
 export interface CommentToolOptions {
   canvas: HTMLCanvasElement;
-  /** The region being edited, or null when it isn't saved yet (then the tool is switched off with `why`). */
+  /** The region being edited, or null when it isn't saved yet (then the tool is switched off with `why`; see setRegion). */
   region: string | null;
   why: string;
   local: (e: PointerEvent) => { x: number; y: number };
@@ -51,9 +51,12 @@ export interface CommentTool {
   reposition: () => void;
   /** Stops listening for comment changes (the editor closed). */
   dispose: () => void;
+  /** The region was saved for the first time: comments can be left on it now. */
+  setRegion: (id: string) => void;
 }
 
 export function createCommentTool(o: CommentToolOptions): CommentTool {
+  let region = o.region;
   let on = false;
   let showResolved = false;
   /** The comment open in the popover, or a new one being written at `at`. */
@@ -75,17 +78,17 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     paintMarkers(true);
   });
 
-  const mine = (): MapComment[] => (o.region ? commentsFor(o.region) : []);
+  const mine = (): MapComment[] => (region ? commentsFor(region) : []);
   const shown = (): MapComment[] => mine().filter((c) => showResolved || c.status === "open" || c.id === sel);
   const current = (): MapComment | null => (sel ? (mine().find((c) => c.id === sel) ?? null) : null);
 
   function syncButton(): void {
-    const n = o.region ? openCountFor(o.region) : 0;
+    const n = region ? openCountFor(region) : 0;
     count.textContent = n ? String(n) : "";
     count.hidden = !n;
     button.setAttribute("aria-label", n ? `Comments, ${n} open` : "Comments");
-    button.disabled = !o.region;
-    button.title = o.region ? "Comments: click the map to leave a comment at that spot, click a numbered marker to read it" : o.why;
+    button.disabled = !region;
+    button.title = region ? "Comments: click the map to leave a comment at that spot, click a numbered marker to read it" : o.why;
   }
 
   const dirty = () => !sel && !!at && text.trim().length > 0;
@@ -245,14 +248,14 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
   }
 
   async function send(err: HTMLElement): Promise<void> {
-    if (!o.region || !at || busy || !text.trim()) return;
+    if (!region || !at || busy || !text.trim()) return;
     // Posting takes a moment: the person may cancel the comment, start another or leave the tool meanwhile. Only the
     // comment that was posted, if it is still the one open, turns into the posted comment.
     const spot = at;
     busy = true;
     let c: MapComment;
     try {
-      c = await addComment(o.region, text, spot[0], spot[1]);
+      c = await addComment(region, text, spot[0], spot[1]);
     } catch (e) {
       if (on && at === spot) err.textContent = (e as Error).message;
       return;
@@ -373,8 +376,9 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     true,
   );
   const up = (e: PointerEvent) => {
-    if (!own(e)) return;
+    // Forgotten even when the tool went off while it was down: a stale entry would make the next single tap a pinch.
     pts.delete(e.pointerId);
+    if (!own(e)) return;
     const g = gesture;
     if (g?.kind === "pinch") {
       if (pts.size < 2) {
@@ -394,12 +398,14 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
   o.canvas.addEventListener("dblclick", (e) => void own(e), true);
 
   async function toggle(v = !on): Promise<boolean> {
-    if (v && !o.region) return false;
+    if (v && !region) return false;
     if (v === on) return true;
     if (v && o.beforeOn && !(await o.beforeOn())) return false;
     if (!v && dirty() && !(await okToLeave())) return false;
     if (v === on) return true;
     on = v;
+    pts.clear();
+    gesture = null;
     button.setAttribute("aria-pressed", String(on));
     o.canvas.style.cursor = on ? "crosshair" : "";
     if (on) void loadComments();
@@ -412,7 +418,14 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
   const stop = onCommentsChange(() => {
     syncButton();
     if (sel && !current()) close();
-    else if (sel && !popover.hidden) render();
+    else if (sel && !popover.hidden) {
+      // The popover is built again (Resolve turned into Reopen): the focus goes back to the same button, and it to its spot.
+      const f = document.activeElement;
+      const had = f instanceof HTMLElement && popover.contains(f) ? (f.dataset.act ?? "") : null;
+      render();
+      placePopover();
+      if (had !== null) (popover.querySelector<HTMLElement>(`[data-act="${had}"]`) ?? popover.querySelector<HTMLElement>("[data-act=comment-close]"))?.focus();
+    }
     paintMarkers();
   });
   syncButton();
@@ -427,6 +440,12 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     okToLeave,
     reposition,
     dispose: stop,
+    setRegion: (id) => {
+      if (region === id) return;
+      region = id;
+      syncButton();
+      paintMarkers(true);
+    },
     escape: () => {
       if (!on) return false;
       if (sel || at) void okToLeave().then((go) => go && close());

@@ -214,7 +214,7 @@ export function parseFacts(j: unknown, parts: number): FactsFile | null {
   const r = f.r
     .slice(0, 500)
     .map((x) => x as { id?: unknown; name?: unknown })
-    .map((x) => (x && REGION_ID.test(String(x.id)) && str(x.name, FACTS_NAME_MAX) ? { id: x.id as string, name: x.name } : null));
+    .map((x) => (x && typeof x.id === "string" && REGION_ID.test(x.id) && str(x.name, FACTS_NAME_MAX) ? { id: x.id, name: x.name } : null));
   const i = f.i
     .slice(0, 2000)
     .map((x) => x as { name?: unknown; kind?: unknown; reg?: unknown })

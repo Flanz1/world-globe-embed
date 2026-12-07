@@ -22,6 +22,9 @@ let deps: UsersDeps;
 /** As loaded (to undo), the blob SHA (to notice someone else saving meanwhile), and the table being edited. */
 let loaded: AccessFile = { users: [] };
 let loadedSha: string | null = null;
+/** The text this page last committed, so the reload after it isn't taken for someone else's change. */
+let lastSaved: string | null = null;
+let saving = false;
 let draft: AccessUser[] = [];
 
 const clone = (u: AccessUser[]) => u.map((x) => ({ ...x, permissions: [...x.permissions] }));
@@ -147,7 +150,8 @@ function row(u: AccessUser): HTMLElement {
           className: "ghost danger uremove",
           textContent: "Remove",
           disabled: !removable,
-          title: removeWhy,
+          // The same reason the More… menu gives (removeWhy is empty when only some permissions are out of reach).
+          title: removable ? "" : removeWhy || "You can't take away permissions you don't hold yourself.",
           dataset: { action: "remove-user" },
           onclick: remove,
         }),
@@ -181,9 +185,14 @@ export async function loadUsers(): Promise<void> {
       if (e instanceof GitHubError && e.status === 404) return null;
       throw e;
     });
-    loaded = f ? (JSON.parse(f.text) as AccessFile) : { users: [] };
-    loadedSha = f?.sha ?? null;
-    draft = clone(loaded.users);
+    // Unsaved edits survive a reload (after any commit, or on coming back to the tab). If someone else saved the list
+    // underneath them, keep the old version too, so Save still reports the conflict instead of overwriting theirs.
+    const keep = dirty();
+    if (!keep || (f?.sha ?? null) === loadedSha || f?.text === lastSaved) {
+      loaded = f ? (JSON.parse(f.text) as AccessFile) : { users: [] };
+      loadedSha = f?.sha ?? null;
+      if (!keep) draft = clone(loaded.users);
+    }
     note("");
     render();
   } catch (e) {
@@ -275,18 +284,27 @@ function summary(): string {
 }
 
 async function save(message = summary(), then?: () => Promise<unknown>): Promise<boolean> {
+  // A second Save while the first is still committing would see the first one's change as someone else's.
+  if (saving) return false;
+  saving = true;
   const file: AccessFile = { $schema: "../schema/access.schema.json", users: draft.map((u) => ({ ...u, permissions: sortPerms(u.permissions) })) };
+  const content = JSON.stringify(file, null, 2) + "\n";
   let ok = false;
-  await deps.act("Saving users…", async () => {
-    const sha = await deps.gh().commit(message, async () => {
-      const cur = await deps.gh().fileSha(ACCESS_PATH);
-      if (cur !== loadedSha) throw new Error("Someone else changed the user list since you opened it. Undo your changes (or reload the page) and try again.");
-      return [{ path: ACCESS_PATH, content: JSON.stringify(file, null, 2) + "\n" }];
+  try {
+    await deps.act("Saving users…", async () => {
+      const sha = await deps.gh().commit(message, async () => {
+        const cur = await deps.gh().fileSha(ACCESS_PATH);
+        if (cur !== loadedSha) throw new Error("Someone else changed the user list since you opened it. Undo your changes (or reload the page) and try again.");
+        return [{ path: ACCESS_PATH, content }];
+      });
+      ok = true;
+      lastSaved = content;
+      await then?.();
+      return sha;
     });
-    ok = true;
-    await then?.();
-    return sha;
-  });
+  } finally {
+    saving = false;
+  }
   return ok;
 }
 
@@ -297,6 +315,8 @@ export function initUsers(d: UsersDeps): void {
     draft = clone(loaded.users);
     note("");
     render();
+    // The list may have changed underneath the edits just dropped (see loadUsers).
+    void loadUsers();
   });
   const addBtn = $<HTMLButtonElement>("#user-add-btn");
   addBtn.addEventListener("click", () => openAddDialog(addBtn));

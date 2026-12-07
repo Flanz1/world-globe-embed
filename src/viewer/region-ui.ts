@@ -94,6 +94,23 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
   let natural: { w: number; h: number } | null = null;
   let size = 0;
   let last: { cx: number; cy: number; w: number; h: number; a: number; min: number; box: { x0: number; y0: number; x1: number; y1: number } } | null = null;
+  // Box size at each font size, measured once (the text and its 60vw cap don't change between frames), so placing a label
+  // every frame doesn't force a layout per label. Call with the font size already set.
+  const dims = new Map<number, { w: number; h: number }>();
+  let dimsVw = 0;
+  const measure = (px: number): { w: number; h: number } => {
+    if (dimsVw !== window.innerWidth) {
+      dims.clear();
+      dimsVw = window.innerWidth;
+    }
+    let d = dims.get(px);
+    if (!d) {
+      d = { w: el.offsetWidth, h: el.offsetHeight };
+      // Not laid out yet (a hidden stage): measure again next time.
+      if (d.w) dims.set(px, d);
+    }
+    return d;
+  };
   const self = {
     el,
     box: null as { x0: number; y0: number; x1: number; y1: number } | null,
@@ -109,8 +126,7 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
       if (!self.box || !last || size - 2 < last.min) return false;
       size -= 2;
       el.style.fontSize = `${size}px`;
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
+      const { w, h } = measure(size);
       const a = last.a;
       const hw = (Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a))) / 2;
       const hh = (Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a))) / 2;
@@ -126,6 +142,7 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
       el.textContent = t;
       natural = null;
       size = 0;
+      dims.clear();
     },
     place(x: number, y: number, visible: boolean, fit?: LabelFit) {
       el.hidden = !visible || !text;
@@ -137,7 +154,7 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
         if (!natural) {
           el.style.fontSize = `${LABEL_BASE}px`;
           size = LABEL_BASE;
-          natural = { w: el.offsetWidth, h: el.offsetHeight };
+          natural = measure(LABEL_BASE);
         }
         const k = Math.min((fit.len * 0.85) / Math.max(1, natural.w), (fit.wid * 0.7) / Math.max(1, natural.h));
         const tilt = Math.abs(fit.angle) > 0.01;
@@ -150,8 +167,7 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
         el.style.fontSize = `${px}px`;
         size = px;
       }
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
+      const { w, h } = measure(px);
       const W = stage.clientWidth;
       const H = stage.clientHeight;
       const a = fit?.angle ?? 0;
@@ -571,6 +587,8 @@ export function setupLayers(
   const members = r.members;
   visible.grouped.clear();
   if (!members) {
+    // No switches: nothing is hidden (an earlier stack's, e.g. another era's, ids no longer apply).
+    visible.hidden.clear();
     legend.layers([], visible.hidden, () => {});
     return () => {};
   }
@@ -597,7 +615,9 @@ export function setupLayers(
       if (show) ids.forEach((id) => visible.hidden.delete(id));
       else {
         const nextHidden = new Set([...visible.hidden, ...ids]);
-        const left = members.some((m) => !nextHidden.has(m.id) && !(m.underOf && nextHidden.has(m.underOf)));
+        // Shown and existing in the embed's year: hiding the last region of that year leaves nothing either.
+        const year = currentYear();
+        const left = members.some((m) => !nextHidden.has(m.id) && !(m.underOf && nextHidden.has(m.underOf)) && aliveAt(m, year, byId));
         if (top || left) ids.forEach((id) => visible.hidden.add(id));
         else return build();
       }

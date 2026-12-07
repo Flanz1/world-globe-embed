@@ -17,6 +17,7 @@ import {
   globeToImage,
   imageToGlobe,
   mapGeometry,
+  normalizeWinding,
   openRing,
   polygonsOf,
   round,
@@ -447,7 +448,13 @@ export function openEditor(o: EditorOptions): void {
   /** A linked region has legend names of its own (shared/combine.ts LinkedNames): they never change the linked regions. */
   /** A linked region's own settings on top of the live state: its names, and the regions shown under it (the first region's own `under` isn't it). */
   const withNames = (s: EditorState): EditorState => {
-    if (!link) return s;
+    // Unlinked: each region's underlays stay its own (the Legend tab doesn't show them), so the first one's aren't drawn under all.
+    if (!link) {
+      if (!s.props.layerGroups) return s;
+      const next = { ...s, props: { ...s.props } };
+      delete next.props.layerGroups;
+      return next;
+    }
     const next = cloneState(applyLinkedNames(s, liveSources, link.feature.properties.linkedNames));
     const groups = regionGroups(link.feature.properties, regionName);
     if (groups.length) next.props.layerGroups = structuredClone(groups);
@@ -461,7 +468,8 @@ export function openEditor(o: EditorOptions): void {
   /** The state as it splits back into the regions: a linked region's own names stay out of them. */
   const splitNow = () => splitLive(link ? revertLinkedNames(hist.state, liveSources) : hist.state, liveSources);
   /** What a region is called, for the names of groups made from an older flat list. */
-  const regionName = (rid: string): string => neighbours.find((n) => n.id === rid)?.properties.name?.trim() || rid;
+  const regionName = (rid: string): string =>
+    (neighbours.find((n) => n.id === rid) ?? live?.find((x) => x.id === rid)?.feature)?.properties.name?.trim() || rid;
   const hist = new History(live ? withNames(liveState(o.live!.sources.map((x, i) => (x.current ? { id: x.id, state: x.current, name: x.feature.properties.name } : liveSources[i])))) : stateOf(o.feature, undefined, { region: regionName }));
   /** A new region's id comes from its name (slugified, made free); with no name, this random one. It is final once saved. */
   const autoId = o.feature ? "" : randomId("region", o.takenIds);
@@ -519,6 +527,7 @@ export function openEditor(o: EditorOptions): void {
   window.addEventListener("pagehide", draftFlush);
   async function draftOffer(): Promise<void> {
     const d = await loadDraft(draftName());
+    if (!dlg.isConnected) return; // closed while the draft was read
     if (!d) {
       draftHold = false;
       return draftSync();
@@ -827,7 +836,25 @@ export function openEditor(o: EditorOptions): void {
     void clearDraft(draftName());
     close();
   };
-  const declineBtn = review ? h("button", { type: "button", className: "ghost danger", textContent: "Decline", dataset: { act: "decline-suggestion" }, onclick: () => void review.decline().then((ok) => ok && dropDraftAndClose()) }) : null;
+  // One decline at a time, and not while the suggestion is being accepted; a failure is said, not lost.
+  const decline = (): void => {
+    if (!review || saving) return;
+    saving = true;
+    saveBtn.disabled = true;
+    if (declineBtn) declineBtn.disabled = true;
+    review
+      .decline()
+      .then(
+        (ok) => ok && dropDraftAndClose(),
+        (e: Error) => setMsg(e.message, "error"),
+      )
+      .finally(() => {
+        saving = false;
+        saveBtn.disabled = false;
+        if (declineBtn) declineBtn.disabled = false;
+      });
+  };
+  const declineBtn = review ? h("button", { type: "button", className: "ghost danger", textContent: "Decline", dataset: { act: "decline-suggestion" }, onclick: decline }) : null;
 
   const simpRange = h("input", { type: "range", min: "0", max: "100", value: "30", ariaLabel: "Simplify tolerance" });
   const simpInfo = h("span", { className: "small" });
@@ -1278,7 +1305,7 @@ export function openEditor(o: EditorOptions): void {
       polygon: iconify(toolBtn("polygon", "Polygon", "P", ": click points to draw a part; double-click or click the first point to close it"), "polygon", true),
       freehand: iconify(toolBtn("freehand", "Freehand", "F", ": drag to draw a part freehand"), "freehand", true),
       fill: iconify(toolBtn("fill", "Fill", "B", ": click inside an area (an island, a province between borders) to trace it out to the coast and to the borders of other parts and maps"), "fill", true),
-      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => ((newPartStyle = OWN_COLOUR), (newPartOccupied = false), startDraw("part")), "add-part"), "add-part", false),
+      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => startDraw("part", () => ((newPartStyle = OWN_COLOUR), (newPartOccupied = false), (newPartOwner = null))), "add-part"), "add-part", false),
       cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => startDraw("cut"), "cut-hole"), "cut", false),
       split: iconify(btn("Split", "Draw a line right across a part to split it into separate parts", () => startDraw("split"), "split"), "split", false),
       combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => openCombine(), "combine"), "combine", false),
@@ -1439,6 +1466,7 @@ export function openEditor(o: EditorOptions): void {
     fitView();
     touched = true;
     maybeUpgrade();
+    combineSoon();
     draw();
   }
   function zoomAt(f: number, x: number, y: number): void {
@@ -1451,6 +1479,7 @@ export function openEditor(o: EditorOptions): void {
     view.cy = Math.max(-90, Math.min(90, view.cy));
     touched = true;
     maybeUpgrade();
+    combineSoon();
     draw();
   }
 
@@ -1469,7 +1498,8 @@ export function openEditor(o: EditorOptions): void {
   if (map)
     void loadMapImage(map, 2048).then(
       (i) => {
-        if (!dlg.isConnected) return;
+        // A sharper image that came first (zoomed in at open) stays.
+        if (!dlg.isConnected || imgW > 2048) return;
         img = i;
         imgW = 2048;
         draw();
@@ -1551,6 +1581,7 @@ export function openEditor(o: EditorOptions): void {
   let simplifyPreview: Parts | null = null;
   /** The Combine panel: the parts picked (the first keeps its place) and the result or why not. */
   let combine: { set: number[]; res: MergeResult | string; version: number } | null = null;
+  let combineTimer = 0;
   /** The part an Extend shape is added to (-1: the part the shape starts in). */
   let extendTarget = -1;
   let spaceHeld = false;
@@ -1838,14 +1869,18 @@ export function openEditor(o: EditorOptions): void {
     g.save();
     if (hist.state.props.underClip !== false) {
       g.beginPath();
-      traceGeometry(g, asGeometry(p), sx, sy, offs);
-      g.clip("evenodd");
+      // Nonzero over consistently wound parts, as the viewer's layer stack clips: overlapping (contested) parts add up instead of cancelling.
+      if (underClipGeom?.parts !== p) underClipGeom = { parts: p, geometry: { type: "MultiPolygon", coordinates: p.map((rings) => normalizeWinding(rings.map(closeRing))) } };
+      traceGeometry(g, underClipGeom.geometry, sx, sy, offs);
+      g.clip("nonzero");
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(underBg.canvas, 0, 0);
     g.restore();
     return layers.some((l) => l.spec.parts.length) ? "parts" : "pins";
   }
+  /** The under-layer clip, rebuilt only when the parts array changes (it is replaced, never edited in place). */
+  let underClipGeom: { parts: Parts; geometry: RegionGeometry } | null = null;
   let bg: { key: string; img: HTMLImageElement | null; canvas: HTMLCanvasElement } | null = null;
   /*
    * Panning: repainting the map, tiles and every part at each pointer move is the slow part (a region with
@@ -1899,7 +1934,8 @@ export function openEditor(o: EditorOptions): void {
     // Everything under the region (map, tiles, grid, coast, neighbour outlines) only changes with the view, so it's
     // painted once into an offscreen layer and copied each frame: dragging a vertex repaints just the region.
     const shownNb = neighbours.filter((_, i) => overlays.visible(i));
-    const bgKey = `${canvas.width}x${canvas.height}|${view.cx},${view.cy},${view.k}|${tileVersion}|${imgW}|${gridOn}|${coastActive()}|${neighbours.map((_, i) => (overlays.visible(i) ? 1 : 0)).join("")}`;
+    const viewKey = `${canvas.width}x${canvas.height}|${view.cx},${view.cy},${view.k}`;
+    const bgKey = `${viewKey}|${tileVersion}|${imgW}|${gridOn}|${coastActive()}|${neighbours.map((_, i) => (overlays.visible(i) ? 1 : 0)).join("")}`;
     if (!bg || bg.key !== bgKey || bg.img !== img) {
       const layer = bg?.canvas ?? document.createElement("canvas");
       if (layer.width !== canvas.width || layer.height !== canvas.height) {
@@ -1943,7 +1979,8 @@ export function openEditor(o: EditorOptions): void {
     const cs = clashState();
     syncClashList(cs);
     // The layers are shown under the region (as in the embed): it keeps its borders, its fill follows fillUnderLayers.
-    const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, bgKey), s.underClip === false);
+    // The underlays only change with the view (not with tiles loading or the grid): their layer is keyed on it alone.
+    const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, viewKey), s.underClip === false);
     if (p.length) {
       paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simplifyPreview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
       const sl = (hist.state.lines ?? [])[selLine];
@@ -2042,14 +2079,17 @@ export function openEditor(o: EditorOptions): void {
       g.strokeStyle = s.color;
       g.lineWidth = 2;
       g.beginPath();
-      pts.forEach((pt, i) => (i ? g.lineTo(sx(pt[0]), sy(pt[1])) : g.moveTo(sx(pt[0]), sy(pt[1]))));
+      // In every copy of the wrapped map, as the parts are.
+      for (const off of offs) pts.forEach((pt, i) => (i ? g.lineTo(sx(pt[0] + off), sy(pt[1])) : g.moveTo(sx(pt[0] + off), sy(pt[1]))));
       g.stroke();
       if (drawing && drag?.kind === "free") {
         // The stroke being drawn, joined to the open line's end.
         const last = drawing[drawing.length - 1];
         g.beginPath();
-        g.moveTo(sx(last[0]), sy(last[1]));
-        for (const pt of drag.pts) g.lineTo(sx(pt[0]), sy(pt[1]));
+        for (const off of offs) {
+          g.moveTo(sx(last[0] + off), sy(last[1]));
+          for (const pt of drag.pts) g.lineTo(sx(pt[0] + off), sy(pt[1]));
+        }
         g.stroke();
       }
       // From the last point to the pointer, along a border where the next click would trace one.
@@ -2126,17 +2166,23 @@ export function openEditor(o: EditorOptions): void {
     updateStatus();
   }
 
+  /** Each part's colour, worked out once per change of the colours or the parts (badges ask for it per part per frame). */
+  let colours: { color: string; legend: unknown; styles: unknown; n: number; at: string[] } | null = null;
   /** The colour part p is drawn in. */
   const partColour = (p: number): string => {
     const st = hist.state;
-    return partColours({ color: st.props.color, legend: st.props.legend, parts: st.styles }, st.parts.length)[p] ?? st.props.color;
+    if (!colours || colours.color !== st.props.color || colours.legend !== st.props.legend || colours.styles !== st.styles || colours.n !== st.parts.length) {
+      colours = { color: st.props.color, legend: st.props.legend, styles: st.styles, n: st.parts.length, at: partColours({ color: st.props.color, legend: st.props.legend, parts: st.styles }, st.parts.length) };
+    }
+    return colours.at[p] ?? st.props.color;
   };
   // Badge positions, recomputed only when the parts change (not on every pan or hover).
   let anchors: { version: number; at: (Position | null)[] } = { version: -1, at: [] };
   /** Badge positions as last drawn (none when badges aren't shown), for clicking them. */
   let badgeAt: (Position | null)[] = [];
   function hitBadge(x: number, y: number): number {
-    if (parts().length < 2 || simplifyPreview) return -1;
+    // badgeAt is empty when no badges are drawn; a single part has one when it is locked.
+    if (simplifyPreview) return -1;
     const cl = wx(x);
     for (let p = badgeAt.length - 1; p >= 0; p--) {
       const a = badgeAt[p];
@@ -2387,6 +2433,7 @@ export function openEditor(o: EditorOptions): void {
   }
 
   let lastArea = -1;
+  let areaOf: Parts | null = null;
   function updateStatus(): void {
     const n = countVertices(parts());
     const parts_ = parts().length;
@@ -2409,7 +2456,11 @@ export function openEditor(o: EditorOptions): void {
     keepOpenBtn.checked = keepOpen;
     coastBtn.setAttribute("aria-pressed", String(coastActive()));
     // The spherical area is skipped mid-drag (it costs a few ms at 2,000 vertices) and refreshed on release.
-    if (!hist.dragging || lastArea < 0) lastArea = parts_ ? areaPercent(mapGeometry(toGeometry(parts()), (p) => imageToGlobe(p, frame))) : 0;
+    // Only when the parts changed (not on every pan or pointer move).
+    if ((!hist.dragging && areaOf !== parts()) || lastArea < 0) {
+      areaOf = parts();
+      lastArea = parts_ ? areaPercent(mapGeometry(toGeometry(parts()), (p) => imageToGlobe(p, frame))) : 0;
+    }
     const area = lastArea;
     const real = validRadius(slot.radius) ? ` (about ${formatArea((area / 100) * sphereAreaKm2(slot.radius), "km")} · ${formatArea((area / 100) * sphereAreaKm2(slot.radius), "mi")})` : "";
     // One short line in the Parts footer; the full sentence (with the real area) is its tooltip.
@@ -2929,19 +2980,24 @@ export function openEditor(o: EditorOptions): void {
   function moveFolder(k: number, d: number): void {
     const j = k + d;
     if (j < 0 || j >= hist.state.props.legend.length) return;
-    const a = folded.has(k);
-    const b = folded.has(j);
-    folded.delete(k);
-    folded.delete(j);
-    if (a) folded.add(j);
-    if (b) folded.add(k);
+    // The folded and ⋯-open states go with their colours.
+    for (const set of [folded, moreOpen]) {
+      const a = set.has(k);
+      const b = set.has(j);
+      set.delete(k);
+      set.delete(j);
+      if (a) set.add(j);
+      if (b) set.add(k);
+    }
     hist.apply("Reorder colours", moveLegendEntry(hist.state, k, d));
     changed();
   }
   function removeFolder(k: number): void {
-    const shifted = [...folded].filter((v) => v !== k).map((v) => (v > k ? v - 1 : v));
-    folded.clear();
-    for (const v of shifted) folded.add(v);
+    for (const set of [folded, moreOpen]) {
+      const shifted = [...set].filter((v) => v !== k).map((v) => (v > k ? v - 1 : v));
+      set.clear();
+      for (const v of shifted) set.add(v);
+    }
     const n = hist.state.styles.filter((v) => v === k).length;
     hist.apply("Remove colour", live ? removeLiveEntry(hist.state, k) : removeLegendEntry(hist.state, k));
     setMsg(n ? `Colour removed; its ${n === 1 ? "part goes" : `${n} parts go`} to ${live ? "their map's own colour" : entryName(OWN_COLOUR)}.` : "Colour removed.", "ok");
@@ -3051,12 +3107,12 @@ export function openEditor(o: EditorOptions): void {
       ariaLabel: "Add part",
       title: "Draw a new part in this colour",
       dataset: { act: "folder-add-part" },
-      onclick: () => {
-        startDraw("part");
-        newPartStyle = k;
-        newPartOwner = live && !own ? (s.props.legend[k]?.src ?? null) : null;
-        newPartOccupied = false;
-      },
+      onclick: () =>
+        startDraw("part", () => {
+          newPartStyle = k;
+          newPartOwner = live && !own ? (s.props.legend[k]?.src ?? null) : null;
+          newPartOccupied = false;
+        }),
     });
     const addOcc = h("button", {
       type: "button",
@@ -3064,13 +3120,13 @@ export function openEditor(o: EditorOptions): void {
       textContent: "+ Contested",
       title: "Draw a contested (occupied) area in this colour: striped and dash-bordered in its colour and the colours under it, which keep their own borders",
       dataset: { act: "folder-add-occupied" },
-      onclick: () => {
-        startDraw("part");
-        newPartStyle = k;
-        newPartOccupied = true;
-        newPartOwner = live && !own ? (s.props.legend[k]?.src ?? null) : null;
-        setMsg(`Contested area in ${entryName(k)}: draw its outline (Enter or a double-click finishes it).`);
-      },
+      onclick: () =>
+        startDraw("part", () => {
+          newPartStyle = k;
+          newPartOccupied = true;
+          newPartOwner = live && !own ? (s.props.legend[k]?.src ?? null) : null;
+          setMsg(`Contested area in ${entryName(k)}: draw its outline (Enter or a double-click finishes it).`);
+        }),
     });
     const labelsBtn = switchRow(
       "Show labels",
@@ -3278,6 +3334,8 @@ export function openEditor(o: EditorOptions): void {
     // Drop selections that no longer exist.
     for (const [k, v] of selection) if (!parts()[v.p]?.[v.r]?.[v.i]) selection.delete(k);
     if (selPart >= parts().length) selPart = -1;
+    if (selLine >= (hist.state.lines ?? []).length) selLine = -1;
+    if (target !== "extend" || extendTarget >= parts().length) extendTarget = -1;
     // Any other edit while combining (undo, a delete in the Parts list…) makes the picked parts stale.
     if (combine && combine.version !== hist.version) closeCombine(true);
     // Mid-drag only the map and the globe change; the side panel (colour folders, part rows, buttons) is
@@ -3316,7 +3374,8 @@ export function openEditor(o: EditorOptions): void {
       changed();
     });
   }
-  function startDraw(t: DrawTarget): void {
+  /** `setup`: what the new part will be (colour, contested, region), set only once the drawing really starts. */
+  function startDraw(t: DrawTarget, setup?: () => void): void {
     afterPlaceTools(() => {
       closeCombine(true);
       if ((t === "cut" || t === "split" || t === "border") && !parts().length) return setMsg(`Draw a part first, then ${t === "border" ? "draw province borders in it" : `${t} it`}.`, "error");
@@ -3326,6 +3385,7 @@ export function openEditor(o: EditorOptions): void {
       tool = drawTool;
       canvas.style.cursor = "crosshair";
       setMsg("");
+      setup?.();
       changed();
     });
   }
@@ -3644,6 +3704,11 @@ export function openEditor(o: EditorOptions): void {
     draw();
   }
   combRange.addEventListener("input", updateCombine);
+  /** The gap is in screen pixels: after a zoom (once it rests) the preview is worked out again at the new scale. */
+  function combineSoon(): void {
+    window.clearTimeout(combineTimer);
+    if (combine) combineTimer = window.setTimeout(() => dlg.isConnected && updateCombine(), 150);
+  }
   /** A click on the map while combining: adds or removes the part under the pointer. */
   function toggleCombinePart(here: number[], badge: number): void {
     if (!combine) return;
@@ -3662,7 +3727,8 @@ export function openEditor(o: EditorOptions): void {
   }
   function applyCombine(): void {
     if (!combine) return;
-    const res = typeof combine.res === "string" ? combine.res : tryMerge(() => combineParts(hist.state, combine!.set, combineGap(), ky));
+    // What the preview shows (worked out for these parts at this state: any other edit closes Combine).
+    const res = combine.res;
     if (typeof res === "string") return setMsg(res, "error");
     if (countVertices(res.state.parts) > vertexCap) return setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
     const prob = res.problem ?? ringProblem([res.state.parts[res.into]])?.message.toLowerCase();
@@ -3703,8 +3769,8 @@ export function openEditor(o: EditorOptions): void {
   /** "Extend": draw land onto the selected part (or, with none selected, the part the shape starts in). */
   function startExtend(): void {
     if (!parts().length) return setMsg("Draw a part first, then extend it.", "error");
-    extendTarget = selPart >= 0 ? selPart : parts().length === 1 ? 0 : -1;
-    startDraw("extend");
+    const into = selPart >= 0 ? selPart : parts().length === 1 ? 0 : -1;
+    startDraw("extend", () => (extendTarget = into));
   }
   function finishExtend(ring: Position[]): boolean {
     let p = extendTarget;
@@ -4187,6 +4253,7 @@ export function openEditor(o: EditorOptions): void {
       if (!drawing) {
         drawing = [at];
         drawSnaps = [sn];
+        strokeAt = [];
       } else if (closesAt(x, y)) {
         // Closing on the first point: follow the border back to it when both ends are on one.
         const tr = free ? [] : traceTo(drawSnaps[0]);
@@ -4269,6 +4336,7 @@ export function openEditor(o: EditorOptions): void {
     if (m) {
       // On a shared border the vertex goes into both sides, attached.
       const edges = [{ p: m.p, r: m.r, i: m.i }, ...(free ? [] : sharedEdges(parts(), m.p, m.r, m.i, glue().index))];
+      if (countVertices(parts()) + edges.length > vertexCap) return setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
       beginClashDrag(edges.map((q) => q.p));
       hist.begin();
       const ins = edges.length > 1 ? insertOnEdges(parts(), edges, m.pos) : (({ parts: ps, v: nv }) => ({ parts: ps, refs: [nv] }))(insertVertex(parts(), m.p, m.r, m.i, m.pos));
@@ -4695,11 +4763,13 @@ export function openEditor(o: EditorOptions): void {
       canvas.style.cursor = "grab";
       return;
     }
-    if (e.key === "Enter" && combine && !drawing) {
+    // Enter on a focused button (Combine's Cancel, a panel's own buttons) presses that button.
+    const pressable = e.key === "Enter" && !!t.closest("button, a[href], summary, [role='button']");
+    if (e.key === "Enter" && combine && !drawing && !pressable) {
       e.preventDefault();
       return applyCombine();
     }
-    if (e.key === "Enter" && drawing) {
+    if (e.key === "Enter" && drawing && !pressable) {
       e.preventDefault();
       return void (lineTarget() ? finishLine(drawing) : finishRing(drawing));
     }
@@ -4994,6 +5064,10 @@ export function openEditor(o: EditorOptions): void {
         syncOwn();
         renderPinsList();
         address.rename(id);
+        if (!propose && !review) {
+          commentTool.setRegion(id);
+          palette.commentReady();
+        }
       }
       saved = snap;
       draftSync(!dirty());
@@ -5049,10 +5123,12 @@ export function openEditor(o: EditorOptions): void {
       });
       sha = await gitBlobSha(text);
       o.takenIds.add(next.id);
+      lastFeature = cur;
       hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, to: ans.year } }, "prop:dates");
       saved = JSON.stringify(hist.state);
       draftSync(!dirty());
-      syncPanel();
+      // changed(), not only the panel: the Dates step is on the undo stack now.
+      changed();
       setMsg(`Saved in commit ${commitSha.slice(0, 7)}: this map now ends in ${ans.year}, and the new era "${next.id}" starts then. Open it from the Maps tab to redraw its borders.`, "ok");
       void o.afterCommit(commitSha);
     } catch (e) {
@@ -5236,6 +5312,8 @@ export function openEditor(o: EditorOptions): void {
         link.feature = JSON.parse(freshLink.text) as RegionFeature;
       } else if (link && link.sha) {
         link.sha = null;
+        // Gone on GitHub: saving writes it again under its id, which isn't taken any more.
+        o.takenIds.delete(link.id);
       }
       if (!kept.length) return dropDraftAndClose();
       reopen(kept, false);
@@ -5247,6 +5325,7 @@ export function openEditor(o: EditorOptions): void {
   /** "Regions…": add regions to this view or take them out. */
   function openLiveRegions(): void {
     if (!live || !o.live) return;
+    if (saving) return setMsg("Saving… Change the maps in this view once it's done.");
     const pool = o.live.pool();
     const inView = new Set(live.map((x) => x.id));
     const changedIds = new Set(liveChanged().map((x) => x.id));
@@ -5283,7 +5362,7 @@ export function openEditor(o: EditorOptions): void {
     }
     go.addEventListener("click", () => {
       const ids = picked();
-      if (!ids.length || ids.length > liveMax) return;
+      if (!ids.length || ids.length > liveMax || saving) return;
       // Unsaved changes of the regions that stay come along: the editor reopens from each one's current state.
       const now = new Map(splitNow().map((x) => [x.id, x]));
       const sources = ids.map((rid) => {
@@ -5322,6 +5401,7 @@ export function openEditor(o: EditorOptions): void {
       const f = await o.gh.readFile(regionPath(id));
       const fresh = JSON.parse(f.text) as RegionFeature;
       sha = f.sha;
+      lastFeature = fresh;
       creator = { ...(fresh.properties.created ? { created: fresh.properties.created } : {}), ...(fresh.properties.createdBy ? { createdBy: fresh.properties.createdBy } : {}) };
       hist.apply("Reload from GitHub", stateOf(fresh, hist.state.props.color, { region: regionName }));
       saved = JSON.stringify(hist.state);
@@ -5353,6 +5433,8 @@ export function openEditor(o: EditorOptions): void {
   };
   window.addEventListener("beforeunload", beforeUnload);
   async function tryClose(): Promise<void> {
+    // A commit in flight finishes first: closing now would drop what it reports (a conflict, the new SHA).
+    if (saving) return setMsg("Saving… The editor can close once it's done.");
     if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave()) || !(await commentTool.okToLeave())) return;
     if (dirty() && !(await confirmBox("Unsaved changes", "Leave the editor and lose the changes you haven't saved?", "Discard changes", "Keep editing"))) return;
     // Closed on purpose (saved, or discarded): nothing to recover. (A crash or a closed tab never gets here, so the draft stays.)
@@ -5385,6 +5467,7 @@ export function openEditor(o: EditorOptions): void {
     window.clearTimeout(typingTimer);
     typingTimer = 0;
     window.clearTimeout(chipTimer);
+    window.clearTimeout(combineTimer);
     draftFlush();
     presence.stop();
     ro.disconnect();

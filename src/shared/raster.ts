@@ -316,10 +316,19 @@ export function paintSpec(
   ctx.save();
   if (s.dim) {
     ctx.fillStyle = "rgba(0,0,0,0.5)";
-    ctx.beginPath();
-    ctx.rect(0, 0, area.w, area.h);
-    for (const p of spec.parts) tracePoly(ctx, p.rings, x, y, offsets);
-    ctx.fill("evenodd");
+    if (spec.overlaps.some((o) => o.length)) {
+      // With every part in one evenodd path, two parts that overlap cancel out there and their overlap is dimmed:
+      // clip to outside each part in turn instead.
+      ctx.save();
+      clipOutside(ctx, spec, spec.parts.map((_, i) => i), x, y, offsets, area);
+      ctx.fillRect(0, 0, area.w, area.h);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.rect(0, 0, area.w, area.h);
+      for (const p of spec.parts) tracePoly(ctx, p.rings, x, y, offsets);
+      ctx.fill("evenodd");
+    }
   }
   ctx.lineJoin = "round";
   ctx.lineWidth = lw;
@@ -412,6 +421,7 @@ export function paintSpec(
 export interface PaintLayer {
   spec: PaintSpec;
   opacity: number;
+  /** Polygons to cut the layer to, wound as normalizeWinding leaves them (outer rings one way, holes the other). */
   clip?: Position[][][];
   /** Borders only (see RegionStyle.noFill). */
   noFill?: boolean;
@@ -430,9 +440,10 @@ export function paintLayerStack(
   layers.forEach((l, i) => {
     ctx.save();
     if (l.clip) {
+      // Nonzero over consistently wound polygons: overlapping clip polygons add up instead of cancelling (as evenodd would), holes still cut out.
       ctx.beginPath();
       for (const poly of l.clip) tracePoly(ctx, poly, x, y, offsets);
-      ctx.clip("evenodd");
+      ctx.clip("nonzero");
     }
     paintSpec(ctx, l.spec, x, y, offsets, { ...s, fillOpacity: l.opacity, dim: s.dim && i === layers.length - 1, noFill: l.noFill }, area);
     ctx.restore();

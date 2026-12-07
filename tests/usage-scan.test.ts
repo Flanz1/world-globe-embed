@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchPrevious, refreshUsage, scanSite, type Fetcher } from "../scripts/lib/usage-scan.ts";
+import { fetchPrevious, refreshUsage, scanSite, withTimeout, type Fetcher } from "../scripts/lib/usage-scan.ts";
 import type { UsageFile } from "../src/shared/usage.ts";
 
 const UID = "0123456789abcdef0123456789abcdef";
@@ -41,7 +41,7 @@ describe("scanSite", () => {
     ]);
     expect(f.notes[0].embeds[0]).toMatchObject({ slot: "inara", region: "vihr", view: "flat" });
     // Only .md files are read: not publish.css or the images.
-    expect(calls.filter((c) => c.includes("/access/")).every((c) => c.endsWith(".md") || c.includes("%20"))).toBe(true);
+    expect(calls.filter((c) => c.includes("/access/")).map((c) => decodeURIComponent(c.slice(c.lastIndexOf(`${UID}/`) + UID.length + 1))).sort()).toEqual(["Nations/Vihr.md", "Plain note.md", "Treaties/Uhl treaty.md"]);
     expect(calls.some((c) => c.includes("map.png"))).toBe(false);
   });
 
@@ -135,5 +135,14 @@ describe("fetchPrevious", () => {
     expect(await fetchPrevious("https://x.test/usage.json", async () => new Response("", { status: 404 }))).toBeNull();
     expect(await fetchPrevious("https://x.test/usage.json", async () => new Response("<html>"))).toBeNull();
     expect(await fetchPrevious("https://x.test/usage.json", async () => Promise.reject(new Error("net")))).toBeNull();
+  });
+});
+
+describe("withTimeout", () => {
+  it("gives up on a request that never answers", async () => {
+    const stalled: Fetcher = (_url, init) => new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+    await expect(withTimeout(stalled, 20)("https://publish.example.test/site")).rejects.toThrow();
+    const ok: Fetcher = async () => new Response("fine");
+    expect(await (await withTimeout(ok, 1000)("https://publish.example.test/site")).text()).toBe("fine");
   });
 });

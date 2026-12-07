@@ -42,7 +42,15 @@ interface Target {
 
 /** The part of `ring` (open, unwrapped) near a place, in the copy of the world nearest to `near`. */
 function shifted(ring: Position[], near: number): Position[] {
-  const k = 360 * Math.round((near - ring[0][0]) / 360);
+  if (!ring.length) return ring;
+  // By the middle of the ring's span, not its first vertex: a ring wide in longitude is nearest as a whole.
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const [x] of ring) {
+    if (x < lo) lo = x;
+    if (x > hi) hi = x;
+  }
+  const k = 360 * Math.round((near - (lo + hi) / 2) / 360);
   return k ? ring.map(([x, y]) => [x + k, y] as Position) : ring;
 }
 
