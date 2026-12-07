@@ -45,7 +45,7 @@ a{color:var(--md-sys-color-primary)}
  */
 export const COPY_JS = (token: string): string => `const copyCode=async(b,code)=>{
 const root=new URL(ROOT,location.href).href,text=code.split(${JSON.stringify(token)}).join(root),was=b.dataset.label||(b.dataset.label=b.textContent),st=document.getElementById("status");
-const say=m=>{if(!b.style.minWidth)b.style.minWidth=b.offsetWidth+"px";b.textContent=m;if(st)st.textContent=m==="Copied"?"Embed code copied to the clipboard.":"Copy failed. Select the code by hand instead.";clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent=was;b.style.minWidth="";if(st)st.textContent=""},2200)};
+const say=m=>{if(!b.style.minWidth)b.style.minWidth=b.offsetWidth+"px";b.textContent=m;if(st)st.textContent=m==="Copied"?"Embed code copied to the clipboard.":"Copy failed. Your browser did not allow copying; try again or open this page in another browser.";clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent=was;b.style.minWidth="";if(st)st.textContent=""},2200)};
 try{await navigator.clipboard.writeText(text);say("Copied")}catch{const a=document.createElement("textarea");a.value=text;document.body.append(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();say(ok?"Copied":"Copy failed")}};`;
 
 /** A CSP that allows only the page's own inline script (by hash), inline styles and same-site frames. */

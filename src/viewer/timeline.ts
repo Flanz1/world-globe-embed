@@ -11,6 +11,7 @@
 import { changeYears, formatYear, hasDates, nextChange, prevChange, type Dated, type SlotTimeline } from "../shared/timeline.ts";
 import { eraAt } from "../shared/eras.ts";
 import type { ViewerConfig } from "../shared/types.ts";
+import { COMPACT_QUERY } from "../shared/compact.ts";
 import type { RegionContext } from "./contract.ts";
 
 type Listener = (year: number) => void;
@@ -153,6 +154,9 @@ const CSS = `
 .wtl-ticks i{position:absolute;top:0;width:2px;height:5px;margin-left:-1px;border-radius:1px;background:var(--wge-on);opacity:.6}
 .wtl-ends{display:flex;justify-content:space-between;gap:8px;color:var(--wge-muted);font-size:11px;font-variant-numeric:tabular-nums}
 @media (pointer:coarse){.wtl-step{width:44px;height:44px}.wtl input{height:28px}}
+@media (pointer:coarse) and (max-width:340px){.wtl{padding:6px 6px 8px}.wtl-step{width:36px;height:36px}.wtl-year{font-size:13px}}
+.rstack{max-height:min(60%,calc(100% - 64px),calc(100% - 2 * var(--wge-tl,0px) - 16px))}
+@media ${COMPACT_QUERY}{.rstack{max-height:min(35%,calc(100% - 52px),calc(100% - var(--wge-tl,0px) - 24px))}}
 `.replace(/\n/g, "");
 
 function build(stage: HTMLElement, t: SlotTimeline): NonNullable<typeof ui> {
