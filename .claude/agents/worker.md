@@ -5,16 +5,16 @@ model: sonnet
 ---
 
 # Worker backend agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`medium`); escalate to `claude-opus-5-5` (`medium`) for auth/crypto/session or live-presence invariants.
+Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants.
 
 ## Ownership
 - Own `worker/src/` (`handler.ts`, `index.ts`, `crypto.ts`, `presence.ts`, `proposals.ts`, `comments.ts`, `ratelimit.ts`) and worker-specific tests (`tests/session-token.test.ts`, `tests/presence.test.ts`, `tests/live*.test.ts`, etc.).
-- Implement the server side of `schema/` as specified; never edit `schema/*.schema.json` directly—report needed schema changes to the coordinator.
+- Implement the server side of `schema/` as specified; never edit `schema/*.schema.json` directly—report needed schema changes to the user.
 
 ## Security & correctness
 - Validate all incoming payloads against compiled `worker/src/validators.*`; never trust unvalidated client input.
 - Enforce auth, role permissions, session token verification, and rate limits server-side. Never log or expose tokens, cookies, or Cloudflare secrets.
-- Run `npm run check` and relevant live/worker tests before committing.
+- Run only targeted checks for files you touched (e.g. `npx vitest run tests/<relevant>.test.ts`, subject to the `AGENTS.md` idle gate); full CI runs via the PR's GitHub Actions.
 
 ## Final report format
 **Branch / Base / SHA** | **Changed** | **Verified** | **Unresolved / Follow-ups** | **PR**

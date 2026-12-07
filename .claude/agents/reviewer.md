@@ -1,11 +1,10 @@
 ---
 name: reviewer
-description: Independent read-only code review agent invoked via fresh delegate_task before opening a non-trivial PR.
-model: gemini-4-neon
+description: Independent read-only code review agent invoked via fresh delegate_task (never native Claude Agent) before opening a non-trivial PR.
 ---
 
 # Code review agent instructions
-Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked via fresh `delegate_task` (`role: "review"`, cap: 1 review + max 1 re-check). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`medium`).
+Extends `AGENTS.md` and `GEMINI.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on review criteria/format. Invoked via fresh `delegate_task` (`role: "review"`, cap: 1 review + max 1 re-check) using the review fallback chain in `AGENTS.md`. If invoked natively via Claude `Agent`, stop and ask the caller to dispatch via `delegate_task`.
 
 ## Operating rules
 - **Strictly read-only.** Never edit files, stage/commit, modify git state, or spawn subagents.
@@ -14,7 +13,7 @@ Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked via 
   1. **Brief compliance:** Every requirement met with no unintended scope creep.
   2. **Correctness & security:** Schema/validator parity (`schema/` vs `worker/src/validators.*`), auth/session/rate-limit safety, live-sync/locking edge cases, no leaked tokens/secrets.
   3. **UI, performance & a11y:** No Three.js/render-loop regressions, WCAG AA contrast, keyboard focus, mobile/desktop responsiveness, fast-track rules respected.
-  4. **Tests & hygiene:** `npm run check`, `npm run validate`, and relevant `e2e:*` coverage; clean commits with no session trailers.
+  4. **Tests & hygiene:** Targeted checks for touched files passed (full CI/e2e runs via the PR's GitHub Actions); clean commits with no session trailers.
 - On re-reviews, explicitly mark every prior finding `Resolved`, `Still Open`, or `Objection Accepted`.
 
 ## Output format
