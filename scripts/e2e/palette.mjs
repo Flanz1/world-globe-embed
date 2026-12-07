@@ -286,6 +286,16 @@ await step(K, "one Tab stop, arrow keys, Home and End, and the tool keys", async
   list = await tools(page);
   check(K, "the Tab stop follows the focus: one tool, the focused one", list.filter((t) => t.tab === 0).length === 1 && byId(list, "select").tab === 0, JSON.stringify(list.filter((t) => t.tab === 0).map((t) => t.id)));
   check(K, "the arrow keys didn't move the selected part", (await parts(page)) === before);
+  // The normal flow: choose Select in the palette, click a part, press an arrow. The click puts the focus on the map, so the key reaches the editor.
+  await page.click(sel("select"));
+  await page.mouse.click(x, y);
+  await settle(page, 200);
+  const still = await parts(page);
+  const onCanvas = await page.evaluate(() => document.activeElement?.matches("canvas.ed-canvas") === true);
+  await page.keyboard.press("ArrowRight");
+  await settle(page, 100);
+  check(K, "after the palette, a click on a part moves the focus to the map", onCanvas, await activeId(page));
+  check(K, "…and an arrow key then nudges the part", (await parts(page)) !== still, "unchanged");
   // Dimmed tools are reachable and say why on Enter.
   await page.locator("dialog.editor canvas.ed-canvas").focus();
   await page.keyboard.press("Escape");
