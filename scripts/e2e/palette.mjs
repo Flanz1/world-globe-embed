@@ -227,6 +227,11 @@ await step(D, "a new map: what needs a part or a saved map is dimmed and says wh
   await page.click(sel("select"));
   await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5);
   await settle(page, 200);
+  // A part starts locked in this editor: unlock it (its dock button), then click it again so the focus is on the map.
+  const lock = page.locator('dialog.editor .ed-dock button[data-act="part-lock"]');
+  if ((await lock.getAttribute("aria-pressed")) === "true") await lock.click();
+  await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.5);
+  await settle(page, 200);
   const still = await parts(page);
   check(D, "after the palette, a click on a part moves the focus to the map", await page.evaluate(() => document.activeElement?.matches("canvas.ed-canvas") === true), await activeId(page));
   await page.keyboard.press("ArrowRight");
