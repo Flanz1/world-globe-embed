@@ -14,7 +14,7 @@ Canonical instructions for `Flanz1/world-globe-embed` in vanilla T3 Code (Claude
 
 ## Git, PRs & Security
 - Work on your feature/fix branch in your worktree. Never commit or merge directly to `main`, switch branches, force-push, or delete others' branches.
-- **PR workflow (own repo only):** Once local checks and review pass, push your branch to `origin` and open a PR targeting **`Flanz1/world-globe-embed`** (`gh pr create --repo Flanz1/world-globe-embed --base <main-or-base-branch>`). Do **not** merge without explicit user confirmation.
+- **PR workflow (own repo only):** Once code edits (and pre-PR review for non-trivial changes) are done, commit, push your branch to `origin`, and open a PR targeting **`Flanz1/world-globe-embed`** (`gh pr create --repo Flanz1/world-globe-embed --base <main-or-base-branch>`) so GitHub Actions automatically runs CI. Do **not** merge without explicit user confirmation.
 - No Claude-Session trailers or internal session links in commits, PRs, or release notes.
 - Never log, commit, or print auth tokens, session tokens, API keys, Cloudflare secrets, or GitHub tokens.
 
