@@ -179,6 +179,16 @@ const parse = (text: string): unknown => {
     return undefined;
   }
 };
+/**
+ * A region, pin or route file's text as an object: null when the file is absent, undefined when it is there but isn't
+ * a JSON object (unparseable, or `null`, `false`, a number...). Callers fail closed on undefined: a broken file is
+ * neither "new" nor "deleted".
+ */
+const parseItem = (text: string | null): RegionLike | null | undefined => {
+  if (text === null) return null;
+  const v = parse(text);
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as RegionLike) : undefined;
+};
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 type RegionLike = { id?: unknown; properties?: { createdBy?: Account; updatedBy?: Account; updated?: string; created?: string } };
 
@@ -220,20 +230,22 @@ const mayRecordCreator = (actor: Actor) => actor.owner || (actor.permissions.has
 
 function checkRegionChange(d: FileDiff, actor: Actor, ownerId: number): string | null {
   const id = REGION_FILE.exec(d.path)![1];
-  const before = d.before === null ? null : (parse(d.before) as RegionLike | undefined);
-  const after = d.after === null ? null : (parse(d.after) as RegionLike | undefined);
-  if (after === undefined) return `${d.path} isn't valid JSON.`;
+  const before = parseItem(d.before);
+  const after = parseItem(d.after);
+  if (after === undefined) return `${d.path} isn't valid JSON (a map file must be a JSON object).`;
   // A broken file can still be deleted by whoever could delete it if it were whole (its owner is unknown: the repository owner).
   const owner = regionOwner(before ?? null, ownerId);
   const mine = owner === actor.id;
-  if (!after) {
+  if (after === null) {
     if (actor.owner || canDeleteRegion(actor.permissions, actor.id, owner)) return null;
     return mine ? "You don't have permission to delete maps." : `You can't delete "${id}": someone else created it.`;
   }
   if (after.id !== id) return `The map in ${d.path} must have the id "${id}".`;
   const updatedBy = after.properties?.updatedBy;
   if (!updatedBy || updatedBy.id !== actor.id || updatedBy.login !== actor.login) return `"${id}" must be saved with updatedBy set to you (${actor.login}).`;
-  if (!before) {
+  // Its creator is unknown, so overwriting it (and naming any creator) needs what editing and deleting others' maps needs.
+  if (before === undefined) return mayRecordCreator(actor) ? null : `"${id}" is damaged on the branch, so only someone who may edit and delete others' maps can replace it.`;
+  if (before === null) {
     if (!actor.owner && !actor.permissions.has("regions")) return "You don't have permission to create maps.";
     const c = after.properties?.createdBy;
     if (c && mayRecordCreator(actor)) return null; // The owner may record someone else as the creator (e.g. when moving regions over, or restoring a deleted one).
@@ -242,11 +254,12 @@ function checkRegionChange(d: FileDiff, actor: Actor, ownerId: number): string |
   }
   const transfer = !same(before.properties?.createdBy, after.properties?.createdBy);
   const mayTransfer = canTransferRegions(actor.permissions, actor.owner);
-  // Handing a region to someone else is allowed to the owner and admins, even for regions they couldn't otherwise edit, as long as nothing else changes — but not to themselves (which would grant edit/delete access).
-  if (transfer && mayTransfer && !actor.owner && !canEditRegion(actor.permissions, actor.id, owner)) {
-    if (after.properties?.createdBy?.id === actor.id) return `You can't transfer "${id}" to yourself without permission to edit others' maps.`;
-    if (onlyOwnershipDiffers(before, after)) return null;
-  }
+  // An admin taking someone else's region over would gain editing and deleting it, so that needs both "Edit others'" and "Delete others'"
+  // too, whether or not they may edit it now. (Non-admins can't transfer at all: refused below.)
+  if (transfer && mayTransfer && !actor.owner && owner !== actor.id && after.properties?.createdBy?.id === actor.id && !(actor.permissions.has("editOthers") && actor.permissions.has("deleteOthers")))
+    return `You can't transfer "${id}" to yourself without permission to ${actor.permissions.has("editOthers") ? "delete" : "edit"} others' maps.`;
+  // Handing a region to someone else is allowed to the owner and admins, even for regions they couldn't otherwise edit, as long as nothing else changes.
+  if (transfer && mayTransfer && !actor.owner && !canEditRegion(actor.permissions, actor.id, owner) && onlyOwnershipDiffers(before, after)) return null;
   if (!actor.owner && !canEditRegion(actor.permissions, actor.id, owner))
     return mine ? "You don't have permission to edit maps." : `You can't edit "${id}": someone else created it.`;
   if (transfer && !mayTransfer) return `Only the repository owner or an admin can change who created "${id}".`;
@@ -274,19 +287,20 @@ const ROUTE_WORDS: ItemWords = { the: "the route", many: "routes", made: "drew",
  */
 function checkPinChange(d: FileDiff, actor: Actor, ownerId: number, file: RegExp, w: ItemWords): string | null {
   const id = file.exec(d.path)![1];
-  const before = d.before === null ? null : (parse(d.before) as RegionLike | undefined);
-  const after = d.after === null ? null : (parse(d.after) as RegionLike | undefined);
-  if (after === undefined) return `${d.path} isn't valid JSON.`;
+  const before = parseItem(d.before);
+  const after = parseItem(d.after);
+  if (after === undefined) return `${d.path} isn't valid JSON (it must be a JSON object).`;
   const owner = regionOwner(before ?? null, ownerId);
   const mine = owner === actor.id;
-  if (!after) {
+  if (after === null) {
     if (actor.owner || canDeleteRegion(actor.permissions, actor.id, owner)) return null;
     return mine ? `You don't have permission to delete ${w.many}.` : `You can't delete ${w.the} "${id}": someone else ${w.made} it.`;
   }
   if (after.id !== id) return `${w.the.charAt(0).toUpperCase()}${w.the.slice(1)} in ${d.path} must have the id "${id}".`;
   const updatedBy = after.properties?.updatedBy;
   if (!updatedBy || updatedBy.id !== actor.id || updatedBy.login !== actor.login) return `${w.the.charAt(0).toUpperCase()}${w.the.slice(1)} "${id}" must be saved with updatedBy set to you (${actor.login}).`;
-  if (!before) {
+  if (before === undefined) return mayRecordCreator(actor) ? null : `${w.the.charAt(0).toUpperCase()}${w.the.slice(1)} "${id}" is damaged on the branch, so only someone who may edit and delete others' ${w.many} can replace it.`;
+  if (before === null) {
     if (!actor.owner && !actor.permissions.has("regions")) return `You don't have permission to ${w.create}.`;
     const c = after.properties?.createdBy;
     if (c && mayRecordCreator(actor)) return null;

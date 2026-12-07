@@ -368,20 +368,24 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
     (e) => {
       if (e.target !== canvas) return;
       delete canvas.dataset.routeHit;
+      // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
+      if (e.button !== 0) return;
       if (down.size) multi = true;
       down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
       hideTip();
     },
     { capture: true, signal: gone.signal },
   );
-  stage.addEventListener(
-    "pointercancel",
-    (e) => {
-      down.delete(e.pointerId);
-      if (!down.size) multi = false;
-    },
-    { capture: true, signal: gone.signal },
-  );
+  // Capture lost without a pointerup (focus loss, a system gesture): drop the press so the next click isn't swallowed.
+  for (const type of ["pointercancel", "lostpointercapture"] as const)
+    stage.addEventListener(
+      type,
+      (e) => {
+        down.delete(e.pointerId);
+        if (!down.size) multi = false;
+      },
+      { capture: true, signal: gone.signal },
+    );
   stage.addEventListener(
     "pointerup",
     (e) => {

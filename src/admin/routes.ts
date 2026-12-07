@@ -114,8 +114,9 @@ function prepareRoute(source: RouteFeature, isNew: boolean): RouteSave | string 
 }
 
 /**
- * Saves a route (the region editor's Route tool): the save checks, one commit per route, and it shows at once. Returns
- * why it can't be saved, or null when it is on its way (`saved` first gets the route as it is saved, with its id).
+ * Saves a route (the region editor's Route tool): the save checks, one commit per route, and it shows at once. Resolves
+ * once the commit is done: with why it couldn't be saved (refused, or the commit failed and the change was undone), or
+ * null when it was saved. `saved` gets the route as it was saved, with its id, and only when the commit succeeded.
  */
 export async function saveRouteFrom(draft: RouteFeature, isNew: boolean, saved?: (f: RouteFeature) => void): Promise<string | null> {
   const prepared = prepareRoute(draft, isNew);
@@ -125,8 +126,7 @@ export async function saveRouteFrom(draft: RouteFeature, isNew: boolean, saved?:
   const baseSha = entryOf(f.id)?.sha;
   const followsOwnSave = (inFlight.get(f.id) ?? 0) > 0;
   inFlight.set(f.id, (inFlight.get(f.id) ?? 0) + 1);
-  saved?.(f);
-  await optimistic<RouteEntry[]>({
+  const why = await optimistic<RouteEntry[]>({
     label,
     apply: () => {
       const before = entries;
@@ -148,17 +148,18 @@ export async function saveRouteFrom(draft: RouteFeature, isNew: boolean, saved?:
       }
     },
   });
-  return null;
+  if (!why) saved?.(f);
+  return why;
 }
 
-/** Deletes a saved route (the caller has already asked the person). Returns why not, or null. */
+/** Deletes a saved route (the caller has already asked the person). Resolves once done: why not, or null when deleted. */
 export async function deleteRouteById(id: string): Promise<string | null> {
   const e = entryOf(id);
   if (!e?.feature) return "That route is already gone.";
   const why = refusal({ path: e.path, before: serialize(e.feature), after: null });
   if (why) return why;
   const name = e.feature.properties.name;
-  await optimistic<RouteEntry[]>({
+  return optimistic<RouteEntry[]>({
     label: `Delete route "${name}"`,
     apply: () => {
       const before = entries;
@@ -169,7 +170,6 @@ export async function deleteRouteById(id: string): Promise<string | null> {
     render: notify,
     commit: () => deps.gh().commit(`Delete route "${name}"`, async () => [{ path: e.path, content: "", delete: true }]),
   });
-  return null;
 }
 
 /* ── Several routes at once (the region editor's Routes list) ── */

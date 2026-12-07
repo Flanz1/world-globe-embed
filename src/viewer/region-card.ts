@@ -222,13 +222,17 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
   const down = new Map<number, { x: number; y: number; t: number }>();
   let multi = false;
   host.canvas.addEventListener("pointerdown", (e) => {
+    // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
+    if (e.button !== 0) return;
     if (down.size) multi = true;
     down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   });
-  host.canvas.addEventListener("pointercancel", (e) => {
-    down.delete(e.pointerId);
-    if (!down.size) multi = false;
-  });
+  // Capture lost without a pointerup (focus loss, a system gesture): drop the press so the next click isn't swallowed.
+  for (const type of ["pointercancel", "lostpointercapture"] as const)
+    host.canvas.addEventListener(type, (e) => {
+      down.delete(e.pointerId);
+      if (!down.size) multi = false;
+    });
   host.canvas.addEventListener("pointerup", (e) => {
     const s = down.get(e.pointerId);
     down.delete(e.pointerId);

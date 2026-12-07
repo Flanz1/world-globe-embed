@@ -104,3 +104,33 @@ describe("presence", () => {
     expect(late.closed).toEqual({ code: 4001, reason: "Session expired." });
   });
 });
+
+describe("presence broadcast and expired sessions (review hardening)", () => {
+  it("doesn't send the list to a socket whose session expired before the sweep, and closes it", async () => {
+    let now = 1_000_000;
+    const state = new FakeState();
+    const room = new PresenceRoom(state, () => now);
+    const ann = new FakeSock(state);
+    await room.join(ann, { id: 1, login: "ann", write: true, exp: 1010 });
+    const viewer = new FakeSock(state);
+    await room.join(viewer, { id: 5, login: "vi", write: false, exp: 1010 });
+    const bo = new FakeSock(state);
+    await room.join(bo, { id: 2, login: "bo", write: true, exp: 2000 });
+    room.message(ann, JSON.stringify({ regions: ["nordland"] }));
+    const annGot = ann.got.length;
+    const viewerGot = viewer.got.length;
+
+    // Both sessions expire; no sweep has run. Bo's change makes the room broadcast.
+    now = 1_011_000;
+    room.message(bo, JSON.stringify({ regions: ["south"] }));
+    expect(ann.got.length).toBe(annGot);
+    expect(viewer.got.length).toBe(viewerGot);
+    expect(ann.closed).toEqual({ code: 4001, reason: "Session expired." });
+    expect(viewer.closed).toEqual({ code: 4001, reason: "Session expired." });
+    expect(bo.last()).toEqual([{ login: "bo", regions: ["south"] }]);
+    // Ann's regions were cleared before the close, so the close handler doesn't broadcast again.
+    const boGot = bo.got.length;
+    room.closed(ann);
+    expect(bo.got.length).toBe(boGot);
+  });
+});

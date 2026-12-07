@@ -27,7 +27,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { SLOT, MAP } from "./fixture.mjs";
+import { SLOT, MAP, TEMPLATE_ENV } from "./fixture.mjs";
 import { tempDir } from "./temp.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
@@ -96,9 +96,18 @@ const extra = [
 ];
 
 /* ── Build the fixture (and origin/main, for the pixel-identity check) ── */
-async function build(fixtureModule, regions, branch) {
+// `own`: build the fixture from fixtureModule's own checkout, never from run.mjs's shared template (TEMPLATE_ENV),
+// which is a copy of this branch: origin/main's side of the identity check must be origin/main's code.
+async function build(fixtureModule, regions, branch, { own = false } = {}) {
   const { makeFixture: make } = await import(pathToFileURL(fixtureModule).href);
-  const dir = await make({ quiet: true });
+  const saved = process.env[TEMPLATE_ENV];
+  if (own) delete process.env[TEMPLATE_ENV];
+  let dir;
+  try {
+    dir = await make({ quiet: true, ...(own ? { template: false } : {}) });
+  } finally {
+    if (own && saved !== undefined) process.env[TEMPLATE_ENV] = saved;
+  }
   for (const r of regions) writeFileSync(path.join(dir, "content/regions", `${r.id}.json`), JSON.stringify(r, null, 2) + "\n");
   execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: branch }, stdio: "pipe" });
   return dir;
@@ -120,7 +129,7 @@ if (want("identity")) {
       const f = path.join(wt, file);
       writeFileSync(f, readFileSync(f, "utf8").replace(from, to));
     }
-    mainDir = await build(path.join(wt, "scripts/e2e/fixture.mjs"), [], BRANCH);
+    mainDir = await build(path.join(wt, "scripts/e2e/fixture.mjs"), [], BRANCH, { own: true });
     console.log(`origin/main fixture: ${mainDir}`);
   } catch (e) {
     mainNote = `couldn't build origin/main: ${(e && e.message) || e}`.slice(0, 300);

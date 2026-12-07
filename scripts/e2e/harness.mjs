@@ -26,9 +26,10 @@ const { chromium } = require("playwright");
 
 /**
  * Records checks and prints them. Grouped suites call check(group, name, ok, detail) and print `✓ [group] name`;
- * flat ones check(name, ok, detail). step(group, name, fn) (grouped only) runs one block of checks and records a
- * failed check if it throws. finish(out, report) writes `out/report.json` (the results, or `report` when a suite
- * adds more to it; none without `out`), prints `N/N checks passed` and the failed ones, and exits 1 if any check failed.
+ * flat ones check(name, ok, detail). step(group, name, fn) runs one block of checks and records a failed check if it
+ * throws (flat recorders name it "group: name", or take step(name, fn)). finish(out, report) writes `out/report.json`
+ * (the results, or `report` when a suite adds more to it; none without `out`), prints `N/N checks passed` and the
+ * failed ones, and exits 1 if any check failed or none ran at all (a suite that checked nothing hasn't passed).
  */
 export function recorder({ grouped = false } = {}) {
   const results = [];
@@ -42,10 +43,13 @@ export function recorder({ grouped = false } = {}) {
         console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
       };
   async function step(group, name, fn) {
+    if (typeof name === "function") [group, name, fn] = ["", group, name];
     try {
       await fn();
     } catch (e) {
-      check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
+      const detail = `threw: ${(e && e.message) || e}`.slice(0, 400);
+      if (grouped) check(group, name, false, detail);
+      else check(group ? `${group}: ${name}` : name, false, detail);
     }
   }
   async function finish(out, report = results) {
@@ -53,7 +57,8 @@ export function recorder({ grouped = false } = {}) {
     const failed = results.filter((r) => !r.ok);
     const list = failed.map((f) => `  ${f.group ? `[${f.group}] ` : ""}${f.name} ${f.detail}`).join("\n");
     console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${list}` : ""}`);
-    process.exit(failed.length ? 1 : 0);
+    if (!results.length) console.log("No checks ran: failing the suite (it crashed before checking anything, or every check was skipped).");
+    process.exit(failed.length || !results.length ? 1 : 0);
   }
   return { results, check, step, finish };
 }
