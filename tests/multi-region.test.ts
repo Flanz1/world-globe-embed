@@ -131,6 +131,22 @@ describe("fill under layers", () => {
     expect(regionPaintLayers(host)[0].opacity).toBe(0.5);
     expect(regionPaintLayers(mergeRegions([host, withParts])).map((l) => l.noFill)).toEqual([undefined, undefined]);
   });
+  it("layers shown whole (underClip: false): the fill stays by default, layerFill still applies", () => {
+    const whole = (m: RegionData[]) => regionPaintLayers(mergeRegions(m, false, true)).slice(-1)[0];
+    expect(fillUnderLayers(0.5, undefined, "parts", true)).toBe(0.5);
+    expect(fillUnderLayers(0.5, 0, "parts", true)).toBeNull();
+    expect(whole([withParts, host]).noFill).toBeUndefined();
+    expect(whole([withParts, host]).opacity).toBe(0.5);
+    expect(whole([withParts, { ...host, layerFill: 0.2 }]).opacity).toBe(0.2);
+    expect(whole([withParts, { ...host, layerFill: 0 }]).noFill).toBe(true);
+    expect(whole([pinsOnly, { ...host, layerFill: 0.2 }]).opacity).toBe(0.2);
+    // Plain stacked maps are not each other's layers.
+    expect(regionPaintLayers(mergeRegions([withParts, { ...host, layerFill: 0.2 }])).slice(-1)[0].opacity).toBe(0.5);
+    // A stacked host whose underlays are shown whole answers the same way.
+    const u = (r: RegionData) => ({ ...r, underOf: "h", underClipped: false });
+    expect(regionPaintLayers(mergeRegions([u(withParts), host]))[1].noFill).toBeUndefined();
+    expect(regionPaintLayers(mergeRegions([u(withParts), { ...host, layerFill: 0.3 }]))[1].opacity).toBe(0.3);
+  });
   it("stacked host decides with its own underlays", () => {
     const u = (r: RegionData) => ({ ...r, underOf: "h" });
     expect(regionPaintLayers(mergeRegions([u(pinsOnly), host])).map((l) => !!l.noFill)).toEqual([false, false]);

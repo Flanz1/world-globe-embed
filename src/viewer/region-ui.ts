@@ -540,7 +540,8 @@ export function makeVisibility(): { hidden: Set<string>; /** Ids of regions with
         // A region over its underlays takes them with it when it doesn't exist that year.
         const shown = r.clip && !aliveAt(top, year, byId) ? [] : r.members.filter((m) => aliveAt(m, year, byId) && !hidden.has(m.id) && !(m.underOf && hidden.has(m.underOf)));
         const topHidden = !!r.clip && hidden.has(top.id);
-        out = shown.length ? mergeRegions(shown, r.clip && !topHidden) : alive ? emptyRegion(r) : r;
+        // Still a map over its layers only while the map itself is among those shown.
+        out = shown.length ? mergeRegions(shown, r.clip && !topHidden, !!r.layered && shown[shown.length - 1] === top) : alive ? emptyRegion(r) : r;
       }
       last = { r, key, out };
       return out;

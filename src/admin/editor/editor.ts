@@ -639,7 +639,8 @@ export function openEditor(o: EditorOptions): void {
     () => {
       const props = { ...hist.state.props };
       delete props.layerFill;
-      hist.apply("Fill under layers", { ...hist.state, props }, "prop:layerFill");
+      // A step of its own (no merge key): Undo right after a drag returns to the dragged value.
+      hist.apply("Fill under layers", { ...hist.state, props });
       changed();
     },
     "layer-fill-auto",
@@ -1941,7 +1942,7 @@ export function openEditor(o: EditorOptions): void {
     const cs = clashState();
     syncClashList(cs);
     // The layers are shown under the region (as in the embed): it keeps its borders, its fill follows fillUnderLayers.
-    const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, bgKey));
+    const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, bgKey), s.underClip === false);
     if (p.length) {
       paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simplifyPreview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
       const sl = (hist.state.lines ?? [])[selLine];
@@ -2679,7 +2680,7 @@ export function openEditor(o: EditorOptions): void {
     layerFillBox.hidden = !any || !!live;
     layerFillAuto.hidden = p.layerFill === undefined;
     layerFillOut.value = p.layerFill === undefined ? "Automatic" : `${Math.round(p.layerFill * 100)}%`;
-    if (document.activeElement !== layerFillIn) layerFillIn.value = String(p.layerFill ?? p.fillOpacity);
+    layerFillIn.value = String(p.layerFill ?? p.fillOpacity);
     (underClipIn.closest("label") as HTMLElement).hidden = !any || !!link;
     // The region's own switch belongs to one region: not shown when editing together (linked or not).
     ownBox.hidden = !any || !!live;
