@@ -239,14 +239,17 @@ for (const view of ["flat", "globe"]) {
     await ready(page);
     await page.waitForSelector(".wrt-cv", { timeout: 15000 });
     await page.waitForSelector(".rlayers label", { timeout: 15000 });
-    await page.waitForTimeout(300);
     const silk = page.locator('.wrt-btn[data-route="silk-way"]');
+    /** Waits (up to 5 s) for the Silk Way handle to be shown or hidden: the layer switch applies on the next rendered frame. */
+    const silkHidden = (want) =>
+      page.waitForFunction((w) => document.querySelector('.wrt-btn[data-route="silk-way"]')?.hidden === w, want, { timeout: 5000 }).catch(() => {});
+    await silkHidden(false);
     check(E, `${view}: a map shows its layer map's routes`, JSON.stringify(await shownIds(page)) === '["red-march","silk-way"]' && !(await silk.evaluate((b) => b.hidden)), String(await shownIds(page)));
     await page.locator(".rlayers label", { hasText: "Trade" }).locator("input").uncheck();
-    await page.waitForTimeout(300);
+    await silkHidden(true);
     check(E, `${view}: switching the layer off hides its routes`, await silk.evaluate((b) => b.hidden));
     await page.locator(".rlayers label", { hasText: "Trade" }).locator("input").check();
-    await page.waitForTimeout(300);
+    await silkHidden(false);
     check(E, `${view}: …and on again shows them`, !(await silk.evaluate((b) => b.hidden)));
     await silk.focus();
     await page.keyboard.press("Enter");
@@ -478,11 +481,14 @@ await step(A, "routes of other maps are drawn dimmed behind the open map's own, 
   const mid = [Math.atan2(my, mx) / rad, Math.atan2(mz, Math.hypot(mx, my)) / rad];
   /** How red the strongest pixel in a narrow column through the middle of the line is (red minus green; the base map's colours are far lower). */
   const redness = async (page) => {
+    // The admin loads the routes alongside the maps list, so the editor can open before it knows of any: wait for them,
+    // then let the view's redraw land (two frames) instead of a fixed sleep.
+    await page.waitForFunction(() => document.querySelector("dialog.editor canvas.ed-canvas")?.wgeRoutes?.count() > 0, null, { timeout: 10000 });
     await page.evaluate(([lon, lat]) => {
       const w = document.querySelector("dialog.editor").wgeEditor;
       w.setView(lon, lat, w.view().k);
+      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     }, mid);
-    await page.waitForTimeout(300);
     return page.evaluate(([lon, lat]) => {
       const ed = document.querySelector("dialog.editor");
       const cv = ed.querySelector("canvas.ed-canvas");
