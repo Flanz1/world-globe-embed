@@ -7,7 +7,7 @@
  * model.ts; a point is compared with the copy of a ring nearest to it, so snapping works across the
  * antimeridian and in every copy of the wrapped map.
  */
-import { douglasPeuckerIndices, posKey, simplifyRing, type Position } from "../../shared/geo.ts";
+import { capBorder, capPole, holeShift, douglasPeuckerIndices, posKey, simplifyRing, type Position } from "../../shared/geo.ts";
 import type { Parts, VRef } from "./model.ts";
 
 /** A ring that can be snapped to: one of the region's own rings, or a neighbouring region's. */
@@ -48,7 +48,25 @@ export function snapRing(pts: Position[], src: SnapRing["src"], open = src.kind 
     if (y < s) s = y;
     if (y > n) n = y;
   }
+  // A loop right round the globe (a polar coast, see coast.ts) closes on its first point one turn on: that's in the box too.
+  if (!open && pts.length > 1) {
+    const x0 = pts[0][0];
+    const x1 = pts[pts.length - 1][0];
+    const end = nearest(x0, x1);
+    if (end !== x0) [w, e] = [Math.min(w, end), Math.max(e, end)];
+  }
   return { pts, src, box: [w, s, e, n], open };
+}
+
+/**
+ * A neighbour's ring as a snap target. A polar cap (see capPole in geo.ts) is only its border: a loop whose closing
+ * edge goes on to its start one turn east or west, like a coast right round the globe, so following it crosses the
+ * seam the short way and never runs down to the pole.
+ */
+export function borderLoop(open: Position[]): Position[] {
+  const runs = capBorder(open);
+  if (!runs || runs.length !== 1 || runs[0].length < 4) return open;
+  return runs[0].slice(0, -1);
 }
 
 /** The region's own rings as snap rings. */
@@ -223,8 +241,10 @@ export function findSnap(
       const j = (i + 1) % n;
       if (skipVertex?.(ri, i) || skipVertex?.(ri, j)) return;
       const a = pts[i];
-      const b = pts[j];
-      // The copy of this line nearest the point (the ring is unwrapped, so a and b are continuous).
+      // The ring is unwrapped, so a and b are continuous; but a coast right round the globe closes on its first point
+      // one turn on, so b is taken in the copy nearest a.
+      const b: Position = j ? pts[j] : [nearest(pts[j][0], a[0]), pts[j][1]];
+      // The copy of this line nearest the point.
       const sh = nearest((a[0] + b[0]) / 2, pos[0]) - (a[0] + b[0]) / 2;
       const ax = (a[0] + sh - pos[0]) * sc.k;
       const ay = (a[1] - pos[1]) * sc.k * sc.ky;
@@ -497,8 +517,7 @@ const lonNear = (lon: number, near: number) => lon + 360 * Math.round((near - lo
 
 function inPart(rings: readonly Position[][], pt: Position): boolean {
   if (!rings[0]?.length) return false;
-  const p: Position = [lonNear(pt[0], rings[0][0][0]), pt[1]];
-  const inside = (ring: readonly Position[]) => {
+  const inside = (ring: readonly Position[], p: Position) => {
     let c = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
       const [xi, yi] = ring[i];
@@ -507,7 +526,18 @@ function inPart(rings: readonly Position[][], pt: Position): boolean {
     }
     return c;
   };
-  return inside(rings[0]) && !rings.slice(1).some((h) => inside(h.map(([x, y]) => [lonNear(x, rings[0][0][0]), y] as Position)));
+  const holes = rings.slice(1).flatMap((h) => {
+    if (!h.length) return [];
+    const k = holeShift(rings[0], h[0][0]);
+    return [k ? h.map(([x, y]) => [x + k, y] as Position) : h];
+  });
+  // The point in the copy of the part that holds it; a polar cap wiggling past its seam may hold the next copy too.
+  const k0 = pt[0] + holeShift(rings[0], pt[0]);
+  const xs = capPole(rings[0] as Position[]) ? [k0, k0 - 360, k0 + 360] : [k0];
+  return xs.some((x) => {
+    const p: Position = [x, pt[1]];
+    return inside(rings[0], p) && !holes.some((h) => inside(h, p));
+  });
 }
 
 /** The part each line lies in (most of its points and segment midpoints inside it; contested zones don't own lines), or -1. */

@@ -3,7 +3,7 @@
  * page's thumbnails and editor, so they all trace the same shape the same way.
  */
 import { traceLine } from "./borders.ts";
-import { polygonsOf, unwrapRing, type Position, type RegionGeometry } from "./geo.ts";
+import { capEdges, holeShift, openRing, polygonsOf, unwrapRing, type Position, type RegionGeometry } from "./geo.ts";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -17,6 +17,13 @@ export function traceRing(ctx: Ctx, ring: Position[], x: (lon: number) => number
   }
 }
 
+/** traceRing for stroking an outline: a polar cap's seam and pole edge (see capPole in geo.ts) are left out. */
+export function traceRingOutline(ctx: Ctx, ring: Position[], x: (lon: number) => number, y: (lat: number) => number, offsets: number[] = [0]): void {
+  const { cap } = unwrappedRing(ring);
+  if (cap) traceRingEdges(ctx, ring, cap, x, y, offsets, 0);
+  else traceRing(ctx, ring, x, y, offsets);
+}
+
 /* ── Unwrapped rings and culling ── */
 
 /** [x0, y0, x1, y1], in degrees or in canvas units. */
@@ -26,9 +33,10 @@ type Box = [number, number, number, number];
  * Each ring unwrapped, with its bounds, worked out once per ring array. Rings must not be edited in place once
  * painted: the editor and the viewers always make new arrays.
  */
-const unwrapped = new WeakMap<Position[], { ring: Position[]; box: Box }>();
+const unwrapped = new WeakMap<Position[], { ring: Position[]; box: Box; cap: Set<number> | null }>();
 
-function unwrappedRing(ring: Position[]): { ring: Position[]; box: Box } {
+/** `cap`: a polar cap's seam and pole edges (see capPole in geo.ts), which outlines leave out. */
+function unwrappedRing(ring: Position[]): { ring: Position[]; box: Box; cap: Set<number> | null } {
   let out = unwrapped.get(ring);
   if (!out) {
     const u = unwrapRing(ring);
@@ -39,24 +47,26 @@ function unwrappedRing(ring: Position[]): { ring: Position[]; box: Box } {
       box[2] = Math.max(box[2], lon);
       box[3] = Math.max(box[3], lat);
     }
-    unwrapped.set(ring, (out = { ring: u, box }));
+    const edges = capEdges(openRing(u));
+    const cap = edges ? new Set(edges.flatMap((c, i) => (c ? [i] : []))) : null;
+    unwrapped.set(ring, (out = { ring: u, box, cap }));
   }
   return out;
 }
 
 /** A polygon's rings unwrapped, each hole with the whole turns that put it in its outer ring's copy of the world, and their joint bounds. */
-function unwrappedPoly(rings: Position[][]): { rings: { ring: Position[]; shift: number }[]; box: Box } {
+function unwrappedPoly(rings: Position[][]): { rings: { ring: Position[]; shift: number; cap: Set<number> | null }[]; box: Box } {
   const box: Box = [Infinity, Infinity, -Infinity, -Infinity];
-  let lon0 = 0;
+  let outer: Position[] = [];
   const out = rings.map((r, i) => {
     const u = unwrappedRing(r);
-    if (i === 0) lon0 = u.ring[0]?.[0] ?? 0;
-    const shift = i > 0 && u.ring.length ? Math.round((lon0 - u.ring[0][0]) / 360) * 360 : 0;
+    if (i === 0) outer = u.ring;
+    const shift = i > 0 && u.ring.length ? holeShift(outer, u.ring[0][0]) : 0;
     box[0] = Math.min(box[0], u.box[0] + shift);
     box[1] = Math.min(box[1], u.box[1]);
     box[2] = Math.max(box[2], u.box[2] + shift);
     box[3] = Math.max(box[3], u.box[3]);
-    return { ring: u.ring, shift };
+    return { ring: u.ring, shift, cap: u.cap };
   });
   return { rings: out, box };
 }
@@ -132,9 +142,23 @@ export function traceGeometry(
   for (const poly of polygonsOf(g)) tracePoly(ctx, poly, x, y, offsets);
 }
 
-/** traceGeometry leaving out the copies of polygons that can't be seen. */
-function traceVisible(ctx: Ctx, g: RegionGeometry, x: (lon: number) => number, y: (lat: number) => number, offsets: number[], view: View): void {
-  for (const poly of polygonsOf(g)) tracePoly(ctx, poly, x, y, offsets, view);
+/**
+ * traceGeometry for stroking a region's outline: a polar cap's seam and pole edge (see capPole in geo.ts) are left
+ * out, as they aren't borders. Fill and clip with traceGeometry.
+ */
+export function traceOutline(
+  ctx: Ctx,
+  g: RegionGeometry,
+  x: (lon: number) => number,
+  y: (lat: number) => number,
+  offsets: number[] = [0],
+): void {
+  for (const poly of polygonsOf(g)) tracePoly(ctx, poly, x, y, offsets, undefined, undefined, true);
+}
+
+/** traceGeometry (or traceOutline, with `outline`) leaving out the copies of polygons that can't be seen. */
+function traceVisible(ctx: Ctx, g: RegionGeometry, x: (lon: number) => number, y: (lat: number) => number, offsets: number[], view: View, outline = false): void {
+  for (const poly of polygonsOf(g)) tracePoly(ctx, poly, x, y, offsets, view, undefined, outline);
 }
 
 export interface RegionStyle {
@@ -187,6 +211,7 @@ export function paintLayers(
   ctx.lineWidth = s.lineWidth;
   for (const l of layers) {
     const trace = () => traceVisible(ctx, l.geometry, x, y, offsets, view);
+    const outline = () => traceVisible(ctx, l.geometry, x, y, offsets, view, true);
     if (!s.noFill) {
       ctx.beginPath();
       trace();
@@ -196,7 +221,7 @@ export function paintLayers(
     }
     ctx.globalAlpha = 1;
     ctx.strokeStyle = l.color;
-    insetStroke(ctx, s.lineWidth, trace);
+    insetStroke(ctx, s.lineWidth, outline, trace);
   }
   ctx.restore();
 }
@@ -312,15 +337,19 @@ function stripePattern(ctx: Ctx, colors: readonly string[], w: number): CanvasPa
 /** Equal contested stripes of every colour. */
 const contestedStripes = (ctx: Ctx, colors: readonly string[], lw: number) => stripePattern(ctx, colors, Math.max(2, Math.round(lw * STRIPE_W)));
 
-/** Adds a polygon's rings to the current path, once per offset; with a `view`, only the copies that can be seen in it. */
-function tracePoly(ctx: Ctx, rings: Position[][], x: (lon: number) => number, y: (lat: number) => number, offsets: number[], view?: View, hide?: Set<number>[]): void {
+/**
+ * Adds a polygon's rings to the current path, once per offset; with a `view`, only the copies that can be seen in it.
+ * `hide`: per ring, edges to leave out; `outline`: also leave out a polar cap's seam and pole edge (for strokes).
+ */
+function tracePoly(ctx: Ctx, rings: Position[][], x: (lon: number) => number, y: (lat: number) => number, offsets: number[], view?: View, hide?: Set<number>[], outline = false): void {
   // Holes in the outer ring's copy, so a clip or fill with evenodd cuts them out at every offset.
   const poly = unwrappedPoly(rings);
   // A copy wholly off the canvas changes no pixel on it (outside a closed ring the winding is zero).
   const offs = view ? offsets.filter((off) => meets(copyBox(poly.box, off, x, y, view.pad), view.canvas)) : offsets;
   if (!offs.length) return;
-  poly.rings.forEach(({ ring, shift }, i) => {
-    const skip = hide?.[i];
+  poly.rings.forEach(({ ring, shift, cap }, i) => {
+    let skip = hide?.[i];
+    if (outline && cap) skip = skip?.size ? new Set([...skip, ...cap]) : cap;
     if (skip?.size) traceRingEdges(ctx, ring, skip, x, y, offs, shift);
     else traceRing(ctx, ring, x, y, offs, shift);
   });
@@ -502,7 +531,7 @@ export function paintSpec(
     ctx.restore();
   }
   // Borders: a thin solid line in the part's colour, inset so touching parts keep both their lines…
-  const outline = (p: PaintPart) => () => tracePoly(ctx, p.rings, x, y, offsets, view, p.hide);
+  const outline = (p: PaintPart) => () => tracePoly(ctx, p.rings, x, y, offsets, view, p.hide, true);
   const interior = (p: PaintPart) => () => trace(p);
   // (An occupied area doesn't change the borders under it: they stay solid through it.)
   spec.parts.forEach((p, i) => {
