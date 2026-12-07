@@ -189,34 +189,41 @@
     </div>
 
     <div id="tab-regions" role="tabpanel" aria-labelledby="tab-btn-regions" class="tabpanel">
-      <section class="card r-card">
+      <section class="r-card">
         <h2 class="r-h2">Maps</h2>
-        <div class="row r-new-row">
-          <label>New map on slot <select id="r-new-slot"></select></label>
-          <button type="button" class="r-new">New map</button>
-          <button type="button" id="r-new-category" class="ghost" title="Add a folder to sort maps into">+ Folder</button>
-          <button type="button" id="r-select" class="ghost r-wide" aria-pressed="false" title="Tick several maps to move, recolour or delete them together" hidden>Select maps</button>
-          <button type="button" id="r-combine" class="ghost r-wide" title="Copy several maps into one new map">Combine maps…</button>
-          <button type="button" id="r-trash" class="ghost text r-trash r-wide" title="Maps, pins and routes deleted in the last 3 days, with a Restore button">Recently deleted…</button>
-          <span id="r-more" class="r-narrow"></span>
-        </div>
-        <div id="regions-search" class="r-search" hidden>
-          <label><span class="r-search-l">Search</span> <input id="r-search" type="search" placeholder="Name, id or creator" autocomplete="off"></label>
-        </div>
-        <div id="regions-tools" class="row r-tools" hidden>
-          <label>Slot <select id="r-slot"><option value="">All slots</option></select></label>
-          <label>Created by <select id="r-creator"><option value="">Anyone</option></select></label>
-          <label>Sort <select id="r-sort"><option value="name">Id</option><option value="updated">Last updated</option><option value="created">Newest first</option><option value="creator">Creator</option></select></label>
-        </div>
-        <div id="regions-empty" class="empty" hidden>
-          <p><strong>No maps yet.</strong> A map is a named set of borders, pins and routes drawn over a base map: a country, a province, a kingdom, a trade network. You draw it here on the flat map, and each map gets its own embed code, which shows it on the globe (or on the flat map) in an Obsidian note.</p>
-          <button type="button" class="r-new">New map</button>
-        </div>
-        <div id="suggestions" class="suggestions" hidden></div>
         <div id="regions" class="regions">
-          <div class="r-listhead"><p id="r-summary" class="muted small" aria-live="polite"></p><button id="r-collapse" type="button" class="text" hidden>Collapse all</button></div>
           <div id="r-split" class="r-split" hidden>
-            <div id="r-tree" class="r-tree" role="group" aria-label="Maps and folders"></div>
+            <div class="r-listcol">
+              <div class="r-bar r-new-row" role="toolbar" aria-label="Maps">
+                <span id="r-new-wrap" class="r-new-wrap"></span>
+                <button type="button" id="r-new-category" class="ghost r-wide" title="Add a folder to sort maps into">+ Folder</button>
+                <label class="r-search"><span class="r-search-l">Search maps</span><input id="r-search" type="search" placeholder="Search maps" autocomplete="off"></label>
+                <label id="r-slot-l" class="r-pill-sel" hidden><span>Slot:</span> <select id="r-slot"><option value="">All slots</option></select></label>
+                <span class="r-pop-wrap">
+                  <button type="button" id="r-filter" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="r-filter-pop">Filter</button>
+                  <div id="r-filter-pop" class="r-pop" role="dialog" aria-label="Filter maps" popover="auto">
+                    <label>Created by <select id="r-creator"><option value="">Anyone</option></select></label>
+                    <label class="check"><input id="r-notices" type="checkbox"> <span>Has notices <span class="muted small">(Health, suggestions or comments)</span></span></label>
+                    <div id="r-sort-home" class="r-sort-home"></div>
+                    <button type="button" id="r-filter-clear" class="text">Clear filters</button>
+                  </div>
+                </span>
+                <label id="r-sort-l" class="r-pill-sel r-sort"><span>Sort:</span> <select id="r-sort"><option value="name">Name</option><option value="updated">Last updated</option><option value="created">Newest first</option><option value="creator">Creator</option><option value="id">Address (id)</option></select></label>
+                <div class="seg r-view" role="group" aria-label="View">
+                  <button type="button" id="r-view-list" aria-pressed="true" aria-label="List" title="List"></button>
+                  <button type="button" id="r-view-grid" aria-pressed="false" aria-label="Grid" title="Grid"></button>
+                </div>
+                <span id="r-more" class="r-more"></span>
+              </div>
+              <div id="suggestions" class="suggestions" hidden></div>
+              <div class="r-listhead"><p id="r-summary" class="muted small" aria-live="polite"></p><button id="r-collapse" type="button" class="text" hidden>Collapse all</button></div>
+              <div id="regions-empty" class="empty" hidden>
+                <p><strong>No maps yet.</strong> A map is a named set of borders, pins and routes drawn over a base map: a country, a province, a kingdom, a trade network. You draw it here on the flat map, and each map gets its own embed code, which shows it on the globe (or on the flat map) in an Obsidian note.</p>
+                <button type="button" class="r-new" data-action="new-map">New map</button>
+              </div>
+              <div id="r-tree" class="r-tree" role="group" aria-label="Maps and folders"></div>
+              <div id="r-grid" class="r-grid" role="group" aria-label="Maps by folder" hidden></div>
+            </div>
             <aside id="r-inspector" class="r-inspector" aria-label="Details"></aside>
           </div>
         </div>
