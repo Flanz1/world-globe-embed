@@ -163,7 +163,7 @@ await step(A, "saving clears the draft", async () => {
 
 await step(A, "closing on purpose clears the draft", async () => {
   await moveA();
-  await page.click("dialog.editor .ed-close, dialog.editor button:has-text('Close')");
+  await page.click("dialog.editor .ed-close");
   await page.click('dialog.small-dlg[open] button:has-text("Discard changes")');
   await page.waitForTimeout(500);
   await openRegion("rec-a");

@@ -251,7 +251,7 @@ await step(A, "New era from year… in the editor", async () => {
   check(A, "the copy starts in 1250, is an era of the base, with the same outline", next.id === "duchy-1250" && next.properties.from === 1250 && next.properties.to === undefined && next.properties.eraOf === "duchy" && JSON.stringify(next.geometry) === JSON.stringify(cur.geometry), JSON.stringify({ from: next.properties.from, eraOf: next.properties.eraOf }));
   check(A, "the copy is a new map of whoever made it", !!next.properties.createdBy?.login && next.properties.created === next.properties.updated);
   check(A, "the Dates field shows the new end", (await page.locator(`${D} [data-dates] input[name="to"]`).inputValue()) === "1250");
-  await page.click(`${D} .ed-close, ${D} button:has-text("Close")`).catch(() => {});
+  await page.click(`${D} .ed-close`).catch(() => {});
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | ") || "none");
   await ctx.close();
 });
