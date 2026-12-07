@@ -1,60 +1,121 @@
-/* ── The Base maps tab: slots, base maps, the upload form, the slot preview dialog and Warp ── */
+/* ── The Base maps tab: slot cards, base map cards, the upload form, the slot settings page, the base map preview and Warp ── */
+.maps-home { display: grid; gap: 16px; min-width: 0; }
+
+/* Slot cards: the image, then title, address, which base map it shows, and the actions. */
 .slots { display: grid; gap: 10px; margin-bottom: 10px; }
-.slot { display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: center; background: var(--md-sys-color-surface-container-high); border-radius: 12px; padding: 10px; }
+.slot { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; align-items: center; background: var(--md-sys-color-surface-container-high); border-radius: 12px; padding: 10px; }
+.slot-main { display: grid; gap: 4px; min-width: 0; }
+.slot-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.slot-title strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.slot-title .badge { margin-left: 0; }
+.slot-addr-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.slot-addr { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; color: var(--md-sys-color-on-surface-variant); text-decoration: none; overflow-wrap: anywhere; }
+.slot-addr:hover { text-decoration: underline; }
+.slot-addr code { padding: 0; background: none; font: inherit; color: inherit; }
+button.slot-copy { width: 32px; min-height: 32px; padding: 0; }
+button.slot-copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.slot-shows { margin: 0; }
 .slot .actions { display: flex; gap: 8px; flex-wrap: nowrap; align-items: center; margin-top: 6px; min-width: 0; overflow-x: auto; }
 .slot .actions > * { flex: 0 0 auto; white-space: nowrap; }
-.slot > div { min-width: 0; }
-.slot-map { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
-.slot-map select { flex: 0 1 320px; min-width: 0; }
-.slot-map button { flex: 0 0 auto; min-height: 32px; padding: 0 12px; font-size: 13px; }
-.slot strong { font-size: 15px; }
 .thumb { width: 200px; aspect-ratio: 2; object-fit: cover; border-radius: 8px; background: var(--md-sys-color-outline-variant); display: block; }
-.maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+/* Base map cards: the same look, in a grid that uses the width. */
+.maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.map { display: grid; gap: 4px; align-content: start; padding: 8px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); min-width: 0; }
 .map img { width: 100%; aspect-ratio: 2; object-fit: cover; border-radius: 8px; background: var(--md-sys-color-outline-variant); display: block; }
-.map div { font-size: 13px; }
+.map-name { margin-top: 4px; overflow-wrap: anywhere; font-size: 14px; }
+.map-name strong { font-size: 15px; font-weight: 600; }
+.map .small { margin: 0; }
+.badge.map-used { margin-left: 0; color: var(--md-sys-color-on-surface-variant); }
+.badge.map-used.in-use { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); border-color: transparent; }
+.map-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 details.size-tips { margin: 0 0 10px; }
 details.size-tips p { margin: 6px 0 0; }
-@media (max-width: 600px) { .slot { grid-template-columns: minmax(0, 1fr); } .thumb { width: 100%; } .slot .actions { flex-wrap: wrap; overflow: visible; } .slot-map select { flex: 1 1 100%; } }
-dialog#preview { width: min(1000px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 0; border-radius: 28px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
-/* Desktop: the dialog has a fixed height; the globe fills the left pane and the controls scroll on the right, Save stays at the bottom. */
-dialog#preview[open] { display: flex; flex-direction: column; height: min(760px, calc(100vh - 32px)); overflow: hidden; }
-dialog#preview::backdrop { background: rgba(0, 0, 0, .45); }
-.pv-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px 24px; margin: 0; }
-.pv-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
-.pv-body { display: grid; grid-template-columns: minmax(0, 1fr) 290px; grid-template-rows: minmax(0, 1fr); flex: 1 1 auto; min-height: 0; }
-#pv-frame { width: min(100%, calc(100vh - 100px)); height: auto; aspect-ratio: 1 / 1; justify-self: center; align-self: center; border: 0; background: var(--app-map-bg); display: block; }
-.pv-controls { display: grid; gap: 12px; align-content: start; padding: 4px 24px 0 16px; overflow-y: auto; min-height: 0; }
-.pv-controls .range { display: flex; gap: 8px; align-items: center; }
-.pv-controls .range input { flex: 1; min-width: 0; }
-.pv-controls output { width: 3.2em; text-align: right; color: var(--md-sys-color-on-surface); font-variant-numeric: tabular-nums; }
-.pv-travel { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.pv-travel legend { padding: 0; margin-bottom: 6px; }
-/* Travel speeds: name on the left and the switch on the right; the km/day field sits on its own line below. */
-.pv-tr { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; margin-bottom: 6px; }
-.pv-tr label.sw-row { flex: 1 1 auto; min-width: 0; }
-.pv-tr input[type=text] { min-width: 0; width: 100%; max-width: 150px; }
-.pv-tr .pv-km { align-self: flex-start; }
-.pv-km { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--md-sys-color-on-surface-variant); }
-.pv-km input { width: 8ch; padding-inline: 6px; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.pv-travel:disabled { opacity: .6; }
-.pv-view { display: grid; gap: 6px; justify-items: start; }
-.pv-controls label.inline { display: flex; align-items: center; gap: 8px; }
-.pv-foot { position: sticky; bottom: 0; display: grid; gap: 6px; justify-items: end; margin: 4px -24px 0 -16px; padding: 12px 24px 16px 16px; background: var(--md-sys-color-surface-container-high); border-top: 1px solid var(--md-sys-color-outline-variant); box-shadow: 0 -6px 8px -6px rgba(0, 0, 0, .18); }
-/* Phone: the globe is a fixed ~35% of the screen and the whole body scrolls under it, with Save pinned at the bottom. */
-@media (max-width: 720px) {
-  dialog#preview[open] { height: auto; max-height: calc(100vh - 32px); }
-  .pv-body { display: block; overflow-y: auto; }
-  #pv-frame { width: 100%; }
-  .pv-controls { overflow: visible; padding: 8px 16px 0; }
-  .pv-foot { margin: 4px -16px 0; padding: 12px 16px 16px; }
-}
-.map { display: grid; gap: 4px; align-content: start; padding: 8px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); min-width: 0; }
-.map-name { margin-top: 4px; overflow-wrap: anywhere; }
-.map-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
-.pv-controls .range input[type=number] { flex: 0 0 6.5em; width: 6.5em; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #upload-progress { width: 100%; height: 10px; margin-top: 10px; accent-color: currentColor; }
 #upload label { min-width: 0; max-width: 100%; display: grid; }
 #upload input[type=file] { width: 100%; max-width: 100%; min-width: 0; }
+@media (max-width: 600px) { .slot { grid-template-columns: minmax(0, 1fr); } .thumb { width: 100%; } .slot .actions { flex-wrap: wrap; overflow: visible; } }
+
+/* Touch: 44 px targets on the cards, the settings page and its folded rows. */
+@media (pointer: coarse) {
+  #new-slot-btn, #upload-btn, .sp-head button, .sp-bar button, .sp-row button, .sp-row select, .sp-row input[type=number], .sp-row input[type=color], .sp-range input[type=range], .pv-km input, .pv-tr input[type=text] { min-height: 44px; }
+  button.slot-copy, .sp-head button.icon { width: 44px; min-height: 44px; }
+  .slot-addr { display: inline-block; padding-block: 13px; }
+}
+
+/* Dialog headers (shared by every dialog) and the travel-speed rows. */
+.pv-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px 24px; margin: 0; }
+.pv-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.pv-travel { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.pv-travel legend { padding: 0; margin-bottom: 6px; }
+.pv-travel:disabled { opacity: .6; }
+.pv-tr { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-width: 0; }
+.pv-tr label.sw-row { flex: 1 1 10em; min-width: 0; }
+.pv-tr input[type=text] { min-width: 0; width: 100%; max-width: 150px; }
+.pv-km { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--md-sys-color-on-surface-variant); }
+.pv-km input { width: 8ch; padding-inline: 6px; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* A base map's Preview: just the viewer. */
+dialog.small-dlg.bm-preview { width: min(900px, calc(100vw - 32px)); }
+.bm-frame { width: 100%; height: min(58vh, 520px); border: 0; border-radius: 12px; background: var(--app-map-bg); display: block; }
+.bm-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.bm-controls label.sw-row { flex: 0 0 auto; min-height: 40px; }
+
+/* ── Slot settings (#maps/slot/<slug>): the live preview on one side, the settings in three groups on the other. ── */
+/* The page may use the full width (the other Base maps views keep the centred column). */
+#tab-maps:has(#slot-page:not([hidden])) { max-width: none; }
+.slot-page { display: grid; gap: 12px; min-width: 0; }
+.sp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.sp-head h2 { margin: 0; font-size: 20px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.sp-head h2:focus { outline: none; }
+.sp-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.sp-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); gap: 16px; align-items: start; min-width: 0; }
+.sp-preview { position: sticky; top: 16px; height: min(680px, calc(100vh - 150px)); min-height: 320px; border-radius: 12px; overflow: hidden; background: var(--app-map-bg); }
+#pv-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--app-map-bg); }
+.sp-live { position: absolute; left: 10px; top: 10px; padding: 2px 10px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); font-size: 12px; font-weight: 600; pointer-events: none; }
+.sp-controls { display: grid; gap: 16px; min-width: 0; }
+.sp-group h3 { margin: 0 0 6px 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+.sp-card { display: grid; background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant); border-radius: 16px; padding: 4px 16px; min-width: 0; }
+.sp-card > :not(.sp-help):not(:first-child) { border-top: 1px solid var(--md-sys-color-outline-variant); }
+/* A row: the label on the left, its control on the right; the control drops under the label when there's no room. */
+.sp-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 48px; padding: 6px 0; min-width: 0; }
+.sp-l { flex: 1 1 9em; font-size: 14px; color: var(--md-sys-color-on-surface); }
+.sp-row > :not(.sp-l) { margin-left: auto; max-width: 100%; }
+.sp-row select { min-width: 0; max-width: 100%; }
+.sp-range { display: flex; align-items: center; gap: 8px; flex: 1 1 12em; min-width: 0; justify-content: flex-end; }
+.sp-range input[type=range] { flex: 1 1 100px; min-width: 70px; max-width: 220px; }
+.sp-range output { width: 3.6em; text-align: right; color: var(--md-sys-color-on-surface); font-variant-numeric: tabular-nums; }
+.sp-range input[type=number] { flex: 0 0 6.5em; width: 6.5em; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.sp-range input[type=number]#pv-radius { flex: 1 1 6em; width: auto; max-width: 9em; }
+.sp-help { margin: 0; padding: 0 0 8px; font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+.sp-row + .sp-help { margin-top: -4px; }
+.sp-help:empty { display: none; }
+.sp-fit { min-height: 0; padding-bottom: 8px; }
+.sp-fit .sp-help { flex: 1 1 14em; padding: 0; margin: 0; }
+.sp-card > label.sw-row { padding-block: 2px; }
+/* Folded rows (Travel speeds, Timeline): the label, what it says now, and a chevron. */
+.sp-more > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; list-style: none; }
+.sp-more > summary::-webkit-details-marker { display: none; }
+.sp-more > summary::after { content: ""; flex: 0 0 auto; width: 7px; height: 7px; margin: 0 4px 0 2px; border-right: 2px solid var(--md-sys-color-on-surface-variant); border-bottom: 2px solid var(--md-sys-color-on-surface-variant); transform: rotate(-45deg); transition: transform .15s; }
+.sp-more[open] > summary::after { transform: rotate(45deg); }
+.sp-more > summary:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; border-radius: 8px; }
+.sp-state { margin-left: auto; font-size: 13px; color: var(--md-sys-color-on-surface-variant); text-align: right; }
+.sp-more > fieldset, .sp-more-body { padding: 0 0 10px; }
+.sp-more-body { display: grid; gap: 8px; }
+.sp-more .row label { min-width: 0; }
+.sp-more .row input { width: 100%; min-width: 0; }
+/* The unsaved-changes bar: the Users tab's, as it floats at the bottom of the page. */
+.sp-bar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; background: var(--md-sys-color-surface-container-high); border: 1px solid var(--md-sys-color-outline-variant); border-radius: 16px; box-shadow: var(--app-shadow); }
+.sp-bar .warn { margin-right: auto; font-weight: 600; }
+body:has(#pv-bar:not([hidden])) .snackbar { bottom: 88px; }
+/* Narrow: the preview is pinned at the top third and the groups scroll under it. */
+@media (max-width: 900px) {
+  .sp-body { grid-template-columns: minmax(0, 1fr); }
+  .sp-preview { top: 0; z-index: 3; height: 33vh; height: 33dvh; min-height: 180px; }
+}
+@media (max-width: 720px) {
+  .sp-bar { bottom: calc(78px + env(safe-area-inset-bottom)); }
+  body:has(#pv-bar:not([hidden])) .snackbar { bottom: calc(150px + env(safe-area-inset-bottom)); }
+}
 /* ── Warp regions (Maps & slots → slot → More… → Warp regions…) ── */
 dialog.warp { width: calc(100vw - 16px); height: calc(100vh - 16px); max-width: none; max-height: none; padding: 0; border: 0; border-radius: 16px; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); overflow: hidden; }
 dialog.warp::backdrop { background: rgba(0, 0, 0, .45); }
