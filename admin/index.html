@@ -77,13 +77,14 @@
   <div id="main" hidden>
     <div class="content">
     <div id="tab-maps" role="tabpanel" aria-labelledby="tab-btn-maps" class="tabpanel" hidden>
+    <div id="maps-home" class="maps-home">
     <section class="card">
       <div class="card-head"><h2>Slots</h2><button type="button" id="new-slot-btn" class="ghost" aria-haspopup="dialog">+ Slot…</button></div>
-      <p class="muted small">Each slot is one embed. Switching a slot's base map goes live when the deploy finishes (allow up to ~10 minutes for GitHub Pages caching).</p>
+      <p class="muted small">Each slot is one embed address. Settings… opens the slot's settings page; nothing changes in the live embed until you press Save to slot there (allow up to ~10 minutes for GitHub Pages caching).</p>
       <div id="slots" class="slots"></div>
     </section>
 
-    <!-- The + Slot… and Upload base map… forms: each opens in a dialog from its button (main.ts wireDialog). -->
+    <!-- The + Slot… and Upload base map… forms: each opens in a dialog from its button (base-maps.ts wireDialog). -->
     <div id="dlg-forms" hidden>
       <form id="new-slot" class="dlg-form" data-title="New slot">
         <p class="muted small">A slot is one embed address (<code>/v/&lt;slot&gt;/</code>) showing one of the base maps.</p>
@@ -111,6 +112,73 @@
     <section class="card">
       <div class="card-head"><h2>Base maps <span id="maps-count" class="rcount-pill"></span></h2><button type="button" id="upload-btn" aria-haspopup="dialog">+ Upload base map…</button></div>
       <div id="maps" class="maps"></div>
+    </section>
+    </div>
+
+    <!-- Slot settings (#maps/slot/<slug>): base-maps.ts opens it, slot-settings.ts runs the form. The ids keep the old preview dialog's pv- names. -->
+    <section id="slot-page" class="slot-page" aria-labelledby="pv-title" hidden>
+      <div class="sp-head">
+        <button id="slot-back" type="button" class="ghost icon" aria-label="Back to base maps" title="Back to base maps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5l-7 7 7 7M4 12h16"/></svg></button>
+        <h2 id="pv-title">Slot settings</h2>
+        <a id="slot-addr" class="slot-addr" target="_blank" rel="noopener"></a>
+        <div class="sp-actions"><button id="slot-copy" type="button" class="ghost">Copy embed code</button><span id="slot-more"></span></div>
+      </div>
+      <p id="slot-loading" class="muted" hidden>Loading…</p>
+      <div class="sp-body">
+        <div class="sp-preview">
+          <iframe id="pv-frame" title="Live preview of the slot"></iframe>
+          <span class="sp-live">Live preview</span>
+        </div>
+        <div class="sp-controls">
+          <section class="sp-group" aria-labelledby="sp-g-view">
+            <h3 id="sp-g-view">View</h3>
+            <div class="sp-card">
+              <div class="sp-row" role="group" aria-labelledby="pv-view-l">
+                <span id="pv-view-l" class="sp-l">Opens as</span>
+                <div class="seg"><button id="pv-view-globe" type="button" data-view="globe" aria-pressed="true">Globe</button><button id="pv-view-flat" type="button" data-view="flat" aria-pressed="false" class="ghost">Flat map</button></div>
+              </div>
+              <p class="sp-help">What the embed shows first. Readers can still switch with the button in its corner.</p>
+              <label class="sw-row"><span class="sw-text"><span>Show grid</span><span class="sw-help">Only in this preview, to line things up. Readers have their own grid button.</span></span><span class="sw-ctl word"><input id="pv-grid" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label>
+            </div>
+          </section>
+          <section class="sp-group" aria-labelledby="sp-g-base">
+            <h3 id="sp-g-base">Base map</h3>
+            <div class="sp-card">
+              <div class="sp-row"><label for="pv-map" class="sp-l">Base map</label><select id="pv-map"></select></div>
+              <div class="sp-row"><label for="pv-north" class="sp-l">North pole padding</label><span class="sp-range"><input id="pv-north" type="range" min="0" max="49" step="0.5"><output id="pv-north-v" for="pv-north"></output></span></div>
+              <div class="sp-row"><label for="pv-south" class="sp-l">South pole padding</label><span class="sp-range"><input id="pv-south" type="range" min="0" max="49" step="0.5"><output id="pv-south-v" for="pv-south"></output></span></div>
+              <div class="sp-row"><label for="pv-pole" class="sp-l">Pole colour</label><input id="pv-pole" type="color"></div>
+              <div class="sp-row"><span class="sp-l" id="pv-shift-l">Prime meridian</span><span class="sp-range" role="group" aria-labelledby="pv-shift-l"><input id="pv-shift" type="range" min="-180" max="180" step="0.01" aria-label="Prime meridian slider"><input id="pv-shift-n" type="number" min="-180" max="180" step="0.01" inputmode="decimal" aria-label="Prime meridian in degrees"><span aria-hidden="true">°</span></span></div>
+              <p class="sp-help">← West · East →. Line the red grid line up with your base map's prime meridian.</p>
+              <div class="sp-row sp-fit"><p id="pv-hint" class="sp-help"></p><button id="pv-fit" type="button" class="ghost tiny">Fit padding to image</button></div>
+            </div>
+          </section>
+          <section class="sp-group" aria-labelledby="sp-g-scale">
+            <h3 id="sp-g-scale">Scale and travel</h3>
+            <div class="sp-card">
+              <div class="sp-row"><label for="pv-radius" class="sp-l">World radius</label><span class="sp-range"><input id="pv-radius" type="number" min="0" step="any" inputmode="decimal" placeholder="Radius" aria-label="World radius"><select id="pv-radius-unit" aria-label="Radius unit"><option value="km">km</option><option value="mi">mi</option></select><button id="pv-earth" type="button" class="ghost tiny" title="Earth's radius, 6,371 km">Earth</button></span></div>
+              <p id="pv-radius-hint" class="sp-help"></p>
+              <details id="pv-travel-det" class="sp-more">
+                <summary><span id="pv-travel-l" class="sp-l">Travel speeds</span><span id="pv-travel-count" class="sp-state"></span></summary>
+                <fieldset id="pv-travel" class="pv-travel" aria-labelledby="pv-travel-l">
+                  <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>On foot</span></span><span class="sw-ctl"><input id="pv-tr-foot" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-foot-km" type="number" min="0" step="any" inputmode="decimal" aria-label="On foot, km per day"><span aria-hidden="true">km/day</span></span></div>
+                  <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Horse</span></span><span class="sw-ctl"><input id="pv-tr-horse" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-horse-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Horse, km per day"><span aria-hidden="true">km/day</span></span></div>
+                  <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Cart</span></span><span class="sw-ctl"><input id="pv-tr-cart" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-cart-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Cart, km per day"><span aria-hidden="true">km/day</span></span></div>
+                  <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Sailing ship</span></span><span class="sw-ctl"><input id="pv-tr-ship" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-ship-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Sailing ship, km per day"><span aria-hidden="true">km/day</span></span></div>
+                  <div class="pv-tr"><label class="sw-row"><span class="sw-text"><input id="pv-tr-custom-name" type="text" maxlength="24" placeholder="Custom" aria-label="Custom travel name"></span><span class="sw-ctl"><input id="pv-tr-custom" type="checkbox" class="md-switch" role="switch" aria-label="Use a custom speed"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-custom-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Custom, km per day"><span aria-hidden="true">km/day</span></span></div>
+                  <span id="pv-travel-hint" class="muted small"></span>
+                </fieldset>
+              </details>
+            </div>
+          </section>
+          <p id="pv-note" class="muted small" aria-live="polite"></p>
+        </div>
+      </div>
+      <div id="pv-bar" class="sp-bar" role="group" aria-label="Unsaved changes" hidden>
+        <span class="warn small">Unsaved changes</span>
+        <button id="pv-undo" type="button" class="ghost">Undo changes</button>
+        <button id="pv-save" type="button">Save to slot</button>
+      </div>
     </section>
     </div>
 
@@ -179,44 +247,6 @@
   </div>
 </main>
 </div>
-<dialog id="preview" aria-labelledby="pv-title">
-  <div class="pv-head">
-    <h2 id="pv-title">Preview</h2>
-    <button id="pv-close" type="button" class="ghost" aria-label="Close preview">Close</button>
-  </div>
-  <div class="pv-body">
-    <iframe id="pv-frame" title="Globe preview"></iframe>
-    <div class="pv-controls">
-      <label>Base map <select id="pv-map" class="map-select"></select></label>
-      <div class="pv-view" role="group" aria-labelledby="pv-view-l">
-        <span id="pv-view-l">Default view</span>
-        <div class="seg"><button id="pv-view-globe" type="button" data-view="globe" aria-pressed="true">Globe</button><button id="pv-view-flat" type="button" data-view="flat" aria-pressed="false" class="ghost">Flat map</button></div>
-        <span class="muted small">What the embed shows first. Readers can still switch with the button in its corner.</span>
-      </div>
-      <label>North pole padding <span class="range"><input id="pv-north" type="range" min="0" max="49" step="0.5"><output id="pv-north-v"></output></span></label>
-      <label>South pole padding <span class="range"><input id="pv-south" type="range" min="0" max="49" step="0.5"><output id="pv-south-v"></output></span></label>
-      <label class="inline">Pole colour <input id="pv-pole" type="color"></label>
-      <label class="sw-row"><span class="sw-text"><span>Show grid</span></span><span class="sw-ctl word"><input id="pv-grid" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label>
-      <label>Prime meridian <span class="range"><input id="pv-shift" type="range" min="-180" max="180" step="0.01" aria-label="Prime meridian slider"><input id="pv-shift-n" type="number" min="-180" max="180" step="0.01" inputmode="decimal" aria-label="Prime meridian in degrees"><span aria-hidden="true">°</span></span><span class="muted small">← West · East →. Line the red grid line up with your base map's prime meridian.</span></label>
-      <label>World size <span class="range"><input id="pv-radius" type="number" min="0" step="any" inputmode="decimal" placeholder="Radius" aria-label="World radius"><select id="pv-radius-unit" aria-label="Radius unit"><option value="km">km</option><option value="mi">mi</option></select><button id="pv-earth" type="button" class="ghost" title="Earth's radius, 6,371 km">Earth</button></span><span id="pv-radius-hint" class="muted small"></span></label>
-      <fieldset id="pv-travel" class="pv-travel">
-        <legend>Travel speeds</legend>
-        <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>On foot</span></span><span class="sw-ctl"><input id="pv-tr-foot" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-foot-km" type="number" min="0" step="any" inputmode="decimal" aria-label="On foot, km per day"><span aria-hidden="true">km/day</span></span></div>
-        <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Horse</span></span><span class="sw-ctl"><input id="pv-tr-horse" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-horse-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Horse, km per day"><span aria-hidden="true">km/day</span></span></div>
-        <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Cart</span></span><span class="sw-ctl"><input id="pv-tr-cart" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-cart-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Cart, km per day"><span aria-hidden="true">km/day</span></span></div>
-        <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Sailing ship</span></span><span class="sw-ctl"><input id="pv-tr-ship" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-ship-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Sailing ship, km per day"><span aria-hidden="true">km/day</span></span></div>
-        <div class="pv-tr"><label class="sw-row"><span class="sw-text"><input id="pv-tr-custom-name" type="text" maxlength="24" placeholder="Custom" aria-label="Custom travel name"></span><span class="sw-ctl"><input id="pv-tr-custom" type="checkbox" class="md-switch" role="switch" aria-label="Use a custom speed"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-custom-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Custom, km per day"><span aria-hidden="true">km/day</span></span></div>
-        <span id="pv-travel-hint" class="muted small"></span>
-      </fieldset>
-      <button id="pv-fit" type="button" class="ghost">Fit padding to image</button>
-      <p id="pv-hint" class="muted small"></p>
-      <p id="pv-note" class="muted small" aria-live="polite"></p>
-      <div class="pv-foot">
-        <button id="pv-save" type="button">Save to slot</button>
-      </div>
-    </div>
-  </div>
-</dialog>
 <div id="snackbar" class="snackbar" role="status" aria-live="polite" hidden><span id="snackbar-text"></span><button id="snackbar-action" type="button" class="text" hidden></button></div>
 <button id="to-top" type="button" class="tonal to-top" hidden>↑ Back to top</button>
 <script type="module" src="../src/admin/main.ts"></script>

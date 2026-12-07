@@ -1,6 +1,6 @@
 // e2e-suite: roots=ADMIN,src/admin/warp.ts,src/shared/warp.ts weight=1
 /**
- * Browser checks for "Warp regions…" (Base maps & slots → a slot's More… menu), in headless Chromium.
+ * Browser checks for "Warp regions…" (Base maps → a slot's More… menu), in headless Chromium.
  *
  *   npm run e2e -- warp
  *
@@ -68,7 +68,7 @@ const onBranch = branchReader(mock, BRANCH);
 const waitCommit = commitWaiter(mock, { timeout: 20000 });
 const openAdmin = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 const adminPage = (as, viewport, colorScheme = "light", storage) => openAdmin(as, { viewport, colorScheme, storage });
-const slotCard = (page) => page.locator("#slots .slot", { has: page.locator(`code:text-is("${SLOT.slug}")`) });
+const slotCard = (page) => page.locator(`#slots .slot[data-slug="${SLOT.slug}"]`);
 async function openWarp(page) {
   await page.click("#tab-btn-maps");
   await slotCard(page).locator('[data-action="more"]').click();
@@ -221,7 +221,8 @@ try {
   const mo = await adminPage("drafter-bo");
   await mo.page.click("#tab-btn-maps");
   await mo.page.waitForSelector("#slots .slot", { timeout: 10000 });
-  check("someone without 'edit others' gets no Warp maps item", (await slotCard(mo.page).locator('[data-action="more"]').count()) === 0 && (await mo.page.locator('button:has-text("Warp maps")').count()) === 0);
+  const moItems = await mo.page.locator(`.rmenu[data-region="${SLOT.slug}"] button`).allTextContents();
+  check("someone without 'edit others' gets no Warp maps item (Rename and Delete stay)", moItems.length >= 2 && !moItems.some((t) => /Warp maps/.test(t)) && (await mo.page.locator('button:has-text("Warp maps")').count()) === 0, moItems.join("|"));
   await mo.ctx.close();
 } catch (e) {
   check("ran to the end", false, `threw: ${(e && e.message) || e}`.slice(0, 400));
