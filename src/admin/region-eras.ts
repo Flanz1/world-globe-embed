@@ -1,6 +1,6 @@
 /**
  * Eras and dates on the Regions tab (see src/shared/eras.ts, timeline.ts): a region's years as a badge on its row and
- * card, and a region's later eras listed right under it, indented, in the order they start.
+ * card, and a region's other eras listed right under it, indented, in the order they start.
  */
 import { eraGroup } from "../shared/eras.ts";
 import type { RegionFeature } from "../shared/region.ts";
@@ -45,13 +45,13 @@ export function datesBadge(e: Entry): HTMLElement | null {
   return t ? h("span", { className: "badge rdates", textContent: t, title: "The years it exists (embeds with a timeline show it only then)" }) : null;
 }
 
-/** Marks a row as a later era of a base shown above it: indented, with a small "era" badge. */
+/** Marks a row as an era of a base shown above it: indented, with a small "era" badge. */
 export function markEra(row: HTMLElement, e: Entry, all: readonly Entry[]): void {
   const b = baseOf(e, all);
   if (!b) return;
   row.dataset.eraOf = b;
   row.style.marginInlineStart = "20px";
-  row.querySelector(".rrow-name")?.before(h("span", { className: "badge", textContent: "era", title: `A later era of "${b}"` }));
+  row.querySelector(".rrow-name")?.before(h("span", { className: "badge", textContent: "era", title: `An era of "${b}"` }));
 }
 
 /** The card's line about its era group ("Era of kingdom · eras: kingdom 1000–1200, kingdom-1200 from 1200"), or null. */

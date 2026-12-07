@@ -1,6 +1,7 @@
 /**
- * Eras: a region whose borders change over time is a group of region files, one per era. The first (the base) is an
- * ordinary region; each later era is a copy with `eraOf: "<base id>"` and its own dates. An embed of any of them
+ * Eras: a region whose borders change over time is a group of region files, one per era. The first made (the base) is an
+ * ordinary region; each other era is a copy with `eraOf: "<base id>"` and its own dates. Eras are points in time: each
+ * starts in its year and lasts until the next one starts (insertEra keeps the files that way). An embed of any of them
  * (`?region=<id>`) shows the era of the group active at the chosen year. Pure; no DOM.
  */
 import { activeAt, isYear, type Dated } from "./timeline.ts";
@@ -50,22 +51,40 @@ export function eraId(base: string, year: number): string {
   return base.slice(0, 64 - suffix.length).replace(/-+$/, "") + suffix;
 }
 
+/** What inserting an era does: the new region, and the era before it, which now ends where the new one starts (null: none). */
+export interface EraInsert {
+  next: RegionFeature;
+  /** The era the new one follows: it now lasts until the new one starts. May be `current` itself. */
+  prev: { id: string; to: number } | null;
+}
+
 /**
- * "New era from year…": `current` ends at `year` and a copy with the id `newId` starts there (keeping current's own end).
+ * "New era from year…": a copy of `current` with the id `newId` starting in `year`, anywhere on the timeline (before,
+ * between or after the group's other eras; `group` is eraGroup's list, or [] when `current` has none yet). The eras are
+ * points in time: each lasts until the next one starts. So the era before `year` (if any) now ends there, and the new
+ * one lasts until the next era starts, or, as the last one, until the group's end (the old last era's end, when later).
  * The copy belongs to the same group (its eraOf is the base). Returns why it can't be done instead.
  */
-export function splitEra(current: RegionFeature, year: number, newId: string, taken: ReadonlySet<string>): { current: RegionFeature; next: RegionFeature } | string {
+export function insertEra(current: RegionFeature, group: readonly Era[], year: number, newId: string, taken: ReadonlySet<string>): EraInsert | string {
   const p = current.properties;
   if (!isYear(year)) return "Enter a whole year.";
-  if (isYear(p.from) && year <= p.from) return `The new era has to start after this one does (${p.from}).`;
-  if (isYear(p.to) && year >= p.to) return `The new era has to start before this one ends (${p.to}).`;
   if (!REGION_ID.test(newId)) return "The id can only use lowercase letters, digits and dashes (up to 64), starting with a letter or digit.";
   if (newId === current.id || taken.has(newId)) return `There's already a map called "${newId}".`;
+  const eras: Era[] = group.length ? [...group] : [{ id: current.id, ...(isYear(p.from) ? { from: p.from } : {}), ...(isYear(p.to) ? { to: p.to } : {}) }];
+  const clash = eras.find((e) => e.from === year);
+  if (clash) return `"${clash.id}" already starts in ${year}. Pick another year, or open that map to change it.`;
+  eras.sort(order);
+  const start = (e: Era) => (isYear(e.from) ? e.from : -Infinity);
+  const prev = eras.filter((e) => start(e) < year).pop() ?? null;
+  const after = eras.find((e) => start(e) > year);
+  const to = after ? after.from : prev && isYear(prev.to) && prev.to > year ? prev.to : undefined;
   const base = p.eraOf ?? current.id;
   const next = structuredClone(current);
   next.id = newId;
   next.properties.eraOf = base;
   next.properties.from = year;
+  if (isYear(to)) next.properties.to = to;
+  else delete next.properties.to;
   // The copy is a new region: a fresh history, owned by whoever saves it (the caller stamps it).
   delete next.properties.created;
   delete next.properties.createdBy;
@@ -74,9 +93,7 @@ export function splitEra(current: RegionFeature, year: number, newId: string, ta
   // Combined regions and suggestions aren't copied into a new era.
   delete next.properties.linked;
   delete next.properties.linkedNames;
-  const now = structuredClone(current);
-  now.properties.to = year;
-  return { current: now, next };
+  return { next, prev: prev && prev.to !== year ? { id: prev.id, to: year } : null };
 }
 
 /** Problems with eraOf across all regions (for npm run validate): errors that fail the build, warnings that don't. */
