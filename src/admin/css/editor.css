@@ -85,8 +85,8 @@ dialog.editor .ed-rail button[aria-disabled="true"] > * { opacity: .5; }
 .ed-hint { position: absolute; left: 50%; bottom: 12px; z-index: 2; transform: translateX(-50%); max-width: calc(100% - 2 * 200px); padding: 6px 12px; border-radius: 8px; font-size: 12px; line-height: 18px; color: #e8dcc8; background: rgba(20, 18, 14, .84); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-hint-tool { color: #fff; font-weight: 700; }
 /* A dimmed tool was chosen: its reason replaces the hint for a few seconds, wrapped (it is a sentence), with a marker on the edge. */
-/* The marker is the dark scheme's --app-warn as a literal: the hint's panel is dark in both themes, and the light scheme's
-   warn (#8f4d00) is too dark on it (2.8:1); this amber is well over 3:1 there. */
+/* The marker is a fixed amber (the dark scheme's --app-warn), like the hint's other fixed colours: the panel is dark in
+   both themes, and the light scheme's warn is too dark on it (2.8:1); this one is over 10:1. */
 .ed-hint.ed-hint-note { white-space: normal; overflow: visible; text-overflow: clip; box-shadow: inset 3px 0 0 #ffb775; padding-left: 14px; }
 .ed-hint-note .ed-hint-at { display: none; }
 .ed-hint kbd { padding: 0 4px; border: 1px solid rgba(232, 220, 200, .45); border-radius: 4px; background: transparent; color: inherit; font-size: 11px; }
