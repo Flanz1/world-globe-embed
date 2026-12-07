@@ -1,10 +1,11 @@
 ---
 name: reviewer
-description: Independent read-only code review agent invoked via fresh delegate_task (never native Claude Agent) before opening a non-trivial PR.
+description: Independent read-only code review agent invoked via fresh delegate_task before opening a non-trivial PR.
+model: gemini-4-neon
 ---
 
 # Code review agent instructions
-Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked via fresh `delegate_task` (`role: "review"`, cap: 1 review + max 1 re-check) with `target: { providerInstanceId: "antigravity", model: "gemini-4-neon", options: {"thought_level": "medium"} }`. Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → `claude-sonnet-5-5` (`medium`).
+Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked via fresh `delegate_task` (`role: "review"`, cap: 1 review + max 1 re-check). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`medium`).
 
 ## Operating rules
 - **Strictly read-only.** Never edit files, stage/commit, modify git state, or spawn subagents.

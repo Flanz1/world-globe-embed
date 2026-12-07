@@ -5,7 +5,7 @@ model: opus
 ---
 
 # Schema & contracts agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.2-astra` (`medium`) → `claude-opus-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-carbon` (`medium`).
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-opus-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-carbon` (`medium`).
 
 ## Ownership
 - Own `schema/*.schema.json`, wire/data contract types in `src/shared/types.ts`, `scripts/build-worker-validators.ts`, and generated `worker/src/validators.*`.
