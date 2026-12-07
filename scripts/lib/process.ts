@@ -32,12 +32,21 @@ export const MAX_PIXELS = 65535 * 32768;
 /** Tiles encoded at once. Measured: 4 is ~3x one-at-a-time, and more gains nothing (libvips threads too). */
 const TILE_CONCURRENCY = Math.max(1, Math.min(4, availableParallelism()));
 
-/** Runs the jobs with at most `limit` in flight; rejects with the first failure. */
-async function pool(jobs: (() => Promise<unknown>)[], limit: number): Promise<void> {
+/**
+ * Texture tiers encoded at once. Each is a separate resize of the source, which can hold the whole decoded image
+ * (WebP sources, EXIF-rotated ones), so sources over 16384×8192 pixels get fewer.
+ */
+export const tierConcurrency = (pixels: number, cores = availableParallelism()): number =>
+  Math.max(1, Math.min(pixels > 16384 * 8192 ? 2 : 4, cores));
+
+/** Runs the jobs with at most `limit` in flight. After a failure no more are started, and it rejects once the rest are done. */
+export async function pool(jobs: (() => Promise<unknown>)[], limit: number): Promise<void> {
   let next = 0;
+  const failures: unknown[] = [];
   await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, async () => {
-    while (next < jobs.length) await jobs[next++]();
+    while (!failures.length && next < jobs.length) await jobs[next++]().catch((err: unknown) => failures.push(err));
   }));
+  if (failures.length) throw failures[0];
 }
 
 export function checkAspect(width: number, height: number): { ok: boolean; aspect: number; message?: string } {
@@ -146,15 +155,18 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
   mkdirSync(outDir, { recursive: true });
   const sizes: MapMeta["sizes"] = {};
   const widths = TEXTURE_WIDTHS.filter((w) => w === 1024 || w <= info.width);
-  for (const w of widths) {
-    const name = `${hash}-${w}.webp`;
-    await base
-      .clone()
-      .resize(w, Math.round(w / aspect), { fit: "fill", kernel: "lanczos3" })
-      .webp({ quality: w >= 8192 ? 76 : w === 4096 ? 80 : 82, effort: 5, smartSubsample: true })
-      .toFile(path.join(outDir, name));
-    sizes[`${w as TextureWidth}`] = `maps/${info.id}/${name}`;
-  }
+  for (const w of widths) sizes[`${w as TextureWidth}`] = `maps/${info.id}/${hash}-${w}.webp`;
+  // Widest first, so the slowest encode doesn't start last.
+  await pool(
+    [...widths].reverse().map((w) => () =>
+      base
+        .clone()
+        .resize(w, Math.round(w / aspect), { fit: "fill", kernel: "lanczos3" })
+        .webp({ quality: w >= 8192 ? 76 : w === 4096 ? 80 : 82, effort: 5, smartSubsample: true })
+        .toFile(path.join(paths.publicDir, sizes[`${w as TextureWidth}`]!)),
+    ),
+    tierConcurrency(info.width * info.height),
+  );
   // Tile levels (16384, 32768) for sources at least that wide: resized once, then cut into 2048 px tiles.
   const tiles: NonNullable<MapMeta["tiles"]> = {};
   const tileFiles: string[] = [];
@@ -213,7 +225,8 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
     sizes,
     ...(Object.keys(tiles).length ? { tiles } : {}),
     ...(coast ? { coast } : {}),
-    lqip: await makeLqip(base, aspect),
+    // From the 1024 texture just written: resizing the full source again for every attempt costs seconds on big maps.
+    lqip: await makeLqip(sharp(readFileSync(path.join(paths.publicDir, sizes["1024"]!))), aspect),
   };
   mkdirSync(paths.mapsDir, { recursive: true });
   writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n");
