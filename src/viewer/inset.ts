@@ -56,7 +56,8 @@ const CSS = `
 .wge-inset.act:hover{background:var(--wge-solid)}
 .wge-inset:focus-visible{outline:2px solid var(--wge-accent)}
 .rstack{max-width:calc(100% - 20px - var(--wge-ins,0px))}
-.rl{top:var(--wge-ins-h,${EDGE}px)}
+/* .rl.rl: beats ruler.ts's own .rl{top} whichever lazy chunk injects its <style> last. */
+.rl.rl{top:var(--wge-ins-h,${EDGE}px)}
 `;
 
 const hexRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
