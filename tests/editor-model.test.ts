@@ -153,6 +153,45 @@ describe("undo/redo", () => {
     expect(h.state.parts[0][0][0]).toEqual([0, 0]);
     expect(h.canUndo).toBe(false);
   });
+
+  it("refuses undo and redo mid-drag, so the drag's commit can't land from a stale start", () => {
+    const h = new History(st([[square(0, 0)]]));
+    h.apply("Colour", { ...h.state, props: { ...h.state.props, color: "#123456" } });
+    h.apply("Colour", { ...h.state, props: { ...h.state.props, color: "#654321" } });
+    expect(h.undo()).toBe(true);
+    h.begin();
+    h.preview({ ...h.state, parts: moveVertices(h.state.parts, [{ p: 0, r: 0, i: 0 }], 2, 0) });
+    expect(h.undo()).toBe(false);
+    expect(h.redo()).toBe(false);
+    // Nothing moved: still the drag's preview on top of the first colour, with one step to undo and one to redo.
+    expect(h.state.props.color).toBe("#123456");
+    expect(h.state.parts[0][0][0]).toEqual([2, 0]);
+    expect(h.depth).toBe(1);
+    expect(h.canRedo).toBe(true);
+    h.commit("Move vertex");
+    expect(h.depth).toBe(2);
+    // Every step undoes back to exactly what was there before it.
+    expect(h.undo()).toBe(true);
+    expect(h.state.parts[0][0][0]).toEqual([0, 0]);
+    expect(h.state.props.color).toBe("#123456");
+    expect(h.undo()).toBe(true);
+    expect(h.state.props.color).toBe("#c0392b");
+    expect(h.undo()).toBe(false);
+  });
+
+  it("allows undo again once a drag is cancelled", () => {
+    const h = new History(st([[square(0, 0)]]));
+    h.apply("Colour", { ...h.state, props: { ...h.state.props, color: "#123456" } });
+    h.begin();
+    expect(h.dragging).toBe(true);
+    h.preview({ ...h.state, parts: moveVertices(h.state.parts, [{ p: 0, r: 0, i: 0 }], 2, 0) });
+    expect(h.undo()).toBe(false);
+    h.cancel();
+    expect(h.dragging).toBe(false);
+    expect(h.undo()).toBe(true);
+    expect(h.state.props.color).toBe("#c0392b");
+    expect(h.state.parts[0][0][0]).toEqual([0, 0]);
+  });
 });
 
 describe("editor model: part colours and legend", () => {
