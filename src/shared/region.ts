@@ -2,7 +2,7 @@
 import type { PinLegend, LegendsByMap } from "./pins.ts";
 import type { LayerGroup, LegendGroup } from "./groups.ts";
 import { BASE_DISTANCE, FOV_DEG, ZOOM_MAX, ZOOM_MIN, clamp } from "./params.ts";
-import { largestPart, partPlacements, type LabelPlacement } from "./label-place.ts";
+import { largestPart, partPlacement, type LabelPlacement } from "./label-place.ts";
 import {
   MAX_VERTICES,
   angleBetween,
@@ -476,12 +476,16 @@ export function regionLabelPoints(
 ): LabelPoint[] {
   // Stacked regions: each labels itself, unless it has labels switched off (and label=1 wasn't given).
   if (r.members) return r.members.flatMap((m) => (forced || m.label ? regionLabelPoints(m) : []));
-  const at = partPlacements(r.geometry);
+  // Each part is placed only when it has a label to show: most parts of a big map have none.
   if (r.labels.some((t) => t.trim()))
-    return r.labels.flatMap((t, i) => (t.trim() && at[i] && r.labelHidden?.[i] !== true ? [{ text: t, ...at[i]! }] : []));
+    return r.labels.flatMap((t, i) => {
+      if (!t.trim() || r.labelHidden?.[i] === true) return [];
+      const at = partPlacement(r.geometry, i);
+      return at ? [{ text: t, ...at }] : [];
+    });
   if (!r.name.trim() || !polygonsOf(r.geometry).length) return [];
   // The name goes on the largest part, so it sits where most of the region is.
-  const big = at[largestPart(r.geometry)];
+  const big = partPlacement(r.geometry, largestPart(r.geometry));
   return [big ? { text: r.name, ...big } : { text: r.name, at: sphericalCentroid(r.geometry), angle: 0, length: 0, width: 0, tilted: false }];
 }
 
