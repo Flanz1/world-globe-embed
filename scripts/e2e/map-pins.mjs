@@ -222,8 +222,14 @@ try {
       const all = await open("region=host&pins=1", view, { pins: PINS.length });
       await all.page.waitForSelector(".rlayers label", { timeout: 15000 });
       await all.page.locator(".rlayers label", { hasText: "Layer A" }).locator("input").uncheck();
-      await all.page.waitForTimeout(400);
-      check(L, "with ?pins=1 a layer's switch still hides its pins", !(await shownPins(all.page)).includes("A Pin") && (await shownPins(all.page)).includes("B Pin"), (await shownPins(all.page)).join(", "));
+      // Wait for the pins to settle (on the globe a pin's hidden flag also follows the view), then judge one reading.
+      const layerOff = (s) => !s.includes("A Pin") && s.includes("B Pin");
+      let shown = await shownPins(all.page);
+      for (let t = 0; t < 50 && !layerOff(shown); t++) {
+        await all.page.waitForTimeout(100);
+        shown = await shownPins(all.page);
+      }
+      check(L, "with ?pins=1 a layer's switch still hides its pins", layerOff(shown), shown.join(", "));
       await all.ctx.close();
       // A map with no parts of its own: its layers are shown whole (not cut to a missing outline), with their pins.
       const lo = await open("region=layers-only", view, { pins: 1, settle: 2000 });
