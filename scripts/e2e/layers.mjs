@@ -474,20 +474,20 @@ if (want("editor")) {
     const imgs = await page.evaluate(() => document.querySelectorAll("dialog.editor img").length);
     check(A, "another map overlapping a part isn't listed as an overlap (no overlaps: no chip)", list.length === 0 && (await page.locator('dialog.editor [data-act="clash-open"]').isHidden()) && imgs === 0 && dialogs.length === 0, JSON.stringify(list));
     check(A, "no 'Contested of' or 'Add contested zone' left", (await page.locator('dialog.editor [data-contested-of], dialog.editor [data-act="add-contested"], dialog.editor input[name="zones-follow"]').count()) === 0);
-    // "Other regions" sits in the title bar's view group, between Grid and Help; the tools are on a rail left of the map.
+    // "Other maps" is the last of the view switches at the map's top right (Snap, Coast, Grid, Other maps); the tools are on a rail left of the map.
     const pos = await page.evaluate(() => {
       const b = document.querySelector("dialog.editor .ed-ov-btn");
       const r = (q) => document.querySelector(q).getBoundingClientRect().toJSON();
-      return { inHead: document.querySelector("dialog.editor .pv-head").contains(b), b: b.getBoundingClientRect().toJSON(), grid: r('dialog.editor [data-act="grid"]'), help: r('dialog.editor [data-act="help"]'), rail: r("dialog.editor .ed-rail"), wrap: r("dialog.editor .ed-canvas-wrap"), select: document.querySelector("dialog.editor .ed-rail").contains(document.querySelector('dialog.editor [data-tool="select"]')) };
+      return { onMap: document.querySelector("dialog.editor .ed-canvas-wrap .ed-view-tools").contains(b), b: b.getBoundingClientRect().toJSON(), grid: r('dialog.editor [data-act="grid"]'), snap: r('dialog.editor [data-act="snap"]'), rail: r("dialog.editor .ed-rail"), wrap: r("dialog.editor .ed-canvas-wrap"), select: document.querySelector("dialog.editor .ed-rail").contains(document.querySelector('dialog.editor [data-tool="select"]')) };
     });
-    check(A, "'Other maps' is in the title bar, between Grid and Help", pos.inHead && pos.b.left > pos.grid.right && pos.b.right <= pos.help.left, JSON.stringify([pos.grid.right, pos.b.left, pos.b.right, pos.help.left]));
+    check(A, "'Other maps' is on the map's top right, after Snap and Grid", pos.onMap && pos.b.left > pos.grid.right && pos.grid.left > pos.snap.right && pos.b.right <= pos.wrap.right && pos.b.top < pos.wrap.top + 40, JSON.stringify([pos.snap.right, pos.grid.right, pos.b.left, pos.b.right, pos.wrap.right]));
     check(A, "the tools are on a rail left of the map", pos.select && pos.rail.right <= pos.wrap.left + 1 && pos.rail.height > pos.rail.width, JSON.stringify([pos.rail, pos.wrap.left]));
     await page.click("dialog.editor .ed-ov-btn");
     const panel = await page.evaluate(() => {
       const p = document.querySelector("dialog.editor .ed-ov-panel");
-      return { open: !p.hidden, inMap: document.querySelector("dialog.editor .ed-canvas-wrap").contains(p) };
+      return { open: !p.hidden, inMap: document.querySelector("dialog.editor .ed-canvas-wrap").contains(p), top: p.getBoundingClientRect().top };
     });
-    check(A, "it opens its panel over the top right of the map", panel.open && panel.inMap, JSON.stringify(panel));
+    check(A, "it opens its panel over the top right of the map, below the switches", panel.open && panel.inMap && panel.top >= pos.b.bottom, JSON.stringify(panel));
     await page.screenshot({ path: path.join(OUT, "editor-other-regions.png") });
     await page.keyboard.press("Escape");
   });

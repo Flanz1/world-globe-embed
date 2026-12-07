@@ -13,7 +13,7 @@ import { openPreview } from "./preview.ts";
 import { sameTimeline } from "./dates.ts";
 import { modal, nameDialog } from "./region-dialogs.ts";
 import { $, SITE, h, svg } from "./dom.ts";
-import { initRegions, item, loadRegions, openRegionById, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
+import { initRegions, item, loadRegions, openRegionById, pick, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
 import { moreMenu } from "./more-menu.ts";
 import { canWarp, openWarp } from "./warp.ts";
 import { initPins, loadPins } from "./pins.ts";
@@ -33,6 +33,7 @@ import { initStrip, setBranch, setChecks, setDeploysBadge, setStrip, type Check 
 import { ago } from "../shared/activity.ts";
 import { initErrorBanner, initSnackbar, showError, showSnackbar } from "./snackbar.ts";
 import { currentRoute, navigate, onRoute, type Route } from "./router.ts";
+import { initEditorRoute } from "./editor-route.ts";
 
 declare const __REPO__: string;
 /** The admin API (worker/). Set with VITE_ADMIN_API at build time; empty means it isn't set up yet. */
@@ -829,6 +830,7 @@ if (framed) {
   initPins({ gh: () => gh!, regions: regionFeatures });
   initRoutes({ gh: () => gh! });
   initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById });
+  initEditorRoute(openRegionById, () => loaded, (id) => pick({ kind: "region", id }));
   // Embed usage (usage.json) and "Not live yet" both add to the cards; when either learns something the open tab redraws.
   const redraw = () => {
     if (!loaded) return;

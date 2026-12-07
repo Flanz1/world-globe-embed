@@ -1,6 +1,7 @@
-/** The editor's inspector: one set of tabbed sections (Region, Parts, Legend). Wide screens: a card floating over the
- *  map's right side, with one header row (the tabs, Embed code and Fold), that folds to an icon strip. Phones and tablets:
- *  a bottom sheet (peek / half / full) under the map, the same header row without Fold.
+/** The editor's inspector: one set of tabbed sections (Map, Parts, Pins, Routes, Legend). Wide screens: docked beside the
+ *  map (never over it), with one header row (the tabs, each with its icon and name, then Fold); its left edge drags it
+ *  narrower or wider, and Fold leaves an icon strip. Phones and tablets: a bottom sheet (peek / half / full) under the map,
+ *  the same header row without Fold.
  *  Also the minimap: the globe preview as a rounded square over the map's bottom left, with Centre and Bigger globe. */
 import { h } from "../dom.ts";
 import { icon, type IconName } from "./icons.ts";
@@ -14,7 +15,10 @@ import { SNAPS, nearestSnap, snapHeights, startTab, type SnapName } from "./shee
 const SHEET_KEY = "wge-ed-sheet";
 const TAB_KEY = "wge-ed-tab";
 const FOLD_KEY = "wge-ed-insp";
+const WIDTH_KEY = "wge-ed-insp-w";
 export const SHEET_QUERY = "(max-width: 860px)";
+/** The docked inspector's width: what it starts at, and how narrow and wide it can be dragged. */
+export const INSPECTOR_WIDTH = { start: 360, min: 280, max: 560 } as const;
 
 const read = (s: Storage, k: string): string | null => {
   try {
@@ -31,7 +35,7 @@ const write = (s: Storage, k: string, v: string): void => {
   }
 };
 
-export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; sections: SheetSection[]; embed?: () => void; centre?: () => void; onLayout?: () => void; start?: string }): {
+export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; sections: SheetSection[]; centre?: () => void; onLayout?: () => void; start?: string }): {
   el: HTMLElement;
   minimap: HTMLElement;
   refresh: () => void;
@@ -52,7 +56,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   handle.setAttribute("aria-valuemax", "2");
   handle.append(h("span", { className: "ed-handle-bar", ariaHidden: "true" }));
   const tabs = h("div", { className: "ed-tabs", role: "tablist", ariaLabel: "Panel sections" });
-  /** The folded inspector: an icon strip (one per tab, then Embed code and Open). */
+  /** The folded inspector: an icon strip (one per tab, then Open). */
   const strip = h("div", { className: "ed-insp-strip", role: "toolbar", ariaLabel: "Inspector (folded)" });
   strip.setAttribute("aria-orientation", "vertical");
   const iconBtn = (name: IconName, label: string, act: string, onclick: () => void) => {
@@ -83,7 +87,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     return { s, tab, sec, body, badge, pick, head, foot };
   });
 
-  // Wide screens: the inspector floats over the map and folds to the icon strip.
+  // Wide screens: the inspector is docked beside the map and folds to the icon strip.
   let folded = read(localStorage, FOLD_KEY) === "folded";
   const setFolded = (f: boolean, save = true): void => {
     folded = f;
@@ -92,15 +96,52 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     foldBtn.setAttribute("aria-expanded", String(!f));
     if (save) opts.onLayout?.();
   };
-  const embedBtn = opts.embed ? iconBtn("code", "Embed code…", "inspector-embed", opts.embed) : null;
   const foldBtn = iconBtn("panel", "Fold the inspector away", "inspector-fold", () => setFolded(true));
-  strip.append(
-    h("span", { className: "sep", ariaHidden: "true" }),
-    ...(opts.embed ? [iconBtn("code", "Embed code…", "inspector-embed-strip", opts.embed)] : []),
-    iconBtn("panel", "Open the inspector", "inspector-open", () => setFolded(false)),
-  );
-  /** The one header row: the tabs, then Embed code and Fold (Fold only on wide screens). */
-  const inspHead = h("div", { className: "ed-insp-head" }, tabs, embedBtn, foldBtn);
+  strip.append(h("span", { className: "sep", ariaHidden: "true" }), iconBtn("panel", "Open the inspector", "inspector-open", () => setFolded(false)));
+  /** The one header row: the tabs, then Fold (only on wide screens). */
+  const inspHead = h("div", { className: "ed-insp-head" }, tabs, foldBtn);
+
+  // The left edge of the docked inspector: drag it (or use the arrow keys on it) to make the inspector narrower or wider.
+  const grip = h("div", { className: "ed-insp-grip", tabIndex: 0, title: "Drag to make the inspector narrower or wider (arrow keys too)" });
+  grip.setAttribute("role", "separator");
+  grip.setAttribute("aria-orientation", "vertical");
+  grip.setAttribute("aria-label", "Inspector width");
+  grip.setAttribute("aria-valuemin", String(INSPECTOR_WIDTH.min));
+  grip.setAttribute("aria-valuemax", String(INSPECTOR_WIDTH.max));
+  const stored = Number(read(localStorage, WIDTH_KEY));
+  let width: number = stored >= INSPECTOR_WIDTH.min && stored <= INSPECTOR_WIDTH.max ? stored : INSPECTOR_WIDTH.start;
+  const setWidth = (px: number, save = true): void => {
+    width = Math.round(Math.max(INSPECTOR_WIDTH.min, Math.min(INSPECTOR_WIDTH.max, px)));
+    el.style.setProperty("--ed-insp-w", `${width}px`);
+    grip.setAttribute("aria-valuenow", String(width));
+    if (save) write(localStorage, WIDTH_KEY, String(width));
+  };
+  setWidth(width, false);
+  let gripDrag: { x: number; w0: number } | null = null;
+  grip.addEventListener("pointerdown", (e) => {
+    if (mq.matches || folded) return;
+    gripDrag = { x: e.clientX, w0: width };
+    grip.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (gripDrag) setWidth(gripDrag.w0 + (gripDrag.x - e.clientX), false);
+  });
+  const gripEnd = (e: PointerEvent): void => {
+    if (!gripDrag) return;
+    gripDrag = null;
+    if (grip.hasPointerCapture(e.pointerId)) grip.releasePointerCapture(e.pointerId);
+    setWidth(width);
+  };
+  grip.addEventListener("pointerup", gripEnd);
+  grip.addEventListener("pointercancel", gripEnd);
+  grip.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 64 : 16;
+    const to = e.key === "ArrowLeft" ? width + step : e.key === "ArrowRight" ? width - step : e.key === "Home" ? INSPECTOR_WIDTH.max : e.key === "End" ? INSPECTOR_WIDTH.min : NaN;
+    if (Number.isNaN(to)) return;
+    e.preventDefault();
+    setWidth(to);
+  });
 
   // The minimap: the globe preview, cropped to a rounded square over the map's bottom left; its button makes it bigger.
   const grow = iconBtn("expand", "Bigger globe", "minimap-size", () => {
@@ -119,7 +160,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   const scroll = h("div", { className: "ed-side-body" }, ...opts.banners, ...secs.map((x) => x.sec));
   const heads = h("div", { className: "ed-sec-heads" }, ...secs.map((x) => x.head));
   const foots = h("div", { className: "ed-sec-foots" }, ...secs.map((x) => x.foot));
-  el.append(h("div", { className: "ed-sheet-head" }, handle, inspHead), heads, scroll, foots, strip);
+  el.append(h("div", { className: "ed-sheet-head" }, handle, inspHead), heads, scroll, foots, strip, grip);
   setFolded(folded, false);
 
   const bodyEl = (): HTMLElement | null => el.parentElement;
@@ -168,8 +209,6 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
       if (!v && x.head) x.head.hidden = true;
       if (!v && x.foot) x.foot.hidden = true;
     }
-    // Four tabs don't fit with their names: then only the open one shows its name (the others keep it as hidden text and tooltip).
-    tabs.dataset.count = String(secs.filter(visible).length);
     const first = secs.find(visible);
     if (first && !secs.some((x) => x.s.id === active && visible(x))) show(first.s.id);
     else show(active);

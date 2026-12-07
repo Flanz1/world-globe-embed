@@ -97,7 +97,7 @@ async function openEditorOn(page, id, errors = []) {
   await page.waitForTimeout(400);
 }
 const closeEditor = async (page) => {
-  await page.click("dialog.editor .ed-head-row > button:has-text('Close')", { timeout: 5000 });
+  await page.click("dialog.editor .ed-close", { timeout: 5000 });
   await page.waitForSelector("dialog.editor", { state: "detached", timeout: 5000 }).catch(() => {});
 };
 const pop = (page) => page.locator("dialog.editor .ed-pin-pop");
@@ -113,7 +113,9 @@ await step(A, "a new map: save first, then pins go on it", async () => {
   // Pins can't go on a map that has no id yet.
   await page.click('dialog.editor [data-act="pin-tool"]');
   const cv = await canvasBox(page);
-  await page.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2);
+  // Below the centre: the map fills the canvas now, so its centre is 0°, 0°, where Atlas Alpha stands.
+  const spot = { x: cv.x + cv.width / 2, y: cv.y + cv.height / 2 + 100 };
+  await page.mouse.click(spot.x, spot.y);
   await page.waitForTimeout(200);
   check(A, "placing a pin on a never-saved map says to save the map first", /Save the map first/.test((await page.textContent("dialog.editor .ed-msg")) ?? "") && !(await pop(page).isVisible()), await page.textContent("dialog.editor .ed-msg"));
   await page.click('dialog.editor [data-act="pin-tool"]');
@@ -131,7 +133,7 @@ await step(A, "a new map: save first, then pins go on it", async () => {
 
   // Now the Pin tool puts pins on it.
   await page.click('dialog.editor [data-act="pin-tool"]');
-  await page.mouse.click(cv.x + cv.width / 2, cv.y + cv.height / 2);
+  await page.mouse.click(spot.x, spot.y);
   await pop(page).waitFor({ state: "visible", timeout: 5000 });
   check(A, "there is no Belongs to choice: the pin goes on the open map", (await pop(page).locator("select").count()) === 0 && !/Belongs to/.test(await pop(page).textContent()), await pop(page).textContent());
   check(A, "a custom colour field is there, off at first", (await pop(page).locator('input[name="pin-use-color"]').count()) === 1 && (await pop(page).locator('input[name="pin-color"]').isDisabled()));
@@ -242,8 +244,62 @@ await step(A, "a pins-only map: list, move, delete, card, preview, embed code", 
   await waitCommit(page, n1);
   check(A, "Delete… removes the ticked pin in one commit", !onBranch("content/pins/po-two.json") && mock.log.length === n1 + 1);
   await page.waitForTimeout(300);
-  check(A, "with no pins left the Pins tab hides", !(await page.locator('dialog.editor .ed-tab[data-sec="pins"]').isVisible()));
+  check(A, "with no pins left the Pins tab stays and says how to add the first one", (await page.locator('dialog.editor .ed-tab[data-sec="pins"]').isVisible()) && (await page.locator('dialog.editor [data-empty="pins"]').isVisible()) && (await page.locator('dialog.editor [data-act="pins-first"]').isVisible()));
   await closeEditor(page);
+  check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+});
+
+await step(A, "the editor has an address: reload reopens it, Back returns to the map in the list", async () => {
+  const { ctx, page, errors } = await openAdmin("Flanz1");
+  await openEditorOn(page, "atlas-map", errors);
+  const hash = () => page.evaluate(() => location.hash);
+  check(A, "opening the editor puts the map's address in the URL", (await hash()) === "#regions/atlas-map/edit", await hash());
+  check(A, "the keyboard starts inside the editor", await page.evaluate(() => !!document.activeElement?.closest("dialog.editor")));
+  await page.reload();
+  await page.waitForSelector("dialog.editor[open]", { timeout: 20000 });
+  check(A, "a reload opens the same map in the editor", /Atlas/.test((await page.textContent("dialog.editor .ed-name")) ?? ""), await page.textContent("dialog.editor .ed-name"));
+  // Unsaved changes: Back asks, and keeping them keeps the editor and its address.
+  await page.waitForTimeout(400);
+  await edTab(page, "region");
+  await page.fill('dialog.editor textarea[name="description"]', "Not kept");
+  await page.waitForSelector('dialog.editor .ed-chip[data-state="dirty"]', { timeout: 5000 });
+  check(A, "the chip says Unsaved changes in words", /Unsaved changes/.test((await page.textContent("dialog.editor .ed-chip")) ?? ""));
+  await page.goBack();
+  const ask = page.locator("dialog.small-dlg[open]", { hasText: "Unsaved changes" });
+  await ask.waitFor({ timeout: 5000 });
+  check(A, "the browser's Back asks first when there are unsaved changes", await ask.isVisible());
+  await ask.locator("button:has-text('Keep editing')").click();
+  await page.waitForTimeout(300);
+  check(A, "keeping them keeps the editor at its address", (await page.locator("dialog.editor[open]").count()) === 1 && (await hash()) === "#regions/atlas-map/edit", await hash());
+  await page.click("dialog.editor .ed-close");
+  await page.locator("dialog.small-dlg[open] button:has-text('Discard changes')").click();
+  await page.waitForSelector("dialog.editor", { state: "detached", timeout: 5000 });
+  await page.waitForTimeout(300);
+  check(A, "Back returns to the list with the map picked", (await hash()) === "#regions/atlas-map" && (await page.locator('#r-inspector .rcard[data-region="atlas-map"]').count()) === 1, await hash());
+  check(A, "the keyboard goes back to the map's row", await page.evaluate(() => !!document.activeElement?.closest('[data-region="atlas-map"]')), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+  // A placeholder address (a new map that was never saved) lands on the list.
+  await page.goto(`${SITE}/admin/#regions/_new/edit`);
+  await page.waitForFunction(() => location.hash === "#regions", null, { timeout: 20000 }).catch(() => {});
+  check(A, "a new map's address after a reload lands on the list", (await hash()) === "#regions" && (await page.locator("dialog.editor").count()) === 0, await hash());
+  check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+});
+
+await step(A, "on a phone the view switches fold into one button and nothing scrolls sideways", async () => {
+  const { ctx, page, errors } = await openAdmin("Flanz1", { viewport: { width: 375, height: 812 } });
+  await page.goto(`${SITE}/admin/#regions/atlas-map/edit`);
+  await page.waitForSelector("dialog.editor[open]", { timeout: 20000 });
+  await page.waitForTimeout(400);
+  const fold = page.locator('dialog.editor [data-act="view-fold"]');
+  check(A, "one View button, the switches hidden until it is pressed", (await fold.isVisible()) && !(await page.locator("dialog.editor .ed-view-list").isVisible()));
+  await fold.click();
+  check(A, "pressing it shows Snap, Coast, Grid and Other maps", await page.locator("dialog.editor .ed-view-list").isVisible());
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  check(A, "Esc folds them again and leaves the editor open", !(await page.locator("dialog.editor .ed-view-list").isVisible()) && (await page.locator("dialog.editor[open]").count()) === 1);
+  check(A, "the top bar keeps Back, the name, the chip and Save", await page.evaluate(() => [".ed-close", ".ed-name", ".ed-chip", ".ed-save"].every((q) => document.querySelector("dialog.editor " + q)?.checkVisibility())));
+  check(A, "nothing scrolls sideways at 375 px", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector("dialog.editor").scrollWidth <= innerWidth));
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
