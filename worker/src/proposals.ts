@@ -89,13 +89,23 @@ const store = (c: ProposalCtx) => storeOf(c.kv, "Suggested changes aren't set up
 /** Clips text by code points and JSON-serialized UTF-8 bytes so KV metadata always stays under 1,024 bytes. */
 function clipMeta(s: unknown, maxChars: number, maxJsonBytes: number): string {
   if (typeof s !== "string") return "";
-  const chars = [...s.trim()].slice(0, maxChars);
+  const chars = [...headCodePoints(s.trim(), maxChars)];
   let t = chars.join("");
   while (chars.length && enc.encode(JSON.stringify(t)).length > maxJsonBytes) {
     chars.pop();
     t = chars.join("");
   }
   return t;
+}
+
+/** The first `n` code points of `s`, found without copying the rest (a request may send a huge string). */
+export function headCodePoints(s: string, n: number): string {
+  let i = 0;
+  for (let k = 0; k < n && i < s.length; k++) {
+    const c = s.charCodeAt(i);
+    i += c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00 ? 2 : 1;
+  }
+  return s.slice(0, i);
 }
 
 /** May this person decide proposals for a region created by `owner`? Same rule as editing the region. */
