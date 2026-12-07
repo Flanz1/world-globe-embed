@@ -1355,9 +1355,11 @@ export function openEditor(o: EditorOptions): void {
   // Phones and tablets: the group tabs and the tools of one group sit at the top of the bottom sheet, above its tabs; wide screens: the palette on the left.
   const sheetQuery = matchMedia(SHEET_QUERY);
   const placeRail = (): void => {
+    // Moving the palette drops the focus from it: the palette puts it back (or on its Tab stop if that tool is hidden now).
+    const focused = palette.el.contains(document.activeElement) ? document.activeElement : null;
     if (sheetQuery.matches) side.el.querySelector(".ed-handle")!.after(palette.el);
     else canvasWrap.before(palette.el);
-    palette.setPhone(sheetQuery.matches);
+    palette.setPhone(sheetQuery.matches, focused);
   };
   placeRail();
   sheetQuery.addEventListener("change", placeRail);
