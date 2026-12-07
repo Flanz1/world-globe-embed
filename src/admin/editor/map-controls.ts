@@ -32,6 +32,9 @@ export function viewSwitches(buttons: HTMLButtonElement[]): { el: HTMLElement; c
   };
   document.addEventListener("pointerdown", outside, true);
   set(false);
+  // The top-left column (mode chips, Layer order, the Health spot bar) stops short of the switches instead of running under them.
+  const ro = new ResizeObserver(() => el.parentElement?.style.setProperty("--ed-view-w", `${Math.ceil(el.offsetWidth)}px`));
+  ro.observe(el);
   return {
     el,
     /** Closes the folded list; true if it was open (so Escape did something). */
@@ -41,7 +44,10 @@ export function viewSwitches(buttons: HTMLButtonElement[]): { el: HTMLElement; c
       fold.focus();
       return true;
     },
-    dispose: () => document.removeEventListener("pointerdown", outside, true),
+    dispose: () => {
+      document.removeEventListener("pointerdown", outside, true);
+      ro.disconnect();
+    },
   };
 }
 
