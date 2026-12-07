@@ -31,6 +31,7 @@ import { tempDir } from "./temp.mjs";
 import { processImage } from "../lib/process.ts";
 import { contentPaths } from "../lib/paths.ts";
 import { launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { newMap } from "./regions-ui.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 const { devices } = require("playwright");
@@ -260,8 +261,7 @@ for (const view of ["globe", "flat"]) {
   // The list can start with cards inside a collapsed folder (not "visible"), and the admin page is slow to answer while a software-GL browser is busy: 15 s timed out on CI even with 45 cards present.
   await page.waitForSelector("#regions .rrow", { state: "attached", timeout: 90000 });
   stage = "admin editor: opening a new map";
-  await page.selectOption("#r-new-slot", "tiles");
-  await page.locator(".r-new-row .r-new").click();
+  await newMap(page, "tiles");
   await page.waitForSelector("dialog.editor[open]");
   stage = "admin editor: zooming in until the finest tiles show";
   await page.waitForTimeout(1500);

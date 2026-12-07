@@ -25,7 +25,7 @@ import { useAdminApi } from "./admin-api.mjs";
 import { checkGeometry, polygonsOf } from "../../src/shared/geo.ts";
 
 import { port } from "./ports.mjs";
-import { pickRegion, openPartRow } from "./regions-ui.mjs";
+import { pickRegion, openPartRow, selectionAct, tickRegion } from "./regions-ui.mjs";
 import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
 const OUT = path.resolve(".e2e/live");
@@ -112,12 +112,11 @@ const before = Object.fromEntries(["live-a", "live-b", "live-c"].map((id) => [id
 await step(E, "open together", async () => {
   await page.goto(`${SITE}/admin/#regions`);
   await page.waitForSelector('#regions .rrow[data-region="live-a"]', { timeout: 15000 });
-  await page.click("#r-combine");
-  await page.waitForSelector("dialog.combine-dlg[open]");
-  const go = page.locator('dialog.combine-dlg [data-action="edit-together"]');
+  // Tick maps in the list: the selection bar's Edit together needs two.
+  const go = page.locator('.bulk-bar:not([hidden]) [data-action="bulk-together"]');
+  await tickRegion(page, "live-a");
   check(E, "Edit together is disabled until two maps are ticked", await go.isDisabled());
-  await page.check('dialog.combine-dlg input[value="live-a"]');
-  await page.check('dialog.combine-dlg input[value="live-b"]');
+  await tickRegion(page, "live-b");
   check(E, "Edit together is enabled for two editable maps on one slot", !(await go.isDisabled()), await go.getAttribute("title"));
   await page.screenshot({ path: path.join(OUT, "combine-dialog.png") });
   await go.click();
@@ -218,10 +217,8 @@ await step(E, "linked combined map", async () => {
   await page.waitForTimeout(300);
   await page.goto(`${SITE}/admin/#regions`);
   await page.waitForSelector('#regions .rrow[data-region="live-a"]', { timeout: 15000 });
-  await page.click("#r-combine");
+  await selectionAct(page, ["live-a", "live-c"], "bulk-combine");
   await page.waitForSelector("dialog.combine-dlg[open]");
-  await page.check('dialog.combine-dlg input[value="live-a"]');
-  await page.check('dialog.combine-dlg input[value="live-c"]');
   check(E, "keep linked is on by default", await page.isChecked('dialog.combine-dlg input[name="keep-linked"]'));
   await page.fill("dialog.combine-dlg input[type=text]", "live-link");
   await page.click('dialog.combine-dlg [data-action="combine"]');
