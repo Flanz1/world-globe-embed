@@ -24,6 +24,7 @@ import {
   segmentsIntersect,
   signedArea,
   simplifyRing,
+  splitPoleEdges,
   toStoredGeometry,
   unwrapRing,
   type Position,
@@ -657,8 +658,10 @@ export function simplifyParts(parts: Parts, tol: number, ky: number): { parts: P
   const out = parts.map((rings) =>
     rings.map((ring) => {
       if (ring.length <= 3 || tol <= 0) return ring.map(([x, y]) => [x, y] as Position);
-      const s = simplifyRing(ring.map(([x, y]) => [x, y * ky]), tol).map(([x, y]) => [x, y / ky] as Position);
-      if (findSelfIntersection(s)) {
+      let s = simplifyRing(ring.map(([x, y]) => [x, y * ky]), tol).map(([x, y]) => [x, y / ky] as Position);
+      // A polar cap keeps its pole edge in short steps (or every later unwrap would fold it), and its seam corners.
+      if (capPole(ring)) s = splitPoleEdges(s);
+      if (findSelfIntersection(s) || (capPole(ring) && !capPole(s))) {
         kept++;
         return ring.map(([x, y]) => [x, y] as Position);
       }
