@@ -415,8 +415,20 @@ await step(P, "choosing a tool from the keyboard switches to its group", async (
   await page.keyboard.press("e");
   await settle(page, 250);
   check(P, "E (Extend) brings Reshape forward", (await on()) === "Reshape", `${await on()}`);
-  // Group buttons by keyboard: a part is selected, and the arrows on the group buttons must not nudge it.
+  // Group buttons by keyboard: a part is selected, unlocked and Select is on, so an arrow on the map nudges it (checked
+  // first); the arrows on the group buttons must not.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("v");
+  await page.mouse.click(...(await at(page, -50, 0)));
+  await settle(page, 200);
+  await page.keyboard.press("l");
+  await settle(page, 150);
+  await page.locator("dialog.editor canvas.ed-canvas").focus();
+  const unnudged = await parts(page);
+  await page.keyboard.press("ArrowRight");
+  await settle(page, 150);
   const before = await parts(page);
+  check(P, "control: an arrow on the map nudges the selected part", before !== unnudged);
   await page.focus('dialog.editor .ed-gtab[aria-checked="true"]');
   await page.keyboard.press("ArrowRight");
   check(P, "→ on the group buttons moves along them (Tidy), focus with it", (await on()) === "Tidy" && (await page.evaluate(() => document.activeElement?.textContent)) === "Tidy", `${await on()}`);
@@ -425,9 +437,10 @@ await step(P, "choosing a tool from the keyboard switches to its group", async (
   await page.keyboard.press("ArrowLeft");
   check(P, "← from Draw wraps to Place, as in any radio group", (await on()) === "Place", `${await on()}`);
   await page.keyboard.press("ArrowDown");
+  check(P, "↓ from Place wraps to Draw", (await on()) === "Draw", `${await on()}`);
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowUp");
-  check(P, "↓ and ↑ move too (↓ Draw, End Place, ↑ Tidy)", (await on()) === "Tidy", `${await on()}`);
+  check(P, "End goes to Place, ↑ to Tidy", (await on()) === "Tidy", `${await on()}`);
   check(P, "the arrows on the group buttons never moved the selected part", (await parts(page)) === before);
   await ctx.close();
 });
