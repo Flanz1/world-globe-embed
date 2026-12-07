@@ -83,6 +83,8 @@ export interface RegionProps {
   /** Give the region a toggle of its own in the embed's legend. */
   ownToggle?: boolean;
   layerLabel?: string;
+  /** RegionProperties.layerFill: the own fill while a layer is on; missing is automatic. */
+  layerFill?: number;
   /** The years it exists (RegionProperties.from / to, shared/timeline.ts). */
   from?: number;
   to?: number;
@@ -191,7 +193,7 @@ export function stateOf(f: RegionFeature | undefined, fallbackColour = "#c0392b"
       ...(isYear(fp?.to) ? { to: fp!.to } : {}),
       ...(fp?.eraOf ? { eraOf: fp.eraOf } : {}),
       ...(pinLegend ? { pinLegend } : {}),
-      ...(fp?.layerGroups?.length ? { layerGroups: structuredClone(fp.layerGroups), underClip: fp.underClip !== false, layerLabel: fp.layerLabel ?? "", ...(fp.ownToggle === true ? { ownToggle: true } : {}) } : {}),
+      ...(fp?.layerGroups?.length ? { layerGroups: structuredClone(fp.layerGroups), underClip: fp.underClip !== false, layerLabel: fp.layerLabel ?? "", ...(fp.ownToggle === true ? { ownToggle: true } : {}), ...(typeof fp.layerFill === "number" && fp.layerFill >= 0 && fp.layerFill <= 1 ? { layerFill: fp.layerFill } : {}) } : {}),
     },
   };
 }

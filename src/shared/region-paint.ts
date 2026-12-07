@@ -161,27 +161,49 @@ function presentRows(m: RegionData, within: Prepared[]): LegendEntry[] {
     .map(({ label, color }) => ({ label, color }));
 }
 
+/** What a map has under it: no layer, layers that only hold pins or routes, or at least one layer that has parts. */
+export type LayersShown = "none" | "pins" | "parts";
+
+/**
+ * The opacity a map paints its own parts with, or null for no fill. The one rule the embed, the admin preview and the
+ * editor share: with no layer shown it is `fillOpacity`; with layers, `layerFill` when set (0: no fill); else the fill
+ * is hidden under a layer that has parts and kept under layers that only have pins or routes. `whole`: the layers are
+ * not cut to the map (underClip: false); left to itself the map then keeps its fill over them.
+ */
+export function fillUnderLayers(fillOpacity: number, layerFill: number | undefined, shown: LayersShown, whole = false): number | null {
+  const o = shown === "none" ? fillOpacity : layerFill !== undefined ? layerFill : shown === "parts" && !whole ? 0 : fillOpacity;
+  return o > 0 ? Math.min(1, o) : null;
+}
+
 /**
  * What the embed paints: one layer per region, in drawing order (a lone region is one layer). Stacked regions
  * (see mergeRegions) are each their own map: parts are only ever compared within a region, never across
  * them. With `clip`, every layer but the top one is cut to the top region's outline.
  */
-export function regionPaintLayers(r: PaintInput & { members?: RegionData[]; clip?: boolean; fillOpacity?: number }): PaintLayer[] {
+export function regionPaintLayers(r: PaintInput & { members?: RegionData[]; clip?: boolean; layered?: boolean; fillOpacity?: number }): PaintLayer[] {
   if (!r.members) return [{ spec: regionPaintSpec(r), opacity: r.fillOpacity ?? 0.35 }];
   const top = r.members[r.members.length - 1];
   const clip = r.clip ? polygonsOf(top.geometry) : undefined;
-  // The underlays are shown over the region: it keeps its borders but gives up its fill, which only muddied their colours.
   const members = r.members;
+  // Once per stack: which members have parts (a map of pins or routes only paints no fill of its own).
+  const hasParts = new Map(members.map((m) => [m, polygonsOf(m.geometry).length > 0]));
   return members.map((m, i) => {
-    // An underlay of a stacked region is cut to that region, which keeps its borders but gives up its fill.
+    // An underlay of a stacked region is cut to that region.
     const host = m.underOf && m.underClipped !== false ? members.find((h) => h.id === m.underOf) : undefined;
     const hostClip = host ? polygonsOf(host.geometry) : undefined;
-    const hasUnder = members.some((x) => x.underOf === m.id);
+    // The layers shown under this map: all the others when it is the top of a map with its layers (cut to it or
+    // not), else the members that are its underlays (a stacked host).
+    const topOfLayers = (r.clip || r.layered) && i === members.length - 1;
+    const layers = members.filter((x) => x !== m && (topOfLayers || x.underOf === m.id));
+    // Layers shown whole (underClip: false), the same answer on every path: one map, a stacked host, the editor.
+    const whole = topOfLayers ? !r.clip : layers.every((x) => x.underClipped === false);
+    // Over layers the map keeps its borders; its fill follows fillUnderLayers.
+    const fill = layers.length ? fillUnderLayers(m.fillOpacity, m.layerFill, layers.some((x) => hasParts.get(x)) ? "parts" : "pins", whole) : m.fillOpacity;
     return {
       spec: regionPaintSpec(m),
-      opacity: m.fillOpacity,
+      opacity: fill ?? m.fillOpacity,
       ...(clip && i < members.length - 1 ? { clip } : hostClip ? { clip: hostClip } : {}),
-      ...((r.clip && i === members.length - 1) || hasUnder ? { noFill: true } : {}),
+      ...(fill === null ? { noFill: true } : {}),
     };
   });
 }
