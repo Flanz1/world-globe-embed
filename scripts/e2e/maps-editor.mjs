@@ -23,7 +23,7 @@ import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT, edTab } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { port } from "./ports.mjs";
-import { pickRegion } from "./regions-ui.mjs";
+import { newMap, openRecentlyDeleted, pickRegion } from "./regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { adminPages, branchReader, box, commitWaiter, editorCall, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
@@ -104,8 +104,7 @@ const pop = (page) => page.locator("dialog.editor .ed-pin-pop");
 
 await step(A, "a new map: save first, then pins go on it", async () => {
   const { ctx, page, errors } = await openAdmin("Flanz1");
-  await page.selectOption("#r-new-slot", SLOT.slug);
-  await page.locator(".r-new-row .r-new").click();
+  await newMap(page, SLOT.slug);
   await page.waitForSelector("dialog.editor[open]", { timeout: 10000 }).catch(() => {
     throw new Error(`the editor didn't open: ${errors.join(" | ")}`);
   });
@@ -344,7 +343,7 @@ await step(A, "deleting a map takes its pins, and Restore brings them back", asy
   await waitCommit(page, n0);
   const c = mock.log[n0];
   check(A, "one commit deletes the map and its pins", !onBranch("content/regions/atlas-two.json") && ["atlas-a", "atlas-b", "po-one"].every((id) => !onBranch(`content/pins/${id}.json`)) && c?.changes.length === 4, JSON.stringify(c?.changes.map((x) => x.path)));
-  await page.click("#r-trash");
+  await openRecentlyDeleted(page);
   await page.waitForSelector("dialog .hist-list li", { timeout: 15000 });
   const row = page.locator("dialog .hist-list li", { hasText: "atlas-two" });
   check(A, "Recently deleted lists the map with its pins, not the pins on their own", (await row.count()) === 1 && /with its 3 pins/.test(await row.textContent()) && (await page.locator("dialog .hist-list li", { hasText: "Pin atlas-a" }).count()) === 0, await row.textContent());

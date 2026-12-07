@@ -1,7 +1,8 @@
 /**
- * The Regions tab is a list (folders and region rows) with an inspector beside it: a region's card and every
- * action on it (Edit, More…, Folder, Pin) only exist once the region is picked, and a folder's actions once the
- * folder is picked. These helpers pick them the way a person does: open the folders on the way, click the row.
+ * The Maps tab is a list (folders and map rows) with a detail pane beside it: a map's card and every action on it
+ * (Edit map, More…, Folder, Pin) only exist once the map is picked, and a folder's actions once the folder is picked.
+ * New map, Recently deleted… and the filters sit in the toolbar; ticking a row's box opens the selection bar.
+ * These helpers do it the way a person does: open the folders on the way, click the row.
  */
 
 /** Shows region `id`'s card in the inspector (no-op when it already shows). */
@@ -70,4 +71,31 @@ export async function openFolderMore(page, key) {
   const f = `dialog.editor .ed-folder[data-key="${key}"]`;
   if (await page.locator(`${f} .ed-folder-more`).isVisible()) return;
   await page.click(`${f} [data-act="folder-more"]`);
+}
+
+/** Starts a new map on slot `slug` the way a person does: New map, then the slot in its menu when there are several. */
+export async function newMap(page, slug) {
+  await page.click("#r-new");
+  const item = page.locator(`.rmenu [data-new-slot="${slug}"]`);
+  if (await item.count()) await item.click();
+}
+
+/** Opens Recently deleted… from the Maps tab's ⋮ menu. */
+export async function openRecentlyDeleted(page) {
+  await page.click('#r-more button[data-action="more"]');
+  await page.click('.rmenu [data-action="trash"]');
+}
+
+/** Ticks maps `ids` (the box at the start of each row), which opens the selection bar, then presses its `action` (bulk-combine, bulk-together, bulk-move…). */
+export async function selectionAct(page, ids, action) {
+  for (const id of ids) await tickRegion(page, id);
+  await page.click(`.bulk-bar [data-action="${action}"]`);
+}
+
+/** Sets a field of the Filter popup (`#r-creator`, `#r-notices`) or the Sort menu (`#r-sort`, in the popup on phones) to `value`, opening the popup when it has to. */
+export async function setFilter(page, field, value) {
+  if (!(await page.locator(field).isVisible())) await page.click("#r-filter");
+  if (typeof value === "boolean") await page.setChecked(field, value);
+  else await page.selectOption(field, value);
+  if (await page.locator("#r-filter-pop:popover-open").count()) await page.keyboard.press("Escape");
 }
