@@ -160,6 +160,17 @@ export function renderNewMap(slots: [slug: string, title: string][], why: string
   style(b);
   b.setAttribute("aria-haspopup", "menu");
   b.setAttribute("aria-label", "New map");
+  // On a phone New map hides while the folder sheet is open, and "New map here" clicks it unseen: the menu has nowhere
+  // to hang from, so it opens above the control that has the focus (that button) instead of in the top-left corner.
+  const pop = menu.querySelector<HTMLElement>(".rmenu")!;
+  pop.addEventListener("beforetoggle", (ev) => {
+    if ((ev as ToggleEvent).newState !== "open" || b.getClientRects().length) return;
+    const from = document.activeElement;
+    const r = from instanceof HTMLElement && from !== document.body && from.getClientRects().length ? from.getBoundingClientRect() : new DOMRect(window.innerWidth - 8, window.innerHeight / 2, 0, 0);
+    const need = slots.length * 40 + 16;
+    pop.style.top = `${Math.max(8, Math.round(r.top - 4 - need >= 8 ? r.top - 4 - need : Math.min(r.bottom + 4, window.innerHeight - need - 8)))}px`;
+    pop.style.left = `${Math.max(8, Math.round(Math.min(r.left, window.innerWidth - 198)))}px`;
+  });
   for (const [slug] of slots) menu.querySelector<HTMLElement>(`[data-action="new-on-${CSS.escape(slug)}"]`)?.setAttribute("data-new-slot", slug);
   wrap.replaceChildren(menu);
 }

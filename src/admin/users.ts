@@ -96,11 +96,14 @@ function row(u: AccessUser): HTMLElement {
   // The individual permissions sit behind "Permissions n/6": a popup of switches over the page (a bottom sheet on phones),
   // so the card never grows. Flipping one switch makes the role Custom.
   const permBtn = h("button", { type: "button", className: "ghost sw-dd", ariaHasPopup: "dialog", ariaExpanded: "false", dataset: { perms: u.login } }, h("span", { textContent: "Permissions" }), h("span", { className: "sw-count", textContent: `${isOwner ? PERMISSIONS.length : u.permissions.length}/${PERMISSIONS.length}`, title: "Permissions on" }), h("span", { className: "sw-chev", ariaHidden: "true" }));
+  // Under 600 px Permissions is hidden and opens from More…: the popup anchors to (and returns focus to) whichever one is showing.
+  let moreBtn: HTMLElement | null = null;
+  const opener = () => (moreBtn && getComputedStyle(permBtn).display === "none" ? moreBtn : permBtn);
   permBtn.addEventListener("click", () => {
     if (permPopup?.login === u.login) permPopup.close();
     else openPermissions(u, permBtn);
   });
-  if (reopen === u.login) queueMicrotask(() => openPermissions(u, permBtn, reopenPerm));
+  if (reopen === u.login) queueMicrotask(() => openPermissions(u, opener(), reopenPerm));
   const removable = editable(u) && !u.permissions.some((p) => !editable(u, p));
   const remove = () => {
     draft = draft.filter((x) => x !== u);
@@ -110,11 +113,12 @@ function row(u: AccessUser): HTMLElement {
   const more = moreMenu(
     `More actions for ${u.login}`,
     [
-      { text: "Permissions…", action: "permissions", onclick: () => openPermissions(u, permBtn) },
+      { text: "Permissions…", action: "permissions", onclick: () => openPermissions(u, opener()) },
       { text: "Remove", action: "remove", danger: true, onclick: remove, why: removable ? "" : removeWhy || "You can't take away permissions you don't hold yourself." },
     ],
     { data: { userMenu: u.login }, wrap: "rmore umore" },
   );
+  moreBtn = more.querySelector<HTMLElement>('[data-action="more"]');
   return h(
     "div",
     { className: `urow${isNew ? " new" : ""}`, dataset: { user: u.login } },
@@ -158,7 +162,8 @@ function render(): void {
   const rest = draft.filter((u) => u !== owner);
   // A header over the columns (name, role, what they may do); under 600 px the rows stack and it is hidden.
   const head = h("div", { className: "urow uhead", ariaHidden: "true" }, h("span", { textContent: "Name" }), h("span", { textContent: "Role" }), h("span", { textContent: "What they may do" }), h("span"));
-  $("#users").replaceChildren(head, ...[...(owner ? [owner] : []), ...rest].map(row));
+  const rows = [...(owner ? [owner] : []), ...rest].map(row);
+  $("#users").replaceChildren(...(rows.length ? [head] : []), ...rows);
   $("#users-count").textContent = String(draft.length);
   if (!owner) $("#users").prepend(h("p", { className: "muted small", textContent: "The repository owner isn't listed, but can always do everything." }));
   const d = dirty();
@@ -187,6 +192,17 @@ export async function loadUsers(): Promise<void> {
   void renderWaiting();
 }
 
+/** Errors from the Asked for access card show in that card, not in People's note. */
+const waitNote = (text: string) => {
+  let el = document.querySelector<HTMLElement>("#waiting-note");
+  if (!el) {
+    el = h("p", { id: "waiting-note", className: "error small", role: "alert" });
+    $("#waiting-list").before(el);
+  }
+  el.textContent = text;
+  el.hidden = !text;
+};
+
 async function renderWaiting(): Promise<void> {
   const box = $("#waiting-list");
   let list: Awaited<ReturnType<GitHub["waiting"]>>;
@@ -196,6 +212,7 @@ async function renderWaiting(): Promise<void> {
     box.replaceChildren(h("p", { className: "error small", textContent: (e as Error).message }));
     return;
   }
+  waitNote("");
   // Someone is waiting: that card goes above People (users.css).
   $("#tab-users").dataset.waiting = list.length ? "some" : "none";
   // One button per person: they join as Contributor (the first preset); the role can be changed in People afterwards.
@@ -205,7 +222,7 @@ async function renderWaiting(): Promise<void> {
   box.replaceChildren(
     ...(list.length
       ? list.map((w) => {
-          const dismiss = () => void deps.gh().dismissWaiting(w.id).then(renderWaiting, (e) => note((e as Error).message, "error small"));
+          const dismiss = () => void deps.gh().dismissWaiting(w.id).then(renderWaiting, (e) => waitNote((e as Error).message));
           return h(
             "div",
             { className: "urow", dataset: { waiting: w.login } },
@@ -224,7 +241,7 @@ async function renderWaiting(): Promise<void> {
               title: may ? "" : `You can't give ${preset.name} access.`,
               dataset: { action: "approve" },
               onclick: () => {
-                if (dirty()) return note("Save or undo your other changes first.", "error small");
+                if (dirty()) return waitNote("Save or undo your other changes first.");
                 const before = clone(draft);
                 draft.push(newUser(w, preset.permissions));
                 void save(`Give ${w.login} ${preset.name} access to the admin page`, () => deps.gh().dismissWaiting(w.id).catch(() => {})).then((ok) => {
@@ -309,13 +326,21 @@ function openAddDialog(opener: HTMLElement): void {
   go.setAttribute("form", "user-add");
   m.body.replaceWith(form);
   m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
-  m.dlg.addEventListener("close", () => opener.focus());
+  // A lookup still running when the dialog goes away is dropped; Enter while one runs does nothing.
+  let closed = false;
+  let busy = false;
+  m.dlg.addEventListener("close", () => {
+    closed = true;
+    opener.focus();
+  });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (busy || closed) return;
     const name = login.value.trim().replace(/^@/, "");
     if (!LOGIN.test(name)) return fail("That isn't a GitHub username.");
     if (draft.some((u) => u.login.toLowerCase() === name.toLowerCase())) return fail(`${name} is already on the list.`);
     const preset = PRESETS.find((p) => p.name === sel.value) ?? PRESETS[0];
+    busy = true;
     go.disabled = true;
     say(`Looking up ${name}…`, "muted small");
     void deps
@@ -323,15 +348,21 @@ function openAddDialog(opener: HTMLElement): void {
       .lookupUser(name)
       .then(
         (a) => {
+          if (closed) return;
           if (draft.some((u) => u.id === a.id)) return fail(`${a.login} is already on the list.`);
           draft.push(newUser(a, preset.permissions.filter(can)));
           render();
           m.close();
           note(`${a.login} added as ${preset.name}. Press Save changes to give them access.`, "warn small");
         },
-        (e) => fail((e as Error).message),
+        (e) => {
+          if (!closed) fail((e as Error).message);
+        },
       )
-      .finally(() => (go.disabled = false));
+      .finally(() => {
+        busy = false;
+        go.disabled = false;
+      });
   });
   login.focus();
 }

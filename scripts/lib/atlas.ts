@@ -87,6 +87,7 @@ h1{font-size:24px;line-height:1.2;font-weight:600;margin:0}
 .layout>*{min-width:0}
 nav.folders{display:none;background:var(--md-sys-color-surface-container-low);border:1px solid var(--md-sys-color-outline-variant);border-radius:12px;padding:8px}
 nav.folders.open{display:block;max-height:60vh;overflow:auto}
+@media (max-width:767.98px){nav.folders.open{position:fixed;left:16px;right:16px;top:var(--ftop,60px);z-index:4;max-height:calc(100vh - var(--ftop,60px) - 16px);max-height:calc(100dvh - var(--ftop,60px) - 16px);overscroll-behavior:contain;box-shadow:0 4px 16px color-mix(in srgb,var(--md-sys-color-on-surface) 25%,transparent)}}
 .fhead{display:flex;align-items:center;justify-content:space-between;padding:0 4px 4px 8px}
 .cap{font-size:12px;font-weight:600;color:var(--md-sys-color-on-surface-variant)}
 .tree,.tree ul{list-style:none;margin:0;padding:0}
@@ -122,7 +123,8 @@ code{font:12px ui-monospace,monospace;color:var(--md-sys-color-on-surface-varian
 .empty{background:var(--md-sys-color-surface-container-low);border:1px solid var(--md-sys-color-outline-variant);border-radius:12px;padding:16px;max-width:36rem}
 @media (min-width:768px){
 .bar{display:none}
-.layout{grid-template-columns:240px minmax(0,1fr);gap:24px;padding:24px 16px}
+.layout{gap:24px;padding:24px 16px}
+.layout.has-nav{grid-template-columns:240px minmax(0,1fr)}
 nav.folders{display:block;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
 h2{scroll-margin-top:16px}
 }
@@ -132,7 +134,7 @@ h2{scroll-margin-top:16px}
 export const ATLAS_JS = `(()=>{
 const ROOT="../../../";
 ${COPY_JS(SITE_TOKEN)}
-const links=[...document.querySelectorAll("a[data-f]")],secs=[...document.querySelectorAll("section[data-trail]")],cur=document.getElementById("cur"),st=document.getElementById("status"),menu=document.getElementById("fmenu"),nav=document.getElementById("folders");
+const links=[...document.querySelectorAll("a[data-f]")],secs=[...document.querySelectorAll("section[data-trail]")],cur=document.getElementById("cur"),st=document.getElementById("status"),menu=document.getElementById("fmenu"),bar=document.querySelector(".bar"),nav=document.getElementById("folders");
 const label=a=>a.querySelector(".t").textContent;
 const fold=(li,on)=>{const b=li.querySelector(":scope>.frow>.arrow");if(!b)return;b.setAttribute("aria-expanded",on);li.querySelector(":scope>ul").hidden=!on};
 const fromHash=()=>{let h="";try{h=decodeURIComponent(location.hash)}catch{}const m=/^#f\\/(.+)$/.exec(h);return m&&links.some(a=>a.dataset.f===m[1])?m[1]:""};
@@ -148,11 +150,12 @@ for(const b of document.querySelectorAll(".arrow"))b.addEventListener("click",()
 const all=document.querySelector("[data-fold]");
 if(all)all.addEventListener("click",()=>{const open=all.dataset.fold==="open";for(const li of document.querySelectorAll(".tree li"))fold(li,!open);all.dataset.fold=open?"closed":"open";all.textContent=open?"Expand all":"Collapse all"});
 const closeMenu=()=>{nav.classList.remove("open");menu.setAttribute("aria-expanded","false")};
-if(menu){menu.addEventListener("click",()=>{const o=nav.classList.toggle("open");menu.setAttribute("aria-expanded",o)});
+const place=()=>nav.style.setProperty("--ftop",Math.max(0,bar.getBoundingClientRect().bottom)+4+"px");
+if(menu){menu.addEventListener("click",()=>{const o=nav.classList.toggle("open");menu.setAttribute("aria-expanded",o);if(o)place()});
+addEventListener("scroll",()=>{if(nav.classList.contains("open"))place()},{passive:true});addEventListener("resize",()=>{if(nav.classList.contains("open"))place()});
 addEventListener("keydown",e=>{if(e.key==="Escape"&&nav.classList.contains("open")){closeMenu();menu.focus()}});
 for(const a of links)a.addEventListener("click",()=>{if(location.hash===a.getAttribute("href"))closeMenu()})}
 sync(false)}
-const root=new URL(ROOT,location.href).href;
 const open=[];
 const unload=t=>{const i=open.indexOf(t);if(i>=0)open.splice(i,1);const v=t.querySelector(".view");v.classList.remove("live");v.replaceChildren(t._svg);t.querySelector("[data-live]").hidden=false;t.querySelector("[data-unload]").hidden=true};
 for(const t of document.querySelectorAll(".tile")){
@@ -227,7 +230,7 @@ export function generateAtlasPages(content: Content, cats?: CategoriesFile): Gen
 <body><header class="top"><div><div class="intro"><h1>${escapeHtml(title)} atlas</h1>
 <p class="muted">Every map on this slot, by folder. Load a live view, or copy a map's embed code for your notes.</p></div>
 <div class="links"><a class="btn ghost" href="../../">Open the embed</a><a class="btn ghost" href="../../../">All embeds</a></div></div></header>
-${hasList ? `<div class="bar"><button type="button" class="btn ghost" id="fmenu" aria-expanded="false" aria-controls="folders"><span>Folders: <span class="cur">All maps</span></span><span aria-hidden="true">▾</span></button></div>\n` : ""}<div class="layout">
+${hasList ? `<div class="bar"><button type="button" class="btn ghost" id="fmenu" aria-expanded="false" aria-controls="folders"><span>Folders: <span class="cur">All maps</span></span><span aria-hidden="true">▾</span></button></div>\n` : ""}<div class="layout${hasList ? " has-nav" : ""}">
 ${list}
 <main><h2 id="cur" tabindex="-1"><span>All maps</span><span class="n">${total} ${total === 1 ? "map" : "maps"}</span></h2>
 ${sections || `<p class="empty">No maps on this slot yet.</p>`}</main></div>

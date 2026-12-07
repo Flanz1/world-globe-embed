@@ -56,12 +56,13 @@ export function topBar(o: TopBarOptions): TopBar {
     const r = o.rename;
     const input = h("input", { type: "text", className: "ed-name-in", value: r.get(), maxLength: r.max, autocomplete: "off", ariaLabel: "Map name", name: "top-name" });
     const btn = title.querySelector<HTMLButtonElement>(".ed-name");
-    const done = (keep: boolean): void => {
+    const done = (keep: boolean, refocus = true): void => {
       if (!renaming) return;
       renaming = false;
       if (keep && input.value !== r.get()) r.set(input.value);
-      input.replaceWith(btn ?? "");
-      btn?.focus();
+      // r.set re-renders the title (setTitle), so the old button may be gone: focus the name as it is now.
+      if (input.isConnected) input.replaceWith(btn ?? "");
+      if (refocus) title.querySelector<HTMLButtonElement>(".ed-name")?.focus();
     };
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -74,7 +75,8 @@ export function topBar(o: TopBarOptions): TopBar {
         done(false);
       }
     });
-    input.addEventListener("blur", () => done(true));
+    // Clicking or tabbing away keeps the name but leaves the focus where the person put it.
+    input.addEventListener("blur", () => done(true, false));
     btn?.replaceWith(input);
     input.focus();
     input.select();
@@ -117,6 +119,7 @@ export function topBar(o: TopBarOptions): TopBar {
 
   /* ⋮: the less used actions. Preview is in it too, shown only on phones (the bar has its own button). */
   const whys = new Map(o.menu.map((m) => [m.action, m.why]));
+  const hints = new Map<string, string>([["preview", "The map's embed as readers will see it, with your unsaved changes"], ...o.menu.map((m): [string, string] => [m.action, m.hint ?? ""])]);
   const items: MoreItem[] = [{ text: "Preview", action: "preview", onclick: () => o.preview(), hint: "The map's embed as readers will see it, with your unsaved changes" }, ...o.menu.map((m): MoreItem => ({ text: m.text, action: m.action, onclick: m.onclick, hint: m.hint, danger: m.danger }))];
   const more = moreMenu("More editor actions", items, { data: { menu: "editor" }, wrap: "rmore ed-more" });
   const moreBtn = more.querySelector<HTMLButtonElement>('button[data-action="more"]')!;
@@ -131,7 +134,7 @@ export function topBar(o: TopBarOptions): TopBar {
     for (const b of menu.querySelectorAll<HTMLButtonElement>("button[data-action]")) {
       const why = whys.get(b.dataset.action!)?.() ?? "";
       b.disabled = !!why;
-      if (why) b.title = why;
+      b.title = why || hints.get(b.dataset.action!) || "";
     }
   });
 
