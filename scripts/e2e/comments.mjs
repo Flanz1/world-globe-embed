@@ -148,6 +148,8 @@ await step(G, "it works as a phone bottom sheet and on a tablet", async () => {
     await o.page.waitForLoadState("networkidle");
     await o.page.click(`${card(REGION)} [data-action="edit"]`);
     await o.page.waitForSelector("dialog.editor", { timeout: 15000 });
+    // On phones and tablets the tools are in groups: Comments is in Place.
+    await o.page.click('dialog.editor .ed-gtab[data-group="place"]');
     await o.page.click('dialog.editor [data-act="comment-tool"]');
     const cv = await o.page.locator("dialog.editor canvas.ed-canvas").boundingBox();
     await o.page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.4);

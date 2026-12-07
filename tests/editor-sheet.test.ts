@@ -4,7 +4,7 @@ import { nearestSnap, snapHeights, startTab } from "../src/admin/editor/sheet-ma
 describe("editor bottom sheet heights", () => {
   it("peek < half < full on a phone", () => {
     const s = snapHeights(640);
-    expect(s).toEqual({ peek: 136, half: 320, full: 576 });
+    expect(s).toEqual({ peek: 180, half: 320, full: 576 });
   });
   it("peek shrinks on a short landscape screen and the order holds", () => {
     const s = snapHeights(200);

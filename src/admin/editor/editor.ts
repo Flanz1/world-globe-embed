@@ -82,6 +82,8 @@ import { NO_FILE, enterEditor, focusMapRow, type EditorAddress } from "../editor
 import { routeHash } from "../router.ts";
 import { topBar } from "./topbar.ts";
 import { TOOL_HINTS, hintBar, type Hint } from "./hint.ts";
+import { createPalette } from "./palette.ts";
+import { activeTool, type ToolFacts } from "./tool-groups.ts";
 import { shield, viewSwitches, zoomControls } from "./map-controls.ts";
 import { regionPath, serialize, stamp } from "../regions.ts";
 import { account, currentUser } from "../session.ts";
@@ -550,6 +552,8 @@ export function openEditor(o: EditorOptions): void {
   let g = mainCtx;
   /** The hint bar at the bottom centre of the map (hint.ts): the tool, the next step and its keys. */
   const hint = hintBar();
+  /** What the palette needs to dim tools, updated in updateStatus. */
+  const toolFacts: ToolFacts = { parts: 0, selected: false, picked: 0, saved: true };
   /** The Saved / Unsaved changes check waits for edits to pause (chipSoon). */
   let chipTimer = 0;
   const msg = h("p", { className: "ed-msg", role: "status", ariaLive: "polite" });
@@ -1253,18 +1257,6 @@ export function openEditor(o: EditorOptions): void {
     draw();
     sendPinsPreview();
   });
-  /** A tool on the left rail: icon over a short name (the full name stays the accessible name and the tooltip). */
-  const onRail = <T extends HTMLButtonElement>(b: T, name: IconName, short?: string): T => {
-    if (!b.dataset.icon) iconify(b, name, !short);
-    b.classList.remove("ghost", "icon-only");
-    b.classList.add("ed-rb");
-    if (short) {
-      let lbl = b.querySelector(".ed-lbl");
-      if (!lbl) b.append((lbl = h("span", { className: "ed-lbl" })));
-      lbl.textContent = short;
-    }
-    return b;
-  };
   /** A view switch on the map: outlined, tonal while on. Not .ghost: Back is the top bar's first .ghost button. */
   const onHead = <T extends HTMLButtonElement>(b: T, plain = false): T => {
     b.classList.remove("ghost");
@@ -1272,36 +1264,36 @@ export function openEditor(o: EditorOptions): void {
     if (plain) b.classList.add("plain");
     return b;
   };
-  const sep = () => h("span", { className: "sep", ariaHidden: "true" });
-  /** The left tool rail: draw, edit, clean up, then the pin and comment tools. On phones and tablets it runs across. */
-  const rail = h(
-    "div",
-    { className: "ed-rail", role: "toolbar", ariaLabel: "Tools" },
-    onRail(iconify(toolBtn("select", "Select", "V", ": click a part to select it, drag inside it to move it, Ctrl+drag to move the whole map, Alt+click for the next part where parts overlap"), "select", true), "select"),
-    onRail(iconify(toolBtn("polygon", "Polygon", "P", ": click points to draw a part; double-click or click the first point to close it"), "polygon", true), "polygon"),
-    onRail(iconify(toolBtn("freehand", "Freehand", "F", ": drag to draw a part freehand"), "freehand", true), "freehand"),
-    onRail(iconify(toolBtn("fill", "Fill", "B", ": click inside an area (an island, a province between borders) to trace it out to the coast and to the borders of other parts and maps"), "fill", true), "fill"),
-    sep(),
-    onRail(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => ((newPartStyle = OWN_COLOUR), (newPartOccupied = false), startDraw("part")), "add-part"), "add-part", "Part"),
-    onRail(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => startDraw("cut"), "cut-hole"), "cut", "Cut"),
-    onRail(btn("Split", "Draw a line right across a part to split it into separate parts", () => startDraw("split"), "split"), "split", "Split"),
-    onRail(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => openCombine(), "combine"), "combine", "Combine"),
-    onRail(btn("Extend", "Draw a shape that touches the selected part to add it to that part (E)", () => startExtend(), "extend"), "extend", "Extend"),
-    onRail(btn(
-      "Province border",
-      "Draw a province border inside the map: a dashed line in the embed, shown only inside the parts. It doesn't change the parts. Click a border to select it; Delete removes it.",
-      () => startDraw("border"),
-      "province-border",
-    ), "province-border", "Border"),
-    sep(),
-    onRail(simplifyBtn, "simplify", "Simplify"),
-    onRail(smoothBtn, "smooth", "Smooth"),
-    sep(),
-    onRail(iconify(pinTool.button, "pin", true), "pin"),
-    onRail(iconify(routeTool.button, "route", true), "route"),
-    onRail(withIcon(commentTool.button, "comment"), "comment"),
-  );
-  rail.setAttribute("aria-orientation", "vertical");
+  /** The tool palette (palette.ts): Select, then Draw, Reshape, Tidy and Place; on phones group tabs. A tool that needs something first is dimmed and says why. */
+  const palette = createPalette({
+    tools: {
+      select: iconify(toolBtn("select", "Select", "V", ": click a part to select it, drag inside it to move it, Ctrl+drag to move the whole map, Alt+click for the next part where parts overlap"), "select", true),
+      polygon: iconify(toolBtn("polygon", "Polygon", "P", ": click points to draw a part; double-click or click the first point to close it"), "polygon", true),
+      freehand: iconify(toolBtn("freehand", "Freehand", "F", ": drag to draw a part freehand"), "freehand", true),
+      fill: iconify(toolBtn("fill", "Fill", "B", ": click inside an area (an island, a province between borders) to trace it out to the coast and to the borders of other parts and maps"), "fill", true),
+      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => ((newPartStyle = OWN_COLOUR), (newPartOccupied = false), startDraw("part")), "add-part"), "add-part", false),
+      cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => startDraw("cut"), "cut-hole"), "cut", false),
+      split: iconify(btn("Split", "Draw a line right across a part to split it into separate parts", () => startDraw("split"), "split"), "split", false),
+      combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => openCombine(), "combine"), "combine", false),
+      extend: iconify(btn("Extend", "Draw a shape that touches the selected part to add it to that part (E)", () => startExtend(), "extend"), "extend", false),
+      border: iconify(
+        btn(
+          "Province border",
+          "Draw a province border inside the map: a dashed line in the embed, shown only inside the parts. It doesn't change the parts. Click a border to select it; Delete removes it.",
+          () => startDraw("border"),
+          "province-border",
+        ),
+        "province-border",
+        false,
+      ),
+      simplify: simplifyBtn,
+      smooth: smoothBtn,
+      pin: iconify(pinTool.button, "pin", true),
+      route: iconify(routeTool.button, "route", true),
+      comment: withIcon(commentTool.button, "comment"),
+    },
+    refuse: (name, why) => hint.note(name, why),
+  });
   /** The view switches at the map's top right: Snap, Coast, Grid, Other maps (one View button on phones). */
   const viewSw = viewSwitches([onHead(snapBtn), onHead(coastBtn), onHead(gridBtn), onHead(overlays.button)]);
   /** Bottom right of the map: the zoom controls, and Undo and Redo on phones (the top bar moves them here). */
@@ -1359,13 +1351,13 @@ export function openEditor(o: EditorOptions): void {
     hint.el,
     mapBR,
   );
-  const dlg = h("dialog", { className: "editor", ariaLabel: "Map editor" }, top.el, h("div", { className: "ed-body" }, rail, canvasWrap, side.el));
-  // Phones and tablets: the tools run across the top of the bottom sheet, above its tabs; wide screens: the rail on the left.
+  const dlg = h("dialog", { className: "editor", ariaLabel: "Map editor" }, top.el, h("div", { className: "ed-body" }, palette.el, canvasWrap, side.el));
+  // Phones and tablets: the group tabs and the tools of one group sit at the top of the bottom sheet, above its tabs; wide screens: the palette on the left.
   const sheetQuery = matchMedia(SHEET_QUERY);
   const placeRail = (): void => {
-    if (sheetQuery.matches) side.el.querySelector(".ed-handle")!.after(rail);
-    else canvasWrap.before(rail);
-    rail.setAttribute("aria-orientation", sheetQuery.matches ? "horizontal" : "vertical");
+    if (sheetQuery.matches) side.el.querySelector(".ed-handle")!.after(palette.el);
+    else canvasWrap.before(palette.el);
+    palette.setPhone(sheetQuery.matches);
   };
   placeRail();
   sheetQuery.addEventListener("change", placeRail);
@@ -2396,9 +2388,12 @@ export function openEditor(o: EditorOptions): void {
     redoBtn.disabled = !hist.canRedo;
     histTitles();
     for (const b of dlg.querySelectorAll<HTMLButtonElement>("button.tool")) b.setAttribute("aria-pressed", String(b.dataset.tool === tool && !pinTool.active() && !routeTool.active() && !commentTool.active()));
-    // When the rail runs across (phones, tablets) and scrolls, keep the active tool in view.
-    const railEl = canvas.closest("dialog")?.querySelector<HTMLElement>(".ed-rail");
-    if (railEl && railEl.scrollWidth > railEl.clientWidth) railEl.querySelector<HTMLElement>('button[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // Dim the tools that need something first, and bring the current tool's group forward on phones (palette.ts).
+    toolFacts.parts = parts_;
+    toolFacts.selected = selPart >= 0;
+    toolFacts.picked = pickedVersion === hist.version ? picked.length : 0;
+    toolFacts.saved = !!live || !isNew;
+    palette.sync(toolFacts, activeTool({ pin: pinTool.active(), route: routeTool.active(), comment: commentTool.active(), tool, target }));
     gridBtn.setAttribute("aria-pressed", String(gridOn));
     snapBtn.setAttribute("aria-pressed", String(snapOn));
     optBar.hidden = tool !== "freehand" || lineTarget();
@@ -4644,12 +4639,12 @@ export function openEditor(o: EditorOptions): void {
     }
     if ((e.key === "i" || e.key === "I") && !mod && !e.altKey) {
       e.preventDefault();
-      void pinTool.toggle();
+      palette.run("pin", () => void pinTool.toggle());
       return;
     }
     if ((e.key === "r" || e.key === "R") && !mod && !e.altKey) {
       e.preventDefault();
-      void routeTool.toggle();
+      palette.run("route", () => void routeTool.toggle());
       return;
     }
     if (mod && e.key.toLowerCase() === "z") {
@@ -4717,8 +4712,8 @@ export function openEditor(o: EditorOptions): void {
     else if (k === "k" && tool === "freehand" && !lineTarget()) toggleKeepOpen();
     else if (k === "l" && selPart >= 0) togglePartLock(selPart);
     else if ((e.key === "]" || e.key === "[") && selPart >= 0 && !drawing) moveLayer(selPart, e.key === "]" ? 1 : -1);
-    else if (k === "c" && !drawing) openCombine();
-    else if (k === "e" && !drawing) startExtend();
+    else if (k === "c" && !drawing) palette.run("combine", () => openCombine());
+    else if (k === "e" && !drawing) palette.run("extend", () => startExtend());
     else if (k === "o") toggleCoast();
     else if (e.key === "+" || e.key === "=") zoomAt(ZOOM_STEP, size().vw / 2, size().h / 2);
     else if (e.key === "-") zoomAt(1 / ZOOM_STEP, size().vw / 2, size().h / 2);
@@ -4773,8 +4768,10 @@ export function openEditor(o: EditorOptions): void {
             { className: "sc-icons" },
             ...named.flatMap((b) => {
               const name = b.getAttribute("aria-label") ?? (b.textContent ?? "").trim();
-              const key = /\(([^)]{1,14})\)/.exec(b.title)?.[1];
-              return [h("dt", {}, b.querySelector("svg")!.cloneNode(true), name, key ? h("kbd", { textContent: key }) : null), h("dd", { textContent: b.title.replace(/^[^(:]*(\([^)]*\))?:?\s*/, "").replace(/\s*\([^)]{1,14}\)\s*$/, "").replace(/^./, (c) => c.toUpperCase()) })];
+              // A dimmed tool's tooltip is its reason: the help says what the tool does (its own words, kept in data-tip).
+              const tip = b.dataset.tip ?? b.title;
+              const key = /\(([^)]{1,14})\)/.exec(tip)?.[1];
+              return [h("dt", {}, b.querySelector("svg")!.cloneNode(true), name, key ? h("kbd", { textContent: key }) : null), h("dd", { textContent: tip.replace(/^[^(:]*(\([^)]*\))?:?\s*/, "").replace(/\s*\([^)]{1,14}\)\s*$/, "").replace(/^./, (c) => c.toUpperCase()) })];
             }),
           ),
         ),
@@ -5320,6 +5317,8 @@ export function openEditor(o: EditorOptions): void {
     window.removeEventListener("pagehide", draftFlush);
     document.removeEventListener("visibilitychange", onHide);
     sheetQuery.removeEventListener("change", placeRail);
+    palette.dispose();
+    hint.dispose();
     side.dispose();
     top.dispose();
     viewSw.dispose();

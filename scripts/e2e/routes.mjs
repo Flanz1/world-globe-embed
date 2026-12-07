@@ -519,11 +519,12 @@ await step(A, "a never-saved map asks to be saved before a route goes on it", as
   await newMap(page, SLOT.slug);
   await page.waitForSelector("dialog.editor[open]", { timeout: 10000 });
   await page.waitForTimeout(400);
-  await tool(page).click();
-  const cv = await canvasBox(page);
-  await page.mouse.click(cv.x + cv.width * 0.3, cv.y + cv.height * 0.4);
+  // The Route tool is dimmed on a map that was never saved; choosing it says why in the hint bar (palette.ts).
+  check(A, "the Route tool is dimmed on a never-saved map", (await tool(page).getAttribute("aria-disabled")) === "true");
+  await tool(page).click({ force: true });
   await page.waitForTimeout(200);
-  check(A, "drawing a route on a never-saved map says to save the map first", /Save the map first/.test((await page.textContent("dialog.editor .ed-msg")) ?? "") && !(await pop(page).isVisible()), await page.textContent("dialog.editor .ed-msg"));
+  const why = (await page.textContent("dialog.editor .ed-hint-words")) ?? "";
+  check(A, "choosing a route on a never-saved map says to save the map first", /Save the map first/.test(why) && (await tool(page).getAttribute("aria-pressed")) === "false" && !(await pop(page).isVisible()), why);
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | "));
   await ctx.close();
 });
