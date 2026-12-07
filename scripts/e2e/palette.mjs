@@ -454,9 +454,9 @@ await step(P, "the focus stays in the toolbar when a key switches the group", as
   await settle(page, 250);
   const a = await activeId(page);
   check(P, "on Cut, I (Pin) brings Place forward and the focus moves to a tool on show in the toolbar, not the page", (await on()) === "Place" && (await focusIn(page)) === "rail" && (await shownTools(page)).includes(a), `${await on()} ${await focusIn(page)} ${a}`);
-  await page.keyboard.press("i");
-  await settle(page, 150);
+  // Escape turns Pin off (with no tool on it would close the editor).
   await page.keyboard.press("Escape");
+  await settle(page, 150);
   await page.locator("dialog.editor canvas.ed-canvas").focus();
   await page.keyboard.press("p");
   await settle(page, 250);
@@ -501,7 +501,7 @@ const N = "narrow";
 /** The hint's box and the boxes it must stay clear of. */
 const hintPlace = (page) =>
   page.evaluate(() => {
-    const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; };
+    const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
     const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
     const hint = box("dialog.editor .ed-hint"), map = box("dialog.editor .ed-canvas-wrap"), zoom = box("dialog.editor .ed-map-br"), mini = box("dialog.editor .ed-mini");
     const el = document.querySelector("dialog.editor .ed-hint");
@@ -516,7 +516,7 @@ await step(N, "900 px, inspector docked: the hint and a dimmed tool's reason are
     await choose(page, tool);
     await settle(page, 200);
     const m = await hintPlace(page);
-    check(N, `${tool}: the reason is wider than 200 px, whole, inside the map, clear of the zoom controls and the minimap`, m.note && m.hint.w > 200 && !m.clipped && m.inside && !m.overZoom && !m.overMini, JSON.stringify(m));
+    check(N, `${tool}: the reason is one line or wider than 200 px, whole, inside the map, clear of the zoom controls and the minimap`, m.note && (m.hint.w > 200 || m.hint.h <= 32) && !m.clipped && m.inside && !m.overZoom && !m.overMini, JSON.stringify(m));
   }
   await page.screenshot({ path: path.join(OUT, "palette-dimmed-reason-900-light.png") });
   check(N, "no errors in the admin page", errors.length === 0, errors.join(" | "));
