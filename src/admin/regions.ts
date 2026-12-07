@@ -1055,8 +1055,10 @@ export function renderRegions(): void {
   // The tree is built in both views (the folder pane reads what it found); only one is shown.
   const keepFocus = holdFocus([$("#r-tree"), $("#r-grid")]);
   $("#r-tree").replaceChildren(...out);
-  $("#r-tree").hidden = grid || !entries.length;
-  $("#r-grid").hidden = !grid || !entries.length;
+  // Folders show even before the first map exists (a folder just added with + Folder).
+  const bare = !entries.length && !cats.length;
+  $("#r-tree").hidden = grid || bare;
+  $("#r-grid").hidden = !grid || bare;
   $("#r-grid").replaceChildren(...(grid && shown.length ? gridGroups(shown) : grid ? out : []));
   keepFocus();
   $("#r-tree").classList.toggle("selecting", sel.on);
@@ -1079,7 +1081,6 @@ export function renderRegions(): void {
   renderInspector();
   markPicked();
   bar?.update();
-  document.body.classList.toggle("r-selecting", sel.on);
 }
 
 /** Search, filters and sort as they were when the page opened. */
@@ -1973,7 +1974,11 @@ export function initRegions(d: RegionsDeps): void {
   );
   document.body.append(bar.el);
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && sel.on && !document.querySelector("dialog[open], [popover]:popover-open") && !ev.defaultPrevented) clearSelection();
+    if (ev.key === "Escape" && sel.on && !document.querySelector("dialog[open], [popover]:popover-open") && !ev.defaultPrevented) {
+      clearSelection();
+      // This Esc was the selection's: the next one closes the details (the listener below skips a handled key).
+      ev.preventDefault();
+    }
   });
   const editById = (id: string) => {
     const e = entries.find((x) => x.id === id);

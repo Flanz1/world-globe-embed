@@ -12,5 +12,3 @@
 .how > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 14px; font-weight: 500; color: var(--md-sys-color-on-surface-variant); }
 .how > p { margin: 4px 0 0; }
 @media (max-width: 599px) { .entry-card { padding: 20px 16px; margin-top: 16px; } }
-/* Signed out there is no rail, so the page would land in the rail's auto-width column: span the whole shell. */
-main:has(> .entry-card:not([hidden])) { grid-column: 1 / -1; }

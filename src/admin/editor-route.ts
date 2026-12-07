@@ -35,6 +35,8 @@ interface Open {
   back: () => unknown;
 }
 let open: Open | null = null;
+/** The editor's Back question is open (browser Back pressed again meanwhile must not stack another). */
+let asking = false;
 /** Left by `handOver` for the editor that opens next. */
 let carried: { hash: string; origin: string | null } | null = null;
 
@@ -116,10 +118,22 @@ export function initEditorRoute(openById: (id: string) => boolean, ready: () => 
       st.wanted = location.hash;
       st.origin = location.hash;
       navigate(st.hash);
-      // Kept editing: Back was cancelled, so the editor's own Back later goes to the list as usual.
-      void Promise.resolve(st.back()).then(() => {
+      // One question at a time: a second Back while it is open only puts the address back.
+      if (asking) return;
+      asking = true;
+      const answered = (): void => {
+        asking = false;
+        // Kept editing: Back was cancelled, so the editor's own Back later goes to the list as usual.
         if (open === st) st.wanted = null;
-      });
+      };
+      let asked: unknown;
+      try {
+        asked = st.back();
+      } catch (e) {
+        answered();
+        throw e;
+      }
+      void Promise.resolve(asked).then(answered, answered);
       return;
     }
     if (isEdit(r)) want(r.parts[0]);
@@ -149,4 +163,6 @@ function attempt(): void {
   pending = null;
   // No file to reopen (a new map, maps together), or the map is gone: the list. A draft stays for the next open.
   if (part.startsWith("_") || !openByIdRef(part)) navigate("#regions", { replace: true });
+  // The map exists but may not be edited by this person: no editor opened, so the address leaves /edit for the map in the list.
+  else if (!open && isEdit(currentRoute()) && currentRoute().parts[0] === part) navigate(routeHash("regions", part), { replace: true });
 }

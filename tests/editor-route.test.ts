@@ -76,7 +76,8 @@ describe("the editor's address", async () => {
   });
 
   it("opened on its own address (a reload): closing replaces it with the list's", () => {
-    go("#regions/kingdom/edit");
+    // The page loaded on this address and the editor opened for it (no hashchange for the router to answer).
+    (g.history as { pushState: (s: unknown, t: string, u: string) => void }).pushState(null, "", "#regions/kingdom/edit");
     const n = entries.length;
     const a = enterEditor("kingdom", () => {});
     expect(entries.length).toBe(n);
@@ -114,6 +115,29 @@ describe("the editor's address", async () => {
     expect(location.hash).toBe("#regions/kingdom");
   });
 
+  it("a second browser Back while the editor is still asking does not ask again", async () => {
+    go("#regions/kingdom");
+    let settle: () => void = () => {};
+    const back = vi.fn(() => new Promise<void>((r) => (settle = r)));
+    const a = enterEditor("kingdom", back);
+    go("#health");
+    go("#maps");
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(location.hash).toBe("#regions/kingdom/edit");
+    settle();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    // Answered (kept editing): the next Back asks again.
+    go("#health");
+    await Promise.resolve();
+    expect(back).toHaveBeenCalledTimes(2);
+    settle();
+    await Promise.resolve();
+    await Promise.resolve();
+    a.closed("#regions/kingdom");
+  });
+
   it("reopening on other maps keeps the address, and Back still returns where the first one came from", async () => {
     go("#regions");
     const n = entries.length;
@@ -147,6 +171,16 @@ describe("the editor's address", async () => {
     a.rename("aerthos");
     expect(location.hash).toBe("#regions/aerthos/edit");
     a.closed("#regions/aerthos");
+  });
+
+  it("a map the person may not edit (no editor opened) leaves /edit for the map in the list", async () => {
+    vi.useFakeTimers();
+    go("#regions");
+    go("#regions/locked/edit");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(opened.at(-1)).toBe("locked");
+    expect(location.hash).toBe("#regions/locked");
+    vi.useRealTimers();
   });
 
   it("a placeholder or a map that is gone lands on the list", async () => {

@@ -1,7 +1,7 @@
 /* ── Users tab: People as a table (name, role, what they may do, action), Asked for access above it while someone waits ── */
 .users { display: grid; gap: 8px; margin: 8px 0 12px; }
-/* Someone is waiting: that card goes first. Nobody: it stays below People with its quiet line. */
-#tab-users[data-waiting="some"] > #waiting-card { order: -1; }
+/* In the markup Asked for access comes first (tab and reading order). Nobody waiting: its quiet card drops below People. */
+#tab-users[data-waiting="none"] > #waiting-card { order: 1; }
 .urow { display: grid; grid-template-columns: minmax(0, 1.2fr) 140px minmax(0, 1.8fr) 88px; gap: 8px 16px; align-items: center; background: var(--md-sys-color-surface-container-high); border: 1px solid transparent; border-radius: 12px; padding: 8px 12px; }
 .urow.new { border-color: var(--app-warn); }
 /* The column heads: plain text over the rows, no box. */

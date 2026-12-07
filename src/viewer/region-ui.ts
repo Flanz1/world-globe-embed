@@ -198,7 +198,7 @@ export function mergeRows(rows: readonly LegendEntry[]): LegendEntry[] {
  */
 export const LEGEND_CSS = `
 .rkey{--ch:36px}.rkey-body{display:contents}.rkey-body[hidden]{display:none}@media (pointer:coarse){.rkey{--ch:44px}}
-@media ${COMPACT_QUERY}{.rkey{overflow:visible;max-height:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-size:14px}.rkey-head{display:flex;align-items:center;gap:6px;width:auto;max-width:100%;min-height:var(--ch);padding:0 12px;border-radius:calc(var(--ch) / 2);background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);font-size:14px}.rkey-t{min-width:0;overflow:hidden;text-overflow:ellipsis}.rkey-head::before{content:"▾";content:"▾" / "";order:2;flex:none;opacity:.7}.rkey-head[aria-expanded=false]::before{content:"▸";content:"▸" / ""}.rkey-head[aria-expanded]::after{content:"· " attr(data-n);order:1;flex:none;margin-left:0;opacity:1}.rkey-body{display:block;position:absolute;left:0;top:calc(100% + 6px);z-index:1;box-sizing:border-box;width:max-content;min-width:min(200px,calc(100vw - 80px));max-width:calc(100vw - 16px - max(60px,var(--wge-ins,0px)));max-height:calc(70vh - var(--ch) - 14px);max-height:calc(70dvh - var(--ch) - 14px);overflow:auto;overscroll-behavior:contain;padding-top:6px;border-radius:10px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);box-shadow:0 0 0 1px var(--wge-line)}.rkey-body:focus-visible{outline:2px solid var(--wge-accent);outline-offset:-2px}}
+@media ${COMPACT_QUERY}{.rkey{flex:none;overflow:visible;max-height:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-size:14px}.rkey-head{display:flex;align-items:center;gap:6px;width:auto;max-width:100%;min-height:var(--ch);padding:0 12px;border-radius:calc(var(--ch) / 2);background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);font-size:14px}.rkey-t{min-width:0;overflow:hidden;text-overflow:ellipsis}.rkey-head::before{content:"▾";content:"▾" / "";order:2;flex:none;opacity:.7}.rkey-head[aria-expanded=false]::before{content:"▸";content:"▸" / ""}.rkey-head[aria-expanded]::after{content:"· " attr(data-n);order:1;flex:none;margin-left:0;opacity:1}.rkey-body{display:block;position:absolute;left:0;top:calc(100% + 6px);z-index:1;box-sizing:border-box;width:max-content;min-width:min(200px,calc(100vw - 80px));max-width:calc(100vw - 16px - max(60px,var(--wge-ins,0px)));max-height:calc(70vh - var(--ch) - 14px);max-height:calc(70dvh - var(--ch) - 14px);overflow:auto;overscroll-behavior:contain;padding-top:6px;border-radius:10px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);box-shadow:0 0 0 1px var(--wge-line)}.rkey-body:focus-visible{outline:2px solid var(--wge-accent);outline-offset:-2px}}
 `.replace(/\n/g, "");
 
 let legendStyled = false;
@@ -245,7 +245,6 @@ export function makeLegend(stage: HTMLElement): {
   body.setAttribute("aria-labelledby", head.id);
   body.tabIndex = -1;
   const list = document.createElement("ul");
-  list.id = "rkey-list";
   body.id = "rkey-body";
   head.setAttribute("aria-controls", body.id);
   const layerBox = document.createElement("div");

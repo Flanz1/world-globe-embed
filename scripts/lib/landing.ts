@@ -23,7 +23,6 @@ h1{font-size:28px;line-height:1.2;font-weight:600;margin:0 0 6px}
 .view iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .card h2{font-size:16px;line-height:1.3;font-weight:600;margin:0;overflow-wrap:anywhere}
 .card p{margin:2px 0 0;font-size:13px}
-.card .text{padding:0 4px 4px}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
 .empty{background:var(--md-sys-color-surface-container-low);border:1px solid var(--md-sys-color-outline-variant);border-radius:12px;padding:16px;max-width:36rem}
 .empty p{margin:0 0 12px}
@@ -52,7 +51,7 @@ export function renderLanding({ slots, maps, regions }: Content): string {
         `style="border:0;border-radius:8px;background:transparent" loading="lazy" allow="fullscreen" ` +
         `title="${escapeHtml(`${title} ${s.view === "flat" ? "map" : "globe"}`)}"></iframe>`;
       return `<li class="card">
-<div class="view"><iframe src="v/${slug}/" title="${escapeHtml(`${title} globe`)}" loading="lazy" allow="fullscreen"></iframe></div>
+<div class="view"><iframe src="v/${slug}/" title="${escapeHtml(`${title} ${s.view === "flat" ? "map" : "globe"}`)}" loading="lazy" allow="fullscreen"></iframe></div>
 <div><h2>${escapeHtml(title)}</h2>${atlas ? `<p class="muted">${n} ${n === 1 ? "map" : "maps"}</p>` : ""}</div>
 <div class="row"><a class="btn" href="v/${slug}/">Open</a><button type="button" class="btn ghost" data-copy="${escapeHtml(code)}">Copy embed code</button>${atlas ? `<a class="btn ghost" href="v/${slug}/atlas/">Browse the atlas</a>` : ""}</div></li>`;
     })

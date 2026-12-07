@@ -58,7 +58,8 @@ function blocked(ev: KeyboardEvent): boolean {
   if (t instanceof HTMLElement && (t.isContentEditable || t.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"))) return true;
   if (document.querySelector("dialog[open], [popover]:popover-open, .sw-menu")) return true;
   const tab = document.getElementById("tab-regions");
-  if (!tab || tab.hidden) return true;
+  // Signed out or waiting for access, #main (and the tab in it) is hidden as a whole.
+  if (!tab || tab.closest("[hidden]")) return true;
   return currentRoute().parts[1] === "edit";
 }
 
@@ -199,6 +200,7 @@ export function listKeys(root: HTMLElement, o: ListKeys): void {
     start = null;
   };
   root.addEventListener("pointerdown", (ev) => {
+    pressed = false; // a long press whose click never came must not swallow this tap
     if (ev.pointerType !== "touch") return;
     const row = (ev.target as HTMLElement).closest<HTMLElement>(".rrow[data-region]:not(.broken), .r-tile[data-region]:not(.broken)");
     if (!row || (ev.target as HTMLElement).closest("input, label, .rrow-acts")) return;
