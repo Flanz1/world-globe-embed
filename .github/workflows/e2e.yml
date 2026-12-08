@@ -23,6 +23,7 @@ on:
       - "tsconfig.json"
       - "eslint.config.js"
       - ".github/workflows/e2e.yml"
+      - ".github/actions/**"
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
