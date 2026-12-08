@@ -5,6 +5,7 @@ Canonical instructions for `Flanz1/world-globe-embed` in vanilla T3 Code (Claude
 ## Working Model (Vanilla T3 Code)
 - Work directly on the user's request in the current thread and worktree—do **not** launch extra top-level threads via `t3_thread_launch` unless the user explicitly asks for a new thread, **except** when offloading a worktree-isolated task to a linked remote host (see below, since `delegate_task` does not support `isolation: "worktree"` on linked environments).
 - Reference docs: read `docs/architecture.md` for system structure, `docs/parallel-work.md` for hot files and `npm run preflight`, and `docs/design-guide.md` for the Material You (M3) UI rules.
+- Architecture diagrams live in `docs/architecture/` (index: `docs/architecture/README.md`; the folder rules of diagram 4 are enforced by `tests/layers.test.ts`). A PR that moves a boundary (a folder dependency, runtime, cross-site message, data flow or editor concern) updates its diagram in the same PR; if diagram 1 or 2 changes, open a paired PR in fantasy-timeline, which mirrors them.
 - Before editing files in an area, read its matching playbook in `.claude/agents/` for domain invariants, security constraints, verification steps, and approval gates:
   - `schema/`, `src/shared/` wire/data types, `scripts/build-worker-validators.ts`, `worker/src/generated/validators.*` → `.claude/agents/schema.md`
   - `worker/` Cloudflare Worker API, auth/crypto/session tokens, presence, proposals, comments, rate limiting → `.claude/agents/worker.md`
