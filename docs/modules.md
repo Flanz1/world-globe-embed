@@ -234,7 +234,10 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/atlas.ts` | Generates the static atlas page (`v/<slot>/atlas/index.html`): every map of a slot by folder (a folder list that follows the admin page's tree, a menu on phones), as tiles with inline SVG previews drawn by `src/shared/outline.ts` (outline, or dots for a map with only pins), Load live view and Copy embed code. Linked from the landing page. |
 | `scripts/lib/build-boot.ts` | Compiles `src/viewer/boot.ts` into a small minified IIFE for inlining. |
 | `scripts/lib/coast-build.ts` | Builds a map's coast file (public/maps/<id>/<hash>-coast.bin) from its textures, and the pieces process-maps and `npm run coast` share. |
-| `scripts/lib/coast-mask.ts` | Finds land and open sea in a painted map, and traces the coast between them. |
+| `scripts/lib/coast-mask.ts` | Finds land and open sea in a painted map (`buildLandMask`): rivers, inland seas, name boxes, lettering and pictures in the sea. |
+| `scripts/lib/coast-sea.ts` | The mask's building blocks: per-pixel state bits, the sea colour, the distance transform and the flood fill. |
+| `scripts/lib/coast-lettering.ts` | Tells white sea names from ice and snow, for the mask. |
+| `scripts/lib/coast-trace.ts` | Traces the land/sea mask into simplified coast lines (`traceCoast`). |
 | `scripts/lib/content.ts` | Loads and validates content/slots.json, content/maps/*.json and content/regions/*.json. |
 | `scripts/lib/facts.ts` | Writes facts/<region>.json for every region (borders only count between regions in the same top-level category folder). |
 | `scripts/lib/import-graph.mjs` | The repo's relative import graph (a regex scan of every source file, reachability with cuts, cycles), shared by `tests/layers.test.ts` and `scripts/e2e/select.mjs`; types in `import-graph.d.mts`. |
