@@ -20,18 +20,16 @@ import { dismissWaiting, lookupUser, savePrefs, sessionInfo, waitingList } from 
 import { authCallback, authLogin, refreshSession } from "./auth.ts";
 import { commentRoutes, editingLive, suggestions } from "./collab.ts";
 import { proxy } from "./gh-proxy.ts";
-import { corsHeaders, decodeParam, json } from "./http.ts";
+import { corsHeaders, decodeParam, json, logError } from "./http.ts";
 import { rateLimited } from "./ratelimit.ts";
 import { history } from "./save-log.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
 
 // What tests, scripts/e2e/admin-api.mjs and index.ts import from here.
-export type { Env, KV, Prefs, Session, Upstream } from "./types.ts";
+export type { Env, KV, Session, Upstream } from "./types.ts";
 export { returnAllowed } from "./http.ts";
 export { resetCaches } from "./session.ts";
 export { commentsKV } from "./collab.ts";
-export { diffTrees, reviewCommit } from "./review.ts";
-export type { Editing } from "./presence.ts";
 
 /* ── Entry ── */
 
@@ -71,8 +69,9 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     if (p === "/") return new Response("World globe admin API. Sign in from the admin page.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     throw new HttpError(404, "Not found.");
   } catch (e) {
-    if (e instanceof HttpError) return withCors(json(e.status, { message: e.message, ...e.extra }));
-    if (globalThis.process?.env?.ADMIN_API_DEBUG) console.error(e);
+    if (e instanceof HttpError) return withCors(json(e.status, { ...e.extra, message: e.message }));
+    // Always leave a trace in the Worker's logs, but only the error's name (logError).
+    logError("unexpected error", e);
     return withCors(json(500, { message: "The admin API hit an unexpected error." }));
   }
 }

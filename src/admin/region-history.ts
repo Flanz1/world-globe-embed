@@ -53,7 +53,7 @@ export function parseVersion(text: string): RegionFeature | null {
  * The region file to save when restoring `old` over `current`: the old shape and look, but still created by
  * whoever created the region (restoring never changes ownership) and stamped as saved now by the person restoring.
  */
-export function restoredFeature(old: RegionFeature, current: RegionFeature, by: { id: number; login: string }): RegionFeature {
+function restoredFeature(old: RegionFeature, current: RegionFeature, by: { id: number; login: string }): RegionFeature {
   const f = structuredClone(old);
   const p = f.properties;
   const c = current.properties;

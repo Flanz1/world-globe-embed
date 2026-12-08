@@ -8,7 +8,7 @@ Many feature branches are open at the same time. These habits keep them merging 
 npm run preflight            # behind main? conflicts? generated validators fresh? which e2e suites?
 ```
 
-`npm run preflight -- --fix` regenerates `worker/src/generated/validators.js` if it is stale. Leave `e2e` to the PR's GitHub Actions (run `npm run e2e -- <name>` locally only when debugging a specific suite, subject to the `AGENTS.md` idle gate).
+`npm run preflight -- --fix` regenerates `worker/src/generated/validators.js` (and its `validators.d.ts`) if it is stale. Leave `e2e` to the PR's GitHub Actions (run `npm run e2e -- <name>` locally only when debugging a specific suite, subject to the `AGENTS.md` idle gate).
 
 ## Generated files
 
@@ -29,7 +29,9 @@ Create `scripts/e2e/<name>.mjs` with this first line, and you're done:
 - `cut`: optional files where the import graph stops for this suite (changes there don't select it), for a
   suite that loads a page but tests only part of it. See `pins.mjs`.
 
-There's no shared list to edit, so two branches that each add a suite don't conflict. Run a suite with
+There's no shared list to edit, so two branches that each add a suite don't conflict. Only files directly in
+`scripts/e2e/` can be suites: the helpers they share (`makeFixture()`, the browser harness, the in-memory GitHub, ports,
+Regions-tab steps) are in `scripts/e2e/lib/`, and a change there runs every suite. Run a suite with
 `npm run e2e -- <name>` (package.json has no per-suite `e2e:<name>` scripts). A browser check that
 is only run by hand starts with `// e2e-tool: <why>` instead, and says in its head comment how to run it.
 

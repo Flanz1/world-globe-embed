@@ -12,6 +12,7 @@
  *
  * This file holds the logic only, against small interfaces, so the tests can run it without Cloudflare.
  */
+import { ID_PATTERN } from "../../src/shared/ids.ts";
 
 /** How often a tab pings (the client uses this). Browsers may slow timers in hidden tabs to once a minute. */
 export const PING_MS = 30_000;
@@ -22,7 +23,7 @@ export const SWEEP_MS = 60_000;
 export const MAX_EDITING_REGIONS = 200;
 /** Open sockets one account may hold (a tab each); more are closed at once, so one person can't fill the room. */
 export const MAX_SOCKETS_PER_PERSON = 20;
-const REGION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const REGION_ID = ID_PATTERN;
 
 export interface Editing {
   id: number;

@@ -9,14 +9,14 @@
  * view=flat.
  */
 import { applyParams, diameterFraction, distanceForZoom, posterVars } from "../shared/params.ts";
-import { REGION_ID, flatFit, mergeRegions, parseRegionData, parseRegionIds, underFill, type RegionData } from "../shared/region.ts";
+import { flatFit, mergeRegions, parseRegionData, underFill, type RegionData } from "../shared/region.ts";
 import { cleanTravel } from "../shared/measure.ts";
 import { parseTimeline, startYear } from "../shared/timeline.ts";
-import { eraAt, eraGroup } from "../shared/eras.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import { parseThemeMessage, themeParams, themeVars, type ThemeColours } from "../shared/embed-theme.ts";
-import type { BootData, FlatStartContext, RegionContext, StartContext, ViewMode } from "./contract.ts";
+import type { BootData, FlatStartContext, RegionContext, StartContext, ThemeMessage, ThemeRequestMessage, Unchecked, ViewMode } from "./contract.ts";
 import { fetchPins, insetShown, pinsFileWanted, preloadList, routesShown } from "./features.ts";
+import { indexLookup, planRegion, stackId, underLayers, underlaysOf } from "./region-plan.ts";
 
 const data = JSON.parse(document.getElementById("wge-data")!.textContent!) as BootData;
 const cfg: ViewerConfig = applyParams(data.cfg, location.search);
@@ -38,7 +38,7 @@ const $ = (id: string) => document.getElementById(id)!;
   if (window.parent !== window) {
     // The page around the embed (an Obsidian publish.js, docs/obsidian-theme.md) may send its theme, from any origin:
     // only colours are taken from it, each checked, and whatever the URL pins wins.
-    window.addEventListener("message", (e: MessageEvent) => {
+    window.addEventListener("message", (e: MessageEvent<Unchecked<ThemeMessage> | null>) => {
       if (e.source !== window.parent) return;
       const m = parseThemeMessage(e.data);
       if (!m) return;
@@ -52,7 +52,7 @@ const $ = (id: string) => document.getElementById(id)!;
     });
     // Ask once in case the page's script ran before this embed loaded.
     try {
-      window.parent.postMessage({ type: "wge-theme-request" }, "*");
+      window.parent.postMessage({ type: "wge-theme-request" } satisfies ThemeRequestMessage, "*");
     } catch {
       /* no parent to ask */
     }
@@ -106,60 +106,20 @@ if (data.maps) {
 cfg.timeline = parseTimeline(cfg.timeline) ?? undefined;
 cfg.year = startYear(cfg.timeline, q.get("year"));
 
-/* ── Region (?region=<id>) ── */
+/* ── Region (?region=<id>, ?regions=a,b,c): planned by region-plan.ts, fetched here ── */
 let region: RegionContext | null = null;
 const preview = !!data.maps;
-// ?regions=a,b,c stacks several regions of the slot (the last on top); not in the admin preview, which shows one region.
-const stacked = !preview && q.has("regions") ? parseRegionIds(q.get("regions")) : null;
-const asked = stacked ? (stacked[0] ?? "") : q.get("region");
-const inIndex = (id: string) => (data.regions && Object.prototype.hasOwnProperty.call(data.regions, id) ? data.regions[id] : undefined);
-// ?region=<id> of a region with eras: the era of its group active at the start year (the slider swaps them later).
-const eras =
-  asked && !stacked && !preview && data.regions
-    ? eraGroup((id) => {
-        const e = inIndex(id);
-        return e && { from: e.f, to: e.t, eraOf: e.e };
-      }, Object.keys(data.regions), asked)
-    : [];
-const regionId = asked !== null && eras.length && cfg.year != null ? (eraAt(eras, cfg.year) ?? asked) : asked;
-if (regionId !== null) {
-  const entry = inIndex(regionId);
-  // region=<id>: the region's own underlays go below it (under=0 leaves them out).
-  const under = !stacked && !preview && entry?.u && q.get("under") !== "0" ? entry.u.filter((e) => e.id !== regionId && inIndex(e.id)) : [];
-  // A region shows its own pins and those of the regions in its layers (they go with their layer switches); stacked regions
-  // (?regions=a,b) each show their own. Unless the embed code says otherwise (?pins=0 turns them off).
-  // A region's pins are named `region:<id>` so a region called "city" can't select every city.
-  const ownPins = preview
-    ? []
-    : stacked
-      ? stacked.filter((id) => inIndex(id)?.rp?.includes(id))
-      : (entry?.rp ?? []).filter((id) => id === regionId || under.some((e) => e.id === id));
-  if (ownPins.length && !q.has("pins")) {
-    cfg.pins = ownPins.map((id) => `region:${id}`).join(",");
-    // The legend words of the maps whose pins show, each from the index entry that lists it.
-    const words = Object.fromEntries((stacked ? ownPins.map((id) => [id, inIndex(id)?.pl?.[id]] as const) : ownPins.map((id) => [id, entry?.pl?.[id]] as const)).filter(([, l]) => !!l));
-    if (Object.keys(words).length) cfg.pinWords = words as NonNullable<typeof cfg.pinWords>;
+const plan = planRegion({ regions: data.regions, preview, year: cfg.year }, q);
+if (plan) {
+  const { regionId, stacked, entry, under, eras, found } = plan;
+  if (plan.pins) {
+    cfg.pins = plan.pins.sel;
+    if (plan.pins.words) cfg.pinWords = plan.pins.words;
   }
-  const ids = stacked ? stacked.filter(inIndex) : [...under.map((e) => e.id), regionId];
-  // Stacked regions bring their own underlays (under=0 leaves them out): each goes just below its region, cut to it. Their ids are `<id>@<region>`, as one underlay can serve several regions.
-  const stackPlan: { id: string; host?: string; label?: string; on?: boolean; clip?: boolean; fill?: number }[] = stacked
-    ? ids.flatMap((id) => {
-        const e = inIndex(id);
-        const us = q.get("under") !== "0" && e?.u ? e.u.filter((u) => u.id !== id && inIndex(u.id)) : [];
-        // A group of one is named after the group; a bigger one has no single name here, so its regions are named by themselves.
-        const single = new Map((e?.lg ?? []).flatMap((g) => (g.ids.length === 1 ? [[g.ids[0], g.n] as const] : [])));
-        return [...us.map((u, i) => ({ id: u.id, host: id, label: u.label ?? single.get(u.id), on: u.on ?? i === 0, clip: e?.uc !== false, fill: underFill(u.fill) })), { id }];
-      })
-    : [];
-  const stackUnder = stackPlan.filter((s) => s.host);
-  const underId = (s: { id: string; host?: string }) => `${s.id}@${s.host}`;
-  if ((stacked ? ids.length > 0 : REGION_ID.test(regionId) && (entry || preview))) {
-    const given = (k: string) => {
-      const v = q.get(k);
-      return v != null && v.trim() !== "" && Number.isFinite(Number(v));
-    };
-    const explicit = { lat: given("lat"), lon: given("lon"), zoom: given("zoom") };
-    const label = q.get("label");
+  if (found) {
+    const { ids, stack, layers: known, ...shown } = found;
+    const inIndex = indexLookup(data.regions);
+    const stackUnder = stack.filter((s) => s.host);
     const previewLayers: NonNullable<RegionContext["layers"]> = { names: {}, title: "", hidden: [] };
     let subscribe: RegionContext["subscribe"];
     let eraCtx: RegionContext["eras"];
@@ -244,9 +204,8 @@ if (regionId !== null) {
         // Another era of the group, with its own underlays, loaded when the slider reaches it (once).
         const subs: ((r: RegionData, centre: boolean, focus: number) => void)[] = [];
         const bundles = new Map<string, Promise<RegionData | null>>();
-        const underOf = (id: string) => (q.get("under") !== "0" ? (inIndex(id)?.u ?? []).filter((u) => u.id !== id && inIndex(u.id)) : []);
         const bundle = (id: string): Promise<RegionData | null> => {
-          const us = underOf(id);
+          const us = underlaysOf(inIndex, id, q);
           return us.length
             ? Promise.all([...us.map((u) => load(u.id, underFill(u.fill))), load(id, undefined)]).then((all) => {
                 if (all[all.length - 1] === null) return null;
@@ -270,19 +229,15 @@ if (regionId !== null) {
             return b;
           },
           show(id, r) {
-            const e = inIndex(id);
-            const us = underOf(id);
-            if (region)
-              region.layers = us.length
-                ? { names: { ...Object.fromEntries(us.map((u) => [u.id, u.label ?? ""])), [id]: e?.ul ?? "" }, title: "", ...(e?.lg?.length ? { groups: e.lg } : {}), own: e?.ot === true, hidden: us.filter((u, i) => (u.on === undefined ? i > 0 : !u.on)).map((u) => u.id) }
-                : undefined;
+            const us = underlaysOf(inIndex, id, q);
+            if (region) region.layers = us.length ? underLayers(id, inIndex(id), us) : undefined;
             for (const cb of subs) cb(r, false, -1);
           },
         };
       }
       regionData =
         stacked && stackUnder.length
-          ? Promise.all(stackPlan.map((s) => load(s.id, undefined).then((r) => (r && s.host ? { ...r, id: underId(s), underOf: s.host, underClipped: s.clip, ...(s.fill !== undefined ? { fillOpacity: s.fill } : {}) } : r)))).then((all) => {
+          ? Promise.all(stack.map((s) => load(s.id, undefined).then((r) => (r && s.host ? { ...r, id: stackId(s), underOf: s.host, underClipped: s.clip, ...(s.fill !== undefined ? { fillOpacity: s.fill } : {}) } : r)))).then((all) => {
               // An underlay without its region isn't shown.
               const found = all.filter((r): r is RegionData => !!r && (!r.underOf || all.some((h) => h?.id === r.underOf)));
               return found.length ? mergeRegions(found) : null;
@@ -296,55 +251,16 @@ if (regionId !== null) {
             })
           : load(ids[0], fillOf(ids[0]));
     }
-    const entries = ids.map(inIndex).filter((e) => !!e);
-    region = {
-      id: ids.join(","),
-      data: regionData,
-      subscribe,
-      ...(eraCtx ? { eras: eraCtx } : {}),
-      label: label === "1" ? true : label === "0" ? false : null,
-      key: q.get("key") !== "0",
-      dim: q.get("dim") === "1",
-      toggle: q.get("toggle") !== "0",
-      lock: q.get("lock") !== "0",
-      explicit,
-      // Stacked regions (?regions=) are framed once they've loaded; until then the poster faces the first (or the union, flat). A region with underlays is framed by itself, from the index.
-      fitted: (ids.length === 1 || under.length > 0) && !!entry,
-      ...(preview ? { layers: previewLayers } : {}),
-      ...(stacked && stackUnder.length
-        ? {
-            layers: {
-              names: {
-                ...Object.fromEntries(ids.flatMap((id) => (inIndex(id)?.ul ? [[id, inIndex(id)!.ul!]] : []))),
-                ...Object.fromEntries(stackUnder.map((s) => [underId(s), s.label ?? ""])),
-              },
-              title: "",
-              own: true,
-              hidden: stackUnder.filter((s) => !s.on).map(underId),
-            },
-          }
-        : ids.length > 1
-        ? {
-            layers: {
-              names: under.length
-                ? { ...Object.fromEntries(under.map((e) => [e.id, e.label ?? ""])), [regionId]: entry?.ul ?? "" }
-                : {},
-              title: "",
-              ...(under.length && entry?.lg?.length ? { groups: entry.lg } : {}),
-              own: !under.length || entry?.ot === true,
-              hidden: under.length ? under.filter((e, i) => (e.on === undefined ? i > 0 : !e.on)).map((e) => e.id) : [],
-            },
-          }
-        : {}),
-      bounds: entries.length > 1 && !under.length ? [Math.min(...entries.map((e) => e!.b[0])), Math.min(...entries.map((e) => e!.b[1])), Math.max(...entries.map((e) => e!.b[2])), Math.max(...entries.map((e) => e!.b[3]))] : entry?.b,
-    };
+    const layers = preview ? previewLayers : known;
+    // label, key, dim, toggle, lock, explicit, fitted and bounds, as planned.
+    region = { id: ids.join(","), data: regionData, subscribe, ...(eraCtx ? { eras: eraCtx } : {}), ...shown, ...(layers ? { layers } : {}) };
     // Region embeds start still, so the region stays in view.
     if (!q.has("rotate")) cfg.rotate = false;
     if (entry && view === "globe") {
       // (With several regions this is the first one's view; the viewer re-frames once they've loaded.)
-      if (!explicit.lon) cfg.lon = entry.c[0];
-      if (!explicit.lat) cfg.lat = entry.c[1];
-      if (!explicit.zoom) cfg.zoom = entry.z;
+      if (!shown.explicit.lon) cfg.lon = entry.c[0];
+      if (!shown.explicit.lat) cfg.lat = entry.c[1];
+      if (!shown.explicit.zoom) cfg.zoom = entry.z;
     }
   } else {
     note("Map not found");
