@@ -69,6 +69,9 @@ describe("suggested changes", () => {
     await expect(send(ann, "nowhere", ANN)).rejects.toThrow(/no map "nowhere"/);
     await expect(ann.suggest("simon-land", suggestion("ann-land", ANN), "")).rejects.toThrow(/must have the id/);
     await expect(ann.suggest("simon-land", { ...suggestion("simon-land", ANN), geometry: 5 }, "")).rejects.toThrow(/schema/);
+    // Too big to check (worker/src/http.ts sizeProblem): refused as a schema failure before the schema looks at it.
+    const legend = Array.from({ length: 1000 }, () => ({ label: 1, color: 2 }));
+    await expect(ann.suggest("simon-land", suggestion("simon-land", ANN, { legend }), "")).rejects.toThrow(/doesn't match its schema: properties\.legend has more than 192 entries/);
     await expect(ann.suggest("../x", suggestion("simon-land", ANN), "")).rejects.toThrow(/Bad map id/);
     await expect(client(STRANGER)).rejects.toBeInstanceOf(NotListed);
     const viewer = { id: 5009, login: "viewer" };
