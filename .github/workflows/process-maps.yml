@@ -26,6 +26,8 @@ permissions:
 jobs:
   process:
     runs-on: ubuntu-latest
+    # One upload takes 1 to 2 minutes; large maps with tiles take longer.
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:
@@ -70,6 +72,8 @@ jobs:
     needs: process
     if: needs.process.outputs.changed == 'true'
     runs-on: ubuntu-latest
+    # Includes up to five rebase-and-push retries.
+    timeout-minutes: 10
     permissions:
       contents: write
     outputs:
