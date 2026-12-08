@@ -129,7 +129,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/regions-rows.ts` | The Maps tab's list items and detail pane: map rows, Grid tiles and folders, picking (`pick`), the folder pane, the map pane and the overview. |
 | `src/admin/regions-state.ts` | The Maps tab's shared state: the variables several regions-*.ts modules assign (the loaded maps, what is picked, what is dragged…), read as live bindings and set through one setter each. |
 | `src/admin/regions-store.ts` | The Maps tab's data: `RegionEntry`, `RegionsDeps`, `regionPath`, `regionEntries` and the parse cache the list loads through. |
-| `src/admin/regions.ts` | The Regions (Maps) tab's wiring: `initRegions` (selection bar, clicks, keys, dragging, suggestions, folders) and `loadRegions`; re-exports what other screens use from the regions-*.ts modules. A tree list of folders and saved regions beside an inspector (a sheet on phones and tablets) showing the selected folder or region's thumbnail, details and actions, plus combining and editing several regions together. |
+| `src/admin/regions.ts` | The Maps tab (`#regions`) entry point: `initRegions` (selection bar, clicks, keys, dragging, suggestions, folders) and `loadRegions`; re-exports what other screens use from the regions-*.ts modules, so no importer changed when they were split out. |
 | `src/admin/session-token.ts` | Reads expiry and the "Keep me signed in" flag from the signed session token so the admin page knows where to store it and when to renew it. |
 | `src/admin/session.ts` | Who is signed in to the admin page and what they may do. |
 | `src/admin/shortcuts-help.ts` | The Maps tab's "Keyboard shortcuts" dialog (`?` and the ⋮ menu): the list of keys, in the shared `modal`. |
