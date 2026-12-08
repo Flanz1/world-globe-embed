@@ -78,8 +78,7 @@ import { SITE } from "../dom.ts";
 import { createOverlayFilter, type OverlayCategory, type OverlayMeta } from "./overlay-filter.ts";
 import { flatTiles } from "../../shared/flat-tiles.ts";
 import { TILE_LEVELS, levelFor, type TileLevel } from "../../shared/tiles.ts";
-import type { RegionMessage } from "../../viewer/contract.ts";
-import { alertBox, askText, confirmBox, modal, openEmbedDialog, openRegionPreview, previewUrl, sendRegion } from "../region-dialogs.ts";
+import { alertBox, askText, confirmBox, modal, openEmbedDialog, openRegionPreview } from "../region-dialogs.ts";
 import { openHistory } from "../region-history.ts";
 import { NO_FILE, enterEditor, focusMapRow, type EditorAddress } from "../editor-route.ts";
 import { routeHash } from "../router.ts";
@@ -151,7 +150,8 @@ import { deleteRoutes, moveRoutesToRegion, onRoutesChange, ownRoutes, routeEntri
 import { linesOf, routeColor, routeKindInfo, type RouteFeature } from "../../shared/routes.ts";
 import { lineSample } from "../../shared/route-draw.ts";
 import { createCommentTool } from "./comments.ts";
-import { keepPinsSent, regionPinShow, sendPins } from "../preview-pins.ts";
+import { createPreviewSync } from "./preview-sync.ts";
+import { keepPinsSent, regionPinShow } from "../preview-pins.ts";
 import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
 import { Coast, loadCoast, thinTrace, wrapsRound } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
@@ -2428,74 +2428,7 @@ export function openEditor(o: EditorOptions): void {
     ),
     ...(hist.state.lines?.length ? { provinceBorders: storedLines(hist.state.lines) } : {}),
   });
-  let previewRaf = 0;
-  let previewTimer = 0;
-  let lastSent = -1;
-  /** While dragging, the globe updates only once the pointer rests this long (and again on drop). */
-  const PREVIEW_REST_MS = 300;
-  /** The underlays for the globe preview, only when they changed since the last send (the regions can be big). */
-  let underSig = "";
-  function underFor(force = false): RegionMessage["under"] {
-    const p = hist.state.props;
-    const groups = groupsNow().filter((g) => g.regions.length);
-    const list = flatUnder(groups);
-    const sig = JSON.stringify([groups, p.underClip, p.layerLabel, p.ownToggle]);
-    if (!force && sig === underSig) return undefined;
-    underSig = sig;
-    const regions = list.flatMap((e) => {
-      const n = neighbours.find((x) => x.id === e.id);
-      if (!n) return [];
-      const d = underData(n);
-      const fill = underFill(e.fill);
-      return [fill === undefined ? d : { ...d, fillOpacity: fill }];
-    });
-    return {
-      regions,
-      clip: p.underClip !== false,
-      hidden: list.filter((e) => !e.on).map((e) => e.id),
-      names: { [previewId()]: p.layerLabel ?? "" },
-      title: "",
-      groups: groups.filter((g) => g.name.trim()).map((g) => ({ n: g.name.trim(), ids: g.regions.map((e) => e.id) })),
-      own: p.ownToggle === true,
-    };
-  }
-  const underData = (() => {
-    const cache = new Map<string, RegionData>();
-    return (n: RegionFeature): RegionData => cache.get(n.id) ?? (cache.set(n.id, regionData(n)), cache.get(n.id)!);
-  })();
-  function sendPreview(centre = false, focus?: number): void {
-    sendPinsPreview();
-    if (centre) return sendRegion(frameEl, regionNow(), true, focus, underFor());
-    if (lastSent === hist.version) return;
-    const send = () => {
-      previewRaf = 0;
-      previewTimer = 0;
-      if (lastSent === hist.version) return;
-      lastSent = hist.version;
-      sendRegion(frameEl, regionNow(), false, undefined, underFor());
-    };
-    if (hist.dragging) {
-      // Every globe update repaints the region onto the globe's large overlay texture and uploads it to the GPU.
-      // Doing that mid-drag, even a few times a second, is what made dragging stutter (also with one small part),
-      // so a drag only updates the globe when the pointer rests, and when it ends.
-      window.clearTimeout(previewTimer);
-      previewTimer = window.setTimeout(send, PREVIEW_REST_MS);
-      return;
-    }
-    window.clearTimeout(previewTimer);
-    previewTimer = 0;
-    // At most one update per animation frame.
-    if (!previewRaf) previewRaf = requestAnimationFrame(send);
-  }
   /** The pins the embed will show by default, in the preview: this map's own and its layer groups' regions' own (a layer that is switched off hides its pins there). */
-  let pinsSig = "";
-  function sendPinsPreview(force = false): void {
-    const show = pinShow();
-    const sig = `${show}|${pinEntries().length}|${pinsVersion}|${routesVersion}|${JSON.stringify(legendsNow() ?? null)}`;
-    if (!force && sig === pinsSig) return;
-    pinsSig = sig;
-    sendPins(frameEl, slotName, show, legendsNow());
-  }
   const pinShow = (): string => regionPinShow(slotName, [...ownSet], groupRegionIds(groupsNow()));
   /** The legend words by map id: this map's own (`pinLegend`; each region's own when editing together), then its layers' own. */
   const legendsNow = (): LegendsByMap | undefined => {
@@ -2511,12 +2444,26 @@ export function openEditor(o: EditorOptions): void {
     return Object.keys(out).length ? out : undefined;
   };
   const stopPinsSent = keepPinsSent(frameEl, slotName, pinShow, legendsNow);
-  frameEl.addEventListener("load", () => {
-    lastSent = -1;
-    sendRegion(frameEl, regionNow(), true, undefined, underFor(true));
-    sendPinsPreview(true);
+  const globeSync = createPreviewSync({
+    frame: frameEl,
+    slot,
+    slotName,
+    hist,
+    neighbours,
+    regionNow,
+    previewId,
+    groupsNow: () => groupsNow(),
+    pinShow,
+    legendsNow,
+    pinsVersion: () => pinsVersion,
+    routesVersion: () => routesVersion,
   });
-  frameEl.src = previewUrl(slot, { region: previewId(), lock: "0" });
+  function sendPreview(centre = false, focus?: number): void {
+    globeSync.sendPreview(centre, focus);
+  }
+  function sendPinsPreview(): void {
+    globeSync.sendPinsPreview();
+  }
 
   /* ── Side panel ↔ state ── */
   function syncPanel(): void {
@@ -5395,10 +5342,7 @@ export function openEditor(o: EditorOptions): void {
     stopRoutesWatch();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
-    if (previewRaf) cancelAnimationFrame(previewRaf);
-    previewRaf = 0;
-    window.clearTimeout(previewTimer);
-    previewTimer = 0;
+    globeSync.stop();
     window.clearTimeout(panTimer);
     panTimer = 0;
     window.clearTimeout(typingTimer);
