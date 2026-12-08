@@ -61,7 +61,7 @@ sequenceDiagram
 | Starting a save, optimistic list update | [`src/admin/optimistic.ts`](../../src/admin/optimistic.ts), [`src/admin/map-saves.ts`](../../src/admin/map-saves.ts); the editor's own save in [`src/admin/editor/editor.ts`](../../src/admin/editor/editor.ts) (`save`, `saveLive`, `conflict`) |
 | Commit loop, 422 retry | [`src/admin/github.ts`](../../src/admin/github.ts) `GithubClient.commit` |
 | `/gh/…` proxy: read routes, blobs, tree, commit, ref PATCH | `proxy` in [`worker/src/gh-proxy.ts`](../../worker/src/gh-proxy.ts) (routed from [`handler.ts`](../../worker/src/handler.ts)) |
-| Commit review | `reviewCommit`, `diffTrees`, `checkMapsFile`, `SCHEMA_OF` in [`review.ts`](../../worker/src/review.ts); the per-file rules are `fileProblems` in [`src/shared/content-rules.ts`](../../src/shared/content-rules.ts), shared with the build |
+| Commit review | `reviewCommit`, `diffTrees`, `checkMapsFile`, `SCHEMA_OF`, `contentProblems` in [`review.ts`](../../worker/src/review.ts) |
 | Permission per file | [`src/shared/access.ts`](../../src/shared/access.ts) |
 | Schemas | [`schema/`](../../schema), compiled to [`worker/src/generated/validators.js`](../../worker/src/generated/validators.js) |
 
