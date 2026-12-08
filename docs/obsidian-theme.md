@@ -71,7 +71,7 @@ accepts it from any page that frames it (it only changes colours), checks every 
 already pins (with `theme=` pinned it takes only `accent`). On load the embed posts `{ type: "wge-theme-request" }` to
 its parent. Code: `src/shared/embed-theme.ts` (parsing, tokens) and `src/viewer/boot.ts` (applying them). The timeline
 embed (`?embed`) sends the same request and takes the same message
-([`fantasy-timeline/src/ui/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts));
+([`fantasy-timeline/src/shared/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts));
 the four tokens are shared by name ([diagram 2](architecture/02-embed-contract.md)).
 
 ## Transparent background

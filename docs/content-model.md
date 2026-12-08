@@ -1,6 +1,12 @@
 # Content model
 
-Everything the site shows lives under `content/` and `public/maps/`, and is validated on every build (`npm run validate`, `scripts/lib/content.ts`) and on every admin save (the Worker uses the same JSON schemas). The schemas in `schema/*.schema.json` are the source of truth for field names; this page explains how the files relate.
+Everything the site shows lives under `content/` and `public/maps/`. The schemas in `schema/*.schema.json` are the source of truth for field names; this page explains how the files relate.
+
+**What is checked when.** Every build validates everything (`npm run validate`, `scripts/lib/content.ts`): the schemas, the rules a schema can't express and the rules that span files. An admin save is checked for less (`worker/src/review.ts`):
+
+- **For everyone:** who may change each file (`src/shared/access.ts`), the schema of each changed content file, ids that match their file names (regions, pins, routes, base maps), route size limits, the extra rules of `access.json` and `categories.json`, slot timelines, and that every slot in a changed `slots.json` names a base map that exists.
+- **Not for the repository owner:** the other per-file rules for regions, pins and routes (geometry, legend, parts, dates, pin and route fields), and that a map put in a folder exists.
+- **Build only:** the other cross-file rules, such as eras, the slot a map, pin or route names, and the per-slot limits on pins and routes.
 
 **Words.** In the admin page a **map** (borders, pins and routes in one folder tree) is a `region` file, and a **base map** (the image of the world) is a `map` file; the code, the files and the addresses (`content/regions/`, `?region=`, `properties.region`) keep those names.
 
@@ -10,13 +16,15 @@ Everything the site shows lives under `content/` and `public/maps/`, and is vali
 | `content/maps/<id>.json` | `process-maps` | `map.schema.json` | Metadata of a processed image: `hash`, `width`/`height`/`aspect`, `sizes` (WebP per width), `tiles` (levels above 8192), `coast` (coast file), `lqip` (blurred poster), `uploadedBy`, `date`. |
 | `public/maps/<id>/` | `process-maps` | | `<hash>-1024.webp` … `-8192.webp`, tiles `<hash>-16384-<col>-<row>.webp`, `<hash>-coast.bin`. The hash is in the name so files can be cached for ever. |
 | `content/regions/<id>.json` | region editor | `region.schema.json` | One GeoJSON Feature per region. See below. |
-| `content/pins/<id>.json` | region editor (Pin tool) | `pin.schema.json` | One GeoJSON Point Feature per pin: `slot`, `map`, `name`, `kind`, `region` (required: the map it belongs to), `color`, `description`, `link`, `from`/`to` (years), creator/updater stamps. |
+| `content/pins/<id>.json` | region editor (Pin tool) | `pin.schema.json` | One GeoJSON Point Feature per pin: `slot`, `map`, `name`, `kind`, `region` (required: the map it belongs to), `color`, `description`, `link`, `from`/`to` (years), creator/updater stamps. At most 2,000 pins per slot (`MAX_PINS_PER_SLOT`; the build fails over it, a save doesn't check it). |
 | `content/routes/<id>.json` | region editor (Route tool) | `route.schema.json` | One GeoJSON LineString (or MultiLineString, one line per section) Feature per route: `slot`, `map`, `name`, `kind` (`road`, `trade`, `river`, `sea`, `march`, `pilgrimage`, `other`), `region` (required: the map it belongs to), `color`, `description`, `link`, `from`/`to` (years), creator/updater stamps. See below. |
 | `content/categories.json` | Maps tab | `categories.schema.json` | Map folders: nested, each lists region ids (the ids of maps). A map is in at most one; others show as "Uncategorized". |
 | `content/access.json` | Users tab | `access.schema.json` | Who may use the admin page: GitHub account id + login + permissions. See [admin-access.md](admin-access.md). |
 | `content/incoming/` | uploads | | Drop folder for new images; emptied by `process-maps`. |
 
 Accounts store the permanent numeric GitHub **id** next to the login, because logins can be renamed.
+
+One schema is not for a content file: `schema/prefs.schema.json` is an account's colour theme (`seed`, `mode`), which the admin API keeps in Cloudflare KV, not in the repository (see [admin-access.md](admin-access.md)).
 
 ## Regions
 
