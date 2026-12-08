@@ -202,7 +202,7 @@ targeted unit tests pass (178/178).
 |---|---|---|---|---|---|
 | 1 | #296 | `arch/diagrams` | `main` | this review, diagrams 1–9, index, overview page; AGENTS.md and playbooks point here | docs only |
 | 2 | #299 | `arch/layer-rules` | `main` | `tests/layers.test.ts`: the diagram 4 rules, run by `npm run check` in CI | new test |
-| 3 | #298 | `arch/s1-copy-headers` | `main` | S1: headers on the three hand-kept copies (needs the paired fantasy-timeline PR) | comments only |
+| 3 | #298 | `arch/s1-copy-headers` | `main` | S1: headers on the three hand-kept copies; no `GENERAL` difference (the timeline was matched to 900) (needs the paired fantasy-timeline PR) | comments only |
 | 4 | #297 | `arch/handler-split` | `main` | G3: `handler.ts` 1,032 → 79-line router + 10 modules | move-only; worker tests (161); review |
 | 5 | #300 | `arch/readme-split` | #296 | G5: README → `manual.md`, `setup.md`, `development.md` | docs only; link check |
 | 6 | #301 | `arch/regions-state` | `main` | G2 1/2: the Maps tab's shared state → `regions-state.ts` | setters + unit test |
@@ -210,6 +210,7 @@ targeted unit tests pass (178/178).
 | 8 | #308 | `arch/g4-import-direction` | #302 (+ merges #299) | G4: the editor imports from the files that define the names; no admin/editor cycle | layer test, empty `KNOWN` |
 | 9–13 | #303–#307 | `arch/editor-1-shortcuts` … `arch/editor-5-test-hook` | `main`, then each on the one before | G1 steps 1–5: shortcuts, preview sync, lists panel, Combine, test hook | move-only |
 | 14 | this PR | `arch/as-built` | #296 | diagrams 4, 5, 6, 7, 9 and this file as built; `parallel-work.md` hot-file note | docs only |
+| 15 | #310 | `arch/wiki-theme-origins` | #296 | S6 (decided): the wiki `publish.js` snippet lists both embed origins; Marko pastes it into the wiki | docs only; headless test of the snippet |
 
 Every code PR runs CI (`ci.yml`) and the e2e suites preflight selects for its diff (`e2e.yml`); a live sign-in and
 save check after #297 merges is still to do (the Worker deploys from `main`).
