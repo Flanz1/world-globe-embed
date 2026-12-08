@@ -241,6 +241,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | File | Purpose |
 |---|---|
 | `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval); and validators.d.ts, their types. |
+| `scripts/check-copies.mjs` | Compares the hand-kept copies listed in `scripts/hand-kept-copies.json` with their twins in fantasy-timeline (fetched from its public files), comments left out; differences are warnings, never a failure. Run by `copies.yml` on pull requests that touch a copy and weekly. Itself a hand-kept copy; types in `check-copies.d.mts`. |
 | `scripts/coast.ts` | Builds (or rebuilds) the coast file of maps that are already processed, from their textures: npm run coast                 every map npm run coast -- my-map    one map npm run coast -- my-map --mask out/mask.png   also write the… |
 | `scripts/content-health.ts` | CLI: the content health check over content/, with gaps and slivers, as a Markdown report (also to the Actions job summary): npm run health, add --fail to exit 3 when a problem is found (any other non-zero exit is a crash) (notices, such as gaps and slivers, never fail it). |
 | `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
