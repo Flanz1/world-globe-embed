@@ -8,7 +8,7 @@ Many feature branches are open at the same time. These habits keep them merging 
 npm run preflight            # behind main? conflicts? generated validators fresh? which e2e suites?
 ```
 
-`npm run preflight -- --fix` regenerates `worker/src/generated/validators.js` if it is stale. Leave `e2e` to the PR's GitHub Actions (run `npm run e2e -- <name>` locally only when debugging a specific suite, subject to the `AGENTS.md` idle gate).
+`npm run preflight -- --fix` regenerates `worker/src/generated/validators.js` (and its `validators.d.ts`) if it is stale. Leave `e2e` to the PR's GitHub Actions (run `npm run e2e -- <name>` locally only when debugging a specific suite, subject to the `AGENTS.md` idle gate).
 
 ## Generated files
 

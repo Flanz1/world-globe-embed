@@ -2,6 +2,7 @@
 import { diffCategories, MAX_MOVED_PER_COMMIT, regionsPerCommit, type CategoriesFile } from "../../src/shared/categories.ts";
 import { checkChange, checkIdChange, pathKind, regionOwner, type Actor, type FileDiff, type PathKind } from "../../src/shared/access.ts";
 import { checkGeometry } from "../../src/shared/geo.ts";
+import { ID_PATTERN } from "../../src/shared/ids.ts";
 import { checkPin, type PinFeature } from "../../src/shared/pins.ts";
 import { checkLegend, checkParts, type RegionFeature } from "../../src/shared/region.ts";
 import { checkRoute, type RouteFeature } from "../../src/shared/routes.ts";
@@ -79,7 +80,7 @@ async function regionOwners(env: Env, up: Upstream, ref: string, ids: string[]):
   const out: Record<string, number | null> = {};
   await Promise.all(
     ids.map(async (id) => {
-      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) return void (out[id] = null);
+      if (!ID_PATTERN.test(id)) return void (out[id] = null);
       out[id] = (await regionInfo(env, up, id, ref))?.owner ?? null;
     }),
   );

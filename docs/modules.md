@@ -57,6 +57,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/health.ts` | Content health check: finds regions on another map than their slot shows, pins that belong to no map or to a map that doesn't exist, regions in no folder, empty colour folders and regions near the vertex limit; gaps and slivers when asked for. Pure; the Health tab and scripts/content-health.ts both use it. |
 | `src/shared/health-gaps.ts` | The gap and sliver check of the health check: which regions are compared (same slot, map and top-level folder; linked regions left out) and how a finding is worded, with km² from the slot's radius. |
 | `src/shared/history.ts` | The save log: who changed what in content/, and when, as the admin API's GET /history serves it. |
+| `src/shared/ids.ts` | `ID_PATTERN`: what a map, pin, route, slot, base map or folder id may be (the pattern the schemas spell as a string); the build, the pages and the admin API all test ids with it. |
 | `src/shared/inset.ts` | The locator inset's maths: its size for an embed, the orthographic projection, a region's rings on the disc, and the outline of what the globe or flat view shows. |
 | `src/shared/json.ts` | Region files as text: pretty-printed JSON, except that a position stays on one line. |
 | `src/shared/label-place.ts` | Where and how a region label sits: visual centre of each part (with size and long-axis direction for narrow parts) in flat lon/lat, projected by both viewers. |
@@ -218,7 +219,7 @@ One line per source file: what it is for. The first comment in each file says mo
 
 | File | Purpose |
 |---|---|
-| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval). |
+| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval); and validators.d.ts, their types. |
 | `scripts/coast.ts` | Builds (or rebuilds) the coast file of maps that are already processed, from their textures: npm run coast                 every map npm run coast -- my-map    one map npm run coast -- my-map --mask out/mask.png   also write the… |
 | `scripts/content-health.ts` | CLI: the content health check over content/, with gaps and slivers, as a Markdown report (also to the Actions job summary): npm run health, add --fail to exit 3 when a problem is found (any other non-zero exit is a crash) (notices, such as gaps and slivers, never fail it). |
 | `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
@@ -236,6 +237,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/paths.ts` | Repository paths (content, regions, pins, maps) shared by the scripts. |
 | `scripts/lib/public-style.ts` | The look of the landing page and the atlas: the admin page's Material You roles (from `schemeFromSeed()`, same property names, light and dark), buttons, and the Copy embed code script, generated at build time so neither page imports the admin stylesheet. |
 | `scripts/lib/process.ts` | Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. |
+| `scripts/lib/schemas.ts` | The JSON schemas by name (schema/<file>): the one table `npm run validate` and the Worker's generated validators are compiled from. |
 | `scripts/lib/usage-scan.ts` | Reads an Obsidian Publish site (its file list and each note) and decides which usage.json to publish; `fetch` is a parameter so tests use a fake site. |
 | `scripts/make-sample.ts` | Generates a procedural equirectangular test world (seamless, sampled on the sphere) and runs it through the same processing as uploads. |
 | `scripts/measure.mjs` | Cold-load measurement in a headless browser, with the embed in a cross-origin iframe. |
@@ -250,6 +252,6 @@ One line per source file: what it is for. The first comment in each file says mo
 | `admin/index.html` | The admin page's HTML (built by Vite with `src/admin/main.ts`). |
 | `public/admin-theme-boot.js` | Tiny script that paints the cached colour theme before the admin page loads. |
 | `schema/*.schema.json` | JSON schemas for every content file; compiled to `worker/src/generated/validators.js`. |
-| `worker/src/generated/validators.js` | Generated; never edit or merge by hand (`npm run worker:validators`). |
+| `worker/src/generated/validators.js`, `validators.d.ts` | Generated; never edit or merge by hand (`npm run worker:validators`). |
 | `vite.config.ts` | Build config plus the dev-server middleware that serves slot pages and regions from `content/`. |
 | `.github/workflows/` | `ci.yml` (PR checks), `e2e.yml` (browser suites), `deploy.yml` (build and publish), `process-maps.yml` (image processing), `admin-api.yml` (Worker deploy). |

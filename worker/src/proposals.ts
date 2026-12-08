@@ -15,6 +15,7 @@
  * The value is the proposal (JSON); the key's metadata is a short summary for lists.
  */
 import { canEditRegion, type Actor } from "../../src/shared/access.ts";
+import { ID_PATTERN } from "../../src/shared/ids.ts";
 import type { KV } from "./types.ts";
 
 export interface ProposalKV extends KV {
@@ -54,7 +55,7 @@ const NOTE_MAX_JSON_BYTES = 220;
 const REASON_MAX = 120;
 const REASON_MAX_JSON_BYTES = 180;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}~\d{1,15}$/;
-const REGION = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const REGION = ID_PATTERN;
 const enc = new TextEncoder();
 
 /** A refusal with an HTTP status, thrown by this module and comments.ts (handler.ts turns it into the response). */

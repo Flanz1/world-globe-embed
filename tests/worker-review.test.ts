@@ -14,7 +14,8 @@ import { describeSchemaErrors } from "../src/shared/schema-errors.ts";
 import { handle, resetCaches } from "../worker/src/handler.ts";
 import { MAX_SCHEMA_ERRORS, MAX_SCHEMA_LINE } from "../worker/src/http.ts";
 import { mockFetch } from "../scripts/e2e/mock-github.mjs";
-import { VALIDATORS_FILE, generateValidators } from "../scripts/build-worker-validators.ts";
+import { VALIDATORS_FILE, VALIDATOR_TYPES_FILE, generateValidatorTypes, generateValidators } from "../scripts/build-worker-validators.ts";
+import { SCHEMAS, validatorName, type SchemaName } from "../scripts/lib/schemas.ts";
 import { ACCESS, ADMIN, ANN, API, BO, CURATOR, MANAGER, NAMER, OWNER, REPO, SIMON, bearer, call, client, del, env, head, kv, mock, put, region, session, tryCommit, useAdminApi } from "./worker-harness.ts";
 
 useAdminApi();
@@ -346,6 +347,11 @@ describe("admin API categories", () => {
 describe("generated validators", () => {
   it("are up to date with schema/", () => {
     expect(readFileSync(VALIDATORS_FILE, "utf8")).toBe(generateValidators());
+  });
+
+  it("have generated types too, one per schema in the table", () => {
+    expect(readFileSync(VALIDATOR_TYPES_FILE, "utf8")).toBe(generateValidatorTypes());
+    for (const name of Object.keys(SCHEMAS) as SchemaName[]) expect(generateValidatorTypes()).toContain(`export const ${validatorName(name)}: ValidateFn;`);
   });
 });
 
