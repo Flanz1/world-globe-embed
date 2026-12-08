@@ -235,39 +235,11 @@ Still over 600 lines: `editor.ts` (G1 steps 6–9); three Medium findings not st
 which the Leave table keeps as they are; and a dozen files of 600–920 lines (geometry in `src/shared/`, e2e suites,
 `coast-mask.ts`).
 
-## Overview page on the VPS (live)
+## Overview page on the VPS
 
-Approved by Marko and deployed from the coordinator thread on 2026-12-08. Tailnet only:
-**http://markovps.tail28e1a9.ts.net:8088/architecture/overview/**
-
-- Plain HTTP on port 8088: the tailnet has no HTTPS certificates enabled (`CertDomains` is empty).
-- Funnel is off. From the public IP, `:8088` does not connect and `:80` is only Caddy's redirect to HTTPS, which
-  serves nothing for this address.
-- The content was copied from `origin/arch/as-built`, because `docs/architecture` is not on `main` yet. Refresh it
-  from `main` once #296 and #309 merge.
-- The page loads Mermaid 11.4.1 from jsdelivr in the viewer's browser, so the VPS serves only static files.
-
-```sh
-# How it is served (run once; the VPS login shell is fish)
-tailscale serve --bg --http=8088 --set-path /architecture /home/marko/sites/wge-architecture
-
-# Refresh after #296 / #309 merge (and after later diagram changes)
-git -C ~/world-globe-embed fetch origin main && rm -rf ~/sites/wge-architecture && mkdir -p ~/sites/wge-architecture && git -C ~/world-globe-embed archive origin/main docs/architecture | tar -x -C ~/sites/wge-architecture --strip-components=2
-
-# Check
-tailscale serve status        # /architecture -> the folder, tailnet only
-tailscale funnel status       # must stay off
-
-# Roll back
-sudo tailscale serve --http=8088 off
-```
-
-**The machine before the deploy** (read-only check on `fedora-8gb-nbg1-1`, 2026-12-08): Fedora 44.
-- Caddy runs as the podman container `caddy`, publishing `0.0.0.0:80/443` for one public site, so **a Caddy site would
-  be public; don't use it for this**.
-- nginx is installed but inactive.
-- There was no `tailscale serve` or funnel config.
-- firewalld: `public` on `eth0`, `tailnet` on `tailscale0`.
+A copy of `docs/architecture/` (with the overview page) is served tailnet-only on Marko's VPS via `tailscale serve`.
+The address and the refresh and rollback commands are in Marko's private notes, not in this public repo. The page
+loads Mermaid 11.4.1 from jsdelivr in the viewer's browser, so the VPS serves only static files.
 
 ## Questions for Marko
 
@@ -277,8 +249,8 @@ sudo tailscale serve --http=8088 off
 2. **Rate limit asymmetry.** Decided: drift, timeline matched to 900. The globe's 900/min has been right since
    fd13066; the timeline raises its copy to 900 in a paired fantasy-timeline PR, and the `ratelimit.ts` header (#298)
    no longer lists a difference.
-3. **Overview page on the VPS.** Answered: approved and done. Live on the tailnet at
-   http://markovps.tail28e1a9.ts.net:8088/architecture/overview/ (see "Overview page on the VPS" above).
+3. **Overview page on the VPS.** Answered: approved and done; served tailnet-only (see "Overview page on the VPS"
+   above).
 4. **Later items that change behaviour** (W5 always log Worker errors by name, B6 open an issue on a failed deploy,
    S3 send month/day in `year`, SC9 fuller schema errors to admins): which, if any, do you want as follow-ups?
 5. **Dead code (A2, A8).** OK to delete `card()` (~130 lines; `regions-card.ts` after #302) and the unused exports in a cleanup PR?
