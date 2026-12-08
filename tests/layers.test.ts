@@ -33,7 +33,7 @@ const VIEWER_CONTRACT = "src/viewer/contract.ts";
  * line when the fix lands; the last test fails while a listed edge no longer exists, so the list can't go stale.
  */
 const KNOWN: Record<string, string> = {
-  "src/admin/editor/editor.ts -> src/admin/regions.ts": "G4: the editor imports regionPath/serialize/stamp from the Regions tab, which opens the editor",
+  "src/admin/editor/editor.ts -> src/admin/regions.ts": "G4: the editor imports regionPath/serialize/stamp from the Maps tab, which opens the editor",
 };
 
 function layerOf(p: string): Layer {
@@ -85,8 +85,20 @@ function edgesOf(file: string): Edge[] {
 const FILES = ["src", "worker/src", "scripts"].flatMap((d) => sources(d));
 const EDGES = FILES.flatMap(edgesOf);
 
-/** src/admin files that import the editor: the editor must not import them back. */
+/**
+ * src/admin files that reach the editor, directly or through other src/admin files: the editor must not import them
+ * back, or the two form a cycle. Transitive so a re-export hub (regions.ts over its regions-*.ts parts) still counts.
+ */
 const OPENS_EDITOR = new Set(EDGES.filter((e) => layerOf(e.from) === "admin" && layerOf(e.to) === "editor").map((e) => e.from));
+for (let grew = true; grew; ) {
+  grew = false;
+  for (const e of EDGES) {
+    if (layerOf(e.from) === "admin" && OPENS_EDITOR.has(e.to) && !OPENS_EDITOR.has(e.from)) {
+      OPENS_EDITOR.add(e.from);
+      grew = true;
+    }
+  }
+}
 
 /** Why an edge breaks the layering, or null when it is allowed. */
 function broken(e: Edge): string | null {
@@ -128,7 +140,9 @@ describe("folder layering (docs/architecture/04-folder-dependencies.md)", () => 
     // A sanity check on the parser: these edges exist and are classified as expected.
     expect(EDGES.some((e) => e.from === "src/viewer/boot.ts" && e.to === "src/shared/params.ts")).toBe(true);
     expect(EDGES.find((e) => e.from === "src/admin/slot-settings.ts" && e.to === VIEWER_CONTRACT)?.typeOnly).toBe(true);
-    expect(EDGES.some((e) => e.from === "src/admin/regions.ts" && e.to === "src/admin/editor/editor.ts")).toBe(true);
+    expect(EDGES.some((e) => layerOf(e.from) === "admin" && e.to === "src/admin/editor/editor.ts")).toBe(true);
+    // The Maps tab opens the editor (through regions.ts or its parts), so it is an opener.
+    expect(OPENS_EDITOR.has("src/admin/regions.ts")).toBe(true);
   });
 
   it("no import crosses a forbidden boundary", () => {
