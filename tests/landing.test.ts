@@ -32,8 +32,9 @@ describe("landing page", () => {
     expect(html).toContain("title=&quot;Base map&quot;"); // flat slot: "map", not "globe"
     expect(LANDING_JS).toContain(JSON.stringify(LANDING_SITE_TOKEN));
   });
-  it("links to the admin page quietly in the footer and never mentions slots.json", () => {
-    expect(html).toMatch(/<footer><a href="admin\/">Admin page<\/a><\/footer>/);
+  it("puts the admin page button in the header's top right and never mentions slots.json", () => {
+    expect(html).toContain('<header><h1>World globe embeds</h1><a class="btn ghost" href="admin/">Admin page</a></header>');
+    expect(html).not.toContain("<footer>");
     expect(html).not.toContain("slots.json");
   });
   it("stays unindexed, escapes titles, and its CSP allows only its own script (by hash) and same-site frames", () => {
