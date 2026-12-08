@@ -63,14 +63,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         if: steps.ready.outputs.ready == 'true'
-        with:
-          node-version: 22
-          cache: npm
-
-      - if: steps.ready.outputs.ready == 'true'
-        run: npm ci
 
       - name: Generated validators are up to date
         if: steps.ready.outputs.ready == 'true'
