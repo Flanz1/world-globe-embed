@@ -22,22 +22,28 @@ flowchart TB
   admin -- "types only: src/viewer/contract.ts" --> viewer
 
   subgraph wf[".github/workflows/"]
-    ci["ci.yml (Checks)<br/>PRs: validators --check, validate,<br/>typecheck + lint + vitest, build"]
+    ci["ci.yml (Checks)<br/>PRs: validators --check, validate,<br/>typecheck + lint + vitest, build:site"]
     e2e["e2e.yml (E2E)<br/>PRs (paths), nightly, or called:<br/>pick → shards → result"]
-    deploy["deploy.yml<br/>push main, daily, dispatch, called:<br/>target → e2e → build → deploy"]
-    pm["process-maps.yml<br/>push content/incoming/**:<br/>process → push → deploy"]
+    deploy["deploy.yml<br/>push main, daily, dispatch, called:<br/>target → e2e → build → deploy<br/>→ report (on failure)"]
+    pm["process-maps.yml<br/>push content/incoming/**:<br/>process → push → deploy<br/>→ report (on failure)"]
     api["admin-api.yml<br/>push worker/**, schema, some src/shared:<br/>4 worker tests → wrangler deploy"]
     health["health.yml<br/>weekly: content-health → issue"]
   end
   pages[("GitHub Pages<br/>editor.garmeley.com")]
   cf[("Cloudflare<br/>admin-api.garmeley.com")]
   mainb[("main")]
+  issues[("GitHub issues")]
+  setup[".github/actions/setup<br/>node + cache + npm ci"]
 
   deploy -.calls.-> e2e
   pm -.calls.-> deploy
   deploy -- "dist/ + version.txt + usage.json" --> pages
   pm -- "commit maps/ + public/maps/" --> mainb
   api -- "wrangler deploy worker/" --> cf
+  deploy -- "failed run on main" --> issues
+  pm -- "failed run on main" --> issues
+  health -- "content problems" --> issues
+  ci & e2e & deploy & pm & api & health -.uses.-> setup
   pages --> viewer
   pages --> admin
   cf --> worker
@@ -68,13 +74,15 @@ imports none of them, directly or indirectly.
 
 | Workflow | Triggers | Does | Writes to |
 |---|---|---|---|
-| [`ci.yml`](../../.github/workflows/ci.yml) "Checks" | pull request, dispatch | `node_modules` guard, `npm ci`, validators `--check`, `validate`, `check`, `build` | nothing |
+| [`ci.yml`](../../.github/workflows/ci.yml) "Checks" | pull request, dispatch | `node_modules` guard, setup action (`npm ci`), validators `--check`, `validate`, `check`, `build:site` | nothing |
 | [`e2e.yml`](../../.github/workflows/e2e.yml) "E2E" | pull request (path filter), nightly 03:00, dispatch, `workflow_call` | `pick` ([`select.mjs`](../../scripts/e2e/select.mjs) + [`shards.mjs`](../../scripts/e2e/shards.mjs)) → `shard` (Playwright) → `result` | logs as artifacts |
-| [`deploy.yml`](../../.github/workflows/deploy.yml) | push to `main`, daily 04:23, dispatch, `workflow_call` | `target` (finds base) → `e2e` (calls e2e.yml with that base) → `build` (validate, check, build, `embed-usage.ts`, `version.txt`) → `deploy` | GitHub Pages |
-| [`process-maps.yml`](../../.github/workflows/process-maps.yml) | push to `main` under `content/incoming/**`, dispatch | `process` (sharp) → `push` (commit as the App, 5 retries) → `deploy` (calls deploy.yml when the push used the workflow token) | `main`, then Pages |
+| [`deploy.yml`](../../.github/workflows/deploy.yml) | push to `main`, daily 04:23, dispatch, `workflow_call` | `target` (finds base) → `e2e` (calls e2e.yml with that base) → `build` (validate, check, `build:site`, `embed-usage.ts`, `version.txt`) → `deploy`; `report` opens or comments on a "Deploy failed" issue when a job on `main` failed or timed out | GitHub Pages, issues |
+| [`process-maps.yml`](../../.github/workflows/process-maps.yml) | push to `main` under `content/incoming/**`, dispatch | `process` (sharp) → `push` (commit as the App, 5 retries) → `deploy` (calls deploy.yml when the push used the workflow token; grants it `issues: write`) → `report` ("Process maps failed" issue, for `process` or `push` on `main`; a failed Deploy reports itself) | `main`, then Pages; issues |
 | [`admin-api.yml`](../../.github/workflows/admin-api.yml) | push to `main` under `worker/**`, `schema/*.schema.json`, ten named `src/shared/` files, itself; dispatch | validators `--check`, four worker test files, `wrangler deploy` | Cloudflare |
 | [`health.yml`](../../.github/workflows/health.yml) | Mondays 06:00, dispatch, PRs touching it | [`content-health.ts`](../../scripts/content-health.ts) → open/update/close the "Content health" issue | issues |
 
 Concurrency: pushes to `main` share one Deploy group (one running, one waiting; a newer push replaces the waiting
 one), and the `deploy` job uses group `pages`. `admin-api`, `process-maps` and `content-health` each have one group.
-The admin-api path list is pinned by [`tests/admin-api-paths.test.ts`](../../tests/admin-api-paths.test.ts).
+Every job that installs dependencies uses the composite action
+[`.github/actions/setup`](../../.github/actions/setup/action.yml) (setup-node, npm cache, `npm ci` with optional
+`install-args`). The admin-api path list is pinned by [`tests/admin-api-paths.test.ts`](../../tests/admin-api-paths.test.ts).

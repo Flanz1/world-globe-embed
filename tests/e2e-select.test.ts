@@ -41,6 +41,9 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select([".github/workflows/e2e.yml"])).toEqual(select(["scripts/e2e/run.mjs"]));
     expect(select([".github/workflows/e2e.yml"])).toEqual(ALL.filter((x) => ["view", "ring-select"].includes(x)));
   });
+  it("a change to the setup action runs the same smoke suites (e2e runs it in the Playwright container)", () => {
+    expect(select([".github/actions/setup/action.yml"])).toEqual(select([".github/workflows/e2e.yml"]));
+  });
   it("the editor's CSS (src/admin/css/editor.css, routes.css) runs the editor suites", () => {
     const editor = readSuites().filter((x) => x.editor && !x.quarantine).map((x) => x.name);
     expect(editor.length).toBeGreaterThan(0);

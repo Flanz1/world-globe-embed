@@ -100,14 +100,8 @@ jobs:
             echo "pending=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         if: steps.pending.outputs.pending != 'true'
-        with:
-          node-version: 22
-          cache: npm
-
-      - if: steps.pending.outputs.pending != 'true'
-        run: npm ci
 
       - name: Validate slots and maps
         if: steps.pending.outputs.pending != 'true'
@@ -121,6 +115,7 @@ jobs:
         id: pages
         if: steps.pending.outputs.pending != 'true'
 
+      # build:site is the build without its validate step, which ran above.
       - name: Build
         if: steps.pending.outputs.pending != 'true'
         env:
@@ -128,7 +123,7 @@ jobs:
           BASE_PATH: ./
           # The admin API (worker/) the admin page signs in and saves through; see docs/admin-access.md.
           VITE_ADMIN_API: ${{ vars.ADMIN_API_URL }}
-        run: npm run build
+        run: npm run build:site
 
       # Which Obsidian notes embed what: usage.json, read by the admin page. Fetch-only and never fatal: if Obsidian Publish can't be
       # read it warns and publishes the previous live usage.json (or none). Reading ~1,250 notes takes about 3 minutes, so an ordinary
