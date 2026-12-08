@@ -1,14 +1,18 @@
 /**
  * The admin API's commit review (worker/src/review.ts), run when the branch moves: who may create, change and delete
  * regions, pins, routes, maps, slots, categories and the access list, the schemas and per-file content rules, and the
- * size limits of one commit. Setup: tests/worker-harness.ts.
+ * size limits of one commit, and how a refusal lists schema errors. Setup: tests/worker-harness.ts.
  */
 import { readFileSync } from "node:fs";
+import path from "node:path";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { GitHubError, mapLimit, retrying } from "../src/admin/github.ts";
 import type { AccessFile } from "../src/shared/access.ts";
 import { MAX_MOVED_PER_COMMIT, type CategoriesFile } from "../src/shared/categories.ts";
+import { describeSchemaErrors } from "../src/shared/schema-errors.ts";
 import { handle, resetCaches } from "../worker/src/handler.ts";
+import { MAX_SCHEMA_ERRORS } from "../worker/src/http.ts";
 import { mockFetch } from "../scripts/e2e/mock-github.mjs";
 import { VALIDATORS_FILE, generateValidators } from "../scripts/build-worker-validators.ts";
 import { ACCESS, ADMIN, ANN, API, BO, CURATOR, MANAGER, NAMER, OWNER, REPO, SIMON, bearer, call, client, del, env, head, kv, mock, put, region, session, tryCommit, useAdminApi } from "./worker-harness.ts";
@@ -564,5 +568,75 @@ describe("review fixes: commit checks, owner snapshots, live sockets, limits", (
     // Someone else's new region still can't be slipped in (its own checks refuse it).
     const cats2 = put(CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: ["fresh-ann", "fresh-sim"] }] }, null, 2) + "\n");
     expect(await tryCommit(ann, [put("content/regions/fresh-sim.json", region("fresh-sim", SIMON)), cats2])).not.toBeNull();
+  });
+});
+
+describe("schema errors in a refusal", () => {
+  const regionSchema = JSON.parse(readFileSync(path.join(import.meta.dirname, "../schema/region.schema.json"), "utf8")) as object;
+  /** What `npm run validate` says about a file (scripts/lib/content.ts compiles the schemas with allErrors). */
+  const buildSays = (file: string, data: unknown) => {
+    const v = new Ajv2020({ allErrors: true, strict: true, validateFormats: false }).compile(regionSchema);
+    return v(data) ? [] : describeSchemaErrors(file, v.errors);
+  };
+  /** Moves the branch to a commit writing `files` as Ann, through the raw API: the response's status and body. */
+  const moveTo = async (files: Record<string, string>) => {
+    const hdr = { ...(await bearer(ANN)), "Content-Type": "application/json" };
+    const api = `${API}/gh/repos/${REPO}/git`;
+    const post = async (p: string, body: unknown) => (await (await call(`${api}/${p}`, { method: "POST", headers: hdr, body: JSON.stringify(body) })).json()) as { sha: string };
+    const base = head()!;
+    const tree: unknown[] = [];
+    for (const [p, text] of Object.entries(files)) tree.push({ path: p, mode: "100644", type: "blob", sha: (await post("blobs", { content: text, encoding: "utf-8" })).sha });
+    const baseTree = ((await (await call(`${api}/commits/${base}`, { headers: hdr })).json()) as { tree: { sha: string } }).tree.sha;
+    const t = await post("trees", { base_tree: baseTree, tree });
+    const c = await post("commits", { message: "x", tree: t.sha, parents: [base] });
+    const r = await call(`${api}/refs/heads/main`, { method: "PATCH", headers: hdr, body: JSON.stringify({ sha: c.sha }) });
+    return { status: r.status, body: (await r.json()) as { message: string; errors?: string[]; schemaErrors?: string[] } };
+  };
+
+  it("names the first error in the message and lists every one, worded as npm run validate words them", async () => {
+    const file = "content/regions/ann-land.json";
+    const text = region("ann-land", ANN, ANN, { color: "red", bogus: 1 });
+    const build = buildSays(file, JSON.parse(text));
+    expect(build.length).toBe(2);
+    const { status, body } = await moveTo({ [file]: text });
+    expect(status).toBe(403);
+    expect(body.schemaErrors).toEqual(build);
+    expect(body.message).toBe(`${file} doesn't match its schema: ${build[0].slice(file.length + 2)}, and 1 more problem.`);
+    expect(body.errors).toEqual([body.message]);
+  });
+
+  it(`lists at most ${MAX_SCHEMA_ERRORS} and counts them all in the message`, async () => {
+    const file = "content/regions/ann-land.json";
+    const extra = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`x${i}`, 1]));
+    const { body } = await moveTo({ [file]: region("ann-land", ANN, ANN, extra) });
+    expect(body.schemaErrors).toHaveLength(MAX_SCHEMA_ERRORS);
+    expect(body.schemaErrors![0]).toBe(`${file}: properties has an unknown field "x0"`);
+    expect(body.message).toBe(`${file} doesn't match its schema: properties has an unknown field "x0", and 149 more problems.`);
+  });
+
+  it("lists the schema errors of every file, next to the other refusals", async () => {
+    const a = "content/regions/ann-land.json";
+    const b = "content/regions/ann-new.json";
+    const { status, body } = await moveTo({ [a]: region("ann-land", ANN, ANN, { color: "red" }), [b]: region("ann-new", ANN, ANN, { bogus: 1 }) });
+    expect(status).toBe(403);
+    expect(body.errors).toEqual([`${a} doesn't match its schema: properties.color must be a colour like #c0392b or #c33.`, `${b} doesn't match its schema: properties has an unknown field "bogus".`]);
+    expect(body.message).toBe(`${body.errors![0]} (and 1 more)`);
+    expect(body.schemaErrors).toEqual([`${a}: properties.color must be a colour like #c0392b or #c33`, `${b}: properties has an unknown field "bogus"`]);
+  });
+
+  it("leaves schemaErrors out when no file failed its schema", async () => {
+    const { status, body } = await moveTo({ "content/regions/simon-land.json": region("simon-land", SIMON, ANN, { color: "#123456" }) });
+    expect(status).toBe(403);
+    expect(body.message).toMatch(/someone else created it/);
+    expect(body).not.toHaveProperty("schemaErrors");
+  });
+
+  it("lists every schema error of a refused suggestion too", async () => {
+    const feature = JSON.parse(region("simon-land", SIMON, ANN, { color: "red", bogus: 1 }));
+    const r = await call(`${API}/proposals`, { method: "POST", headers: { ...(await bearer(ANN)), "Content-Type": "application/json" }, body: JSON.stringify({ region: "simon-land", feature, note: "" }) });
+    expect(r.status).toBe(422);
+    const body = (await r.json()) as { message: string; schemaErrors: string[] };
+    expect(body.schemaErrors).toEqual(buildSays("the map", feature));
+    expect(body.message).toBe(`The suggestion doesn't match the map schema: the map doesn't match its schema: ${body.schemaErrors[0].slice("the map: ".length)}, and 1 more problem.`);
   });
 });

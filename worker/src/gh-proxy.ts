@@ -88,8 +88,8 @@ export async function proxy(req: Request, env: Env, up: Upstream, path: string, 
     const fresh = actorOf({ id: actor.id, login: actor.login, exp: 0 }, await loadAccess(env, up, head), env);
     if (!fresh) throw new HttpError(403, `${actor.login} isn't on the admin list any more.`);
     const owners: Record<string, number> = {};
-    const problems = await reviewCommit(env, up, fresh, head, body.sha, owners);
-    if (problems.length) throw new HttpError(403, problems.length === 1 ? problems[0] : `${problems[0]} (and ${problems.length - 1} more)`, { errors: problems });
+    const { problems, schemaErrors } = await reviewCommit(env, up, fresh, head, body.sha, owners);
+    if (problems.length) throw new HttpError(403, problems.length === 1 ? problems[0] : `${problems[0]} (and ${problems.length - 1} more)`, { errors: problems, ...(schemaErrors.length ? { schemaErrors } : {}) });
     const r = await gh(env, up, `${base}/git/refs/heads/${branch}`, { method: "PATCH", body: JSON.stringify({ sha: body.sha, force: false }) });
     if (r.ok) {
       clearAccessCache();
