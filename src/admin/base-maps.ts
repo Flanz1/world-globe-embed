@@ -38,7 +38,7 @@ export interface BaseMapsDeps {
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** The address of a slot's settings page. */
-export const slotHash = (slug: string): string => routeHash("maps", "slot", slug);
+const slotHash = (slug: string): string => routeHash("maps", "slot", slug);
 
 let deps: BaseMapsDeps;
 const gh = (): GitHub => deps.gh();
