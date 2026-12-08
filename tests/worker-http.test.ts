@@ -1,9 +1,11 @@
 /**
  * The admin API's request handling (worker/src/http.ts, through the router): bad percent-encoding in a path and JSON
- * bodies that are null, not objects or too big answer 400, 413 or 422, never 500. Setup: tests/worker-harness.ts.
+ * bodies that are null, not objects or too big answer 400, 413 or 422, never 500; and what an unexpected error logs.
+ * Setup: tests/worker-harness.ts.
  */
-import { describe, expect, it } from "vitest";
-import { ANN, API, MANAGER, REPO, SIMON, bearer, call, client, region, useAdminApi } from "./worker-harness.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { handle } from "../worker/src/handler.ts";
+import { ANN, API, MANAGER, REPO, SIMON, bearer, call, client, env, region, useAdminApi } from "./worker-harness.ts";
 
 useAdminApi();
 
@@ -45,5 +47,44 @@ describe("admin API hardening", () => {
     expect(utf8Over.length).toBeLessThan(4 * 1024 * 1024);
     const tooBigUtf8 = await call(`${API}/proposals`, { method: "POST", headers: annHdr, body: utf8Over });
     expect(tooBigUtf8.status).toBe(413);
+  });
+});
+
+describe("unexpected errors", () => {
+  const SECRET = "ghs_0123456789abcdefSECRET";
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+  /** GET /session with an upstream that throws `thrown`: the response, and every console.error call. */
+  const fail = async (thrown: unknown) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await handle(new Request(`${API}/session`, { headers: await bearer(ANN) }), env, async () => {
+      throw thrown;
+    });
+    return { r, calls: logged.mock.calls };
+  };
+
+  it("answers 500 and always logs the error's name with a fixed prefix, never its message", async () => {
+    vi.stubEnv("ADMIN_API_DEBUG", "");
+    const { r, calls } = await fail(new TypeError(`fetch failed for https://api.github.com/?token=${SECRET}`));
+    expect(r.status).toBe(500);
+    expect(await r.json()).toEqual({ message: "The admin API hit an unexpected error." });
+    expect(calls).toEqual([["admin API: unexpected error:", "TypeError"]]);
+    expect(JSON.stringify(calls)).not.toContain(SECRET);
+  });
+
+  it("logs the type of something thrown that isn't an Error", async () => {
+    vi.stubEnv("ADMIN_API_DEBUG", "");
+    const { r, calls } = await fail(SECRET);
+    expect(r.status).toBe(500);
+    expect(calls).toEqual([["admin API: unexpected error:", "string"]]);
+  });
+
+  it("still prints the whole error when ADMIN_API_DEBUG is set (local runs)", async () => {
+    vi.stubEnv("ADMIN_API_DEBUG", "1");
+    const e = new RangeError("details");
+    const { calls } = await fail(e);
+    expect(calls).toEqual([["admin API: unexpected error:", "RangeError"], [e]]);
   });
 });
