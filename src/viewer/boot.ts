@@ -15,7 +15,7 @@ import { parseTimeline, startYear } from "../shared/timeline.ts";
 import { eraAt, eraGroup } from "../shared/eras.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import { parseThemeMessage, themeParams, themeVars, type ThemeColours } from "../shared/embed-theme.ts";
-import type { BootData, FlatStartContext, RegionContext, StartContext, ViewMode } from "./contract.ts";
+import type { BootData, FlatStartContext, RegionContext, StartContext, ThemeMessage, ThemeRequestMessage, Unchecked, ViewMode } from "./contract.ts";
 import { fetchPins, insetShown, pinsFileWanted, preloadList, routesShown } from "./features.ts";
 
 const data = JSON.parse(document.getElementById("wge-data")!.textContent!) as BootData;
@@ -38,7 +38,7 @@ const $ = (id: string) => document.getElementById(id)!;
   if (window.parent !== window) {
     // The page around the embed (an Obsidian publish.js, docs/obsidian-theme.md) may send its theme, from any origin:
     // only colours are taken from it, each checked, and whatever the URL pins wins.
-    window.addEventListener("message", (e: MessageEvent) => {
+    window.addEventListener("message", (e: MessageEvent<Unchecked<ThemeMessage> | null>) => {
       if (e.source !== window.parent) return;
       const m = parseThemeMessage(e.data);
       if (!m) return;
@@ -52,7 +52,7 @@ const $ = (id: string) => document.getElementById(id)!;
     });
     // Ask once in case the page's script ran before this embed loaded.
     try {
-      window.parent.postMessage({ type: "wge-theme-request" }, "*");
+      window.parent.postMessage({ type: "wge-theme-request" } satisfies ThemeRequestMessage, "*");
     } catch {
       /* no parent to ask */
     }
