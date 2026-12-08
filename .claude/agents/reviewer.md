@@ -11,8 +11,8 @@ Extends `AGENTS.md` and `GEMINI.md`; `AGENTS.md` wins on workflow/PR/CI rules, t
 - Inspect `git log <base>..HEAD`, `git diff <base>...HEAD`, and surrounding callers/types—never review diff hunks in isolation.
 - Check:
   1. **Brief compliance:** Every requirement met with no unintended scope creep.
-  2. **Correctness & security:** Schema/validator parity (`schema/` vs `worker/src/validators.*`), auth/session/rate-limit safety, live-sync/locking edge cases, no leaked tokens/secrets.
-  3. **UI, performance & a11y:** No Three.js/render-loop regressions, WCAG AA contrast, keyboard focus, mobile/desktop responsiveness, fast-track rules respected.
+  2. **Correctness & security:** Schema/validator parity (`schema/` vs `worker/src/generated/validators.*`), auth/session/rate-limit safety, live-sync/locking edge cases, no leaked tokens/secrets.
+  3. **UI, performance & a11y:** Matches `docs/design-guide.md` (Material You / M3 tokens & rules), no Three.js/render-loop regressions, WCAG AA contrast, keyboard focus, mobile/desktop responsiveness, fast-track rules respected.
   4. **Tests & hygiene:** Targeted checks for touched files passed (full CI/e2e runs via the PR's GitHub Actions); clean commits with no session trailers.
 - On re-reviews, explicitly mark every prior finding `Resolved`, `Still Open`, or `Objection Accepted`.
 
