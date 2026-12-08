@@ -19,7 +19,7 @@ export interface Lock {
 }
 
 /** Most time a re-lock may take to ease back to the selected position. */
-export const RELOCK_MS = 250;
+export { RELOCK_MS } from "./common.ts";
 
 /**
  * The padlock button. While locked, the viewer ignores drag, wheel and pinch, and the canvas lets
@@ -83,8 +83,35 @@ const LABEL_BASE = 12;
 const MAX_SLIDE = 110;
 const TILT_MAX = (70 * Math.PI) / 180;
 
-/** An HTML label (textContent only) that is kept clear of the control buttons. */
-export function makeLabel(stage: HTMLElement): { setText(t: string): void; place(x: number, y: number, visible: boolean, fit?: LabelFit): void; el: HTMLDivElement; box: { x0: number; y0: number; x1: number; y1: number } | null; rank: number; shove(dx: number, dy: number): void; shrink(): boolean } {
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/**
+ * What placing labels reads from the page, read once per frame (not once per label): the stage's size, and where the
+ * corner buttons start (stage px, less a 4 px margin), or null when they are hidden.
+ */
+export interface StageMetrics {
+  W: number;
+  H: number;
+  ui: { x: number; y: number } | null;
+}
+
+export function stageMetrics(stage: HTMLElement): StageMetrics {
+  const ui = document.getElementById("ui");
+  let at: StageMetrics["ui"] = null;
+  if (ui && !ui.hidden) {
+    const r = ui.getBoundingClientRect();
+    const s = stage.getBoundingClientRect();
+    at = { x: r.left - s.left - 4, y: r.top - s.top - 4 };
+  }
+  return { W: stage.clientWidth, H: stage.clientHeight, ui: at };
+}
+
+/**
+ * An HTML label (textContent only) that is kept clear of the control buttons. Placing it only works out where it
+ * goes; `flush` writes that to the page (and only what changed), so a frame can place every label, read the page's
+ * layout once, and then write: no layout forced per label.
+ */
+export function makeLabel(stage: HTMLElement): { setText(t: string): void; place(x: number, y: number, visible: boolean, fit?: LabelFit, m?: StageMetrics): void; el: HTMLDivElement; box: Box | null; rank: number; shove(dx: number, dy: number): void; shrink(): boolean; fade(out: boolean): void; flush(): void } {
   const el = document.createElement("div");
   el.className = "rlabel";
   el.hidden = true;
@@ -93,51 +120,80 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
   let text = "";
   let natural: { w: number; h: number } | null = null;
   let size = 0;
-  let last: { cx: number; cy: number; w: number; h: number; a: number; min: number; box: { x0: number; y0: number; x1: number; y1: number } } | null = null;
+  let last: { cx: number; cy: number; w: number; h: number; a: number; min: number; box: Box } | null = null;
+  /** What the label should show, written by flush(); and what was last written, so unchanged styles aren't set again. */
+  const want = { hidden: true, transform: "", opacity: "" };
+  const wrote = { size: 0, transform: "", opacity: "" };
+  // Box size at each font size, measured once (the text and its 60vw cap don't change between frames), so placing a label
+  // every frame doesn't force a layout per label. Measuring a new size has to show the label at that size first.
+  const dims = new Map<number, { w: number; h: number }>();
+  let dimsVw = 0;
+  const measure = (px: number): { w: number; h: number } => {
+    if (dimsVw !== window.innerWidth) {
+      dims.clear();
+      dimsVw = window.innerWidth;
+    }
+    let d = dims.get(px);
+    if (!d) {
+      if (el.hidden) el.hidden = false;
+      if (wrote.size !== px) {
+        el.style.fontSize = `${px}px`;
+        wrote.size = px;
+      }
+      d = { w: el.offsetWidth, h: el.offsetHeight };
+      // Not laid out yet (a hidden stage): measure again next time.
+      if (d.w) dims.set(px, d);
+    }
+    return d;
+  };
+  const transformOf = (cx: number, cy: number, w: number, h: number, a: number) => `translate(${Math.round(cx - w / 2)}px,${Math.round(cy - h / 2)}px) rotate(${(-a).toFixed(4)}rad)`;
   const self = {
     el,
-    box: null as { x0: number; y0: number; x1: number; y1: number } | null,
+    box: null as Box | null,
     rank: 0,
     /** Moves the placed label by (dx, dy) px from where place() put it. */
     shove(dx: number, dy: number) {
       if (!self.box || !last) return;
-      el.style.transform = `translate(${Math.round(last.cx + dx - last.w / 2)}px,${Math.round(last.cy + dy - last.h / 2)}px) rotate(${(-last.a).toFixed(4)}rad)`;
+      want.transform = transformOf(last.cx + dx, last.cy + dy, last.w, last.h, last.a);
       self.box = { x0: last.box.x0 + dx, y0: last.box.y0 + dy, x1: last.box.x1 + dx, y1: last.box.y1 + dy };
     },
     /** One even-pixel step smaller (down to the minimum), about the same centre. False when already at the minimum. */
     shrink() {
       if (!self.box || !last || size - 2 < last.min) return false;
       size -= 2;
-      el.style.fontSize = `${size}px`;
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
+      const { w, h } = measure(size);
       const a = last.a;
       const hw = (Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a))) / 2;
       const hh = (Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a))) / 2;
       const cx = (self.box.x0 + self.box.x1) / 2;
       const cy = (self.box.y0 + self.box.y1) / 2;
-      el.style.transform = `translate(${Math.round(cx - w / 2)}px,${Math.round(cy - h / 2)}px) rotate(${(-a).toFixed(4)}rad)`;
+      want.transform = transformOf(cx, cy, w, h, a);
       self.box = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
       last = { cx, cy, w, h, a, min: last.min, box: self.box };
       return true;
+    },
+    /** Faded out (nowhere clear to go) or shown. */
+    fade(out: boolean) {
+      want.opacity = out ? "0" : "";
     },
     setText(t: string) {
       text = t;
       el.textContent = t;
       natural = null;
       size = 0;
+      wrote.size = -1; // textContent doesn't reset the font size, but measure() must set it again for the new text
+      dims.clear();
     },
-    place(x: number, y: number, visible: boolean, fit?: LabelFit) {
-      el.hidden = !visible || !text;
+    place(x: number, y: number, visible: boolean, fit?: LabelFit, m?: StageMetrics) {
+      want.hidden = !visible || !text;
       self.box = null;
-      if (el.hidden) return;
+      if (want.hidden) return;
       // Size: the largest text that fits the part (with a margin), kept between the bounds. Measured once at the base size.
       let px = LABEL_BASE;
       if (fit && fit.len > 0 && fit.wid > 0) {
         if (!natural) {
-          el.style.fontSize = `${LABEL_BASE}px`;
           size = LABEL_BASE;
-          natural = { w: el.offsetWidth, h: el.offsetHeight };
+          natural = measure(LABEL_BASE);
         }
         const k = Math.min((fit.len * 0.85) / Math.max(1, natural.w), (fit.wid * 0.7) / Math.max(1, natural.h));
         const tilt = Math.abs(fit.angle) > 0.01;
@@ -146,33 +202,38 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
         px = Math.min(LABEL_MAX, Math.max(min, Math.round((LABEL_BASE * k) / 2) * 2));
         self.rank = fit.len * fit.wid;
       }
-      if (px !== size) {
-        el.style.fontSize = `${px}px`;
-        size = px;
-      }
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
-      const W = stage.clientWidth;
-      const H = stage.clientHeight;
+      size = px;
+      const { w, h } = measure(px);
+      const { W, H, ui } = m ?? stageMetrics(stage);
       const a = fit?.angle ?? 0;
       // Half the label's box once turned: what has to stay inside the stage.
       const hw = (Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a))) / 2;
       const hh = (Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a))) / 2;
       const cx = Math.min(Math.max(4 + hw, x), Math.max(4 + hw, W - hw - 4));
       let cy = Math.min(Math.max(4 + hh, y), Math.max(4 + hh, H - hh - 4));
-      const ui = document.getElementById("ui");
-      if (ui && !ui.hidden) {
-        const r = ui.getBoundingClientRect();
-        const s = stage.getBoundingClientRect();
-        const ux = r.left - s.left - 4;
-        const uy = r.top - s.top - 4;
-        // Overlapping the button cluster: move just above it.
-        if (cx + hw > ux && cy + hh > uy) cy = uy - hh;
-      }
-      el.style.transform = `translate(${Math.round(cx - w / 2)}px,${Math.round(cy - h / 2)}px) rotate(${(-a).toFixed(4)}rad)`;
+      // Overlapping the button cluster: move just above it.
+      if (ui && cx + hw > ui.x && cy + hh > ui.y) cy = ui.y - hh;
+      want.transform = transformOf(cx, cy, w, h, a);
       self.box = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
       last = { cx, cy, w, h, a, min: fit && fit.len > 0 && fit.wid > 0 && Math.abs(a) > 0.01 ? LABEL_MIN_TILT : LABEL_MIN, box: self.box };
-      el.style.opacity = "";
+      want.opacity = "";
+    },
+    /** Writes where the label goes (and its size and fade) to the page: only what changed since the last flush. */
+    flush() {
+      if (el.hidden !== want.hidden) el.hidden = want.hidden;
+      if (want.hidden) return;
+      if (wrote.size !== size) {
+        el.style.fontSize = `${size}px`;
+        wrote.size = size;
+      }
+      if (wrote.transform !== want.transform) {
+        el.style.transform = want.transform;
+        wrote.transform = want.transform;
+      }
+      if (wrote.opacity !== want.opacity) {
+        el.style.opacity = want.opacity;
+        wrote.opacity = want.opacity;
+      }
     },
   };
   return self;
@@ -369,7 +430,8 @@ export function makeLegend(stage: HTMLElement): {
  * direction and the room along and across it come from projecting one degree along each axis, so this serves
  * the flat map and the globe (where the axis bends with the view). Text that isn't tilted stays level.
  */
-export function labelOnScreen(pt: LabelPoint, project: (p: Position) => { x: number; y: number }): { x: number; y: number; fit?: LabelFit } {
+export function labelOnScreen<P extends { x: number; y: number }>(pt: LabelPoint, project: (p: Position) => P): P & { fit?: LabelFit } {
+  // The label point itself is projected once: what `project` says about it (the globe's facing) comes back with it.
   const p0 = project(pt.at);
   if (!(pt.length > 0 && pt.width > 0)) return p0;
   const c = Math.cos(pt.angle);
@@ -390,24 +452,39 @@ export function labelOnScreen(pt: LabelPoint, project: (p: Position) => { x: num
 /** Several labels (one per labelled part), each placed like makeLabel's. */
 export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; place(i: number, x: number, y: number, visible: boolean, fit?: LabelFit): void; settle(stage: HTMLElement): void } {
   const pool: ReturnType<typeof makeLabel>[] = [];
+  /** The stage's size and the buttons' place, read at the first label placed in a frame and kept until settle(). */
+  let metrics: StageMetrics | null = null;
   return {
     set(texts) {
       while (pool.length < texts.length) pool.push(makeLabel(stage));
       pool.forEach((l, i) => {
         l.setText(texts[i] ?? "");
-        if (i >= texts.length) l.place(0, 0, false);
+        if (i >= texts.length) {
+          l.place(0, 0, false);
+          l.flush();
+        }
       });
     },
     place(i, x, y, visible, fit) {
-      pool[i]?.place(x, y, visible, fit);
+      const l = pool[i];
+      if (!l) return;
+      if (visible) metrics ??= stageMetrics(stage);
+      l.place(x, y, visible, fit, metrics ?? undefined);
     },
     /**
      * After placing every label: a label under the legend, the corner buttons or a pin marker slides to the nearest
      * clear spot beside it, and fades only when there is none. Where two pills overlap, the one on the larger
-     * part stays and the other slides or fades.
+     * part stays and the other slides or fades. Everything it reads from the page is read before any label is written.
      */
     settle(root) {
-      type Box = { x0: number; y0: number; x1: number; y1: number };
+      const m = metrics;
+      metrics = null;
+      const shown = pool.filter((l) => l.box);
+      // No label on screen: nothing to keep clear, so nothing to read from the page (just hide what was showing).
+      if (!shown.length) {
+        for (const l of pool) l.flush();
+        return;
+      }
       const s = root.getBoundingClientRect();
       const fixed: Box[] = [];
       const add = (e: Element | null | undefined) => {
@@ -423,11 +500,11 @@ export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; pl
       add(root.querySelector(".wge-inset"));
       add(root.querySelector(".wtl"));
       root.querySelectorAll(".wpin").forEach(add);
-      const W = root.clientWidth;
-      const H = root.clientHeight;
+      const W = m?.W ?? root.clientWidth;
+      const H = m?.H ?? root.clientHeight;
       const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
       const placed: Box[] = [];
-      for (const l of [...pool].filter((l) => l.box).sort((a, b) => b.rank - a.rank)) {
+      for (const l of shown.sort((a, b) => b.rank - a.rank)) {
         const clear = (b: Box) => b.x0 >= 0 && b.y0 >= 0 && b.x1 <= W && b.y1 <= H && ![...fixed, ...placed].some((k) => hit(b, k));
         // At its size, then one step smaller at a time down to the minimum: stay put, else slide clear of the panel/pins, else shrink; fade only when nothing fits.
         let b = l.box!;
@@ -468,13 +545,11 @@ export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; pl
           if (!l.shrink()) break;
           b = l.box!;
         }
-        if (!ok) {
-          l.el.style.opacity = "0";
-          continue;
-        }
-        l.el.style.opacity = "";
-        placed.push(b);
+        l.fade(!ok);
+        if (ok) placed.push(b);
       }
+      // Then write: every label's place, size and fade in one go.
+      for (const l of pool) l.flush();
     },
   };
 }
@@ -571,6 +646,8 @@ export function setupLayers(
   const members = r.members;
   visible.grouped.clear();
   if (!members) {
+    // No switches: nothing is hidden (an earlier stack's, e.g. another era's, ids no longer apply).
+    visible.hidden.clear();
     legend.layers([], visible.hidden, () => {});
     return () => {};
   }
@@ -597,7 +674,9 @@ export function setupLayers(
       if (show) ids.forEach((id) => visible.hidden.delete(id));
       else {
         const nextHidden = new Set([...visible.hidden, ...ids]);
-        const left = members.some((m) => !nextHidden.has(m.id) && !(m.underOf && nextHidden.has(m.underOf)));
+        // Shown and existing in the embed's year: hiding the last region of that year leaves nothing either.
+        const year = currentYear();
+        const left = members.some((m) => !nextHidden.has(m.id) && !(m.underOf && nextHidden.has(m.underOf)) && aliveAt(m, year, byId));
         if (top || left) ids.forEach((id) => visible.hidden.add(id));
         else return build();
       }

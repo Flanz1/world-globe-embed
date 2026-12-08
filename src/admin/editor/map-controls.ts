@@ -63,7 +63,8 @@ export function zoomControls(o: { zoomIn: () => void; zoomOut: () => void; fit: 
     b.append(icon(name));
     return b;
   };
-  const pct = h("output", { className: "ed-zoom-pct", ariaLabel: "Zoom" });
+  // Not a live region (an <output> is one by default): every zoom step would be read out.
+  const pct = h("output", { className: "ed-zoom-pct", ariaLabel: "Zoom", ariaLive: "off" });
   const el = shield(
     h(
       "div",

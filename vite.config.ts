@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from "vite";
+import type { ServerResponse } from "node:http";
+import { defineConfig, type Connect, type Plugin } from "vite";
 import { buildBoot } from "./scripts/lib/build-boot.ts";
 import { loadContent } from "./scripts/lib/content.ts";
 import { renderLanding } from "./scripts/lib/landing.ts";
@@ -12,7 +13,9 @@ function devSlotPages(): Plugin {
     name: "dev-slot-pages",
     apply: "serve",
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
+      // Connect doesn't await handlers: a failure (a content script throwing) goes to next(), which shows it, instead of an unhandled rejection.
+      server.middlewares.use((req, res, next) => void serve(req, res, next).catch(next));
+      async function serve(req: Connect.IncomingMessage, res: ServerResponse, next: Connect.NextFunction): Promise<unknown> {
         const url = new URL(req.url ?? "/", "http://x");
         const m = /^\/v\/([a-z0-9-]+)\/?$/.exec(url.pathname);
         const preview = url.pathname === "/preview/";
@@ -56,7 +59,7 @@ function devSlotPages(): Plugin {
         );
         if (!page) return next();
         res.end(page.html);
-      });
+      }
     },
   };
 }
@@ -97,8 +100,11 @@ function adminCsp(): Plugin {
     transformIndexHtml: {
       order: "post",
       handler(html, ctx) {
-        if (!ctx.filename.endsWith("admin/index.html")) return html;
-        return html.replace(/<meta charset="utf-8">/i, (m) => `${m}\n<meta http-equiv="Content-Security-Policy" content="${ADMIN_CSP}">`);
+        if (!/(^|[\\/])admin[\\/]index\.html$/.test(ctx.filename)) return html;
+        const out = html.replace(/<meta charset="utf-8">/i, (m) => `${m}\n<meta http-equiv="Content-Security-Policy" content="${ADMIN_CSP}">`);
+        // Never ship the admin page without its policy because the charset tag it goes after was changed.
+        if (out === html) throw new Error('admin/index.html: no <meta charset="utf-8"> to put the Content-Security-Policy after.');
+        return out;
       },
     },
   };

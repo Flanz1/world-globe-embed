@@ -3,6 +3,8 @@
  * area of a shape, in km or miles, using the world radius an admin set for the slot. Shared by the globe and
  * the flat viewer: each hands over how to turn a screen point into a globe position and back.
  * Positions are [lon, lat] on the globe (after pole padding and prime meridian shift).
+ *
+ * Loaded on demand by ruler-lazy.ts (the button itself is shown without it).
  */
 import type { Position } from "../shared/geo.ts";
 import type { TravelSpeed } from "../shared/types.ts";
@@ -29,7 +31,7 @@ export interface Ruler {
 const CSS = `
 #globe[data-ruler=on]{cursor:crosshair}
 .rl-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.rl{position:absolute;right:8px;top:8px;display:grid;gap:6px;padding:6px;max-width:min(260px,calc(100% - 16px));border-radius:6px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);color:var(--wge-on);font:12px/1.3 system-ui,sans-serif}
+.rl{position:absolute;right:8px;top:8px;z-index:3;display:grid;gap:6px;padding:6px;max-width:min(260px,calc(100% - 16px));border-radius:6px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);color:var(--wge-on);font:12px/1.3 system-ui,sans-serif}
 .rl[hidden]{display:none}
 .rl-row{display:flex;gap:4px;flex-wrap:wrap}
 .rl button{all:unset;box-sizing:border-box;padding:3px 8px;border-radius:5px;cursor:pointer;background:var(--wge-hover)}
@@ -43,7 +45,8 @@ const CSS = `
 .rl-row[hidden]{display:none}
 `;
 
-export function setupRuler(cfg: { radius: number; controls: boolean; travel?: TravelSpeed[] }, host: RulerHost): Ruler {
+/** `open`: start switched on (the button was pressed while this module was still loading). */
+export function setupRuler(cfg: { radius: number; controls: boolean; travel?: TravelSpeed[] }, host: RulerHost, open = false): Ruler {
   const btn = document.getElementById("btn-ruler") as HTMLButtonElement | null;
   let radius = validRadius(cfg.radius) ? cfg.radius : 0;
   let on = false;
@@ -237,13 +240,19 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
 
   btn?.addEventListener("click", () => setOn(!on));
   window.addEventListener("keydown", (e) => {
-    if (on && e.key === "Escape") setOn(false);
+    if (!on || e.key !== "Escape") return;
+    // Focus on one of the panel's buttons would drop to the page as the panel hides: back to the ruler button.
+    const inPanel = panel.contains(document.activeElement);
+    setOn(false);
+    if (inPanel && btn && !btn.hidden) btn.focus();
   });
 
   // A click is a press and release in nearly the same place, so drags (and pinches) still move the view.
   const down = new Map<number, { x: number; y: number; t: number }>();
   let multi = false;
   host.canvas.addEventListener("pointerdown", (e) => {
+    // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
+    if (e.button !== 0) return;
     if (down.size) multi = true;
     down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   });
@@ -263,6 +272,7 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
   };
   host.canvas.addEventListener("pointerup", (e) => release(e, true));
   host.canvas.addEventListener("pointercancel", (e) => release(e, false));
+  host.canvas.addEventListener("lostpointercapture", (e) => release(e, false)); // after pointerup it finds nothing left
 
   // Admin preview: the radius field above the iframe updates the ruler live.
   window.addEventListener("message", (e: MessageEvent) => {
@@ -277,5 +287,6 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
   });
 
   applyRadius();
+  if (open) setOn(true);
   return { redraw: draw, pick: host.pick, project: host.project };
 }

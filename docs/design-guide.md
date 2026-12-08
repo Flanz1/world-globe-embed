@@ -155,7 +155,7 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
   (peek / half / full) at 860 px and below.
   - Every tab shows its icon and name: **Map**, **Parts**, **Pins**, **Routes**, **Legend**. Pins and Routes are
     always there; empty, they say how to add the first one. "Layers" means only the stacking order of parts.
-  - **Map**: a plain form: Name, Id as one quiet line, Description, Dates and eras, then *Appearance* as one grouped
+  - **Map**: a plain form: Name, Id as one quiet line, Description, Dates, then *Appearance* as one grouped
     block of rows: Fill, Part labels, National borders, label left and control right, at most one short help line.
   - **Parts**: a toolbar that doesn't scroll (counts, Collapse all, + Colour, ?), then the colour folders. A part row
     is always one line: number badge, label field, small state icons (locked, label hidden, contested) with text

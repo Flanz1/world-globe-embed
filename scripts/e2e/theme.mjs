@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,WORKER,src/shared/hct.ts weight=1
+// e2e-suite: roots=ADMIN,WORKER,src/shared/hct.ts,public/admin-theme-boot.js weight=1
 /**
  * Browser checks for the per-account colour theme: the accent colour menu and the sun/moon switch in the
  * admin header, that a choice is saved to the account through the admin API (PUT /prefs) and comes back at
@@ -73,7 +73,7 @@ await step(T, "default, picking a preset, and the switch", async () => {
   await page.click(".theme-swatch");
   check(T, "the menu lists 9 presets, Custom… and the three modes as one segmented control", (await page.locator('.theme-menu [data-group="seed"]').count()) === 9 && (await page.locator(".theme-custom").count()) === 1 && (await page.locator('.theme-menu .theme-seg [data-group="mode"]').count()) === 3);
   await waitFor(page, () => page.evaluate(() => !!document.activeElement?.closest(".theme-menu")));
-  check(T, "focus moves into the menu and the default shows as chosen", (await page.getAttribute('.theme-menu [data-group="seed"][aria-checked="true"]', "aria-checked")) === "true" && (await page.evaluate(() => !!document.activeElement?.closest(".theme-menu"))));
+  check(T, "focus moves into the menu and the default shows as chosen", (await page.locator('.theme-menu [data-group="seed"][aria-checked="true"]').count()) === 1 && (await page.textContent('.theme-menu [data-group="seed"][aria-checked="true"]'))?.trim() === "Rosé Pine" && (await page.evaluate(() => !!document.activeElement?.closest(".theme-menu"))));
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   check(T, "arrow keys and Enter pick a colour (Gold, next after the default, is still Gold)", (await token(page, "--md-sys-color-primary")) === GOLD.primary, await token(page, "--md-sys-color-primary"));
@@ -148,7 +148,7 @@ await step(T, "system mode follows the OS", async () => {
   await page.click(".theme-swatch");
   await page.click('.theme-menu [data-group="mode"]:has-text("System")');
   await page.keyboard.press("Escape");
-  check(T, "Follow system: no forced data-theme, dark when the system is dark", (await page.evaluate(() => document.documentElement.dataset.theme)) === undefined && (await page.getAttribute(".theme-mode", "aria-pressed")) === "true" && (await page.getAttribute('.theme-seg [data-mode="system"]', "aria-pressed")) === "true" && (await token(page, "--md-sys-color-primary")) === SEA_DARK.primary);
+  check(T, "Follow system: no forced data-theme, dark when the system is dark", (await page.evaluate(() => document.documentElement.dataset.theme)) === undefined && (await page.getAttribute(".theme-mode", "aria-pressed")) === "true" && (await page.getAttribute('.theme-seg [data-mode="system"]', "aria-checked")) === "true" && (await token(page, "--md-sys-color-primary")) === SEA_DARK.primary);
   await page.emulateMedia({ colorScheme: "light" });
   await waitFor(page, async () => (await token(page, "--md-sys-color-primary")) === SEA.primary);
   check(T, "and it follows a change of the system setting", (await token(page, "--md-sys-color-primary")) === SEA.primary && (await page.getAttribute(".theme-mode", "aria-pressed")) === "false");

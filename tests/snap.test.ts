@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Position } from "../src/shared/geo.ts";
-import { carryLines, lineCarry, lineOwners, linePins, findSnap, followBorders, insertOnEdges, partRings, posKey, sharedEdges, snapRing, type SnapRing, traceBetween, tracePath, vertexIndex, withGlued } from "../src/admin/editor/snap.ts";
+import { carryLines, lineCarry, lineOwners, linePins, findSnap, followBorders, insertOnEdges, partRings, posKey, sharedEdges, snapRing, type Snap, type SnapRing, traceBetween, tracePath, vertexIndex, withGlued } from "../src/admin/editor/snap.ts";
 import type { Parts } from "../src/admin/editor/model.ts";
 
 // 1 degree = 10 px, square pixels.
@@ -66,6 +66,20 @@ describe("tracing", () => {
     expect(traceBetween(ring, a, b, 1).map((t) => t.at)).toEqual([2]);
     expect(traceBetween(ring, a, b, 1, true).map((t) => t.at)).toEqual([0, 7, 6, 5, 4]);
   });
+  it("traceBetween takes the shorter way when the two snaps are on different copies of the map", () => {
+    // Forward via (40, 0) is about 50 long, backward via (0, 1) 51; the end was snapped one copy west (zoomed out).
+    const r: Position[] = [
+      [0, 0],
+      [40, 0],
+      [50, 1],
+      [0, 1],
+    ];
+    const a = { pos: [0, 0] as Position, ring: 0, at: 0, kind: "vertex" as const };
+    const b = { pos: [50, 1] as Position, ring: 0, at: 2, kind: "vertex" as const };
+    expect(traceBetween(r, a, b, 1).map((t) => t.at)).toEqual([1]);
+    expect(traceBetween(r, a, { ...b, pos: [-310, 1] }, 1).map((t) => t.at)).toEqual([1]);
+    expect(traceBetween(r, a, { ...b, pos: [410, 1] }, 1).map((t) => t.at)).toEqual([1]);
+  });
   it("traced longitudes follow on across the antimeridian", () => {
     const r: Position[] = [
       [170, 0],
@@ -102,6 +116,14 @@ describe("followBorders", () => {
     expect(i2).toBeGreaterThan(i1);
     // Not the long way round through (0, 10).
     expect(pts).not.toContainEqual([0, 10]);
+  });
+  it("follows the whole ring when the pen went right round it", () => {
+    // Round the square from the middle of its bottom side, back past where it started.
+    const sketch: Position[] = [[5, 0.2], [9.7, 0.3], [10.2, 5], [9.8, 9.7], [5, 10.2], [0.2, 9.8], [-0.2, 5], [0.3, 0.2], [4, 0.1], [6, -0.2]];
+    const { pts, followed } = followBorders(sketch, snapAt, rings, 1, 0.2, true);
+    expect(followed).toBe(1);
+    for (const c of square(0, 0)) expect(pts).toContainEqual(c);
+    expect(pts).toHaveLength(5);
   });
   it("leaves a stroke that only crosses a border as drawn", () => {
     const sketch: Position[] = [[5, 5], [8, 5], [10.1, 5], [12, 5], [15, 5], [15, 15], [5, 15]];
@@ -144,8 +166,10 @@ describe("attached vertices", () => {
   });
   it("insertOnEdges keeps earlier refs right when one ring gets two points", () => {
     const res = insertOnEdges([[square(0, 0)]], [{ p: 0, r: 0, i: 0 }, { p: 0, r: 0, i: 2 }], [5, 0]);
-    expect(res.parts[0][0]).toHaveLength(6);
-    for (const q of res.refs) expect(res.parts[0][0][q.i][1] === 0 || res.parts[0][0][q.i][1] === 10).toBe(true);
+    // Edge 2 is spliced first (index 3), then edge 0 (index 1), which shifts the first ref up to 4.
+    expect(res.parts[0][0]).toEqual([[0, 0], [5, 0], [10, 0], [10, 10], [5, 0], [0, 10]]);
+    expect(res.refs).toEqual([{ p: 0, r: 0, i: 4 }, { p: 0, r: 0, i: 1 }]);
+    for (const q of res.refs) expect(res.parts[0][0][q.i]).toEqual([5, 0]);
   });
   it("partRings lists every ring with its source", () => {
     expect(partRings(parts).map((r) => r.src)).toEqual([
@@ -290,5 +314,42 @@ describe("findSnap on big rings (spatial index)", () => {
     const line = snapRing(pts, { kind: "line", l: 0 });
     // Between the line's two ends: no edge joins them.
     expect(findSnap([line], [10, 0.5 * Math.sin(199 / 9)], { k: 10, ky: 1 }, 3)?.kind ?? "none").not.toBe("edge");
+  });
+});
+
+describe("open coast lines (no closing edge)", () => {
+  // A coast line that isn't closed: from (0, 0) to (10, 10) by way of (10, 0). Closed, it would have an edge (10, 10) → (0, 0).
+  const corner: Position[] = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+  ];
+
+  it("doesn't snap to a closing edge an open coast line doesn't have", () => {
+    const open = snapRing(corner, { kind: "coast", c: 0 }, true);
+    expect(open.open).toBe(true);
+    expect(findSnap([open], [5, 5.2], sc, 5)).toBeNull();
+    // A closed one does have that edge.
+    expect(findSnap([snapRing(corner, { kind: "coast", c: 0 }, false)], [5, 5.2], sc, 5)?.kind).toBe("edge");
+  });
+
+  it("doesn't index a closing edge of a big open coast line either", () => {
+    const pts = Array.from({ length: 200 }, (_, i) => [i * 0.1, Math.sin(i / 9)] as [number, number]);
+    const line = snapRing(pts, { kind: "coast", c: 0 }, true);
+    expect(findSnap([line], [10, 0.5 * Math.sin(199 / 9)], { k: 10, ky: 1 }, 3)?.kind ?? "none").not.toBe("edge");
+  });
+
+  it("follows an open coast line the way the pen went, never round a closing edge", () => {
+    const pts: Position[] = [[0, 0], [1, 0.1], [2, 0], [3, 0.1], [4, 0], [5, 0.1]];
+    const line = snapRing(pts, { kind: "coast", c: 0 }, true);
+    const sketch: Position[] = [[0.2, 0.02], [0.4, 0.04], [3.6, 0.06]];
+    const snaps: Snap[] = [
+      { pos: [0.2, 0.02], ring: 0, at: 0.2, kind: "edge" },
+      { pos: [0.4, 0.04], ring: 0, at: 0.4, kind: "edge" },
+      { pos: [3.6, 0.06], ring: 0, at: 3.6, kind: "edge" },
+    ];
+    const { pts: out, followed } = followBorders(sketch, (q) => snaps[sketch.indexOf(q)], [line], 1, 0.01, false);
+    expect(followed).toBe(1);
+    expect(out).toEqual([[0.2, 0.02], [1, 0.1], [2, 0], [3, 0.1], [3.6, 0.06]]);
   });
 });

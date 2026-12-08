@@ -12,7 +12,11 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fetchPrevious, refreshUsage, scanSite } from "./lib/usage-scan.ts";
+import { fetchPrevious, refreshUsage, scanSite, withTimeout } from "./lib/usage-scan.ts";
+
+/** Each request to Obsidian Publish gives up after this long (a whole scan takes about 3 minutes). */
+const REQUEST_TIMEOUT_MS = 30_000;
+const fetcher = withTimeout(fetch, REQUEST_TIMEOUT_MS);
 
 const arg = (name: string): string | undefined => {
   const i = process.argv.indexOf(`--${name}`);
@@ -26,8 +30,8 @@ async function main(): Promise<void> {
   const maxAgeHours = Number(arg("max-age-hours") ?? 0) || 0;
   const t0 = Date.now();
   const r = await refreshUsage({
-    scan: () => scanSite({ siteUrl: site, fetcher: fetch, log: (l) => console.log(l) }),
-    previous: async () => (previousUrl ? fetchPrevious(previousUrl, fetch) : null),
+    scan: () => scanSite({ siteUrl: site, fetcher, log: (l) => console.log(l) }),
+    previous: async () => (previousUrl ? fetchPrevious(previousUrl, fetcher) : null),
     maxAgeHours,
   });
   if (r.warning) console.log(`::warning title=Embed usage not refreshed::${r.warning}. ${r.file ? "Keeping the previous usage.json." : "No usage.json is published."}`);

@@ -6,7 +6,7 @@
 import { generateKeyPairSync, createVerify } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitHub, GitHubError, NotListed, mapLimit, retrying, type FileChange } from "../src/admin/github.ts";
 import { MAX_KEYS, rateLimited, rateLimitSize, resetRateLimits } from "../worker/src/ratelimit.ts";
 import { handle, resetCaches, returnAllowed, type Env, type KV } from "../worker/src/handler.ts";
@@ -14,8 +14,12 @@ import { appJwt, fromB64url, sign, verify } from "../worker/src/crypto.ts";
 import { MockGitHub, mockFetch } from "../scripts/e2e/mock-github.mjs";
 import { VALIDATORS_FILE, generateValidators } from "../scripts/build-worker-validators.ts";
 import type { AccessFile } from "../src/shared/access.ts";
-import type { CategoriesFile } from "../src/shared/categories.ts";
+import { MAX_MOVED_PER_COMMIT, type CategoriesFile } from "../src/shared/categories.ts";
 import { tempDir } from "./temp.ts";
+import { EditingRoom } from "../worker/src/index.ts";
+import { cleanText } from "../worker/src/comments.ts";
+import { headCodePoints } from "../worker/src/proposals.ts";
+import { validateCategories } from "../worker/src/generated/validators.js";
 
 const REPO = "Flanz1/world-globe-embed";
 const API = "https://admin-api.test";
@@ -661,6 +665,23 @@ describe("admin API reads", () => {
     }
   });
 
+  it("the mock GitHub leaves big files' content out of /contents/ like GitHub, and both readers fall back to the blob", async () => {
+    resetCaches();
+    mock = new MockGitHub({ root: fixture(), branches: ["main"], contentsLimit: 200 });
+    const up = mockFetch(mock);
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => handle(new Request(input, init), env, up)) as typeof fetch;
+    const raw = await up(`https://api.github.com/repos/${REPO}/contents/content/regions/ann-land.json?ref=main`, { headers: { authorization: "Bearer x" } });
+    const body = (await raw.json()) as { content: string; encoding: string; size: number; sha: string };
+    const text = mock.read("main", "content/regions/ann-land.json")!;
+    expect(text.length).toBeGreaterThan(200);
+    expect(mock.read("main", "content/access.json")!.length).toBeGreaterThan(200); // so the worker's access read takes the blob path too
+    expect(body).toMatchObject({ content: "", encoding: "none", size: Buffer.byteLength(text) });
+    // The admin page's client (src/admin/github.ts) and the worker's access.json read (handler.ts) both read the blob instead.
+    const gh = await client(ANN);
+    expect((await gh.readFile("content/regions/ann-land.json")).text).toBe(text);
+    expect(mock.requests.some((r) => r.path.endsWith(`/git/blobs/${body.sha}`))).toBe(true);
+  });
+
   it("reads access.json through its blob when /contents/ omits content", async () => {
     resetCaches();
     const baseUp = mockFetch(mock);
@@ -837,11 +858,11 @@ describe("admin API big saves", () => {
   function countSubrequests() {
     resetCaches();
     const up0 = mockFetch(mock);
-    let calls = 0;
     const stats = { busiest: 0 };
-    const up = (async (u: string, i?: RequestInit) => (calls++, up0(u, i))) as typeof up0;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      calls = 0;
+      // One counter per Worker request, so requests the client sends at the same time don't reset each other's.
+      let calls = 0;
+      const up = (async (u: string, i?: RequestInit) => (calls++, up0(u, i))) as typeof up0;
       const r = await handle(new Request(input, init), env, up);
       stats.busiest = Math.max(stats.busiest, calls);
       return r;
@@ -872,7 +893,7 @@ describe("admin API big saves", () => {
   it("still needs the old version for anyone but the owner (editors can't take over someone's region)", async () => {
     const bo = await client(BO);
     expect(await tryCommit(await client(OWNER), batch(2, OWNER, 1))).toBeNull();
-    expect(await tryCommit(bo, [put("content/regions/big-0.json", mk("big-0", BO, 4).replace('"id": 5002', '"id": 5003'))])).toBeNull();
+    expect(await tryCommit(bo, [put("content/regions/big-0.json", mk("big-0", BO, 4))])).toBeNull();
     expect(await tryCommit(bo, [put("content/regions/big-1.json", region("big-1", BO, BO))])).toMatch(/who created/);
   });
 
@@ -1260,5 +1281,447 @@ describe("reviewer comments", () => {
   it("answers 501 where there's no key-value store", async () => {
     env.WAITING = undefined;
     await expect((await client(ANN)).comments()).rejects.toThrow(/aren't set up/);
+  });
+});
+
+/* ── Security gaps: sign-in failures, empty permissions, access.json, big moves, big blobs, rate limits ── */
+
+describe("admin API sign-in failures", () => {
+  const NONCE = "f".repeat(24);
+  const startState = async () => {
+    const start = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}`);
+    return new URL(start.headers.get("Location")!).searchParams.get("state")!;
+  };
+  /** The fragment the callback sends the admin page back with, or null when it didn't redirect there. */
+  const fragment = (r: Response): URLSearchParams | null => {
+    const loc = r.headers.get("Location");
+    if (r.status !== 302 || !loc?.startsWith(`${ADMIN}#`)) return null;
+    return new URLSearchParams(loc.slice(ADMIN.length + 1));
+  };
+  const callback = (state: string, code?: string, extra = "", upstream = mockFetch(mock)) =>
+    handle(new Request(`${API}/auth/callback?state=${encodeURIComponent(state)}${code === undefined ? "" : `&code=${encodeURIComponent(code)}`}${extra}`), env, upstream);
+
+  it("a cancelled sign-in (GitHub sends error=access_denied, no code) goes back with an error and no session", async () => {
+    const r = await callback(await startState(), undefined, "&error=access_denied&error_description=denied");
+    const f = fragment(r)!;
+    expect(f.get("signin-error")).toMatch(/cancelled/);
+    expect(f.get("nonce")).toBe(NONCE);
+    expect(f.has("session")).toBe(false);
+  });
+
+  it("a code GitHub doesn't accept, or one used twice, signs nobody in", async () => {
+    const state = await startState();
+    const bad = fragment(await callback(state, "made-up-code"))!;
+    expect(bad.get("signin-error")).toMatch(/didn't confirm/);
+    expect(bad.has("session")).toBe(false);
+    const code = mock.oauthCode("carto-ann");
+    expect(fragment(await callback(state, code))!.has("session")).toBe(true);
+    const again = fragment(await callback(state, code))!;
+    expect(again.has("session")).toBe(false);
+    expect(again.get("signin-error")).toMatch(/didn't confirm/);
+  });
+
+  it("GitHub failing to exchange the code, or to say who signed in, signs nobody in", async () => {
+    const base = mockFetch(mock);
+    const failing = (match: string, res: () => Response) => async (url: string, init?: RequestInit) => (url.includes(match) ? res() : base(url, init));
+    for (const up of [
+      failing("/login/oauth/access_token", () => new Response("down", { status: 502 })),
+      failing("/login/oauth/access_token", () => new Response("not json", { status: 200 })),
+    ]) {
+      const f = fragment(await callback(await startState(), mock.oauthCode("carto-ann"), "", up))!;
+      expect(f.get("signin-error")).toMatch(/didn't confirm/);
+      expect(f.has("session")).toBe(false);
+    }
+    for (const up of [
+      failing("api.github.com/user", () => new Response(JSON.stringify({ message: "Bad credentials" }), { status: 401 })),
+      failing("api.github.com/user", () => new Response(JSON.stringify({ id: "5002", login: "carto-ann" }), { status: 200 })),
+      failing("api.github.com/user", () => new Response(JSON.stringify({ id: 5002 }), { status: 200 })),
+    ]) {
+      const f = fragment(await callback(await startState(), mock.oauthCode("carto-ann"), "", up))!;
+      expect(f.get("signin-error")).toMatch(/Couldn't read your GitHub account/);
+      expect(f.has("session")).toBe(false);
+    }
+  });
+
+  it("a missing or expired state is refused before anything reaches GitHub", async () => {
+    let calls = 0;
+    const base = mockFetch(mock);
+    const counting = async (url: string, init?: RequestInit) => (calls++, base(url, init));
+    const expired = await sign({ r: ADMIN, c: NONCE, exp: Math.floor(Date.now() / 1000) - 5 }, KEY);
+    expect((await handle(new Request(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}`), env, counting)).status).toBe(400);
+    expect((await callback(expired, mock.oauthCode("carto-ann"), "", counting)).status).toBe(400);
+    expect(calls).toBe(0);
+  });
+});
+
+describe("admin API listed user with no permissions", () => {
+  const ZED = { id: 8002, login: "zero-zed" };
+  beforeEach(() => {
+    mock.externalWrite("main", "content/access.json", JSON.stringify({ ...ACCESS, users: [...ACCESS.users, { ...ZED, permissions: [] }] }, null, 2) + "\n");
+    resetCaches();
+  });
+
+  it("can sign in and look around, but isn't put on the waiting list", async () => {
+    const me = await (await client(ZED)).whoAmI();
+    expect(me).toMatchObject({ ...ZED, owner: false, permissions: [] });
+    expect((await call(`${API}/gh/repos/${REPO}/contents/content/slots.json`, { headers: await bearer(ZED) })).status).toBe(200);
+    expect(kv.puts).toBe(0);
+  });
+
+  it("can't write anything: no blobs, no commits, no regions, no access changes", async () => {
+    const h = { ...(await bearer(ZED)), "Content-Type": "application/json" };
+    const api = `${API}/gh/repos/${REPO}/git`;
+    for (const p of ["blobs", "trees", "commits"]) {
+      const r = await call(`${api}/${p}`, { method: "POST", headers: h, body: JSON.stringify({ content: "x", encoding: "utf-8" }) });
+      expect(r.status).toBe(403);
+    }
+    const gh = await client(ZED);
+    expect(await tryCommit(gh, [put("content/regions/zed-land.json", region("zed-land", ZED))])).toMatch(/don't have permission to change anything/);
+    expect(await tryCommit(gh, [put("content/access.json", JSON.stringify({ ...ACCESS, users: [...ACCESS.users, { ...ZED, permissions: ["regions"] }] }, null, 2) + "\n")])).toMatch(/don't have permission to change anything/);
+    expect(mock.read("main", "content/regions/zed-land.json")).toBeNull();
+  });
+
+  it("joins the live editing room as a watcher only", async () => {
+    const seen: Request[] = [];
+    env.EDITING_ROOM = { idFromName: (n: string) => n, get: () => ({ fetch: async (r: Request) => (seen.push(r), new Response("room", { status: 200 })) }) };
+    const r = await call(`${API}/editing/live`, { headers: { Upgrade: "websocket", Origin: new URL(ADMIN).origin, "Sec-WebSocket-Protocol": `presence, ${await session(ZED)}` } });
+    expect(r.status).toBe(200);
+    expect(JSON.parse(seen[0].headers.get("X-Editing-Actor")!)).toMatchObject({ id: ZED.id, write: false });
+  });
+});
+
+describe("admin API access.json can't be deleted", () => {
+  it("not by the owner, a user manager or anyone else", async () => {
+    for (const who of [OWNER, MANAGER]) expect(await tryCommit(await client(who), [del("content/access.json")])).toMatch(/access\.json can't be deleted/);
+    expect(await tryCommit(await client(ANN), [del("content/access.json")])).toMatch(/permission to manage users/);
+    expect(mock.read("main", "content/access.json")).not.toBeNull();
+  });
+});
+
+describe("admin API category moves per commit", () => {
+  const CATS = "content/categories.json";
+  const ids = Array.from({ length: MAX_MOVED_PER_COMMIT + 1 }, (_, i) => `bulk-${String(i).padStart(2, "0")}`);
+  const write = (regions: string[]) => put(CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions }] }, null, 2) + "\n");
+  beforeEach(() => {
+    for (const id of ids) mock.externalWrite("main", `content/regions/${id}.json`, region(id, ANN));
+    mock.externalWrite("main", CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: [] }] }, null, 2) + "\n");
+  });
+
+  it(`lets anyone but the owner move at most ${MAX_MOVED_PER_COMMIT} maps in one commit`, async () => {
+    const ann = await client(ANN);
+    expect(await tryCommit(ann, [write(ids)])).toMatch(new RegExp(`moves ${MAX_MOVED_PER_COMMIT + 1} maps between categories`));
+    expect(await tryCommit(ann, [write(ids.slice(0, MAX_MOVED_PER_COMMIT))])).toBeNull();
+  });
+
+  it("the owner isn't limited", async () => {
+    expect(await tryCommit(await client(OWNER), [write(ids)])).toBeNull();
+  });
+});
+
+describe("admin API upload part size", () => {
+  const BLOBS = `${API}/gh/repos/${REPO}/git/blobs`;
+  const LIMIT = 16 * 1024 * 1024;
+  const watched = () => {
+    const base = mockFetch(mock);
+    const blobs: string[] = [];
+    const up = async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/git/blobs")) blobs.push(url);
+      return base(url, init);
+    };
+    return { up, blobs };
+  };
+
+  it("refuses a blob that says it's too big before reading it", async () => {
+    const { up, blobs } = watched();
+    const r = await handle(new Request(BLOBS, { method: "POST", headers: { ...(await bearer(ANN)), "Content-Length": String(LIMIT + 1) }, body: "{}" }), env, up);
+    expect(r.status).toBe(413);
+    expect(blobs).toEqual([]);
+  });
+
+  it("refuses a blob over the limit that doesn't say its size, and passes one at the limit", async () => {
+    const { up, blobs } = watched();
+    const pad = (n: number) => JSON.stringify({ encoding: "utf-8", content: "x".repeat(n) });
+    const overhead = pad(0).length;
+    const stream = (s: string) => new Blob([s]).stream();
+    const big = await handle(new Request(BLOBS, { method: "POST", headers: await bearer(ANN), body: stream(pad(LIMIT - overhead + 1)), duplex: "half" } as RequestInit), env, up);
+    expect(big.status).toBe(413);
+    expect(blobs).toEqual([]);
+    const ok = await handle(new Request(BLOBS, { method: "POST", headers: await bearer(ANN), body: pad(LIMIT - overhead) }), env, up);
+    expect(ok.status).toBeLessThan(300);
+    expect(blobs).toHaveLength(1);
+  });
+});
+
+describe("admin API rate-limit windows and the Cloudflare limiter", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("opens again once the window has passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+    const ip = "203.0.113.50";
+    for (let i = 0; i < 20; i++) expect(await rateLimited(ip, "/auth/login")).toBe(false);
+    expect(await rateLimited(ip, "/auth/login")).toBe(true);
+    // The other bucket for the same address is counted apart.
+    expect(await rateLimited(ip, "/session")).toBe(false);
+    vi.setSystemTime(new Date("2026-12-01T00:00:59.999Z"));
+    expect(await rateLimited(ip, "/auth/login")).toBe(true);
+    vi.setSystemTime(new Date("2026-12-01T00:01:00Z"));
+    // A fresh window: the full allowance again, then refused.
+    for (let i = 0; i < 20; i++) expect(await rateLimited(ip, "/auth/login")).toBe(false);
+    expect(await rateLimited(ip, "/auth/login")).toBe(true);
+  });
+
+  it("never counts a request without an address, and doesn't ask the limiter about it", async () => {
+    let asked = 0;
+    const limiter = { limit: async () => (asked++, { success: false }) };
+    for (let i = 0; i < 30; i++) expect(await rateLimited(null, "/auth/login", limiter)).toBe(false);
+    expect(asked).toBe(0);
+    expect(rateLimitSize()).toBe(0);
+  });
+
+  it("asks the limiter per bucket and address, and the local limit still applies when it says yes", async () => {
+    const keys: string[] = [];
+    env.RATE_LIMITER = { limit: async ({ key }) => (keys.push(key), { success: true }) };
+    const ip = { "CF-Connecting-IP": "203.0.113.51" };
+    expect((await call(`${API}/`, { headers: ip })).status).toBe(200);
+    for (let i = 0; i < 20; i++) expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip })).status).toBe(302);
+    expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip })).status).toBe(429);
+    expect(keys[0]).toBe("api:203.0.113.51");
+    expect(keys[1]).toBe("auth:203.0.113.51");
+  });
+
+  it("fails open when the Cloudflare limiter errors", async () => {
+    env.RATE_LIMITER = {
+      limit: async () => {
+        throw new Error("limiter down");
+      },
+    };
+    const ip = { "CF-Connecting-IP": "203.0.113.52" };
+    expect((await call(`${API}/`, { headers: ip })).status).toBe(200);
+    expect(await rateLimited("203.0.113.53", "/session", { limit: () => Promise.reject(new Error("down")) })).toBe(false);
+  });
+});
+
+describe("review hardening: comments in the Durable Object, request sizes", () => {
+  /** Durable Object storage that yields on every call, so ops that weren't applied one at a time would interleave. */
+  class SlowStorage {
+    data = new Map<string, unknown>();
+    async get(key: string) {
+      await new Promise((r) => setTimeout(r, 1));
+      return this.data.get(key);
+    }
+    async put(key: string, value: string) {
+      await new Promise((r) => setTimeout(r, 1));
+      this.data.set(key, value);
+    }
+    async getAlarm() {
+      return null;
+    }
+    async setAlarm() {}
+  }
+  let rooms: Map<string, { room: EditingRoom; storage: SlowStorage }>;
+  const roomOf = (name: string) => {
+    let r = rooms.get(name);
+    if (!r) {
+      const storage = new SlowStorage();
+      const state = { storage, setWebSocketAutoResponse() {}, acceptWebSocket() {}, getWebSockets: () => [], getWebSocketAutoResponseTimestamp: () => null };
+      r = { room: new EditingRoom(state, env), storage };
+      rooms.set(name, r);
+    }
+    return r;
+  };
+  beforeEach(() => {
+    (globalThis as { WebSocketRequestResponsePair?: unknown }).WebSocketRequestResponsePair ??= class {};
+    rooms = new Map();
+    env.EDITING_ROOM = { idFromName: (n: string) => n, get: (id: unknown) => ({ fetch: (req: Request) => roomOf(id as string).room.fetch(req) }) };
+  });
+
+  it("keeps every comment when people post at once, and the per-person cap holds", async () => {
+    const ann = await client(ANN);
+    const simon = await client(SIMON);
+    const results = await Promise.allSettled([
+      ...Array.from({ length: 25 }, (_, i) => ann.addComment("simon-land", `a${i}`, 1, 1)),
+      ...Array.from({ length: 5 }, (_, i) => simon.addComment("simon-land", `s${i}`, 2, 2)),
+    ]);
+    const ok = results.filter((r) => r.status === "fulfilled");
+    expect(ok.length).toBe(25);
+    expect(results.filter((r) => r.status === "rejected").every((r) => /20 open/.test(String((r as PromiseRejectedResult).reason)))).toBe(true);
+    const all = await simon.comments("simon-land");
+    expect(all.length).toBe(25);
+    expect(all.filter((c) => c.by.login === ANN.login).length).toBe(20);
+    // Nothing went to KV.
+    expect(await kv.get("comments")).toBeNull();
+  });
+
+  it("never brings back a comment deleted while someone resolves it", async () => {
+    const ann = await client(ANN);
+    const simon = await client(SIMON);
+    for (let i = 0; i < 5; i++) {
+      const c = await ann.addComment("simon-land", `c${i}`, 1, 1);
+      await Promise.allSettled([simon.setCommentStatus(c.id, "resolved"), ann.removeComment(c.id)]);
+      expect((await simon.comments()).find((x) => x.id === c.id)).toBeUndefined();
+    }
+  });
+
+  it("moves the old KV list over on first use and leaves the KV key alone", async () => {
+    const legacy = [{ id: "simon-land~0000000a", region: "simon-land", by: ANN, at: new Date().toISOString(), text: "from KV", lon: 1, lat: 1, owner: SIMON.id, status: "open" }];
+    await kv.put("comments", JSON.stringify(legacy));
+    const simon = await client(SIMON);
+    expect((await simon.comments()).map((c) => c.text)).toEqual(["from KV"]);
+    const posted = await (await client(ANN)).addComment("simon-land", "new", 1, 1);
+    expect((await simon.comments()).map((c) => c.id).sort()).toEqual([posted.id, "simon-land~0000000a"].sort());
+    await simon.setCommentStatus("simon-land~0000000a", "resolved");
+    expect(JSON.parse((await kv.get("comments"))!)).toEqual(legacy);
+    // A later change to KV is never read again.
+    await kv.put("comments", "[]");
+    expect((await simon.comments()).length).toBe(2);
+    expect(rooms.has("comments")).toBe(true);
+    expect(rooms.get("editing")).toBeUndefined();
+  });
+
+  it("passes refusals from the Durable Object on with their status", async () => {
+    const c = await (await client(ANN)).addComment("simon-land", "hi", 1, 1);
+    await expect((await client(ANN)).setCommentStatus(c.id, "resolved")).rejects.toThrow(/can't resolve/);
+    await expect((await client(SIMON)).setCommentStatus("simon-land~ffffffff", "resolved")).rejects.toThrow(/gone/);
+    await expect((await client(MANAGER)).removeComment(c.id)).rejects.toThrow(/Only the person/);
+  });
+
+  it("refuses JSON bodies over the cap, by Content-Length and while streaming, before parsing them", async () => {
+    const hdr = { ...(await bearer(ANN)), "Content-Type": "application/json" };
+    const huge = JSON.stringify({ region: "simon-land", text: "x".repeat(70 * 1024), lon: 1, lat: 1 });
+    expect((await call(`${API}/comments`, { method: "POST", headers: hdr, body: huge })).status).toBe(413);
+    expect((await call(`${API}/comments`, { method: "POST", headers: { ...hdr, "Content-Length": String(10 * 1024 * 1024) }, body: "{}" })).status).toBe(413);
+    // No Content-Length: a stream that keeps going is cut off once it passes the cap.
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        sent += 16 * 1024;
+        if (sent > 4 * 1024 * 1024) ctl.close();
+        else ctl.enqueue(new Uint8Array(16 * 1024).fill(32));
+      },
+    });
+    const r = await call(`${API}/comments`, { method: "POST", headers: hdr, body: stream, duplex: "half" } as RequestInit);
+    expect(r.status).toBe(413);
+    expect(sent).toBeLessThan(256 * 1024);
+    expect((await call(`${API}/prefs`, { method: "PUT", headers: hdr, body: JSON.stringify({ seed: "#123456", mode: "dark", pad: "x".repeat(70 * 1024) }) })).status).toBe(413);
+    expect((await call(`${API}/proposals/simon-land~${ANN.id}/declined`, { method: "POST", headers: hdr, body: JSON.stringify({ reason: "x".repeat(70 * 1024) }) })).status).toBe(413);
+    expect((await call(`${API}/gh/repos/${REPO}/git/refs/heads/main`, { method: "PATCH", headers: hdr, body: JSON.stringify({ sha: "x".repeat(70 * 1024) }) })).status).toBe(413);
+    expect((await call(`${API}/gh/repos/${REPO}/git/trees`, { method: "POST", headers: hdr, body: JSON.stringify({ base_tree: "x", tree: [], pad: "x".repeat(1100 * 1024) }) })).status).toBe(413);
+    // Ordinary bodies still go through.
+    expect((await call(`${API}/comments`, { method: "POST", headers: hdr, body: JSON.stringify({ region: "simon-land", text: "fine", lon: 1, lat: 1 }) })).status).toBe(201);
+  });
+
+  it("clips comment text the same way as before, without copying the whole string", () => {
+    const old = (s: unknown) => {
+      let t = typeof s === "string" ? [...s.trim().replace(/\s+/g, " ")].slice(0, 240).join("") : "";
+      while (new TextEncoder().encode(t).length > 480) t = [...t].slice(0, -1).join("");
+      return t;
+    };
+    const parts = ["a", "b", " ", "  ", "\n\t", "é", "あ", "😀", "\u00a0", "x".repeat(50)];
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    for (let i = 0; i < 500; i++) {
+      const s = Array.from({ length: Math.floor(rnd() * 120) }, () => parts[Math.floor(rnd() * parts.length)]).join("");
+      expect(cleanText(s)).toBe(old(s));
+    }
+    expect(cleanText(42)).toBe("");
+    expect(cleanText(" ".repeat(2_000_000) + "end")).toBe("end");
+    expect(cleanText("y".repeat(5_000_000)).length).toBe(240);
+    expect(headCodePoints("😀😀😀", 2)).toBe("😀😀");
+    expect(headCodePoints("ab", 5)).toBe("ab");
+  });
+
+  it("counts string lengths in code points in the generated validators", () => {
+    const cats = (name: string) => ({ categories: [{ id: "f", name, regions: [] }] });
+    expect(validateCategories(cats("😀".repeat(60)))).toBe(true);
+    expect(validateCategories(cats("😀".repeat(61)))).toBe(false);
+    expect(validateCategories(cats("x".repeat(2_000_000)))).toBe(false);
+  });
+});
+
+describe("review fixes: commit checks, owner snapshots, live sockets, limits", () => {
+  const bowtie = { type: "Polygon", coordinates: [[[0, 0], [10, 10], [10, 0], [0, 10], [0, 0]]] };
+  const withGeometry = (text: string, geometry: unknown) => JSON.stringify({ ...JSON.parse(text), geometry }) + "\n";
+
+  it("refuses a contributor's region that breaks the build's geometry or date rules", async () => {
+    const ann = await client(ANN);
+    expect(await tryCommit(ann, [put("content/regions/ann-land.json", withGeometry(region("ann-land", ANN), bowtie))])).toMatch(/crosses itself/);
+    expect(await tryCommit(ann, [put("content/regions/ann-land.json", region("ann-land", ANN, ANN, { from: 1500, to: 1400 }))])).toMatch(/must be before "to"/);
+    expect(await tryCommit(ann, [put("content/regions/ann-land.json", region("ann-land", ANN, ANN, { color: "#112233" }))])).toBeNull();
+  });
+
+  it("refuses a slots file whose timeline the build would reject", async () => {
+    const slots = (timeline: unknown) => put("content/slots.json", JSON.stringify({ slots: { aerthos: { map: "globe-map", timeline } } }, null, 2) + "\n");
+    const simon = await client(SIMON);
+    expect(await tryCommit(simon, [slots({ year: 950, dates: [{ at: 900 }, { at: 900, name: "Again" }] })])).toMatch(/timeline has the date 900 twice/);
+    expect(await tryCommit(simon, [slots({ year: 950.00001 })])).toMatch(/timeline's year \(the date embeds open at\) must be a date/);
+    // A timeline from when it was a year slider with bounds still saves; so does a calendar with named dates.
+    expect(await tryCommit(simon, [slots({ start: 900, end: 1000, year: 950 })])).toBeNull();
+    expect(await tryCommit(simon, [slots({ year: 950.0314, label: "AR", months: [{ name: "Thaw", days: 30 }], formats: { day: "{d} {month} {y}" }, dates: [{ at: 900, name: "The Founding" }, { at: 950.0314 }] })])).toBeNull();
+  });
+
+  it("lets a contributor create a region and put it in a folder in one commit", async () => {
+    const CATS = "content/categories.json";
+    mock.externalWrite("main", CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: [] }] }, null, 2) + "\n");
+    const ann = await client(ANN);
+    const cats = put(CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: ["fresh-ann"] }] }, null, 2) + "\n");
+    expect(await tryCommit(ann, [put("content/regions/fresh-ann.json", region("fresh-ann", ANN)), cats])).toBeNull();
+    // Someone else's new region still can't be slipped in (its own checks refuse it).
+    const cats2 = put(CATS, JSON.stringify({ categories: [{ id: "a", name: "a", regions: ["fresh-ann", "fresh-sim"] }] }, null, 2) + "\n");
+    expect(await tryCommit(ann, [put("content/regions/fresh-sim.json", region("fresh-sim", SIMON)), cats2])).not.toBeNull();
+  });
+
+  it("moves comments to a region's new owner when it is transferred", async () => {
+    const c = await (await client(ANN)).addComment("simon-land", "check this", 1, 1);
+    expect(await tryCommit(await client(OWNER), [put("content/regions/simon-land.json", region("simon-land", MANAGER, OWNER))])).toBeNull();
+    expect((await (await client(MANAGER)).comments()).map((x) => x.id)).toEqual([c.id]);
+    expect(await (await client(SIMON)).comments()).toEqual([]);
+  });
+
+  it("lists suggestions by who owns their region now", async () => {
+    await (await client(ANN)).suggest("simon-land", JSON.parse(region("simon-land", SIMON, ANN)), "");
+    expect(await tryCommit(await client(OWNER), [put("content/regions/simon-land.json", region("simon-land", MANAGER, OWNER))])).toBeNull();
+    expect((await (await client(MANAGER)).suggestions()).map((x) => x.id)).toEqual([`simon-land~${ANN.id}`]);
+    expect(await (await client(SIMON)).suggestions()).toEqual([]);
+  });
+
+  it("reads every page of the suggestions list", async () => {
+    class PagedKV extends MemoryKV {
+      async list(opts?: { prefix?: string; cursor?: string }) {
+        this.lists++;
+        const all = [...this.data].filter(([k]) => k.startsWith(opts?.prefix ?? "")).map(([name, metadata]) => ({ name, metadata }));
+        const at = Number(opts?.cursor ?? 0);
+        const done = at + 1 >= all.length;
+        return { keys: all.slice(at, at + 1), list_complete: done, ...(done ? {} : { cursor: String(at + 1) }) };
+      }
+    }
+    env.PROPOSALS = new PagedKV();
+    const owner = await client(OWNER);
+    expect(await tryCommit(owner, [put("content/regions/r1.json", region("r1", SIMON, OWNER)), put("content/regions/r2.json", region("r2", SIMON, OWNER))])).toBeNull();
+    const ann = await client(ANN);
+    for (const id of ["r1", "r2", "simon-land"]) await ann.suggest(id, JSON.parse(region(id, SIMON, ANN)), "");
+    expect((await ann.suggestions()).length).toBe(3);
+  });
+
+  it("ends a live socket's authorization long before a 30-day session does", async () => {
+    const seen: Request[] = [];
+    env.EDITING_ROOM = { idFromName: (n: string) => n, get: () => ({ fetch: async (r: Request) => (seen.push(r), new Response("room")) }) };
+    const token = await session(ANN, 30 * 24);
+    await call(`${API}/editing/live`, { headers: { Upgrade: "websocket", Origin: new URL(ADMIN).origin, "Sec-WebSocket-Protocol": `presence, ${token}` } });
+    const { exp } = JSON.parse(seen[0].headers.get("X-Editing-Actor")!) as { exp: number };
+    expect(exp).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 15 * 60);
+    expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+  });
+
+  it("counts sign-ins against the stricter limiter binding when there is one", async () => {
+    const used: string[] = [];
+    const general = { limit: async () => (used.push("general"), { success: true }) };
+    const auth = { limit: async () => (used.push("auth"), { success: false }) };
+    expect(await rateLimited("203.0.113.90", "/auth/login", general, auth)).toBe(true);
+    expect(await rateLimited("203.0.113.90", "/session", general, auth)).toBe(false);
+    expect(await rateLimited("203.0.113.91", "/auth/login", general)).toBe(false);
+    expect(used).toEqual(["auth", "general", "general"]);
   });
 });

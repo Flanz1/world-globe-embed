@@ -198,9 +198,14 @@ function flood(st: Uint8Array, w: number, h: number, seed: number, bit: number, 
 export function looksLikeLettering(rgb: Uint8Array, ch: number, w: number, pixels: Int32Array, count: number, seaLike: (i: number) => boolean): boolean {
   const f = letteringFeatures(rgb, ch, w, pixels, count, seaLike);
   if (!f) return false;
-  const votes = +(f.trans < 0.9) + +(f.white > 0.38) + +(f.roughness >= 0 && f.roughness < 0.75) + +(f.cv >= 0 && f.cv < 0.6);
+  const crisp = f.trans < 0.9;
+  const votes = +crisp + +(f.white > 0.38) + +(f.roughness >= 0 && f.roughness < 0.75) + +(f.cv >= 0 && f.cv < 0.6);
   // Drifting ice only shows up towards the poles; away from them one sign of lettering is enough.
-  return votes >= (Math.abs(f.lat) < 45 ? 1 : 2);
+  if (Math.abs(f.lat) < 45) return votes >= 1;
+  // Towards the poles the edge decides: lettering is always crisp (0.6–0.9 here), floes always soft
+  // (1 and up). A plain, solid floe looks flat and evenly thick too, so without that it went for a
+  // letter and was wiped into the sea.
+  return crisp && votes >= 2;
 }
 
 export interface LetteringFeatures {
@@ -596,12 +601,23 @@ export function buildLandMask(rgb: Uint8Array, w: number, h: number, ch: number,
   const seaLike = (i: number) => (st[i] & SEA_COLOUR) !== 0;
   const cap = Math.ceil(Math.max(riverR, inlandR)) + 2;
   const d2 = distance2(seaLike, w, h, cap);
-  // The ocean: the eroded sea around the point farthest from any shore.
-  let seed = 0;
-  for (let i = 1; i < n; i++) if (d2[i] > d2[seed]) seed = i;
+  // The ocean: the biggest stretch of eroded sea. (Not just the point farthest from any shore: distances stop at the cap,
+  // so any lake as wide as the cap ties, and the first in raster order, often a northern lake, would win and invert the mask.)
   const stack = new Stack();
   const r2 = riverR * riverR;
   const deep = (i: number) => d2[i] > r2;
+  let seed = 0;
+  let biggest = 0;
+  for (let i = 0; i < n; i++) {
+    if (st[i] & SEEN || !deep(i)) continue;
+    let size = 0;
+    flood(st, w, h, i, SEEN, deep, stack, () => size++);
+    if (size > biggest) {
+      biggest = size;
+      seed = i;
+    }
+  }
+  for (let i = 0; i < n; i++) st[i] &= ~SEEN;
   flood(st, w, h, seed, CORE, deep, stack);
   let inlandSeas = 0;
   if (opts.inlandSeas !== false) {
@@ -796,7 +812,17 @@ export function traceCoast(land: Uint8Array, w: number, h: number, simplify = 0.
       px = x;
       e = next.get(e);
     }
-    const closed = e === start;
+    let closed = e === start;
+    // A loop that runs once around the globe (a polar ice edge, a band of land right round the map)
+    // comes back to its start a whole map width east or west of it. Closing it would draw a line
+    // straight back across the map: it is an open line instead, ending at its start one turn on.
+    if (closed && xs.length >= 4) {
+      const endX = xs[0] + 2 * w * Math.round((xs[xs.length - 2] - xs[0]) / (2 * w));
+      if (endX !== xs[0]) {
+        closed = false;
+        xs.push(endX, xs[1]);
+      }
+    }
     lines.push({ xy: simplifyLine(xs, closed, 2 * simplify, 2 * w), closed });
   };
   for (const e of next.keys()) if (!hasIn.has(e)) walk(e);

@@ -23,7 +23,8 @@ const { chromium } = require("playwright");
 const VERTS = Number(process.env.VERTS ?? 30000);
 const BUDGET_DRAG = Number(process.env.BUDGET_DRAG ?? 0);
 const BUDGET_TYPE = Number(process.env.BUDGET_TYPE ?? 0);
-const PACE = process.env.PACE ?? "timer";
+// raf: each move is timed to the second frame after it (the paint), as the drag line reports; timer: a fixed 16 ms apart.
+const PACE = process.env.PACE ?? "raf";
 const BRANCH = "test/perf";
 
 const ring = [];
@@ -116,7 +117,8 @@ const typeInto = (selector) =>
     }, selector),
   );
 const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
-let typing = [0];
+/** Per-keystroke times in the description field; null until it has been typed into (a missing field fails the run). */
+let typing = null;
 for (const [name, sel, tab] of [
   ["description", 'dialog.editor textarea[name="description"]', "region"],
   ["legend title", 'dialog.editor input[name="legend-title"]', "legend"],
@@ -132,6 +134,10 @@ for (const [name, sel, tab] of [
   }
 }
 // Dragging: grab a vertex, then move in small steps, one frame each.
+/** Whether any part still has a vertex exactly at the grabbed point (true before the drag; false once it has moved). */
+const hasGrab = () =>
+  page.evaluate(([lon, lat]) => document.querySelector("dialog.editor").wgeEditor.state().parts.some((rings) => rings.some((ring) => ring.some((p) => p[0] === lon && p[1] === lat))), GRAB);
+const grabBefore = await hasGrab();
 await call("setView", GRAB[0], GRAB[1], 20);
 await page.waitForTimeout(400);
 const [gx, gy] = await page.evaluate(([lon, lat]) => {
@@ -169,12 +175,21 @@ if (cdp) {
   console.log([...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${(v / 1000).toFixed(0)} ms  ${k}`).join("\n"));
 }
 await page.mouse.up();
+await page.waitForTimeout(300);
+const grabAfter = await hasGrab();
 console.log(`drag (${VERTS} vertices${parts.length > 1 ? ", 2 parts" : ""}): ${avg(drag).toFixed(1)} ms/move (to second frame), max ${Math.max(...drag).toFixed(1)}`);
 await browser.close();
 server.close();
 let fail = false;
-if (BUDGET_TYPE && avg(typing) > BUDGET_TYPE) {
+if (!typing) {
+  console.log("✗ the description field wasn't found: no typing time measured");
+  fail = true;
+} else if (BUDGET_TYPE && avg(typing) > BUDGET_TYPE) {
   console.log(`✗ typing over budget ${BUDGET_TYPE} ms`);
+  fail = true;
+}
+if (!grabBefore || grabAfter) {
+  console.log(`✗ the drag didn't move the grabbed vertex (${grabBefore ? "it is still where it was" : "no vertex at the grab point to start with"}): the drag time measures nothing`);
   fail = true;
 }
 if (BUDGET_DRAG && avg(drag) > BUDGET_DRAG) {

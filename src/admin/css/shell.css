@@ -66,7 +66,7 @@ button.strip { position: relative; display: inline-flex; align-items: center; ga
 .activity .act-day:first-child { margin-top: 4px; }
 .checks .warn { color: var(--app-warn); }
 /* Account: the avatar button opens who is signed in, and Sign out. */
-button.account-btn { font-weight: 700; font-size: 15px; background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); border-color: transparent; }
+button.account-btn { font-weight: 700; font-size: 15px; }
 .account-menu .small { padding: 8px 16px 4px; margin: 0; overflow-wrap: anywhere; }
 /* Phones: the rail becomes a bottom bar (the bulk selection bar takes its place while it's up), the popup a bottom sheet. */
 @media (max-width: 720px) {
@@ -76,7 +76,6 @@ button.account-btn { font-weight: 700; font-size: 15px; background-color: var(--
   .nav-rail button { flex: 1 1 0; width: auto; min-width: 0; min-height: 64px; }
   body.bulk-on .nav-rail { display: none; }
   body.bulk-on { padding-bottom: 96px; }
-  .snackbar { bottom: calc(88px + env(safe-area-inset-bottom)); }
   .to-top:not([hidden]) { bottom: calc(88px + env(safe-area-inset-bottom)); }
   .strip-pop { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0; width: 100%; max-width: none; max-height: 75vh; border-radius: 28px 28px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 12px rgba(0, 0, 0, .25); }
   /* A sheet: a scrim behind it (a tap on it still closes the popup) and a drag handle on top. */
@@ -128,6 +127,9 @@ button.theme-item.ghost.text { color: var(--md-sys-color-on-surface); font-weigh
 .theme-custom[aria-checked="true"]::after { margin-left: 8px; }
 .theme-seg { margin: 4px 16px 8px; }
 .theme-seg button { min-height: 32px; padding: 0 8px; white-space: nowrap; font-size: 13px; flex: 1; justify-content: center; }
+/* The mode buttons are menu items, so checked rather than pressed: the same look as base.css's .seg button[aria-pressed]. */
+.theme-seg button[aria-checked="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.theme-seg button[aria-checked="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 6px -3px -4px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
 .head-sep { align-self: stretch; width: 1px; margin: 4px 4px; background: var(--md-sys-color-outline-variant); }
 /* ── Snackbar and error banner ── */
 .snackbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; min-height: 48px; max-width: min(560px, calc(100vw - 32px)); width: max-content; padding: 6px 8px 6px 16px; border-radius: 8px; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); box-shadow: var(--app-shadow); font-size: 14px; }
@@ -135,5 +137,7 @@ button.theme-item.ghost.text { color: var(--md-sys-color-on-surface); font-weigh
 .snackbar button { background-color: transparent; color: var(--md-sys-color-inverse-on-surface); border: 1px solid var(--md-sys-color-inverse-on-surface); min-height: 32px; font-weight: 600; flex: 0 0 auto; }
 .snackbar button:focus-visible { outline-color: var(--md-sys-color-inverse-on-surface); }
 body.bulk-on .snackbar { bottom: 88px; }
+/* Phones: above the bottom nav bar. (After the base rule above, or that one wins.) */
+@media (max-width: 720px) { .snackbar { bottom: calc(88px + env(safe-area-inset-bottom)); } }
 .error-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); font-size: 14px; }
 .error-banner button { color: var(--md-sys-color-on-error-container); flex: 0 0 auto; }

@@ -4,7 +4,7 @@
  * ones, the direction of its long axis. Works in the map image's own frame (flat lon/lat); the viewers
  * project the axis, so the same numbers serve the flat map and the globe.
  */
-import { openRing, polygonsOf, unwrapRing, type Position, type RegionGeometry, type Ring } from "./geo.ts";
+import { capPole, holeShift, openRing, polygonsOf, unwrapRing, type Position, type RegionGeometry, type Ring } from "./geo.ts";
 
 export interface LabelPlacement {
   /** Label point, inside the part. Longitude may leave ±180 by up to one turn (an unwrapped part). */
@@ -108,30 +108,62 @@ function moments(rings: Ring[]): { area: number; mx: number; my: number; sxx: nu
   return { area: A, mx: mx + ox, my: my + oy, sxx: Sxx / A - mx * mx, syy: Syy / A - my * my, sxy: Sxy / A - mx * my };
 }
 
+const POLE_START_CELLS = 64;
+
+/** A square of the pole search: centre, half side, its centre's depth, and the most any point in it can have. */
+type Cell = { x: number; y: number; h: number; d: number; max: number };
+
+/** Adds a cell to a binary max-heap ordered by `max`. */
+function heapPush(heap: Cell[], c: Cell): void {
+  let i = heap.length;
+  heap.push(c);
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if (heap[up].max >= c.max) break;
+    heap[i] = heap[up];
+    i = up;
+  }
+  heap[i] = c;
+}
+
+/** Takes the cell with the largest `max` off the heap (which must not be empty). */
+function heapPop(heap: Cell[]): Cell {
+  const top = heap[0];
+  const last = heap.pop()!;
+  const n = heap.length;
+  if (!n) return top;
+  let i = 0;
+  for (let k = 1; k < n; k = 2 * i + 1) {
+    if (k + 1 < n && heap[k + 1].max > heap[k].max) k++;
+    if (heap[k].max <= last.max) break;
+    heap[i] = heap[k];
+    i = k;
+  }
+  heap[i] = last;
+  return top;
+}
+
 /** The point farthest inside the rings (polylabel: best-first search over squares). */
 function pole(rings: Ring[], bbox: [number, number, number, number], precision: number): { x: number; y: number; d: number } {
   const [x0, y0, x1, y1] = bbox;
   const w = x1 - x0;
   const h = y1 - y0;
-  const size = Math.min(w, h) || Math.max(w, h) || 1;
-  type Cell = { x: number; y: number; h: number; d: number; max: number };
+  // Square cells of the short side, but at most POLE_START_CELLS of them: a very thin part would otherwise start with
+  // one cell per short side along its whole length. Bigger cells still cover the box, so the search stays exact.
+  const size = Math.max(Math.min(w, h), Math.max(w, h) / POLE_START_CELLS) || 1;
   const cell = (x: number, y: number, hh: number): Cell => {
     const d = signedDist(rings, x, y);
     return { x, y, h: hh, d, max: d + hh * Math.SQRT2 };
   };
   const queue: Cell[] = [];
-  for (let x = x0; x < x1; x += size) for (let y = y0; y < y1; y += size) queue.push(cell(x + size / 2, y + size / 2, size / 2));
+  for (let x = x0; x < x1; x += size) for (let y = y0; y < y1; y += size) heapPush(queue, cell(x + size / 2, y + size / 2, size / 2));
   let best = cell(x0 + w / 2, y0 + h / 2, 0);
   for (let n = 0; queue.length && n < 4000; n++) {
-    let bi = 0;
-    for (let i = 1; i < queue.length; i++) if (queue[i].max > queue[bi].max) bi = i;
-    const c = queue[bi];
-    queue[bi] = queue[queue.length - 1];
-    queue.pop();
+    const c = heapPop(queue);
     if (c.d > best.d) best = c;
     if (c.max - best.d <= precision) continue;
     const q = c.h / 2;
-    queue.push(cell(c.x - q, c.y - q, q), cell(c.x + q, c.y - q, q), cell(c.x - q, c.y + q, q), cell(c.x + q, c.y + q, q));
+    for (const [dx, dy] of [[-q, -q], [q, -q], [-q, q], [q, q]]) heapPush(queue, cell(c.x + dx, c.y + dy, q));
   }
   return { x: best.x, y: best.y, d: best.d };
 }
@@ -189,25 +221,46 @@ export function placePart(rings: Ring[]): LabelPlacement | null {
 
 const unwrapPart = (poly: Ring[]): Ring[] => {
   const rings = poly.map((r) => openRing(unwrapRing(r)));
-  const lon0 = rings[0]?.[0]?.[0] ?? 0;
   // Holes move next to their outer ring, so parts across ±180° stay one piece.
   return rings.map((r, i) => {
     if (i === 0 || !r.length) return r;
-    const k = Math.round((lon0 - r[0][0]) / 360) * 360;
+    const k = holeShift(rings[0], r[0][0]);
     return k ? r.map(([x, y]) => [x + k, y] as Position) : r;
   });
 };
 
-const cache = new WeakMap<RegionGeometry, (LabelPlacement | null)[]>();
+/** Per geometry object, one slot per part: undefined until that part has been placed. */
+const cache = new WeakMap<RegionGeometry, (LabelPlacement | null | undefined)[]>();
+
+const slots = (g: RegionGeometry, n: number): (LabelPlacement | null | undefined)[] => {
+  let out = cache.get(g);
+  if (!out) cache.set(g, (out = Array.from({ length: n }, () => undefined)));
+  return out;
+};
+
+/** Placement of part `i` of `g` (null for a part with no area or no such part). Only that part is worked out, once per geometry object. */
+export function partPlacement(g: RegionGeometry, i: number): LabelPlacement | null {
+  const polys = polygonsOf(g);
+  if (!Number.isInteger(i) || i < 0 || i >= polys.length) return null;
+  const known = slots(g, polys.length);
+  let p = known[i];
+  if (p === undefined) {
+    const rings = unwrapPart(polys[i]);
+    p = placePart(rings);
+    // A polar cap is a strip one turn wide on the flat map, but on the globe that strip is a circle round the pole:
+    // the room along it is no longer than a few times its depth.
+    if (p && rings[0] && capPole(rings[0])) p = { ...p, length: Math.min(p.length, 2 * p.width) };
+    known[i] = p;
+  }
+  return p;
+}
 
 /** Placement of every part of `g`, in order (null for a part with no area). Remembered per geometry object. */
 export function partPlacements(g: RegionGeometry): (LabelPlacement | null)[] {
-  let out = cache.get(g);
-  if (!out) {
-    out = polygonsOf(g).map((poly) => placePart(unwrapPart(poly)));
-    cache.set(g, out);
-  }
-  return out;
+  const n = polygonsOf(g).length;
+  const out = slots(g, n);
+  for (let i = 0; i < n; i++) if (out[i] === undefined) partPlacement(g, i);
+  return out as (LabelPlacement | null)[];
 }
 
 /** Index of the part with the most area (planar, in the image frame), or -1 for no parts. */

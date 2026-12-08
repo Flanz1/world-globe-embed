@@ -81,7 +81,9 @@ function fillWindow(at: Position, barriers: readonly Barrier[], ky: number, c: n
       for (let i = 0; i < m; i++) {
         const p = b.pts[i];
         const q = b.pts[(i + 1) % b.pts.length];
-        drawLine(grid, side, gx(p[0] + shift), gy(p[1]), gx(q[0] + shift), gy(q[1]));
+        // The closing edge goes to the first point's copy nearest the last (a coast right round the globe closes one turn on).
+        const qx = i + 1 < b.pts.length ? q[0] : q[0] + 360 * Math.round((p[0] - q[0]) / 360);
+        drawLine(grid, side, gx(p[0] + shift), gy(p[1]), gx(qx + shift), gy(q[1]));
       }
     }
   }
@@ -126,10 +128,12 @@ function drawLine(grid: Uint8Array, side: number, x0: number, y0: number, x1: nu
   };
   const max = side - 1e-6;
   if (!clip(-dx, x0) || !clip(dx, max - x0) || !clip(-dy, y0) || !clip(dy, max - y0)) return;
-  let ax = Math.floor(x0 + t0 * dx);
-  let ay = Math.floor(y0 + t0 * dy);
-  const bx = Math.floor(x0 + t1 * dx);
-  const by = Math.floor(y0 + t1 * dy);
+  // Clamped as well: rounding can leave a clipped end a hair outside the grid (-1e-17 floors to -1, a cell on the far edge).
+  const cell = (v: number) => Math.min(side - 1, Math.max(0, Math.floor(v)));
+  let ax = cell(x0 + t0 * dx);
+  let ay = cell(y0 + t0 * dy);
+  const bx = cell(x0 + t1 * dx);
+  const by = cell(y0 + t1 * dy);
   const ddx = Math.abs(bx - ax);
   const ddy = -Math.abs(by - ay);
   const stepX = ax < bx ? 1 : -1;

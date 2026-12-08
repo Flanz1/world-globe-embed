@@ -47,20 +47,24 @@ export interface OptimisticChange<S> {
   commit: () => Promise<string>;
 }
 
-/** Shows the change now and saves it in the background. Resolves once saved (or undone). */
-export function optimistic<S>(c: OptimisticChange<S>): Promise<void> {
+/**
+ * Shows the change now and saves it in the background. Resolves once saved (or undone): with null when it was saved, or
+ * with why it wasn't (refused before saving, or the commit failed and the change was undone). The reason is also shown
+ * in the status line, so callers only need it to tell success from failure (and to keep a form open).
+ */
+export function optimistic<S>(c: OptimisticChange<S>): Promise<string | null> {
   const problem = c.check?.();
   if (problem) {
     hooks.setStatus(problem, "error");
     hooks.setCheck({ id: "save", label: "Change refused before saving", state: "error", detail: problem });
-    return Promise.resolve();
+    return Promise.resolve(problem);
   }
   const before = c.apply();
   c.render();
   pending++;
   hooks.setStatus(`${c.label}… saving`);
   hooks.setCheck({ id: "save", label: pending > 1 ? `Saving ${pending} changes in the background` : "Passed the save rules, saving in the background", state: "pending", detail: c.label });
-  const run = async (): Promise<void> => {
+  const run = async (): Promise<string | null> => {
     let sha: string;
     try {
       sha = await c.commit();
@@ -82,7 +86,7 @@ export function optimistic<S>(c: OptimisticChange<S>): Promise<void> {
         await hooks.reload().catch(() => {});
         hooks.setStatus(`${msg} The change was undone.`, "error");
       }
-      return;
+      return (e as Error)?.message || msg;
     }
     pending--;
     // Reload only when nothing else is waiting, or it would wipe the changes still being saved.
@@ -97,13 +101,15 @@ export function optimistic<S>(c: OptimisticChange<S>): Promise<void> {
       if (prevErr) {
         hooks.setStatus(prevErr, "error");
         hooks.setCheck({ id: "save", label: "An earlier save failed, change undone", state: "error", detail: prevErr });
-      } else {
+      } else if (pending === 0) {
+        // Another change may have been queued while the reload ran: then its "saving" line stays.
         hooks.setCheck({ id: "save", label: "Last change saved", state: "ok", detail: c.label });
       }
     }
+    return null;
   };
   const done = queue.then(run);
-  queue = done;
+  queue = done.then(() => {});
   return done;
 }
 

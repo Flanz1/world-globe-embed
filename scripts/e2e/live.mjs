@@ -105,6 +105,18 @@ async function saveAndWait() {
   await page.waitForTimeout(400);
   return mock.log.slice(n0);
 }
+/**
+ * Presses Save when nothing changed: waits for the editor's "Nothing to save" (cleared first, so an old one doesn't
+ * count), then a moment more for any commit that would still come. Returns the commits (none expected) and the message.
+ */
+async function saveNothing() {
+  const n0 = mock.log.length;
+  await page.evaluate(() => (document.querySelector("dialog.editor .ed-msg").textContent = ""));
+  await page.click("dialog.editor .ed-save");
+  await page.waitForFunction(() => /Nothing to save/.test(document.querySelector("dialog.editor .ed-msg")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  return { commits: mock.log.slice(n0), msg: (await page.textContent("dialog.editor .ed-msg")) ?? "" };
+}
 const changedPaths = (c) => c.flatMap((x) => x.changes.map((ch) => ch.path)).sort();
 
 const before = Object.fromEntries(["live-a", "live-b", "live-c"].map((id) => [id, mock.read(BRANCH, `content/regions/${id}.json`)]));
@@ -238,7 +250,10 @@ await step(E, "linked combined map", async () => {
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(600);
   check(E, "Edit opens its maps together", /Edit linked map live-link: live-a, live-c/.test(await page.textContent("dialog.editor h2")));
-  check(E, "nothing to save when nothing changed", (await saveAndWait()).length === 0, await ed.msg());
+  {
+    const z = await saveNothing();
+    check(E, "nothing to save when nothing changed", z.commits.length === 0 && /Nothing to save/.test(z.msg), z.msg);
+  }
   const s = await ed.state();
   const cPart = s.owners.indexOf("live-c");
   await page.fill(`dialog.editor input[data-part-label="${cPart}"]`, "C from link");
@@ -267,7 +282,10 @@ await step(E, "linked combined map", async () => {
   await page.waitForSelector("dialog.editor[open]");
   await page.waitForTimeout(600);
   check(E, "reopening shows the names", (await page.inputValue('dialog.editor input[name="legend-title"]')) === "Combined peoples" && (await page.inputValue('dialog.editor .ed-folder[data-key="0"] .ed-folder-head input[type="text"]')) === "Highlands");
-  check(E, "nothing to save after reopening", (await saveAndWait()).length === 0, await ed.msg());
+  {
+    const z = await saveNothing();
+    check(E, "nothing to save after reopening", z.commits.length === 0 && /Nothing to save/.test(z.msg), z.msg);
+  }
   // The linked region has its own "show under": saved on it only (its regions get it when the site is built).
   await edTab(page, "legend");
   check(E, "the linked map's editor has the show-under controls", await page.isVisible("dialog.editor .ed-lgroups"));

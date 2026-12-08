@@ -1,5 +1,6 @@
 /** Cloudflare Worker entry for the admin API (see handler.ts), and the Durable Object behind "X is editing" (presence.ts). */
-import { handle, type Env } from "./handler.ts";
+import { CommentBook, INDEX as COMMENTS_KEY, type CommentOp, type CommentStorage } from "./comments.ts";
+import { commentsKV, handle, type Env } from "./handler.ts";
 import { PresenceRoom, type RoomState, type Sock, type Who } from "./presence.ts";
 
 // Cloudflare runtime globals (this project doesn't pull in @cloudflare/workers-types).
@@ -12,17 +13,35 @@ export default {
   },
 };
 
-/** One instance for the whole site (the Worker always asks for the one named "editing"). */
+/**
+ * Two instances for the whole site: the one named "editing" holds the presence sockets, the one named "comments" holds
+ * the reviewer comments (comments.ts), so their changes are applied one at a time against consistent storage. The
+ * second reuses this class so no new Durable Object class (or migration) is needed.
+ */
 export class EditingRoom {
   private readonly room: PresenceRoom;
+  private readonly comments: CommentBook;
 
-  constructor(state: RoomState & { setWebSocketAutoResponse(pair: unknown): void }) {
+  constructor(state: RoomState & { setWebSocketAutoResponse(pair: unknown): void; storage: CommentStorage }, env: Env) {
     // Pings are answered without waking the room, so idle tabs cost no compute time.
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     this.room = new PresenceRoom(state);
+    // The first use copies the list over from where it was kept before (KV).
+    this.comments = new CommentBook(state.storage, async () => (await commentsKV(env)?.get(COMMENTS_KEY)) ?? null);
   }
 
   async fetch(req: Request): Promise<Response> {
+    // Only the Worker can reach this object (there is no public route to it), and it sends only ops it built itself.
+    if (req.method === "POST" && new URL(req.url).pathname === "/comments") {
+      let op: CommentOp;
+      try {
+        op = (await req.json()) as CommentOp;
+      } catch {
+        return new Response("Bad op.", { status: 400 });
+      }
+      if (!op || typeof op !== "object" || !["list", "owners", "post", "status", "remove"].includes(op.op)) return new Response("Bad op.", { status: 400 });
+      return Response.json(await this.comments.reply(op));
+    }
     if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket.", { status: 426 });
     let who: Who | null;
     try {

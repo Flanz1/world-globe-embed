@@ -182,8 +182,6 @@ await step(G, "picking and measuring on the globe", async () => {
     return [[350, 350], [470, 270]].map(([x, y]) => [...g.getImageData(x - 1, y - 1, 3, 3).data].filter((v, i) => i % 4 === 3).some((a) => a > 200));
   });
   check(G, "markers sit under the clicks", dots.every(Boolean), JSON.stringify(dots));
-  const sky = await page.evaluate(() => 0);
-  void sky;
   await page.mouse.click(5, 5); // off the globe
   check(G, "a click on empty space adds nothing", /Distance/.test(await page.locator(".rl output").innerText()) && !/last leg/.test(await page.locator(".rl output").innerText()));
   await page.screenshot({ path: path.join(OUT, "embed-globe-distance.png") });

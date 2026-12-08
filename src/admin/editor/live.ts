@@ -28,6 +28,9 @@ export interface LiveSource {
 /** What a source's own colour is called in the live legend when it has no colour label: the region's name, else its id made readable. */
 const srcLabel = (src: LiveSource): string => ownLabel({ colorLabel: src.state.props.colorLabel, name: src.name ?? src.state.props.name }, src.id);
 
+/** The heading the linked regions give the combined legend (the first one with a heading). */
+const sourceTitle = (sources: readonly LiveSource[]) => sources.map((x) => x.state.props.legendTitle.trim()).find((t) => t) ?? "";
+
 /** The regions' parts in one state: the sources in order, each one's parts in its own order. */
 export function liveState(sources: readonly LiveSource[]): EditorState {
   if (!sources.length) throw new Error("Nothing to edit.");
@@ -43,7 +46,8 @@ export function liveState(sources: readonly LiveSource[]): EditorState {
     owners: [],
     // Province borders aren't tied to parts: each region keeps its own (see splitLive).
     lines: [],
-    props: { ...first.props, legend },
+    // The combined legend's heading is the first one a region has (as combineRegions and linkedNamesOf take it).
+    props: { ...first.props, legend, legendTitle: sourceTitle(sources) },
   };
   for (const [si, src] of sources.entries()) {
     const s = src.state;
@@ -107,9 +111,6 @@ function origin(e: EditorLegendEntry, sources: readonly LiveSource[]): { from: s
   return { from: (e.own ? srcLabel(src) : plain).slice(0, LEGEND_LABEL_MAX), plain };
 }
 
-/** The heading the linked regions give the combined legend (the first one with a heading). */
-const sourceTitle = (sources: readonly LiveSource[]) => sources.map((x) => x.state.props.legendTitle.trim()).find((t) => t) ?? "";
-
 /** A live state with a linked region's own names applied: renamed colours, own-colour label and legend heading. */
 export function applyLinkedNames(s: EditorState, sources: readonly LiveSource[], names: LinkedNames | undefined): EditorState {
   if (!names) return s;
@@ -132,7 +133,7 @@ export function revertLinkedNames(s: EditorState, sources: readonly LiveSource[]
     if (o) e.label = o.plain;
   }
   next.props.colorLabel = sources[0].state.props.colorLabel;
-  next.props.legendTitle = sources[0].state.props.legendTitle;
+  next.props.legendTitle = sourceTitle(sources);
   return next;
 }
 

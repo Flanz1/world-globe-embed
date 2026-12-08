@@ -42,7 +42,8 @@ export function moreMenu(label: string, list: readonly (MoreItem | null)[], opts
     if ((ev as ToggleEvent).newState !== "open") return;
     const r = more.getBoundingClientRect();
     const room = window.innerHeight - r.bottom - 8;
-    const need = buttons.length * 40 + 16;
+    // Only the items that show: the menu isn't laid out yet, but each item's own display (CSS-hidden ones) is known.
+    const need = buttons.filter((b) => getComputedStyle(b).display !== "none").length * 40 + 16;
     menu.style.top = room >= need || r.top < need ? `${Math.round(r.bottom + 4)}px` : `${Math.round(r.top - 4 - need)}px`;
     menu.style.left = `${Math.max(8, Math.round(Math.min(r.right - 170, window.innerWidth - 198)))}px`;
   });

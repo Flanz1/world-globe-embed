@@ -24,13 +24,13 @@ const FETCH = 50;
 
 const toChange = (e: HistoryEntry): Change => ({ sha: e.sha, login: e.author.login, date: e.date, ...parseMessage(e.message) });
 
-/** Saves newest first until one is older than `since` (0 = all of them). `onPage` reports progress. */
-export async function fetchSince(gh: GitHub, since: number, onPage?: (n: number) => void): Promise<Change[]> {
+/** Saves newest first until one is older than `since` (0 = all of them). `onPage` reports progress; returning false stops early. */
+export async function fetchSince(gh: GitHub, since: number, onPage?: (n: number) => unknown): Promise<Change[]> {
   const out: Change[] = [];
   for (let page = 1; ; ) {
     const r = await gh.history({ limit: FETCH, page });
     out.push(...r.entries.map(toChange));
-    onPage?.(out.length);
+    if (onPage?.(out.length) === false) return out;
     const oldest = out[out.length - 1];
     if (r.next === null || !oldest || (since && Date.parse(oldest.date) < since)) return out;
     page = r.next;
@@ -118,6 +118,8 @@ export function openFullActivity(): void {
   let loadedTo: number | null = null;
   let page = 1;
   let token = 0;
+  // Closing stops a load still paging through the log (see fetchSince).
+  m.dlg.addEventListener("close", () => void token++);
 
   const render = () => {
     const rows = filterChanges(all, { login: who.el.value, since: cutoffFor(range.el.value) });

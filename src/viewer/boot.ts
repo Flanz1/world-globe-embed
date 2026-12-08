@@ -16,6 +16,7 @@ import { eraAt, eraGroup } from "../shared/eras.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import { parseThemeMessage, themeParams, themeVars, type ThemeColours } from "../shared/embed-theme.ts";
 import type { BootData, FlatStartContext, RegionContext, StartContext, ViewMode } from "./contract.ts";
+import { fetchPins, insetShown, pinsFileWanted, preloadList, routesShown } from "./features.ts";
 
 const data = JSON.parse(document.getElementById("wge-data")!.textContent!) as BootData;
 const cfg: ViewerConfig = applyParams(data.cfg, location.search);
@@ -28,6 +29,8 @@ const $ = (id: string) => document.getElementById(id)!;
   const fromUrl = themeParams(location.search);
   // ?theme=dark|light pins the mode; otherwise follow the reader's setting until the page says otherwise.
   root.dataset.wgeTheme = fromUrl.theme ?? "auto";
+  // ?theme=auto (or page/system) leaves the mode to the page, like no ?theme= at all.
+  const pinned = fromUrl.theme === "dark" || fromUrl.theme === "light";
   const paint = (c: ThemeColours) => {
     for (const [k, v] of Object.entries(themeVars(c))) root.style.setProperty(k, v);
   };
@@ -39,9 +42,9 @@ const $ = (id: string) => document.getElementById(id)!;
       if (e.source !== window.parent) return;
       const m = parseThemeMessage(e.data);
       if (!m) return;
-      if (m.theme && !fromUrl.theme) root.dataset.wgeTheme = m.theme;
+      if (m.theme && !pinned) root.dataset.wgeTheme = m.theme;
       // With the mode pinned by the URL, the page's panel and text colours (made for its own mode) would clash: take only its accent.
-      const page: ThemeColours = fromUrl.theme ? { accent: m.colours.accent } : m.colours;
+      const page: ThemeColours = pinned ? { accent: m.colours.accent } : m.colours;
       const c: ThemeColours = { ...page, ...fromUrl.colours };
       // Drop colours the page no longer sends (e.g. after it switched theme).
       for (const k of ["--wge-bg", "--wge-on", "--wge-accent", "--wge-on-accent"]) root.style.removeProperty(k);
@@ -81,6 +84,7 @@ if (data.maps) {
   }
   {
     cfg.textures = m.textures;
+    cfg.tiles = m.tiles;
     cfg.title = m.name;
     cfg.aspect = m.aspect;
     document.title = `${m.name} (preview)`;
@@ -223,6 +227,11 @@ if (regionId !== null) {
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null);
           files.set(id, f);
+          // A failed fetch isn't kept, so the next era swap tries again.
+          const mine = f;
+          void f.then((j) => {
+            if (j === null && files.get(id) === mine) files.delete(id);
+          });
         }
         return f.then((j) => {
           const r = parseRegionData(j);
@@ -251,7 +260,13 @@ if (regionId !== null) {
           shown: regionId,
           load(id) {
             let b = bundles.get(id);
-            if (!b) bundles.set(id, (b = bundle(id)));
+            if (!b) {
+              const mine = (b = bundle(id));
+              bundles.set(id, mine);
+              void mine.then((r) => {
+                if (!r && bundles.get(id) === mine) bundles.delete(id);
+              });
+            }
             return b;
           },
           show(id, r) {
@@ -379,8 +394,13 @@ if (data.flat && (region || !data.maps)) {
 
 if (!cfg.textures.length) throw new Error("no map");
 
-// Preload the chosen viewer's chunks only (the flat view must never fetch Three.js).
-for (const href of [view === "flat" ? data.flat! : data.globe, ...(data.preload?.[view] ?? [])]) {
+// Pins start loading now, alongside the region and the first texture, rather than after the viewer's JS and first decode.
+const firstPins = pinsFileWanted(location.search, cfg.pins, cfg.slug) ? fetchPins(data.root ?? "../../", cfg.slug) : undefined;
+
+// Preload the chosen viewer's chunks only (the flat view must never fetch Three.js), plus the optional parts this embed
+// shows: the region UI, pins (the admin preview gets them by message), routes and the locator inset. Plain embeds skip them.
+const features = { region: !!region, pins: !!firstPins || preview, routes: routesShown(location.search, cfg), inset: insetShown(location.search, !!region, cfg.slug) };
+for (const href of preloadList(data, view, features)) {
   const l = document.createElement("link");
   l.rel = "modulepreload";
   l.href = href;
@@ -409,7 +429,7 @@ function fallback(): void {
 function go(): void {
   const canvas = $("globe") as HTMLCanvasElement;
   if (view === "flat") {
-    const ctx: FlatStartContext = { cfg, canvas, firstTexture, region };
+    const ctx: FlatStartContext = { cfg, canvas, firstTexture, region, firstPins };
     import(/* @vite-ignore */ data.flat!)
       .then((m: { start: (c: FlatStartContext) => Promise<void> }) => m.start(ctx))
       .catch(fallback);
@@ -422,7 +442,7 @@ function go(): void {
     gl = null;
   }
   if (!gl) return fallback();
-  const ctx: StartContext = { cfg, canvas, gl, firstTexture, region };
+  const ctx: StartContext = { cfg, canvas, gl, firstTexture, region, firstPins };
   import(/* @vite-ignore */ data.globe)
     .then((m: { start: (c: StartContext) => Promise<void> }) => m.start(ctx))
     .catch(fallback);

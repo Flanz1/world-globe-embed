@@ -64,16 +64,16 @@ export async function readLiveCommit(): Promise<string | null> {
 const dateCache = new Map<string, string | null>();
 async function commitDate(sha: string): Promise<string | null> {
   if (dateCache.has(sha)) return dateCache.get(sha)!;
-  let date: string | null = null;
   try {
     const gh = deps.gh();
     const c = await gh.request<{ committer?: { date?: string }; author?: { date?: string } }>(`/repos/${gh.repo}/git/commits/${sha}`);
-    date = c.committer?.date ?? c.author?.date ?? null;
+    const date = c.committer?.date ?? c.author?.date ?? null;
+    dateCache.set(sha, date);
+    return date;
   } catch {
-    /* unknown: the log alone has to place the commit */
+    /* unknown for now (not cached, so the next check asks again): the log alone has to place the commit */
+    return null;
   }
-  dateCache.set(sha, date);
-  return date;
 }
 
 const filesCache = new Map<string, HistoryEntry["files"]>();
@@ -171,7 +171,12 @@ async function tick(): Promise<void> {
       if (mine !== run) return;
       return void set({ live, saves, waiting, slots });
     }
-    return void (await compute(live, mine).catch(() => {}));
+    try {
+      return void (await compute(live, mine));
+    } catch {
+      // A failed read mustn't end the polling: fall through and check again later.
+      if (mine !== run) return;
+    }
   }
   clearTimeout(timer);
   timer = window.setTimeout(() => void tick(), pollDelay(misses++));

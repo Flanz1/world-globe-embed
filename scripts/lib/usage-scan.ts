@@ -14,6 +14,12 @@ export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
 export const USER_AGENT = "embed-usage-scan/1.0";
 
+/** `fetcher`, giving up on each request (body included) after `ms`, so a stalled server can never hold up a deploy. */
+export const withTimeout =
+  (fetcher: Fetcher, ms: number): Fetcher =>
+  (url, init = {}) =>
+    fetcher(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms) });
+
 export interface PublishSite {
   uid: string;
   /** Origin that serves the site's files (https://publish-01.obsidian.md). */

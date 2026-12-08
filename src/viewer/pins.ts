@@ -80,14 +80,18 @@ const CSS = `
  * `fallback` is what a region embed asks for by itself (the region's own pins and its layers' pins) when the URL has no ?pins=.
  * `regionOff` says whether a region is switched off in the legend (a layer group's switch): the pins that belong to it hide with it.
  */
-export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: LegendsByMap, regionOff?: (id: string) => boolean): Promise<PinLayer | null> {
+export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: string, search = location.search, fallback?: string, zoomTo?: ZoomTo, legends?: LegendsByMap, regionOff?: (id: string) => boolean, prefetched?: Promise<unknown>): Promise<PinLayer | null> {
   const sel = parsePinsParam(new URLSearchParams(search).get("pins") ?? fallback);
   // The admin preview page has no pins file of its own: it gets them from the admin page (watchPreviewPins).
   if (!sel || slug === "preview" || !PIN_ID.test(slug)) return null;
   let file: ReturnType<typeof parsePinsFile>;
   try {
-    const r = await fetch(new URL(`../../pins/${slug}.json`, location.href));
-    file = r.ok ? parsePinsFile(await r.json()) : null;
+    // Usually the boot script has already fetched it (StartContext.firstPins); validated here either way.
+    if (prefetched) file = parsePinsFile(await prefetched);
+    else {
+      const r = await fetch(new URL(`../../pins/${slug}.json`, location.href));
+      file = r.ok ? parsePinsFile(await r.json()) : null;
+    }
   } catch {
     file = null;
   }
@@ -194,7 +198,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
       if (e.key === "Escape" && open) {
         const b = open;
         close();
-        b.focus();
+        focusPin(b);
       }
     },
     { signal: gone.signal },
@@ -289,6 +293,8 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   list.className = "wcl-list";
   list.hidden = true;
   stage.append(list);
+  /** The cluster marker the list was opened from. */
+  let listFrom: HTMLButtonElement | null = null;
   function closeList(): void {
     list.hidden = true;
   }
@@ -316,7 +322,11 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   stage.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Escape" && !list.hidden) closeList();
+      if (e.key !== "Escape" || list.hidden) return;
+      // Focus in the list would drop to the page as it hides: back to the cluster it was opened from.
+      const inList = list.contains(document.activeElement);
+      closeList();
+      if (inList && listFrom?.isConnected && !listFrom.hidden) listFrom.focus();
     },
     { signal: gone.signal },
   );
@@ -335,10 +345,16 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     return c;
   };
   const clusterData = new Map<HTMLButtonElement, { members: typeof markers; x: number; y: number }>();
+  /** Focus on a marker, or on the cluster it went back into once its card closed. */
+  function focusPin(b: HTMLButtonElement): void {
+    if (!b.hidden) return b.focus();
+    for (const [c, d] of clusterData) if (d.members.some((m) => m.b === b)) return c.focus();
+  }
   layer.addEventListener("click", (e) => {
     const c = (e.target as Element).closest<HTMLButtonElement>(".wcl");
     const d = c && clusterData.get(c);
     if (!d) return;
+    listFrom = c;
     closeList();
     const pts = d.members.map((m) => m.p.at);
     const spread = Math.max(...pts.map((a) => Math.abs(lonDelta(pts[0][0], a[0])) + Math.abs(a[1] - pts[0][1])));

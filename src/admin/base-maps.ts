@@ -20,6 +20,7 @@ import { can } from "./session.ts";
 import { notLiveBadge } from "./live.ts";
 import { usageLine } from "./usage.ts";
 import { currentRoute, navigate, onRoute, routeHash, type Route } from "./router.ts";
+import { dateText } from "../shared/timeline.ts";
 
 export interface BaseMapsDeps {
   gh: () => GitHub;
@@ -323,7 +324,7 @@ function syncPage(): void {
 function saveSlot(slug: string, patch: SlotPatch): void {
   void deps.act(`Saving ${slug}…`, async () => {
     const sha = await gh().commit(
-      `Update slot "${slug}": base map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline ${patch.timeline.start} to ${patch.timeline.end}` : ""}`,
+      `Update slot "${slug}": base map "${patch.map}", ${patch.view} view, padding N ${patch.north}% / S ${patch.south}%, prime meridian ${patch.shift}°, world radius ${patch.radius ? `${patch.radius} km` : "none"}${patch.travel.length ? `, travel speeds ${patch.travel.map((t) => `${t.label} ${t.kmPerDay} km/day`).join(", ")}` : ""}${patch.timeline ? `, timeline of ${patch.timeline.dates?.length ?? 0} date${patch.timeline.dates?.length === 1 ? "" : "s"} opening at ${dateText(patch.timeline.year)}` : ""}`,
       async () => [
         await slotsChange((s) => {
           const cur = s.slots[slug];
@@ -425,6 +426,11 @@ function wireUpload(): void {
     fieldError("#upload-info", null);
     const replacing = maps().some((m) => m.id === id);
     if (replacing && !confirm(`A base map called "${id}" already exists. Replace its image?`)) return;
+    // A new base map has no content/maps/<id>.json until it's processed (a few minutes after the upload), and the admin
+    // API refuses a slot that points at a map that doesn't exist. So decide before uploading: an existing map goes into
+    // the slot in the same commit; a new one is uploaded alone and the slot is set once it's processed.
+    const slotNow = replacing ? slot : "";
+    const slotLater = replacing ? "" : slot;
     void deps.act("Preparing image…", async () => {
       const bar = $<HTMLProgressElement>("#upload-progress");
       const info = $("#upload-info");
@@ -460,24 +466,26 @@ function wireUpload(): void {
           changes.push({ path: `${name}.parts.json`, content: JSON.stringify({ parts, bytes: size, sha256 }, null, 2) + "\n" });
         }
         step("Saving the commit…", 1);
-        const msg = slot ? `Upload base map "${id}" and show it in slot "${slot}"` : `Upload base map "${id}"`;
+        const msg = slotNow ? `Upload base map "${id}" and show it in slot "${slotNow}"` : `Upload base map "${id}"`;
         const sha = await gh().commit(msg, async () => {
           const all = [...changes];
-          if (slot)
+          if (slotNow)
             all.push(
               await slotsChange((s) => {
-                if (s.slots[slot]) s.slots[slot].map = id;
+                if (s.slots[slotNow]) s.slots[slotNow].map = id;
               }),
             );
           return all;
         });
         bar.hidden = true;
-        info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, once it's processed.${img.note}`;
+        const later = slotLater ? ` Slot “${slotLater}” wasn't changed yet: a new base map can only be shown once it's processed, so pick “${id}” in that slot's Settings then.` : "";
+        info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, once it's processed.${later}${img.note}`;
         form.reset();
         return sha;
       } catch (e) {
         bar.hidden = true;
-        info.textContent = "";
+        // In the dialog too: the status line it also goes to is under the modal dialog, out of sight.
+        fieldError("#upload-info", (e as Error).message);
         throw e;
       }
     });

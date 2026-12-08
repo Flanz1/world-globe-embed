@@ -72,7 +72,7 @@ else if (fix) {
 } else bad("worker/src/generated/validators.js is out of date: run npm run worker:validators (or preflight -- --fix) and commit it");
 
 // 3. e2e registry and the suites this branch needs.
-const { ALL, readSuites, select } = await import("./e2e/select.mjs");
+const { ALL, changes, readSuites, select } = await import("./e2e/select.mjs");
 const dir = path.join(ROOT, "scripts/e2e");
 const missing = [];
 for (const f of execFileSync("git", ["ls-files", "scripts/e2e/*.mjs"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean)) {
@@ -83,8 +83,9 @@ for (const f of execFileSync("git", ["ls-files", "scripts/e2e/*.mjs"], { cwd: RO
 }
 if (missing.length) bad(`browser checks without a "// e2e-suite: roots=..." first line (so they never run): ${missing.join(", ")}`);
 else ok(`${readSuites(dir).length} e2e suites registered`);
-const changed = git("diff", "--name-only", `${base}...HEAD`).split("\n").filter(Boolean);
-const suites = select(changed);
+// With the files' text before and after, as CI selects (so e.g. a suite whose only change is its weight= doesn't count).
+const { files: changed, ctx } = changes(base, ROOT);
+const suites = select(changed, ctx);
 console.log(`  info  e2e suites for this branch: ${suites.length ? suites.join(" ") : "none"}${suites.length === ALL.length ? " (all)" : ""}`);
 if (suites.length) console.log("        run them with: npm run e2e -- --changed");
 

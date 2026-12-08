@@ -56,7 +56,7 @@ put(feature("realm-a", [box(100, -60, 120, -30)], { color: "#00e5ff", name: "Rea
 put(feature("realm-b", [box(90, -60, 112, -30)], { color: "#ff9100", name: "Realm B", label: false, from: 1200 }));
 const slotsFile = path.join(dir, "content/slots.json");
 const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].timeline = { start: 1000, end: 1500, year: 1100, label: "AR" };
+slots.slots[SLOT.slug].timeline = { year: 1100, label: "AR", dates: [{ at: 1000, name: "The Founding of the Realm" }, { at: 1500 }] };
 slots.slots[SLOT.slug].radius = 6371;
 writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
 execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env }, stdio: "pipe" });
@@ -304,7 +304,8 @@ for (const [w, h, touch] of [[320, 480, true], [390, 480, true], [768, 480, fals
       const hint = await rect(page, "#hint");
       check(T, `${tag}: the hint sits above it`, hint.y1 <= tl.y0 - 4 && !hit(hint, tl), JSON.stringify({ hint, tl }));
     }
-    check(T, `${tag}: the slider still works`, await (async () => { await page.locator(".wtl input").fill("1250"); return (await page.locator(".wtl-year").textContent()) === "1250 AR"; })());
+    // Stops: The Founding (1000), 1100, 1200 (the maps change), 1500.
+    check(T, `${tag}: the slider still works`, await (async () => { await page.locator(".wtl input").fill("2"); return (await page.locator(".wtl-year").textContent()) === "1200 AR"; })());
     await page.screenshot({ path: path.join(OUT, `slider-${w}x${h}.png`) });
     check(T, `${tag}: no errors`, e.errors.length === 0, e.errors.join(" | "));
     await e.ctx.close();
