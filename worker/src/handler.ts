@@ -72,7 +72,7 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     if (p === "/") return new Response("World globe admin API. Sign in from the admin page.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     throw new HttpError(404, "Not found.");
   } catch (e) {
-    if (e instanceof HttpError) return withCors(json(e.status, { message: e.message, ...e.extra }));
+    if (e instanceof HttpError) return withCors(json(e.status, { ...e.extra, message: e.message }));
     // Always leave a trace in the Worker's logs, but only the error's name: its message, the request and its body can
     // hold a token or someone's content. ADMIN_API_DEBUG (local runs only) prints the whole error.
     console.error(UNEXPECTED_LOG, e instanceof Error ? e.name : typeof e);

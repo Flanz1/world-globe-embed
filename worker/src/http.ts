@@ -1,5 +1,5 @@
 /** Request and response helpers for the admin API: JSON responses, CORS, the sign-in return check, capped body readers, schema errors. */
-import { describeSchemaErrors, schemaProblems } from "../../src/shared/schema-errors.ts";
+import { schemaProblems } from "../../src/shared/schema-errors.ts";
 import type { ValidateFn } from "./generated/validators.js";
 import { HttpError, type Env } from "./types.ts";
 
@@ -131,6 +131,11 @@ export function decodeParam(s: string): string {
 /** How many schema errors a response lists (a file can be mostly wrong; the message still counts them all). */
 export const MAX_SCHEMA_ERRORS = 100;
 
+/** Longest schema error line a response carries: a line can quote a field name from the request, which has no length limit. */
+export const MAX_SCHEMA_LINE = 300;
+
+const clip = (s: string) => (s.length > MAX_SCHEMA_LINE ? `${s.slice(0, MAX_SCHEMA_LINE - 1)}…` : s);
+
 /** A file that fails its schema: one line for the message, and every error as `npm run validate` lists them. */
 export interface SchemaFailure {
   /** "<file> doesn't match its schema: <where> <what>", naming the first error and how many more there are. */
@@ -142,8 +147,10 @@ export interface SchemaFailure {
 /** Null when `data` matches the schema; otherwise what is wrong, worded as the build words it (src/shared/schema-errors.ts). */
 export function schemaError(v: ValidateFn, data: unknown, file: string): SchemaFailure | null {
   if (v(data)) return null;
-  const all = schemaProblems(v.errors);
-  const more = all.length - 1;
-  const first = all[0] ? `: ${all[0].at} ${all[0].msg}${more > 0 ? `, and ${more} more problem${more === 1 ? "" : "s"}` : ""}` : "";
-  return { message: `${file} doesn't match its schema${first}.`, errors: describeSchemaErrors(file, v.errors).slice(0, MAX_SCHEMA_ERRORS) };
+  // Count every error, but word only the ones the response lists: a hostile body can fail in tens of thousands of places.
+  const raw = (v.errors ?? []).filter((e) => e.keyword !== "if");
+  const shown = schemaProblems(raw.slice(0, MAX_SCHEMA_ERRORS));
+  const more = raw.length - 1;
+  const first = shown[0] ? `: ${clip(`${shown[0].at} ${shown[0].msg}`)}${more > 0 ? `, and ${more} more problem${more === 1 ? "" : "s"}` : ""}` : "";
+  return { message: `${file} doesn't match its schema${first}.`, errors: shown.map((p) => clip(`${file}: ${p.at} ${p.msg}`)) };
 }
