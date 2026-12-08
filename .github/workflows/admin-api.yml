@@ -18,6 +18,7 @@ on:
       - "src/shared/geo-sphere.ts"
       - "src/shared/geo.ts"
       - "src/shared/history.ts"
+      - "src/shared/ids.ts"
       - "src/shared/label-place.ts"
       - "src/shared/measure.ts"
       - "src/shared/params.ts"

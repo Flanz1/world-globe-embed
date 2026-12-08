@@ -8,7 +8,7 @@
  * Checks, cheapest first:
  *   1. how far the branch is behind the base, and whether it merges into it without conflicts
  *      (git merge-tree, nothing is changed);
- *   2. worker/src/generated/validators.js matches a fresh `npm run worker:validators`;
+ *   2. worker/src/generated/validators.js and validators.d.ts match a fresh `npm run worker:validators`;
  *   3. the e2e suite registry: every browser check has its header line, and which suites
  *      this branch's changes need (run them with `npm run e2e -- --changed`).
  * Exits non-zero if anything needs fixing.
@@ -57,19 +57,20 @@ else {
 }
 
 // 2. Generated validators.
-const { generateValidators, VALIDATORS_FILE } = await import("./build-worker-validators.ts");
-const want = generateValidators();
-let have = "";
-try {
-  have = readFileSync(VALIDATORS_FILE, "utf8");
-} catch {
-  /* missing */
+const { generatedFiles } = await import("./build-worker-validators.ts");
+for (const { name, file, text: want } of generatedFiles()) {
+  let have = "";
+  try {
+    have = readFileSync(file, "utf8");
+  } catch {
+    /* missing */
+  }
+  if (have === want) ok(`${name} is up to date`);
+  else if (fix) {
+    writeFileSync(file, want);
+    ok(`${name} regenerated: commit it`);
+  } else bad(`${name} is out of date: run npm run worker:validators (or preflight -- --fix) and commit it`);
 }
-if (have === want) ok("worker/src/generated/validators.js is up to date");
-else if (fix) {
-  writeFileSync(VALIDATORS_FILE, want);
-  ok("worker/src/generated/validators.js regenerated: commit it");
-} else bad("worker/src/generated/validators.js is out of date: run npm run worker:validators (or preflight -- --fix) and commit it");
 
 // 3. e2e registry and the suites this branch needs.
 const { ALL, changes, readSuites, select } = await import("./e2e/select.mjs");
