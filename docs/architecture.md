@@ -24,7 +24,7 @@ World globe embed is a static site plus one small API. Everything readers see is
 
 | Part | Code | Runs in | Notes |
 |---|---|---|---|
-| Viewer (embed) | `src/viewer/`, page template in `src/shared/page.ts` | Reader's browser | `boot.ts` is inlined; the globe (Three.js) or flat view loads after first paint. See [README → How a page loads](../README.md#how-a-page-loads). |
+| Viewer (embed) | `src/viewer/`, page template in `src/shared/page.ts` | Reader's browser | `boot.ts` is inlined; the globe (Three.js) or flat view loads after first paint. See [README → How a page loads](development.md#how-a-page-loads). |
 | Admin page + editor | `src/admin/`, `admin/index.html` | Contributor's browser | Static page, no server of its own. Talks to the Admin API only. |
 | Admin API | `worker/src/` | Cloudflare Worker (+ one Durable Object) | The only writer to the repository. See [worker-api.md](worker-api.md). |
 | Build and content scripts | `scripts/` | GitHub Actions, or locally | Validate content, process images, generate pages. |
