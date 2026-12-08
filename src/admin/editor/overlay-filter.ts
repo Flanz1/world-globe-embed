@@ -7,6 +7,7 @@
 import { h } from "../dom.ts";
 import { icon } from "./icons.ts";
 import { compareBy, creatorChoices, creatorId, matchesQuery, type Filterable } from "../region-filter.ts";
+import { tryStorage } from "../../shared/storage.ts";
 
 export interface OverlayItem extends Filterable {
   /** Position in the editor's neighbour list. */
@@ -29,20 +30,12 @@ export const OVERLAY_PREF = "wge.editor.overlays";
 const UNCATEGORIZED = "__none";
 
 export function loadEnabled(): Set<string> {
-  try {
-    const v = JSON.parse(localStorage.getItem(OVERLAY_PREF) ?? "[]");
-    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
+  const v: unknown = tryStorage(() => JSON.parse(localStorage.getItem(OVERLAY_PREF) ?? "[]"), []);
+  return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 }
 
 function saveEnabled(ids: Set<string>): void {
-  try {
-    localStorage.setItem(OVERLAY_PREF, JSON.stringify([...ids]));
-  } catch {
-    /* not remembered: fine */
-  }
+  tryStorage(() => localStorage.setItem(OVERLAY_PREF, JSON.stringify([...ids])), undefined);
 }
 
 export interface OverlayFilter {
