@@ -120,7 +120,16 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/region-filter.ts` | Search, creator filter and sorting for lists of regions. |
 | `src/admin/region-history.ts` | Version history of one region: the saves that changed its file (who, when), a preview of an old outline dashed over the current one, and a one-click restore. |
 | `src/admin/router.ts` | Addresses inside the admin page (`#<tab>/<part>…` in the URL hash): `parseHash`, `routeHash`, `currentRoute`, `navigate` (a new history entry, or `replace`) and `onRoute` for the screens that follow them. |
-| `src/admin/regions.ts` | The Regions tab: a tree list of folders and saved regions beside an inspector (a sheet on phones and tablets) showing the selected folder or region's thumbnail, details and actions (edit, rename, duplicate, delete, preview, copy embed code), plus combining and editing several regions together. |
+| `src/admin/regions-actions.ts` | The Maps tab's actions on one map: change its id (with the maps, pins and routes that refer to it), duplicate, the Combine dialog, edit together and linked maps, transfer, delete and its Undo. |
+| `src/admin/regions-bulk.ts` | The Maps tab's selection: ticking several maps, the selection bar's Move to…, Recolour…, Combine…, Edit together and Delete…, the Delete key, and More → Rename… (a map's display name). |
+| `src/admin/regions-card.ts` | The Maps tab's map card, the body of the detail pane: the thumbnail (outline, pins and routes over the base map), its facts, Edit / Suggest changes, Embed code, Preview and the More… menu. |
+| `src/admin/regions-dnd.ts` | The Maps tab's folder arrows (open or shut, remembered in localStorage), dragging maps and folders onto folders, and pinning maps to the top of a folder. |
+| `src/admin/regions-open.ts` | The Maps tab's ways into the editor: edit, suggest changes, review a suggestion, a new map (filed into the picked folder), and `openRegionById` for the Activity and Health tabs. |
+| `src/admin/regions-render.ts` | The Maps tab's list drawing: who has a map open in an editor, the folder tree and the Grid view's groups, filters, `renderRegions`, Collapse all, and what the search sees of a map. |
+| `src/admin/regions-rows.ts` | The Maps tab's list items and detail pane: map rows, Grid tiles and folders, picking (`pick`), the folder pane, the map pane and the overview. |
+| `src/admin/regions-state.ts` | The Maps tab's shared state: the variables several regions-*.ts modules assign (the loaded maps, what is picked, what is dragged…), read as live bindings and set through one setter each. |
+| `src/admin/regions-store.ts` | The Maps tab's data: `RegionEntry`, `RegionsDeps`, `regionPath`, `regionEntries` and the parse cache the list loads through. |
+| `src/admin/regions.ts` | The Maps tab (`#regions`) entry point: `initRegions` (selection bar, clicks, keys, dragging, suggestions, folders) and `loadRegions`; re-exports what other screens use from the regions-*.ts modules, so no importer changed when they were split out. |
 | `src/admin/session-token.ts` | Reads expiry and the "Keep me signed in" flag from the signed session token so the admin page knows where to store it and when to renew it. |
 | `src/admin/session.ts` | Who is signed in to the admin page and what they may do. |
 | `src/admin/shortcuts-help.ts` | The Maps tab's "Keyboard shortcuts" dialog (`?` and the ⋮ menu): the list of keys, in the shared `modal`. |
