@@ -1,0 +1,134 @@
+/** Request and response helpers for the admin API: JSON responses, CORS, the sign-in return check, capped body readers, schema errors. */
+import type { ValidateFn } from "./generated/validators.js";
+import { HttpError, type Env } from "./types.ts";
+
+export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
+
+const allowedUrls = (env: Env) =>
+  env.ADMIN_URLS.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** Whether the sign-in may send its session to `url`: only the admin page itself, never anywhere else. */
+export function returnAllowed(url: string, env: Env): boolean {
+  for (let i = 0; i < url.length; i++) {
+    const c = url.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return false;
+  }
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.origin === "null" || u.username || u.password) return false;
+  const clean = `${u.origin}${u.pathname}`;
+  return allowedUrls(env).some((p) => {
+    try {
+      const a = new URL(p);
+      const base = `${a.origin}${a.pathname}`;
+      return u.origin === a.origin && (clean === base || clean.startsWith(base.endsWith("/") ? base : `${base}/`));
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function corsHeaders(req: Request, env: Env): Record<string, string> {
+  const origin = req.headers.get("Origin");
+  if (!origin) return {};
+  const ok = allowedUrls(env).some((p) => {
+    try {
+      return new URL(p).origin === origin;
+    } catch {
+      return false;
+    }
+  });
+  return ok ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : { Vary: "Origin" };
+}
+
+export const ownerId = (env: Env) => Number(env.OWNER_ID);
+export const repoPath = (env: Env) => `/repos/${env.REPO}`;
+export const branchOf = (env: Env) => env.BRANCH || "main";
+
+export async function readJson<T>(r: Response | Request): Promise<T> {
+  try {
+    return (await r.json()) as T;
+  } catch {
+    return {} as T;
+  }
+}
+
+/** The largest JSON body most routes take (a comment, a decline reason, the theme, a branch move): far over what the admin page sends. */
+export const MAX_SMALL_BODY = 64 * 1024;
+/** POST /git/trees: up to MAX_CHANGED_FILES entries of a path and a hash each. */
+export const MAX_TREE_BODY = 1024 * 1024;
+/** POST /git/commits: the message is cut to 1,900 characters, but the page may send a longer one. */
+export const MAX_COMMIT_BODY = 256 * 1024;
+
+/**
+ * The request body as UTF-8 text, refused with 413 once it is over `maxBytes`: by its Content-Length header first, then
+ * while it streams in, so a body that lies about (or leaves out) its length is never held in memory whole.
+ */
+export async function readBodyText(req: Request, maxBytes: number, tooBig: string): Promise<string> {
+  if (Number(req.headers.get("Content-Length") ?? NaN) > maxBytes) throw new HttpError(413, tooBig);
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new HttpError(413, tooBig);
+    }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    buf.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(buf);
+}
+
+/** A JSON body of at most `maxBytes` (413 over it); anything that isn't a JSON object reads as {}. */
+export async function readObject(r: Request, maxBytes = MAX_SMALL_BODY): Promise<Record<string, unknown>> {
+  const text = await readBodyText(r, maxBytes, "That request is too big.");
+  try {
+    const v: unknown = JSON.parse(text);
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The request body as text, refused with 413 when it is over `max`: by its Content-Length header and streamed size first, then by
+ * `measure`d size (callers differ: the suggestion limit counts UTF-8 bytes, the upload limit UTF-16 code units; uploads are base64,
+ * so their bytes and code units are the same count).
+ */
+export async function readCapped(req: Request, max: number, tooBig: string, measure: (text: string) => number): Promise<{ text: string; size: number }> {
+  const text = await readBodyText(req, max, tooBig);
+  const size = measure(text);
+  if (size > max) throw new HttpError(413, tooBig);
+  return { text, size };
+}
+
+export function decodeParam(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    throw new HttpError(400, "Bad URL.");
+  }
+}
+
+export function schemaError(v: ValidateFn, data: unknown, file: string): string | null {
+  if (v(data)) return null;
+  const e = v.errors?.[0];
+  return `${file} doesn't match its schema${e ? `: ${e.instancePath || "(top level)"} ${e.message ?? ""}` : ""}.`;
+}

@@ -178,13 +178,23 @@ One line per source file: what it is for. The first comment in each file says mo
 
 | File | Purpose |
 |---|---|
+| `worker/src/account.ts` | The signed-in person's session info and colour theme, and the Users tab's routes (look up an account, the waiting list). |
+| `worker/src/auth.ts` | Sign-in with GitHub (the App's user authorization) and session renewal. |
+| `worker/src/collab.ts` | Working together: the live "X is editing" socket, suggested changes (proposals.ts) and reviewer comments (comments.ts). |
 | `worker/src/comments.ts` | Reviewer comments: anyone on the admin list can drop a short comment at a spot on a region; people who may edit the region see it and tick it off. Kept in one KV value, never listed. |
 | `worker/src/crypto.ts` | Signing helpers for the admin API: HMAC-signed session and state tokens, and the GitHub App's RS256 JWT. |
-| `worker/src/handler.ts` | The admin API: a Cloudflare Worker that is the only thing allowed to write to the repository. |
+| `worker/src/gh-proxy.ts` | `/gh/...`: the admin page's whole GitHub vocabulary, passed on as the App, and the branch move that runs the commit review. |
+| `worker/src/github.ts` | GitHub as the site's App: the installation token (cached per Worker instance), API calls, and reading files and regions. |
+| `worker/src/handler.ts` | The admin API: a Cloudflare Worker that is the only thing allowed to write to the repository. This file is the router; the routes and helpers are in the files below. |
+| `worker/src/http.ts` | Request and response helpers: JSON responses, CORS, the sign-in return check, capped body readers, schema errors. |
 | `worker/src/index.ts` | Cloudflare Worker entry for the admin API (see handler.ts), and the Durable Object behind "X is editing" (presence.ts). |
 | `worker/src/presence.ts` | "Who has a region open", kept live in one Durable Object (the EditingRoom class in index.ts) that every admin tab holds a WebSocket to. |
 | `worker/src/proposals.ts` | Suggested changes: someone who can't edit a region (they didn't create it and lack "Edit others' regions") edits it anyway in the editor and sends the result as a proposal. |
 | `worker/src/ratelimit.ts` | Rate limits for the public admin API, kept apart from the handler so the endpoints other features add only have to be listed in `limitFor`. |
+| `worker/src/review.ts` | The checks on a commit before the branch moves to it: changed files, permissions, schemas and per-file content rules. |
+| `worker/src/save-log.ts` | `GET /history`: the save log (commits on the content branch), shaped for the admin page. |
+| `worker/src/session.ts` | Who is calling: the session token, the access list (cached per Worker instance), the waiting list, and what a person may write. |
+| `worker/src/types.ts` | The admin API's shared types: its bindings (`Env`), the upstream fetch, the session token's payload, and `HttpError`. |
 
 ## Build and content scripts (`scripts/`)
 
