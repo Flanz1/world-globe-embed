@@ -26,6 +26,7 @@ import { initLive, liveWaiting, refreshLive } from "./live.ts";
 import { initUsage, loadUsage } from "./usage.ts";
 import { initStrip, setBranch, setChecks, setDeploysBadge, setStrip, type Check } from "./status.ts";
 import { ago } from "../shared/activity.ts";
+import { tryStorage } from "../shared/storage.ts";
 import { initErrorBanner, initSnackbar, showError, showSnackbar } from "./snackbar.ts";
 import { currentRoute, navigate, onRoute, type Route } from "./router.ts";
 import { initEditorRoute } from "./editor-route.ts";
@@ -42,13 +43,6 @@ const SESSION_KEY = "wge-admin-session";
  * tab stays signed in and people who keep coming back are never signed out. The site has its own origin
  * (editor.garmeley.com) and a content security policy, so nothing else reads that storage.
  */
-const tryStorage = <T>(fn: () => T, fallback: T): T => {
-  try {
-    return fn();
-  } catch {
-    return fallback;
-  }
-};
 const store = {
   get: () => tryStorage(() => localStorage.getItem(SESSION_KEY), null) ?? tryStorage(() => sessionStorage.getItem(SESSION_KEY), null),
   /** Saves the session where it belongs: for good (30 days) when it was asked to be remembered, else for this tab. */
@@ -343,11 +337,8 @@ function signInWithGitHub(): void {
   // A random value for this tab: the session is only accepted back with the same value, so a #session= link from elsewhere signs nobody in.
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   const nonce = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  try {
-    sessionStorage.setItem(NONCE_KEY, nonce);
-  } catch {
-    /* Without sessionStorage sign-in can't be bound to this tab; takeFragment then refuses it. */
-  }
+  // Without sessionStorage sign-in can't be bound to this tab; takeFragment then refuses it.
+  tryStorage(() => sessionStorage.setItem(NONCE_KEY, nonce), undefined);
   const remember = $<HTMLInputElement>("#signin-remember").checked;
   location.href = `${ADMIN_API}/auth/login?return=${encodeURIComponent(back)}&nonce=${nonce}${remember ? "&remember=1" : ""}`;
 }
@@ -359,13 +350,8 @@ function takeFragment(): { session?: string; error?: string } {
   const m = /^#(session|signin-error)=([^&]*)(?:&nonce=([A-Za-z0-9_-]*))?$/.exec(location.hash);
   if (!m) return {};
   history.replaceState(null, "", location.pathname + location.search);
-  let mine: string | null = null;
-  try {
-    mine = sessionStorage.getItem(NONCE_KEY);
-    sessionStorage.removeItem(NONCE_KEY);
-  } catch {
-    /* no storage */
-  }
+  const mine = tryStorage(() => sessionStorage.getItem(NONCE_KEY), null);
+  tryStorage(() => sessionStorage.removeItem(NONCE_KEY), undefined);
   const ours = !!mine && m[3] === mine;
   if (m[1] === "signin-error") {
     // The admin API always sends the tab's value back with the error too. Without it the link came from elsewhere:
