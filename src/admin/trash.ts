@@ -8,6 +8,7 @@
 import { serialize } from "../shared/json.ts";
 import { TRASH_DAYS, convertOldPin, convertOldRegion, timeLeft, trashItems, trashSince, type TrashItem } from "../shared/trash.ts";
 import type { HistoryEntry } from "../shared/history.ts";
+import { ID_PATTERN } from "../shared/ids.ts";
 import { h } from "./dom.ts";
 import { stamp } from "./helpers.ts";
 import type { GitHub } from "./github.ts";
@@ -102,7 +103,7 @@ export function openTrash(o: TrashOptions): void {
       return text;
     }
     const old = f?.properties?.pinMap;
-    const exists = typeof old === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(old) && (await o.gh.fileSha(`content/regions/${old}.json`)) !== null;
+    const exists = typeof old === "string" && ID_PATTERN.test(old) && (await o.gh.fileSha(`content/regions/${old}.json`)) !== null;
     const r = convertOldPin(f, () => exists, what);
     if ("why" in r) throw new Error(r.why);
     return r.file === f ? text : JSON.stringify(r.file);
@@ -134,7 +135,7 @@ export function openTrash(o: TrashOptions): void {
     const p = f?.properties;
     if (!p || (p.pinGroups === undefined && p.pinMaps === undefined && p.pinLegends === undefined)) return text;
     const named = [...(Array.isArray(p.pinGroups) ? p.pinGroups.flatMap((g) => ((g as { pinMaps?: unknown })?.pinMaps as unknown[]) ?? []) : []), ...(Array.isArray(p.pinMaps) ? p.pinMaps : [])].filter(
-      (x): x is string => typeof x === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(x),
+      (x): x is string => typeof x === "string" && ID_PATTERN.test(x),
     );
     // Old layer groups (and underlays) need their members' names too.
     const names = new Map<string, string | undefined>();

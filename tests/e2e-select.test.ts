@@ -34,6 +34,8 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select(["scripts/e2e/lib/harness.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/temp.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/select.mjs", "tests/e2e-select.test.ts"])).toEqual([]);
+    // Its import graph helper is unit-tested here and in tests/layers.test.ts, like select.mjs itself.
+    expect(select(["scripts/lib/import-graph.mjs", "scripts/lib/import-graph.d.mts"])).toEqual([]);
   });
   it("e2e.yml changes run the smoke suites matching run.mjs", () => {
     expect(select([".github/workflows/e2e.yml"])).toEqual(select(["scripts/e2e/run.mjs"]));
@@ -54,6 +56,10 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   it("the worker's generated validators go through the import graph like its TypeScript", () => {
     expect(select(["worker/src/generated/validators.js"])).toEqual(select(["worker/src/handler.ts"]));
     expect(select(["worker/wrangler.toml"])).toEqual(["roles"]);
+  });
+  it("the schema table selects what a change to the validator generator does", () => {
+    expect(select(["scripts/lib/schemas.ts"])).toEqual(select(["scripts/build-worker-validators.ts"]));
+    expect(select(["scripts/lib/schemas.ts"]).sort()).toEqual(["regions", "roles"]);
   });
   it("worker/src/index.ts changes select all WORKER-rooted suites", () => {
     const s = select(["worker/src/index.ts"]);

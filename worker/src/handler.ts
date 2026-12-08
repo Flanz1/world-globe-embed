@@ -26,12 +26,13 @@ import { history } from "./save-log.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
 
 // What tests, scripts/e2e/admin-api.mjs and index.ts import from here.
-export type { Env, KV, Prefs, Session, Upstream } from "./types.ts";
+export type { Env, KV, Session, Upstream } from "./types.ts";
 export { returnAllowed } from "./http.ts";
 export { resetCaches } from "./session.ts";
 export { commentsKV } from "./collab.ts";
-export { diffTrees, reviewCommit } from "./review.ts";
-export type { Editing } from "./presence.ts";
+
+/** The fixed start of the log line for an unexpected error (followed by the error's name only). */
+const UNEXPECTED_LOG = "admin API: unexpected error:";
 
 /* ── Entry ── */
 
@@ -71,7 +72,10 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     if (p === "/") return new Response("World globe admin API. Sign in from the admin page.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     throw new HttpError(404, "Not found.");
   } catch (e) {
-    if (e instanceof HttpError) return withCors(json(e.status, { message: e.message, ...e.extra }));
+    if (e instanceof HttpError) return withCors(json(e.status, { ...e.extra, message: e.message }));
+    // Always leave a trace in the Worker's logs, but only the error's name: its message, the request and its body can
+    // hold a token or someone's content. ADMIN_API_DEBUG (local runs only) prints the whole error.
+    console.error(UNEXPECTED_LOG, e instanceof Error ? e.name : typeof e);
     if (globalThis.process?.env?.ADMIN_API_DEBUG) console.error(e);
     return withCors(json(500, { message: "The admin API hit an unexpected error." }));
   }

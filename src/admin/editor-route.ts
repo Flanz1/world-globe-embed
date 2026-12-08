@@ -13,7 +13,7 @@ import { currentRoute, navigate, onRoute, routeHash, type Route } from "./router
 /** The address part of a map that has no file yet. Never a map id: ids start with a letter or digit. */
 export const NO_FILE = { new: "_new", together: "_together" } as const;
 
-export const editHash = (part: string): string => routeHash("regions", part, "edit");
+const editHash = (part: string): string => routeHash("regions", part, "edit");
 const isEdit = (r: Route): boolean => r.tab === "regions" && r.parts.length === 2 && r.parts[1] === "edit";
 
 export interface EditorAddress {

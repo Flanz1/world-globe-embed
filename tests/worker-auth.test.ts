@@ -1,0 +1,193 @@
+/**
+ * Admin API sign-in (worker/src/auth.ts) and session tokens (worker/src/session.ts): where a session may be sent,
+ * the GitHub round trip, remembered sessions and their renewal, forged or expired tokens, and every way a sign-in fails.
+ * Setup: tests/worker-harness.ts.
+ */
+import { describe, expect, it } from "vitest";
+import { GitHub } from "../src/admin/github.ts";
+import { handle, returnAllowed } from "../worker/src/handler.ts";
+import { sign, verify } from "../worker/src/crypto.ts";
+import { mockFetch } from "../scripts/e2e/lib/mock-github.mjs";
+import { ADMIN, ANN, API, KEY, OWNER, REPO, STRANGER, call, env, mock, session, useAdminApi } from "./worker-harness.ts";
+
+useAdminApi();
+
+describe("admin API sign-in", () => {
+  it("only sends sessions back to the admin page", () => {
+    expect(returnAllowed(ADMIN, env)).toBe(true);
+    expect(returnAllowed(`${ADMIN}?x=1`, env)).toBe(true);
+    expect(returnAllowed("https://flanz1.github.io/world-globe-embed/admin", env)).toBe(false);
+    expect(returnAllowed("https://flanz1.github.io/other-site/admin/", env)).toBe(false);
+    expect(returnAllowed("https://flanz1.github.io.evil.example/world-globe-embed/admin/", env)).toBe(false);
+    expect(returnAllowed("https://evil.example/?https://flanz1.github.io/world-globe-embed/admin/", env)).toBe(false);
+    expect(returnAllowed("https://user:pw@flanz1.github.io/world-globe-embed/admin/", env)).toBe(false);
+    expect(returnAllowed("javascript:alert(1)", env)).toBe(false);
+    // An ADMIN_URLS entry without trailing slash must not match sibling prefixes like /admin-evil.
+    const noSlash = { ...env, ADMIN_URLS: "https://flanz1.github.io/world-globe-embed/admin" };
+    expect(returnAllowed("https://flanz1.github.io/world-globe-embed/admin", noSlash)).toBe(true);
+    expect(returnAllowed("https://flanz1.github.io/world-globe-embed/admin/index.html", noSlash)).toBe(true);
+    expect(returnAllowed("https://flanz1.github.io/world-globe-embed/admin-evil", noSlash)).toBe(false);
+    // Raw control characters (CRLF/tab) in return URLs are rejected.
+    expect(returnAllowed(`${ADMIN}?x=1\r\nSet-Cookie: a=1`, env)).toBe(false);
+    expect(returnAllowed(`${ADMIN}?x=1\t`, env)).toBe(false);
+  });
+
+  it("refuses CRLF in return URLs during login and callback without throwing 500", async () => {
+    const NONCE = "n".repeat(24);
+    const badLogin = await call(`${API}/auth/login?return=${encodeURIComponent(`${ADMIN}?x=1\r\nSet-Cookie: a=1`)}&nonce=${NONCE}`);
+    expect(badLogin.status).toBe(400);
+    const badState = await sign({ r: `${ADMIN}?x=1\r\nSet-Cookie: a=1`, c: NONCE, exp: Math.floor(Date.now() / 1000) + 600 }, KEY);
+    const badCb = await call(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}&state=${encodeURIComponent(badState)}`);
+    expect(badCb.status).toBe(400);
+  });
+
+  it("signs in through GitHub and hands the admin page a session for that account", async () => {
+    const bad = await call(`${API}/auth/login?return=${encodeURIComponent("https://evil.example/")}`);
+    expect(bad.status).toBe(400);
+    const NONCE = "n".repeat(24);
+    expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}`)).status).toBe(400);
+    const start = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}`);
+    expect(start.status).toBe(302);
+    const to = new URL(start.headers.get("Location")!);
+    expect(to.origin + to.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(to.searchParams.get("client_id")).toBe("Iv1.client");
+    expect(to.searchParams.get("redirect_uri")).toBe(`${API}/auth/callback`);
+    const state = to.searchParams.get("state")!;
+
+    // Change one character well inside the signature: every bit there counts (the last character carries spare bits,
+    // and a signature may already end in what a fixed suffix would write), so this is always a different, bad token.
+    const at = state.indexOf(".") + 10;
+    const forgedState = state.slice(0, at) + (state[at] === "A" ? "B" : "A") + state.slice(at + 1);
+    expect(forgedState).not.toBe(state);
+    const forged = await call(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}&state=${encodeURIComponent(forgedState)}`);
+    expect(forged.status).toBe(400);
+
+    const back = await call(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}&state=${encodeURIComponent(state)}`);
+    expect(back.status).toBe(302);
+    const loc = back.headers.get("Location")!;
+    expect(loc.startsWith(`${ADMIN}#session=`)).toBe(true);
+    expect(loc.endsWith(`&nonce=${NONCE}`)).toBe(true);
+    const token = loc.split("#session=")[1].split("&")[0];
+    const s = await verify<{ id: number; login: string; exp: number }>(token, KEY);
+    expect(s).toMatchObject(ANN);
+    expect(s!.exp - Date.now() / 1000).toBeLessThanOrEqual(12 * 3600 + 5);
+
+    const me = await new GitHub(token, REPO, API).whoAmI();
+    expect(me).toEqual({ ...ANN, owner: false, permissions: ["regions"], prefs: null });
+  });
+
+  it("keeps a remembered sign-in for 30 days and renews it without storing anything", async () => {
+    const NONCE = "r".repeat(24);
+    const login = async (remember: boolean) => {
+      const start = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}${remember ? "&remember=1" : ""}`);
+      const state = new URL(start.headers.get("Location")!).searchParams.get("state")!;
+      const back = await call(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}&state=${encodeURIComponent(state)}`);
+      return back.headers.get("Location")!.split("#session=")[1].split("&")[0];
+    };
+    const plain = await verify<{ m?: number; exp: number }>(await login(false), KEY);
+    expect(plain!.m).toBeUndefined();
+    expect(plain!.exp - Date.now() / 1000).toBeLessThanOrEqual(12 * 3600 + 5);
+
+    const kept = await login(true);
+    const k = await verify<{ m?: number; exp: number }>(kept, KEY);
+    expect(k!.m).toBe(1);
+    expect(k!.exp - Date.now() / 1000).toBeGreaterThan(29 * 86400);
+
+    // Renewing a session that has 2 days left gives a fresh 30 days, for the same person.
+    const old = await sign({ ...ANN, m: 1, exp: Math.floor(Date.now() / 1000) + 2 * 86400 }, KEY);
+    const r = await call(`${API}/session/refresh`, { method: "POST", headers: { Authorization: `Bearer ${old}` } });
+    expect(r.status).toBe(200);
+    const fresh = ((await r.json()) as { session: string }).session;
+    const f = await verify<{ id: number; login: string; m?: number; exp: number }>(fresh, KEY);
+    expect(f).toMatchObject({ ...ANN, m: 1 });
+    expect(f!.exp - Date.now() / 1000).toBeGreaterThan(29 * 86400);
+
+    // A 12-hour session never grows, and expired or forged ones can't be renewed.
+    const short = await session(ANN);
+    const same = await call(`${API}/session/refresh`, { method: "POST", headers: { Authorization: `Bearer ${short}` } });
+    expect(((await same.json()) as { session: string }).session).toBe(short);
+    for (const t of [await sign({ ...ANN, m: 1, exp: Math.floor(Date.now() / 1000) - 5 }, KEY), await sign({ ...ANN, m: 1, exp: 9e9 }, "x".repeat(40))]) {
+      expect((await call(`${API}/session/refresh`, { method: "POST", headers: { Authorization: `Bearer ${t}` } })).status).toBe(401);
+    }
+    // Someone removed from the list is still refused with a renewed session.
+    expect((await call(`${API}/session`, { headers: { Authorization: `Bearer ${await sign({ ...STRANGER, m: 1, exp: 9e9 }, KEY)}` } })).status).toBe(403);
+  });
+
+  it("rejects forged, tampered and expired sessions", async () => {
+    const good = await session(ANN);
+    const [body] = good.split(".");
+    const tampered = `${btoa(JSON.stringify({ ...ANN, id: OWNER.id, exp: 9e9 })).replace(/=+$/, "")}.${good.split(".")[1]}`;
+    for (const t of [tampered, `${body}.AAAA`, await sign({ ...OWNER, exp: 9e9 }, "x".repeat(40)), await session(ANN, -1)]) {
+      const r = await call(`${API}/session`, { headers: { Authorization: `Bearer ${t}` } });
+      expect(r.status).toBe(401);
+    }
+  });
+});
+
+describe("admin API sign-in failures", () => {
+  const NONCE = "f".repeat(24);
+  const startState = async () => {
+    const start = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}`);
+    return new URL(start.headers.get("Location")!).searchParams.get("state")!;
+  };
+  /** The fragment the callback sends the admin page back with, or null when it didn't redirect there. */
+  const fragment = (r: Response): URLSearchParams | null => {
+    const loc = r.headers.get("Location");
+    if (r.status !== 302 || !loc?.startsWith(`${ADMIN}#`)) return null;
+    return new URLSearchParams(loc.slice(ADMIN.length + 1));
+  };
+  const callback = (state: string, code?: string, extra = "", upstream = mockFetch(mock)) =>
+    handle(new Request(`${API}/auth/callback?state=${encodeURIComponent(state)}${code === undefined ? "" : `&code=${encodeURIComponent(code)}`}${extra}`), env, upstream);
+
+  it("a cancelled sign-in (GitHub sends error=access_denied, no code) goes back with an error and no session", async () => {
+    const r = await callback(await startState(), undefined, "&error=access_denied&error_description=denied");
+    const f = fragment(r)!;
+    expect(f.get("signin-error")).toMatch(/cancelled/);
+    expect(f.get("nonce")).toBe(NONCE);
+    expect(f.has("session")).toBe(false);
+  });
+
+  it("a code GitHub doesn't accept, or one used twice, signs nobody in", async () => {
+    const state = await startState();
+    const bad = fragment(await callback(state, "made-up-code"))!;
+    expect(bad.get("signin-error")).toMatch(/didn't confirm/);
+    expect(bad.has("session")).toBe(false);
+    const code = mock.oauthCode("carto-ann");
+    expect(fragment(await callback(state, code))!.has("session")).toBe(true);
+    const again = fragment(await callback(state, code))!;
+    expect(again.has("session")).toBe(false);
+    expect(again.get("signin-error")).toMatch(/didn't confirm/);
+  });
+
+  it("GitHub failing to exchange the code, or to say who signed in, signs nobody in", async () => {
+    const base = mockFetch(mock);
+    const failing = (match: string, res: () => Response) => async (url: string, init?: RequestInit) => (url.includes(match) ? res() : base(url, init));
+    for (const up of [
+      failing("/login/oauth/access_token", () => new Response("down", { status: 502 })),
+      failing("/login/oauth/access_token", () => new Response("not json", { status: 200 })),
+    ]) {
+      const f = fragment(await callback(await startState(), mock.oauthCode("carto-ann"), "", up))!;
+      expect(f.get("signin-error")).toMatch(/didn't confirm/);
+      expect(f.has("session")).toBe(false);
+    }
+    for (const up of [
+      failing("api.github.com/user", () => new Response(JSON.stringify({ message: "Bad credentials" }), { status: 401 })),
+      failing("api.github.com/user", () => new Response(JSON.stringify({ id: "5002", login: "carto-ann" }), { status: 200 })),
+      failing("api.github.com/user", () => new Response(JSON.stringify({ id: 5002 }), { status: 200 })),
+    ]) {
+      const f = fragment(await callback(await startState(), mock.oauthCode("carto-ann"), "", up))!;
+      expect(f.get("signin-error")).toMatch(/Couldn't read your GitHub account/);
+      expect(f.has("session")).toBe(false);
+    }
+  });
+
+  it("a missing or expired state is refused before anything reaches GitHub", async () => {
+    let calls = 0;
+    const base = mockFetch(mock);
+    const counting = async (url: string, init?: RequestInit) => (calls++, base(url, init));
+    const expired = await sign({ r: ADMIN, c: NONCE, exp: Math.floor(Date.now() / 1000) - 5 }, KEY);
+    expect((await handle(new Request(`${API}/auth/callback?code=${mock.oauthCode("carto-ann")}`), env, counting)).status).toBe(400);
+    expect((await callback(expired, mock.oauthCode("carto-ann"), "", counting)).status).toBe(400);
+    expect(calls).toBe(0);
+  });
+});
