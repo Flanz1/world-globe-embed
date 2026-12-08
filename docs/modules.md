@@ -193,7 +193,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/coast-mask.ts` | Finds land and open sea in a painted map, and traces the coast between them. |
 | `scripts/lib/content.ts` | Loads and validates content/slots.json, content/maps/*.json and content/regions/*.json. |
 | `scripts/lib/facts.ts` | Writes facts/<region>.json for every region (borders only count between regions in the same top-level category folder). |
-| `scripts/lib/landing.ts` | The landing page (`/`, unindexed): one card per slot with a lazy live globe, Open, Copy embed code and Browse the atlas, and a quiet link to the admin page. |
+| `scripts/lib/landing.ts` | The landing page (`/`, unindexed): one card per slot with a lazy live globe, Open, Copy embed code and Browse the atlas, and an Admin page button in the top right. |
 | `scripts/lib/pages.ts` | Generates the static files for a build: slot pages, the preview page, region and pin JSON. |
 | `scripts/lib/paths.ts` | Repository paths (content, regions, pins, maps) shared by the scripts. |
 | `scripts/lib/public-style.ts` | The look of the landing page and the atlas: the admin page's Material You roles (from `schemeFromSeed()`, same property names, light and dark), buttons, and the Copy embed code script, generated at build time so neither page imports the admin stylesheet. |
