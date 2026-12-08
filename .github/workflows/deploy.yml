@@ -205,7 +205,11 @@ jobs:
   # No checkout and no npm, so no third-party code runs next to a token that can write issues.
   report:
     needs: [target, e2e, build, deploy]
-    if: failure() && github.ref == 'refs/heads/main'
+    # A job that hits its timeout-minutes ends "cancelled", not "failure", so count those too; !cancelled() still
+    # keeps quiet when the whole run was cancelled (a newer push replacing a waiting run).
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && (failure() || needs.target.result == 'cancelled' ||
+      needs.e2e.result == 'cancelled' || needs.build.result == 'cancelled' || needs.deploy.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

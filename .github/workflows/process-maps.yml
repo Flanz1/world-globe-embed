@@ -177,7 +177,11 @@ jobs:
   # push skipped because nothing changed. No checkout and no npm next to the token that can write issues.
   report:
     needs: [process, push]
-    if: failure()
+    # As in deploy.yml: a timed-out job ends "cancelled"; a cancelled run, or a run on another branch (a workflow
+    # change tried with workflow_dispatch), reports nothing.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && (failure() || needs.process.result == 'cancelled' ||
+      needs.push.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
