@@ -228,5 +228,4 @@ banner for errors with no inline home).
 - Icon-only buttons have `aria-label` and `title`. Live status text uses `aria-live="polite"`.
 
 ## Checking a UI change
-Screenshots at 375, 768 and 1440 px in light and dark, before and after, in the PR. No element wider than the screen
-at 375 px. Editor changes run the full CI including e2e.
+Screenshots before and after at 375 px (mobile) and 1440 px (desktop) in the primary theme in the PR; add 768 px (tablet) and both light/dark themes when touching responsive layout or theme tokens. No element wider than the screen at 375 px. Editor changes must pass full CI including e2e on the PR.
