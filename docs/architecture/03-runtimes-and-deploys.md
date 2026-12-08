@@ -1,0 +1,80 @@
+# 3. Runtimes and deploys
+
+**How to read it.** The top half is where code runs (four runtimes); the bottom half is the GitHub Actions workflows
+that build and ship it. A solid arrow from a workflow is "produces or deploys"; a dashed arrow is "calls another
+workflow". Code under `src/shared/` runs in more than one runtime, which is why it must stay free of DOM and
+Node-only APIs unless a file says so (the matrix below says which).
+
+```mermaid
+flowchart TB
+  subgraph run["Where code runs"]
+    direction LR
+    viewer["Viewer (embed)<br/>reader's browser<br/>src/viewer/ + inline boot"]
+    admin["Admin page + map editor<br/>contributor's browser<br/>src/admin/, admin/index.html"]
+    worker["Admin API<br/>Cloudflare Worker + Durable Object<br/>worker/src/"]
+    build["Build + content scripts<br/>Node (Actions or local)<br/>scripts/"]
+  end
+  shared["src/shared/<br/>(geometry, region painting, access rules, types, page template)"]
+  viewer --> shared
+  admin --> shared
+  worker --> shared
+  build --> shared
+  admin -- "types only: src/viewer/contract.ts" --> viewer
+
+  subgraph wf[".github/workflows/"]
+    ci["ci.yml (Checks)<br/>PRs: validators --check, validate,<br/>typecheck + lint + vitest, build"]
+    e2e["e2e.yml (E2E)<br/>PRs (paths), nightly, or called:<br/>pick → shards → result"]
+    deploy["deploy.yml<br/>push main, daily, dispatch, called:<br/>target → e2e → build → deploy"]
+    pm["process-maps.yml<br/>push content/incoming/**:<br/>process → push → deploy"]
+    api["admin-api.yml<br/>push worker/**, schema, some src/shared:<br/>4 worker tests → wrangler deploy"]
+    health["health.yml<br/>weekly: content-health → issue"]
+  end
+  pages[("GitHub Pages<br/>editor.garmeley.com")]
+  cf[("Cloudflare<br/>admin-api.garmeley.com")]
+  mainb[("main")]
+
+  deploy -.calls.-> e2e
+  pm -.calls.-> deploy
+  deploy -- "dist/ + version.txt + usage.json" --> pages
+  pm -- "commit maps/ + public/maps/" --> mainb
+  api -- "wrangler deploy worker/" --> cf
+  pages --> viewer
+  pages --> admin
+  cf --> worker
+```
+
+## Runtimes
+
+| Runtime | Entry files | Runs in | Notes |
+|---|---|---|---|
+| Viewer | [`src/viewer/boot.ts`](../../src/viewer/boot.ts) (inlined into each page by [`scripts/lib/build-boot.ts`](../../scripts/lib/build-boot.ts)), then [`globe.ts`](../../src/viewer/globe.ts) or [`flat.ts`](../../src/viewer/flat.ts) | Reader's browser | Imports only `src/shared/`. Page template: [`src/shared/page.ts`](../../src/shared/page.ts). Load order: [diagram 8](08-embed-page-load.md). |
+| Admin page | [`src/admin/main.ts`](../../src/admin/main.ts), [`admin/index.html`](../../admin/index.html) | Contributor's browser | Static; talks only to the Admin API. Editor: [diagram 9](09-map-editor.md). |
+| Admin API | [`worker/src/index.ts`](../../worker/src/index.ts) → [`handler.ts`](../../worker/src/handler.ts) | Cloudflare Worker, Durable Object `EditingRoom` | The only writer to the repository. Bindings in [`worker/wrangler.toml`](../../worker/wrangler.toml). |
+| Build + scripts | [`scripts/generate-pages.ts`](../../scripts/generate-pages.ts), [`validate-content.ts`](../../scripts/validate-content.ts), [`process-maps.ts`](../../scripts/process-maps.ts), [`embed-usage.ts`](../../scripts/embed-usage.ts), [`content-health.ts`](../../scripts/content-health.ts) | Node 22 | Import only `src/shared/`. |
+
+## Which `src/shared/` files each runtime uses (direct imports, main ones)
+
+| Used by | Files |
+|---|---|
+| Worker (must stay DOM-free) | `access`, `categories`, `geo`, `region`, `pins`, `routes`, `timeline`, `history` |
+| Viewer and admin (browser; may use DOM or canvas) | `raster`, `region-paint`, `flat-tiles`, `pin-icons`, `route-draw`, `tiers`, `measure`, `params`, `embed-theme` |
+| Admin only | `activity`, `clash`, `history`, `json`, `live`, `rename`, `trash`, `warp`, `health-gaps` |
+| Build + scripts | `geo`, `region`, `pins`, `routes`, `timeline`, `types`, `page`, `facts`, `tiles`, `combine`, `health`, `outline`, `groups`, `usage`, `theme-prefs`, `hct`, `embed` |
+
+Files that touch the DOM or a canvas: `pin-icons.ts`, `route-draw.ts`, `raster.ts`, `flat-tiles.ts`. The Worker
+imports none of them, directly or indirectly.
+
+## Workflows
+
+| Workflow | Triggers | Does | Writes to |
+|---|---|---|---|
+| [`ci.yml`](../../.github/workflows/ci.yml) "Checks" | pull request, dispatch | `node_modules` guard, `npm ci`, validators `--check`, `validate`, `check`, `build` | nothing |
+| [`e2e.yml`](../../.github/workflows/e2e.yml) "E2E" | pull request (path filter), nightly 03:00, dispatch, `workflow_call` | `pick` ([`select.mjs`](../../scripts/e2e/select.mjs) + [`shards.mjs`](../../scripts/e2e/shards.mjs)) → `shard` (Playwright) → `result` | logs as artifacts |
+| [`deploy.yml`](../../.github/workflows/deploy.yml) | push to `main`, daily 04:23, dispatch, `workflow_call` | `target` (finds base) → `e2e` (calls e2e.yml with that base) → `build` (validate, check, build, `embed-usage.ts`, `version.txt`) → `deploy` | GitHub Pages |
+| [`process-maps.yml`](../../.github/workflows/process-maps.yml) | push to `main` under `content/incoming/**`, dispatch | `process` (sharp) → `push` (commit as the App, 5 retries) → `deploy` (calls deploy.yml when the push used the workflow token) | `main`, then Pages |
+| [`admin-api.yml`](../../.github/workflows/admin-api.yml) | push to `main` under `worker/**`, `schema/*.schema.json`, ten named `src/shared/` files, itself; dispatch | validators `--check`, four worker test files, `wrangler deploy` | Cloudflare |
+| [`health.yml`](../../.github/workflows/health.yml) | Mondays 06:00, dispatch, PRs touching it | [`content-health.ts`](../../scripts/content-health.ts) → open/update/close the "Content health" issue | issues |
+
+Concurrency: pushes to `main` share one Deploy group (one running, one waiting; a newer push replaces the waiting
+one), and the `deploy` job uses group `pages`. `admin-api`, `process-maps` and `content-health` each have one group.
+The admin-api path list is pinned by [`tests/admin-api-paths.test.ts`](../../tests/admin-api-paths.test.ts).

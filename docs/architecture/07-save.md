@@ -1,0 +1,71 @@
+# 7. Save (including a conflict)
+
+**How to read it.** Time runs downwards. A save is one Git commit built in the browser and pushed through the Admin
+API's `/gh/…` proxy, which acts as the site's GitHub App. Only the last step, moving `main`, is checked: it must be a
+fast-forward, authored by the caller, and every changed file must pass the access and schema checks. A conflict
+(someone else moved `main` first) shows up as a 422 "not a fast forward", and the page rebuilds the commit on the new
+head and tries again. A real conflict (the same map's file changed since it was opened) is caught earlier, by the
+editor's own `build()` callback, which compares the file's blob SHA with the one it loaded and asks the person what to
+do.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant E as Editor / admin page<br/>optimistic.ts, map-saves.ts
+  participant C as GithubClient.commit<br/>src/admin/github.ts
+  participant A as Admin API /gh proxy<br/>worker/src/handler.ts
+  participant GH as GitHub (as the App)
+
+  E->>C: commit(message, build)
+  loop up to 3 attempts
+    C->>A: GET git/ref/heads/main, GET commit
+    A->>GH: same (App token)
+    C->>E: build() on top of head
+    alt the map's file changed since it was opened (blob sha differs)
+      E-->>C: throw Conflict
+      C-->>E: Conflict
+      Note over E: editor conflict() / liveConflict():<br/>"Changed on GitHub" — reload or keep editing
+    end
+    C->>A: POST git/blobs (4 at a time)
+    C->>A: POST git/trees
+    C->>A: POST git/commits
+    A->>A: force author = caller's noreply address
+    A->>GH: create blobs / tree / commit
+    C->>A: PATCH git/refs/heads/main {sha}
+    A->>A: right branch? no force?
+    alt parent is not the current head
+      A-->>C: 422 "Update is not a fast forward"
+      Note over C: conflict: loop again on the new head
+    else author is not the caller
+      A-->>C: 403
+    else
+      A->>GH: read access.json at head (fresh)
+      A->>A: reviewCommit: diffTrees → for each file<br/>access (src/shared/access.ts), id changes,<br/>maps file, schema (generated validators),<br/>per-file rules (non-owners)
+      alt problems
+        A-->>C: 403 {errors: [...]}
+      else ok
+        A->>GH: PATCH ref (force: false)
+        A->>A: clear access cache, sync comment owners
+        A-->>C: 200
+      end
+    end
+  end
+  C-->>E: sha, or GitHubError (shown in the editor's message line)
+  Note over GH: push to main → deploy.yml (diagram 3)
+```
+
+## Code
+
+| Step | Where |
+|---|---|
+| Starting a save, optimistic list update | [`src/admin/optimistic.ts`](../../src/admin/optimistic.ts), [`src/admin/map-saves.ts`](../../src/admin/map-saves.ts); the editor's own save in [`src/admin/editor/editor.ts`](../../src/admin/editor/editor.ts) (`save`, `saveLive`, `conflict`) |
+| Commit loop, 422 retry | [`src/admin/github.ts`](../../src/admin/github.ts) `GithubClient.commit` |
+| `/gh/…` proxy: read routes, blobs, tree, commit, ref PATCH | `proxy` in [`worker/src/handler.ts`](../../worker/src/handler.ts) |
+| Commit review | `reviewCommit`, `diffTrees`, `checkMapsFile`, `SCHEMA_OF`, `contentProblems` in `handler.ts` |
+| Permission per file | [`src/shared/access.ts`](../../src/shared/access.ts) |
+| Schemas | [`schema/`](../../schema), compiled to [`worker/src/generated/validators.js`](../../worker/src/generated/validators.js) |
+
+**Live editing** (several maps at once) uses the same commit path with all the maps' files in one commit; its
+`build()` checks every map's SHA, and `liveConflict` offers to reload every map from GitHub.
+**Suggestions** from people who may not write go to `/proposals` (stored in KV by
+[`worker/src/proposals.ts`](../../worker/src/proposals.ts)) instead; an owner accepting one makes an ordinary save.
