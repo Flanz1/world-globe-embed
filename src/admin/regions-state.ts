@@ -4,7 +4,7 @@
  */
 import type { HealthIssue } from "../shared/health.ts";
 import type { selectionBar } from "./bulk.ts";
-import type { RegionEntry, RegionsDeps } from "./regions.ts";
+import type { RegionEntry, RegionsDeps } from "./regions-store.ts";
 
 export let deps: RegionsDeps;
 export let entries: RegionEntry[] = [];
