@@ -24,7 +24,8 @@ sequenceDiagram
   Note over T,G: The reader selects an event with a globe link
   T->>G: iframe src = baseUrl + g.params + event.globe params + year
   G->>T: wge-theme-request (to "*", parent = timeline)
-  Note over T: Timeline does not answer:<br/>the globe falls back to URL colours / system theme
+  T-->>G: wge-theme {…} (the timeline's own theme,<br/>targetOrigin = the globe frame's origin)
+  Note over T,G: A new theme from the wiki is forwarded<br/>to the globe frame the same way
   T->>W: ft-select {event} (to "*") — no listener anywhere
   Note over W,G: The wiki frames a globe directly
   G->>W: wge-theme-request (to "*")
@@ -44,7 +45,7 @@ The timeline builds the address in
 | `lat`, `lon`, `zoom` | event `globe` | `params.ts` `applyParams` (clamped) | The timeline does not clamp; the globe drops out-of-range values silently. |
 | `view` | event `globe` (`globe` / `flat`) | `params.ts` `parseView` | — |
 | any other key | `integrations.globe.params` | whatever the globe reads (full list: [diagram 8](https://github.com/Flanz1/world-globe-embed/blob/main/docs/architecture/08-embed-page-load.md#url-parameters)) | Unvalidated pass-through; a typo is ignored. |
-| `year` | `ref.year` if set, else the event start's year in `integrations.globe.year.calendar` | `startYear` → `parseDate` in [`src/shared/timeline.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/timeline.ts) | Always a signed integer from the timeline. See "Dates" below. |
+| `year` | `ref.year` if set, else the event start's year in `integrations.globe.year.calendar` | `startYear` → `parseDate` in [`src/shared/timeline.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/timeline.ts) | Always a signed integer from the timeline, and left out of the link beyond ±1,000,000 (the globe's `YEAR_MIN`/`YEAR_MAX`; it would drop such a year anyway). See "Dates" below. |
 
 ## Dates (two models)
 
@@ -55,10 +56,10 @@ The timeline builds the address in
 - **Globe:** a date is one number, `year + month/100 + day/10000`
   ([`src/shared/timeline.ts` `dateOf`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/timeline.ts)), in the
   slot's own calendar. The URL accepts `412`, `-40`, `412-3`, `412-3-14` and `412.0314`.
-- **What crosses:** the year only. Month and day are dropped, and the two calendars are not reconciled. Changing that
-  is a follow-up, not part of this contract today.
-- The globe reads `year` only from its URL. Keeping it in step means replacing the iframe address; a "set year"
-  message is a documented follow-up in the timeline README ("Globe"), not built on either side.
+- **What crosses:** the year only. Month and day are dropped, and the two calendars are not reconciled. Decided
+  (S3): this stays as documented; nothing is planned to change it.
+- The globe reads `year` only from its URL. Keeping it in step means replacing the iframe address. A "set year"
+  message is **not supported** (decided, S4): neither side builds one.
 
 ## Messages that cross origins
 
@@ -68,6 +69,7 @@ The timeline builds the address in
 | `wge-theme` | parent → globe embed | accepted only if `e.source === window.parent`, any origin; each field parsed | `{theme?: "dark"\|"light", panel?, text?, accent?}`; URL colours win | `boot.ts`, [`src/shared/embed-theme.ts` `parseThemeMessage`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) |
 | `wge-theme-request` | timeline embed → parent | posted to `"*"` | `{type}` | [`fantasy-timeline/src/main.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/main.ts#L702) |
 | `wge-theme` | parent → timeline embed | `type` checked, fields parsed, any origin | same as the globe's | [`fantasy-timeline/src/ui/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts) |
+| `wge-theme` | timeline embed → its info-box globe | answers the globe's `wge-theme-request`, and forwards each `wge-theme` it gets from the wiki; posted to the globe frame's own origin | same as the globe's | fantasy-timeline (being built in the timeline repository) |
 | `ft-select` | timeline embed → parent | posted to `"*"` | `{type, event: id \| null}` | [`fantasy-timeline/src/main.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/main.ts#L332) — no listener in either repo or the wiki script |
 | wiki theme script | wiki → embeds | `EMBEDS` lists `https://editor.garmeley.com` and `https://timeline.garmeley.com`: sends to a frame only if its `src` starts with a listed origin, addressed to that origin; answers `wge-theme-request` only from a listed origin, to that origin | `wge-theme` | [`docs/obsidian-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/obsidian-theme.md) |
 
