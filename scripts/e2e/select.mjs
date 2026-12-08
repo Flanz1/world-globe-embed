@@ -92,7 +92,7 @@ const RULES = [
   [/^scripts\/e2e\/shards\.mjs$/, ["view", "ring-select"]], // e2e.yml builds its job matrix with it: a quick smoke of that
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
   [/^\.github\/actions\//, ["view", "ring-select"]], // the setup action, which e2e runs inside the Playwright container
-  [/^scripts\/e2e\/(fixture|ports|mock-github|admin-api|ci-timeouts|regions-ui|harness|temp)\.(mjs|d\.mts)$/, ALL],
+  [/^scripts\/e2e\/(lib\/.*|(admin-api|temp)\.(mjs|d\.mts))$/, ALL], // the helpers every suite shares
   // A suite's own file runs that suite, unless only the `weight=` in its header changed.
   [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m, f, ctx) => (!ALL.includes(m[1]) || weightOnly(f, ctx) ? [] : [m[1]])],
   // Lint config only affects `npm run lint` (in check).

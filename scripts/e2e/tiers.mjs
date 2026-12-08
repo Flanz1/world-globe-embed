@@ -21,10 +21,10 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-import { port } from "./ports.mjs";
-import { copyRepo } from "./fixture.mjs";
+import { port } from "./lib/ports.mjs";
+import { copyRepo } from "./lib/fixture.mjs";
 import { tempDir } from "./temp.mjs";
-import { launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 const { devices } = require("playwright");

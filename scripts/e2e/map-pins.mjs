@@ -21,10 +21,10 @@ import { mkdir } from "node:fs/promises";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { makeFixture, SLOT, DISC } from "./fixture.mjs";
+import { makeFixture, SLOT, DISC } from "./lib/fixture.mjs";
 
-import { port } from "./ports.mjs";
-import { box, launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
+import { port } from "./lib/ports.mjs";
+import { box, launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
 
 const OUT = path.resolve(".e2e/map-pins");
 const SITE = `http://localhost:${port(4173)}`;

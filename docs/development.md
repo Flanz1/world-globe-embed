@@ -87,7 +87,7 @@ src/viewer/             the embed: boot.ts (tiny inline script), globe.ts (Three
 src/shared/             code used by the viewer, admin page, Worker and build: geometry, region painting, access rules, page template
 src/admin/              the admin page (admin/index.html is the page); editor/ is the map editor
 worker/                 the admin API (Cloudflare Worker): sign-in, permission checks, the only writer to the repo
-scripts/                processing, validation, page generation, sample, measurement; scripts/e2e/ are the browser suites
+scripts/                processing, validation, page generation, sample, measurement; scripts/e2e/ are the browser suites, scripts/e2e/lib/ their shared helpers
 tests/                  unit tests (vitest)
 docs/                   see below
 .github/workflows/      ci.yml (PR checks), e2e.yml, deploy.yml, process-maps.yml, admin-api.yml, health.yml
