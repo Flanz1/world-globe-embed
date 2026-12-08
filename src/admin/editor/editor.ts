@@ -31,7 +31,7 @@ import {
 } from "../../shared/geo.ts";
 import { findClashes, prepare, type Prepared } from "../../shared/clash.ts";
 import { formatArea, sphereAreaKm2, validRadius } from "../../shared/measure.ts";
-import { paintLayerStack, paintSpec, traceGeometry, traceOutline, traceRing, traceRingOutline, type PaintLayer } from "../../shared/raster.ts";
+import { paintLayerStack, paintSpec, traceGeometry, traceOutline, traceRingOutline, type PaintLayer } from "../../shared/raster.ts";
 import { fillUnderLayers, paintSpecOf, partColours, regionPaintLayers, type Clashes, type LayersShown } from "../../shared/region-paint.ts";
 import {
   LEGEND_LABEL_MAX,
@@ -90,7 +90,7 @@ import { shield, viewSwitches, zoomControls } from "./map-controls.ts";
 import { regionPath, serialize, stamp } from "../regions.ts";
 import { account, currentUser } from "../session.ts";
 import { editingNote, startPresence } from "./presence.ts";
-import { combineKind, combineParts, extendPart, type MergeResult } from "./merge.ts";
+import { extendPart, type MergeResult } from "./merge.ts";
 import { LINKED_MAX, combineRegions, linkedOwnProps } from "../../shared/combine.ts";
 import { MAX_LIVE, applyLinkedNames, linkedNamesOf, liveState, ownEntry, previewLegend, removeLiveEntry, revertLinkedNames, splitLive, type LiveSource } from "./live.ts";
 import {
@@ -149,6 +149,7 @@ import { linesOf, type RouteFeature } from "../../shared/routes.ts";
 import { createCommentTool } from "./comments.ts";
 import { createPreviewSync } from "./preview-sync.ts";
 import { createListsPanel } from "./lists-panel.ts";
+import { createCombineTool } from "./combine-tool.ts";
 import { keepPinsSent, regionPinShow } from "../preview-pins.ts";
 import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
 import { Coast, loadCoast, thinTrace, wrapsRound } from "./coast.ts";
@@ -783,19 +784,35 @@ export function openEditor(o: EditorOptions): void {
     h("div", { className: "row" }, btn("Apply", "Apply the simplification (one undo step)", () => applySimplify(), "simplify-apply"), btn("Cancel", "", () => toggleSimplify(false))),
   );
 
-  const combRange = h("input", { type: "range", min: "0", max: "40", value: "10", ariaLabel: "Fill gaps up to (pixels)", name: "combine-gap" });
-  const combGapOut = h("output", {});
-  const combInfo = h("p", { className: "small ed-comb-info", ariaLive: "polite" });
-  const combApply = btn("Combine", "Combine the picked parts into one (one undo step; Enter)", () => applyCombine(), "combine-apply");
-  const combPanel = h(
-    "div",
-    { className: "ed-combine", hidden: true },
-    h("strong", { textContent: "Combine parts" }),
-    h("p", { className: "muted small", textContent: "Click parts on the map to add or remove them. Small gaps between them are filled." }),
-    h("label", {}, "Fill gaps up to", combRange, combGapOut),
-    combInfo,
-    h("div", { className: "row" }, combApply, btn("Cancel", "", () => closeCombine())),
-  );
+  /* The Combine parts mode (combine-tool.ts). */
+  const combineTool = createCombineTool({
+    canvas,
+    hist,
+    ky,
+    vertexCap,
+    btn,
+    dlg: () => dlg,
+    view: () => view,
+    parts: () => parts(),
+    drawing: () => drawing,
+    tool: () => tool,
+    setTool,
+    selPart: () => selPart,
+    setSelPart: (p) => (selPart = p),
+    pickedNow: () => pickedNow(),
+    setPicked: (p) => (picked = p),
+    selection: () => selection,
+    sx: (lon) => sx(lon),
+    sy: (lat) => sy(lat),
+    partLabel: (p) => partLabel(p),
+    tryMerge,
+    toggleSimplify,
+    selectPart,
+    setMsg,
+    draw,
+    changed,
+  });
+  const combPanel = combineTool.panel;
 
   /* The Pins and Routes tabs (lists-panel.ts). */
   // This map's own words for its pin legend (`pinLegend`): part of the map, so they save with Save and undo like its other settings.
@@ -1341,9 +1358,6 @@ export function openEditor(o: EditorOptions): void {
   let problem: RingProblem | null = null;
   let gridOn = false;
   let simplifyPreview: Parts | null = null;
-  /** The Combine panel: the parts picked (the first keeps its place) and the result or why not. */
-  let combine: { set: number[]; res: MergeResult | string; version: number } | null = null;
-  let combineTimer = 0;
   /** The part an Extend shape is added to (-1: the part the shape starts in). */
   let extendTarget = -1;
   let spaceHeld = false;
@@ -1828,8 +1842,8 @@ export function openEditor(o: EditorOptions): void {
     pinTool.reposition();
     routeTool.reposition();
     commentTool.reposition();
-    if (combine) drawCombine(offs);
-    if (tool === "select" && !simplifyPreview && !combine) {
+    if (combineTool.state) drawCombine(offs);
+    if (tool === "select" && !simplifyPreview && !combineTool.state) {
       drawHandles(offs);
       drawLineHandles(offs);
     }
@@ -3034,7 +3048,7 @@ export function openEditor(o: EditorOptions): void {
     chipSoon();
     if (only === "panel") {
       // An edit that neither moves nor recolours anything (the description): skip the map redraw and the globe update.
-      if (combine && combine.version !== hist.version) closeCombine(true);
+      if (combineTool.state && combineTool.state.version !== hist.version) closeCombine(true);
       undoBtn.disabled = !hist.canUndo;
       redoBtn.disabled = !hist.canRedo;
     histTitles();
@@ -3046,7 +3060,7 @@ export function openEditor(o: EditorOptions): void {
     if (selLine >= (hist.state.lines ?? []).length) selLine = -1;
     if (target !== "extend" || extendTarget >= parts().length) extendTarget = -1;
     // Any other edit while combining (undo, a delete in the Parts list…) makes the picked parts stale.
-    if (combine && combine.version !== hist.version) closeCombine(true);
+    if (combineTool.state && combineTool.state.version !== hist.version) closeCombine(true);
     // Mid-drag only the map and the globe change; the side panel (colour folders, part rows, buttons) is
     // brought up to date once, when the drag ends. With a hundred parts it costs more than the drawing.
     if (!hist.dragging) syncPanel();
@@ -3339,8 +3353,6 @@ export function openEditor(o: EditorOptions): void {
 
   /* ── Combine and extend ── */
   const partLabel = (p: number) => `part ${p + 1}${hist.state.labels[p]?.trim() ? ` (${hist.state.labels[p].trim()})` : ""}`;
-  /** The Combine gap in map units (degrees of longitude, latitude scaled by ky), from screen pixels at this zoom. */
-  const combineGap = () => Number(combRange.value) / view.k;
   /** combineParts, but a geometry-library failure becomes a message instead of an exception. */
   function tryMerge(f: () => MergeResult | string): MergeResult | string {
     try {
@@ -3350,141 +3362,23 @@ export function openEditor(o: EditorOptions): void {
       return "The shapes are too tangled to merge here. Try a smaller gap, or simplify the parts first.";
     }
   }
-  /** Bounding boxes of part outer rings, in unwrapped longitudes. */
-  const partBox = (p: number) => {
-    const r = parts()[p]?.[0] ?? [];
-    let x0 = Infinity,
-      y0 = Infinity,
-      x1 = -Infinity,
-      y1 = -Infinity;
-    for (const [x, y] of r) {
-      x0 = Math.min(x0, x);
-      x1 = Math.max(x1, x);
-      y0 = Math.min(y0, y);
-      y1 = Math.max(y1, y);
-    }
-    return { x0, y0, x1, y1 };
-  };
-  /** Parts whose boxes come within the gap of part p's (any copy of the map), and that can be combined with it. */
-  function combineNeighbours(p: number): number[] {
-    const a = partBox(p);
-    const gx = combineGap();
-    const gy = gx / ky;
-    const out: number[] = [];
-    parts().forEach((_, q) => {
-      if (q === p || typeof combineKind(hist.state.contested, [p, q]) === "string") return;
-      const b = partBox(q);
-      const k = Math.round(((a.x0 + a.x1) / 2 - (b.x0 + b.x1) / 2) / 360) * 360;
-      if (b.x0 + k > a.x1 + gx || b.x1 + k < a.x0 - gx || b.y0 > a.y1 + gy || b.y1 < a.y0 - gy) return;
-      const res = tryMerge(() => combineParts(hist.state, [p, q], combineGap(), ky));
-      if (typeof res !== "string") out.push(q);
-    });
-    return out;
-  }
-  /** "Combine…": opens the panel with the selected part and the parts touching it picked. */
   function openCombine(): void {
-    if (parts().length < 2) return setMsg("Combine needs at least two parts.", "error");
-    if (drawing) return;
-    const pk = pickedNow();
-    let p = selPart;
-    if (pk.length < 2 && p < 0 && parts().length === 2) p = 0;
-    if (pk.length < 2 && p < 0) return setMsg("Pick the parts to combine first: click one, then Shift+click the others. Then press C.", "error");
-    if (tool !== "select") setTool("select");
-    toggleSimplify(false);
-    // The picked parts are what gets combined; with only one selected, its touching neighbours are offered.
-    combine = { set: pk.length >= 2 ? [...pk] : [p, ...combineNeighbours(p)], res: "", version: hist.version };
-    picked = [];
-    combPanel.hidden = false;
-    updateCombine();
-    combRange.focus();
+    combineTool.open();
   }
   function closeCombine(quiet = false): void {
-    if (!combine) return;
-    combine = null;
-    // Hiding the panel would drop the focus out of the dialog (and its shortcuts) if the slider had it.
-    if (combPanel.contains(document.activeElement)) canvas.focus();
-    combPanel.hidden = true;
-    if (!quiet) setMsg("Combine cancelled.");
-    draw();
+    combineTool.close(quiet);
   }
-  function updateCombine(): void {
-    if (!combine) return;
-    combGapOut.textContent = ` ${combRange.value} px`;
-    const set = combine.set;
-    combine.res = set.length < 2 ? "Click another part on the map to combine it with " + partLabel(set[0]) + "." : tryMerge(() => combineParts(hist.state, set, combineGap(), ky));
-    const res = combine.res;
-    const names = set.map((q) => q + 1).join(", ");
-    if (typeof res === "string") {
-      combInfo.textContent = set.length < 2 ? res : `Parts ${names}: ${res}`;
-      combInfo.className = `small ed-comb-info ${set.length < 2 ? "muted" : "error"}`;
-    } else {
-      combInfo.textContent = `Parts ${names} → one part (${partLabel(set[0])} keeps its place, colour and label)${res.filled ? ", gaps filled" : ""}.`;
-      combInfo.className = "small ed-comb-info ok";
-    }
-    combApply.disabled = typeof res === "string";
-    draw();
-  }
-  combRange.addEventListener("input", updateCombine);
-  /** The gap is in screen pixels: after a zoom (once it rests) the preview is worked out again at the new scale. */
   function combineSoon(): void {
-    window.clearTimeout(combineTimer);
-    if (combine) combineTimer = window.setTimeout(() => dlg.isConnected && updateCombine(), 150);
+    combineTool.soon();
   }
-  /** A click on the map while combining: adds or removes the part under the pointer. */
   function toggleCombinePart(here: number[], badge: number): void {
-    if (!combine) return;
-    const set = combine.set;
-    const p = badge >= 0 ? badge : (here.find((q) => !set.includes(q)) ?? here.find((q) => set.includes(q) && q !== set[0]) ?? -1);
-    if (p < 0) return;
-    if (set.includes(p)) {
-      if (p === set[0]) return setMsg(`${partLabel(p)} is the part the others combine into. Cancel to start from another part.`);
-      combine.set = set.filter((q) => q !== p);
-    } else {
-      const why = combineKind(hist.state.contested, [...set, p]);
-      if (typeof why === "string") return setMsg(why, "error");
-      combine.set = [...set, p];
-    }
-    updateCombine();
+    combineTool.togglePart(here, badge);
   }
   function applyCombine(): void {
-    if (!combine) return;
-    // What the preview shows (worked out for these parts at this state: any other edit closes Combine).
-    const res = combine.res;
-    if (typeof res === "string") return setMsg(res, "error");
-    if (countVertices(res.state.parts) > vertexCap) return setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
-    const prob = res.problem ?? ringProblem([res.state.parts[res.into]])?.message.toLowerCase();
-    if (prob) return setMsg(`Can't combine: ${prob}`, "error");
-    const n = combine.set.length;
-    hist.apply(`Combine ${n} parts`, res.state);
-    selection.clear();
-    closeCombine(true);
-    selPart = res.into;
-    setMsg(`Combined ${n} parts into ${partLabel(res.into)}${res.filled ? ", filling the gaps between them" : ""}. Ctrl+Z undoes it.`, "ok");
-    changed();
-    selectPart(res.into);
+    combineTool.apply();
   }
-  /** The Combine preview: picked parts outlined, the result drawn dashed over them. */
   function drawCombine(offs: number[]): void {
-    if (!combine) return;
-    g.save();
-    g.lineWidth = 3;
-    g.lineJoin = "round";
-    g.strokeStyle = "#ffd400";
-    g.beginPath();
-    for (const p of combine.set) for (const ring of parts()[p] ?? []) traceRingOutline(g, ring, sx, sy, offs);
-    g.stroke();
-    if (typeof combine.res !== "string") {
-      const rings = combine.res.state.parts[combine.res.into];
-      g.beginPath();
-      for (const ring of rings) traceRing(g, ring, sx, sy, offs);
-      g.fillStyle = "rgba(255,255,255,.18)";
-      g.fill("evenodd");
-      g.setLineDash([6, 4]);
-      g.lineWidth = 2;
-      g.strokeStyle = "#ffffff";
-      g.stroke();
-    }
-    g.restore();
+    combineTool.draw(g, offs);
   }
 
   /** "Extend": draw land onto the selected part (or, with none selected, the part the shape starts in). */
@@ -3974,7 +3868,7 @@ export function openEditor(o: EditorOptions): void {
     }
     const w0: Position = [wx(x), wy(y)];
     if (simplifyPreview) return;
-    if (combine) return void toggleCombinePart(partsAt(parts(), w0, hist.state.contested), hitBadge(x, y));
+    if (combineTool.state) return void toggleCombinePart(partsAt(parts(), w0, hist.state.contested), hitBadge(x, y));
     const free = e.ctrlKey || e.metaKey;
     if (tool === "polygon") {
       const sn = free ? null : snapAt(w0);
@@ -4494,7 +4388,7 @@ export function openEditor(o: EditorOptions): void {
     }
     // Enter on a focused button (Combine's Cancel, a panel's own buttons) presses that button.
     const pressable = e.key === "Enter" && !!t.closest("button, a[href], summary, [role='button']");
-    if (e.key === "Enter" && combine && !drawing && !pressable) {
+    if (e.key === "Enter" && combineTool.state && !drawing && !pressable) {
       e.preventDefault();
       return applyCombine();
     }
@@ -4576,7 +4470,7 @@ export function openEditor(o: EditorOptions): void {
     if (!ctxMenu.hidden) return hideMenu();
     if (!overlays.panel.hidden) return overlays.close();
     if (viewSw.close()) return;
-    if (combine) return closeCombine();
+    if (combineTool.state) return closeCombine();
     if (drawing || drag?.kind === "free") {
       drawing = null;
       drag = null;
@@ -5189,7 +5083,7 @@ export function openEditor(o: EditorOptions): void {
     window.clearTimeout(typingTimer);
     typingTimer = 0;
     window.clearTimeout(chipTimer);
-    window.clearTimeout(combineTimer);
+    combineTool.stop();
     draftFlush();
     presence.stop();
     ro.disconnect();
