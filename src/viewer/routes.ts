@@ -328,6 +328,8 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const rulerOn = () => canvas.dataset.ruler === "on";
+  // Off a route: the canvas's own cursor (a locked embed's arrow, see setupLock), not the stylesheet's grab hand.
+  const restCursor = () => (canvas.dataset.locked === "true" ? "default" : "");
   canvas.addEventListener(
     "pointermove",
     (e) => {
@@ -336,7 +338,7 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
       const it = hit(p.x, p.y);
       if (it !== hovered) {
         hovered = it;
-        canvas.style.cursor = it ? "pointer" : "";
+        canvas.style.cursor = it ? "pointer" : restCursor();
         draw();
       }
       if (!it || it === open) return hideTip();
@@ -353,7 +355,7 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
       hideTip();
       if (hovered) {
         hovered = null;
-        canvas.style.cursor = "";
+        canvas.style.cursor = restCursor();
         draw();
       }
     },
@@ -368,20 +370,24 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
     (e) => {
       if (e.target !== canvas) return;
       delete canvas.dataset.routeHit;
+      // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
+      if (e.button !== 0) return;
       if (down.size) multi = true;
       down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
       hideTip();
     },
     { capture: true, signal: gone.signal },
   );
-  stage.addEventListener(
-    "pointercancel",
-    (e) => {
-      down.delete(e.pointerId);
-      if (!down.size) multi = false;
-    },
-    { capture: true, signal: gone.signal },
-  );
+  // Capture lost without a pointerup (focus loss, a system gesture): drop the press so the next click isn't swallowed.
+  for (const type of ["pointercancel", "lostpointercapture"] as const)
+    stage.addEventListener(
+      type,
+      (e) => {
+        down.delete(e.pointerId);
+        if (!down.size) multi = false;
+      },
+      { capture: true, signal: gone.signal },
+    );
   stage.addEventListener(
     "pointerup",
     (e) => {
@@ -418,16 +424,6 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
       back?.focus();
     },
     on,
-  );
-  // Wheel over the handles or the card's edge still zooms the map.
-  layer.addEventListener(
-    "wheel",
-    (e) => {
-      const fwd = new WheelEvent("wheel", { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, clientX: e.clientX, clientY: e.clientY, cancelable: true, bubbles: false });
-      canvas.dispatchEvent(fwd);
-      if (fwd.defaultPrevented) e.preventDefault();
-    },
-    { passive: false, signal: gone.signal },
   );
   for (const it of items) {
     it.btn.addEventListener("click", () => (open === it ? close() : show(it, it.btn)));

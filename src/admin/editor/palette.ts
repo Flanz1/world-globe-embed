@@ -37,6 +37,8 @@ export interface Palette {
   why: (tool: ToolKey) => string;
   /** Runs `go` unless the tool is dimmed, in which case it says why. For shortcut keys. */
   run: (tool: ToolKey, go: () => void) => void;
+  /** The comment tool can be used now (comments.ts got a saved map): its reason goes. Setting `disabled` again brings one back. */
+  commentReady: () => void;
   dispose: () => void;
 }
 
@@ -279,6 +281,10 @@ export function createPalette(o: {
       const en = entries.get(k)!;
       if (en.why) say(en);
       else go();
+    },
+    commentReady: () => {
+      commentWhy = "";
+      apply(entries.get("comment")!, "");
     },
     dispose: () => {
       window.clearTimeout(liveTimer);

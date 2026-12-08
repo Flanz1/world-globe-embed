@@ -9,7 +9,7 @@ import type { PreviewMessage } from "../viewer/contract.ts";
 import type { MapMeta, Slot, TravelSpeed, ViewMode } from "../shared/types.ts";
 import { DEFAULT_VIEW } from "../shared/types.ts";
 import type { SlotTimeline } from "../shared/timeline.ts";
-import { timelineFields } from "./dates.ts";
+import { timelineFields } from "./timeline-settings.ts";
 import { EARTH_RADIUS_KM, KM_PER_MI, MAX_KM_PER_DAY, MAX_RADIUS_KM, MIN_KM_PER_DAY, MIN_RADIUS_KM, TRAVEL_PRESETS, cleanTravel, formatLength, validKmPerDay, validRadius, type DistUnit } from "../shared/measure.ts";
 
 /** What *Save to slot* writes into the slot. */
@@ -106,7 +106,7 @@ export function initSlotSettings(deps: SlotSettingsDeps): SlotSettings {
     }
   }
 
-  // The year slider (src/admin/dates.ts): built here, after the travel speeds.
+  // The timeline and calendar (src/admin/timeline-settings.ts): built here, after the travel speeds.
   const timelineUi = timelineFields(travelDet, () => describeRadius());
   const TRAVEL_ROWS = [
     ...TRAVEL_PRESETS.map((t) => ({ ...t, on: $<HTMLInputElement>(`pv-tr-${t.id}`), km: $<HTMLInputElement>(`pv-tr-${t.id}-km`), name: null as HTMLInputElement | null })),

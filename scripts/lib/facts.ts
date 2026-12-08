@@ -2,6 +2,7 @@ import { DEFAULT_VIEW } from "../../src/shared/types.ts";
 import { computeFacts, FACTS_NAME_MAX, nameFromId, type FactsFile, type FactsPin, type FactsRegion } from "../../src/shared/facts.ts";
 import { categoryRoots } from "../../src/shared/categories.ts";
 import { isYear } from "../../src/shared/timeline.ts";
+import { groupEnds } from "../../src/shared/eras.ts";
 import type { Content } from "./content.ts";
 
 /** Kept here for the scripts that import it from this file (the function itself is shared with the health check). */
@@ -10,6 +11,9 @@ export { categoryRoots };
 /** facts/<region>.json for every region: area share, bordering regions and the pins inside each part. */
 export function generateFactsFiles(content: Content): { path: string; json: string }[] {
   const roots = categoryRoots(content.categories);
+  // A map of a group (eras.ts) ends when the group's next map starts.
+  const ends = groupEnds(content.regions ?? new Map());
+  const until = (r: { id: string | number; properties: { to?: number } }) => ends.get(String(r.id)) ?? r.properties.to;
   const out: { path: string; json: string }[] = [];
   for (const [slug, slot] of Object.entries(content.slots.slots)) {
     const frame = { north: slot.north ?? DEFAULT_VIEW.north, south: slot.south ?? DEFAULT_VIEW.south, shift: slot.shift ?? DEFAULT_VIEW.shift };
@@ -25,7 +29,7 @@ export function generateFactsFiles(content: Content): { path: string; json: stri
         group: r.properties.linked?.length ? `linked:${r.id}` : (roots.get(r.id) ?? (r.properties.eraOf ? roots.get(r.properties.eraOf) : undefined) ?? ""),
         // Regions whose years never overlap aren't neighbours.
         ...(isYear(r.properties.from) ? { from: r.properties.from } : {}),
-        ...(isYear(r.properties.to) ? { to: r.properties.to } : {}),
+        ...(isYear(until(r)) ? { to: until(r) } : {}),
       }));
     const pins: FactsPin[] = [...(content.pins?.values() ?? [])]
       .filter((p) => p.properties.slot === slug)

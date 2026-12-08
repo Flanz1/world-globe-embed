@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildLandMask, findSeaColour, traceCoast } from "../scripts/lib/coast-mask.ts";
 import { buildCoast } from "../scripts/lib/coast-build.ts";
 import { decodeCoast, encodeCoast } from "../src/shared/coast.ts";
-import { thinTrace } from "../src/admin/editor/coast.ts";
+import { Coast, thinTrace } from "../src/admin/editor/coast.ts";
 
 const W = 2048;
 const H = 1024;
@@ -67,10 +67,48 @@ describe("land mask", () => {
     expect(stats.inlandSeas).toBeGreaterThan(0);
   });
 
+  it("seeds the ocean in the biggest stretch of sea, not a wide lake that comes first", async () => {
+    // Land across the top with a lake in it (wider than the distance cap), and the ocean below.
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+      <rect width="100%" height="100%" fill="${SEA}"/>
+      <rect x="0" y="0" width="${W}" height="400" fill="#5a8a3c"/>
+      <circle cx="300" cy="150" r="80" fill="${SEA}"/>
+    </svg>`;
+    const { data, info } = await sharp(Buffer.from(svg)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { land } = buildLandMask(new Uint8Array(data), info.width, info.height, info.channels, { inlandSeas: false });
+    expect(land[700 * W + 1000]).toBe(0); // the ocean is sea
+    expect(land[200 * W + 1000]).toBe(1); // the land is land
+    expect(land[150 * W + 300]).toBe(1); // the lake is land
+  });
+
   it("can treat inland seas as land", async () => {
     const r = await raster();
     const { land } = buildLandMask(r.data, r.width, r.height, r.channels, { inlandSeas: false });
     expect(land[500 * W + 1500]).toBe(1);
+  });
+});
+
+describe("polar ice", () => {
+  // A plain white floe near the pole (lat ~70°) with a soft, blurred shore, and the same blob with a
+  // crisp edge: flat and evenly thick, both look like lettering but for the edge.
+  const floe = (blur: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    <defs><filter id="b"><feGaussianBlur stdDeviation="${blur}"/></filter></defs>
+    <rect width="100%" height="100%" fill="${SEA}"/>
+    <rect x="400" y="300" width="600" height="400" fill="#5a8a3c"/>
+    <path d="M1000 100 q 40 -30 80 0 t 60 20 q -20 40 -70 30 t -70 -50 z" fill="#ffffff"${blur ? ' filter="url(#b)"' : ""}/>
+  </svg>`;
+  const landAt = async (svg: string) => {
+    const { data, info } = await sharp(Buffer.from(svg)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { land } = buildLandMask(new Uint8Array(data), info.width, info.height, info.channels);
+    return land[105 * W + 1050];
+  };
+
+  it("keeps a soft-edged floe near the pole as land", async () => {
+    expect(await landAt(floe(3))).toBe(1);
+  });
+
+  it("still takes a crisp white blob near the pole for lettering", async () => {
+    expect(await landAt(floe(0))).toBe(0);
   });
 });
 
@@ -104,6 +142,24 @@ describe("coast lines", () => {
     const xs = [...lines[0].xy].filter((_, i) => i % 2 === 0);
     // One island 12 px wide straddling the seam: its x span (half-pixel units) is 24, not the map width.
     expect(Math.max(...xs) - Math.min(...xs)).toBe(24);
+  });
+
+  it("keeps a coast that runs right round the globe open, with no closing edge across the map", () => {
+    const w = 64;
+    const h = 32;
+    const land = new Uint8Array(w * h);
+    // Polar ice: land across the whole width below a wavy edge.
+    for (let x = 0; x < w; x++) for (let y = 24 + (x % 7 < 3 ? 1 : 0); y < h; y++) land[y * w + x] = 1;
+    const lines = traceCoast(land, w, h);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].closed).toBe(false);
+    const xy = lines[0].xy;
+    const n = xy.length / 2;
+    // Ends where it started, one map width (2w half-pixels) on.
+    expect(Math.abs(xy[2 * n - 2] - xy[0])).toBe(2 * w);
+    expect(xy[2 * n - 1]).toBe(xy[1]);
+    // No step anywhere near the width of the map.
+    for (let i = 1; i < n; i++) expect(Math.abs(xy[2 * i] - xy[2 * i - 2])).toBeLessThan(w);
   });
 
   it("round-trips through the file format into map coordinates", () => {
@@ -146,5 +202,22 @@ describe("thinTrace", () => {
     for (let i = 0; i <= 10; i++) pts.push([i, 0]);
     for (let i = 1; i <= 10; i++) pts.push([10, i]);
     expect(thinTrace(pts, 0.1, 1)).toEqual([0, 10, 20]);
+  });
+});
+
+describe("Coast snap rings", () => {
+  // An open coast line (it runs off the map's edge, say): a zigzag from (0, 0) to (20, 0.5).
+  const zig = Float64Array.from(Array.from({ length: 41 }, (_, i) => [i * 0.5, i % 2 ? 0.5 : 0]).flat());
+  const coast = new Coast({ width: 2048, height: 1024, lines: [{ pts: zig, closed: false }, { pts: Float64Array.from([0, 10, 5, 10, 5, 15]), closed: true }] }, 1);
+
+  it("keeps whether each line is open", () => {
+    expect(coast.rings().map((r) => r.open)).toEqual([true, false]);
+    expect(coast.ringsAt(0.02).map((r) => r.open)).toEqual([true, false]);
+  });
+
+  it("keeps both ends of an open line when simplifying it", () => {
+    const line = coast.ringsAt(1).find((r) => r.src.kind === "coast" && r.src.c === 0)!;
+    expect(line.pts[0]).toEqual([0, 0]);
+    expect(line.pts[line.pts.length - 1]).toEqual([20, 0]);
   });
 });

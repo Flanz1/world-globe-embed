@@ -9,4 +9,6 @@ try {
     var vars = dark ? t.vars.dark : t.vars.light;
     for (var k in vars) if (/^--[a-z-]+$/.test(k) && /^#[0-9a-f]{6}$/.test(vars[k])) document.documentElement.style.setProperty(k, vars[k]);
   }
-} catch (e) {}
+} catch {
+  /* No usable cache (or no storage): the page's default colours stand. */
+}

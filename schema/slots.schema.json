@@ -109,13 +109,51 @@
         "timeline": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["start", "end", "year"],
-          "description": "The year slider in this slot's embeds: its bounds, the year embeds start at and an optional era label shown after numbers (\"AR\"). Regions and pins with from/to show only in the years they exist. Without a timeline, dates are ignored unless an embed has ?year=. start must be before end and year between them (npm run validate checks).",
+          "required": ["year"],
+          "description": "The timeline readers scroll through in this slot's embeds, and the world's calendar. Regions, pins and routes with from/to show only at the dates they exist; a map made at several dates shows the one of the date chosen. Without a timeline, dates are ignored unless an embed has ?year=. A date is one number: the year, plus the month as hundredths and the day as ten-thousandths (412.0314 is day 14 of month 3 of the year 412; 412 alone is the start of that year). npm run validate checks that each is a real date.",
           "properties": {
-            "start": { "type": "integer", "minimum": -1000000, "maximum": 1000000 },
-            "end": { "type": "integer", "minimum": -1000000, "maximum": 1000000 },
-            "year": { "type": "integer", "minimum": -1000000, "maximum": 1000000 },
-            "label": { "type": "string", "minLength": 1, "maxLength": 12, "description": "Shown after every year (\"1200 AR\"). Plain text." }
+            "year": { "type": "number", "minimum": -1000000, "exclusiveMaximum": 1000001, "description": "The date embeds open at." },
+            "label": { "type": "string", "minLength": 1, "maxLength": 12, "description": "Shown after every year (\"1200 AR\"), unless formats say otherwise. Plain text." },
+            "months": {
+              "type": "array",
+              "maxItems": 60,
+              "description": "The calendar's months, in order (a date's month is its position here, from 1). Leave it out for a calendar of years, or of numbered months.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 24 },
+                  "days": { "type": "integer", "minimum": 1, "maximum": 99, "description": "How many days the month has. Left out: any day from 1 to 99 is accepted." }
+                }
+              }
+            },
+            "formats": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "How dates are written, by how exact the date is. {d} is the day, {m} the month's number, {month} its name, {y} the year; anything else is kept as typed. Left out: \"14 Frostmoon 412 AR\", \"Frostmoon 412 AR\", \"412 AR\".",
+              "properties": {
+                "day": { "type": "string", "minLength": 1, "maxLength": 60 },
+                "month": { "type": "string", "minLength": 1, "maxLength": 60 },
+                "year": { "type": "string", "minLength": 1, "maxLength": 60 }
+              }
+            },
+            "dates": {
+              "type": "array",
+              "maxItems": 200,
+              "description": "The timeline's dates: each is a stop of the embed's scrubber (with every date where something shown changes). No date twice.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["at"],
+                "properties": {
+                  "at": { "type": "number", "minimum": -1000000, "exclusiveMaximum": 1000001, "description": "The date, as a number." },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 60, "description": "Shown instead of the written date (\"The Sundering\"). Plain text." }
+                }
+              }
+            },
+            "start": { "type": "number", "description": "From when the timeline was a year slider with bounds. Still accepted; no longer used." },
+            "end": { "type": "number", "description": "From when the timeline was a year slider with bounds. Still accepted; no longer used." }
           }
         },
         "travel": {

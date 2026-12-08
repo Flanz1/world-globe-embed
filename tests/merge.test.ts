@@ -75,6 +75,28 @@ describe("combine parts", () => {
     expect(inside(r.state.parts[0], [10.15, 9])).toBe(true);
   });
 
+  it("fills only the narrow ends of a V-shaped gap, not the bay between them", () => {
+    // The square's left side bends away from part 0 to x = 12 and back: within a gap of 1 only near y = 0 and y = 10.
+    const V: Position[] = [[10.2, 0], [20, 0], [20, 10], [10.2, 10], [12, 5]];
+    const r = ok(combineParts(st([[rect(0, 0, 10, 10)], [V]]), [0, 1], 1, 1));
+    expect(r.state.parts).toHaveLength(1);
+    const rings = r.state.parts[0];
+    expect(inside(rings, [10.1, 1])).toBe(true);
+    expect(inside(rings, [10.1, 9])).toBe(true);
+    // The bay's middle is 1.8 wide: left open. (Sealing it across added about 10; the two ends add about 2.7.)
+    expect(inside(rings, [10.5, 5])).toBe(false);
+    expect(area(rings) - 100 - area([V])).toBeLessThan(3);
+  });
+
+  it("joins parts whose corners nearly touch", () => {
+    // A tilted square with its corner just off part 0's corner (10, 10): the bridge must overlap both, not meet them at a point.
+    const tilted: Position[] = [[10.16, 10.11], [13.99, 8.95], [15.15, 12.78], [11.32, 13.94]];
+    const r = ok(combineParts(st([[rect(0, 0, 10, 10)], [tilted]]), [0, 1], 0.3, 1));
+    expect(r.state.parts).toHaveLength(1);
+    expect(r.filled).toBe(1);
+    valid(r.state.parts);
+  });
+
   it("works across the antimeridian", () => {
     // Part 0 east of 180 (unwrapped as 185), part 1 written in the -180 copy.
     const s = st([[rect(170, 0, 179.9, 10)], [rect(-180, 0, -170, 10)]]);

@@ -26,9 +26,10 @@ const { chromium } = require("playwright");
 
 /**
  * Records checks and prints them. Grouped suites call check(group, name, ok, detail) and print `✓ [group] name`;
- * flat ones check(name, ok, detail). step(group, name, fn) (grouped only) runs one block of checks and records a
- * failed check if it throws. finish(out, report) writes `out/report.json` (the results, or `report` when a suite
- * adds more to it; none without `out`), prints `N/N checks passed` and the failed ones, and exits 1 if any check failed.
+ * flat ones check(name, ok, detail). step(group, name, fn) runs one block of checks and records a failed check if it
+ * throws (flat recorders name it "group: name", or take step(name, fn)). finish(out, report) writes `out/report.json`
+ * (the results, or `report` when a suite adds more to it; none without `out`), prints `N/N checks passed` and the
+ * failed ones, and exits 1 if any check failed or none ran at all (a suite that checked nothing hasn't passed).
  */
 export function recorder({ grouped = false } = {}) {
   const results = [];
@@ -42,10 +43,13 @@ export function recorder({ grouped = false } = {}) {
         console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` (${detail})` : ""}`);
       };
   async function step(group, name, fn) {
+    if (typeof name === "function") [group, name, fn] = ["", group, name];
     try {
       await fn();
     } catch (e) {
-      check(group, name, false, `threw: ${(e && e.message) || e}`.slice(0, 400));
+      const detail = `threw: ${(e && e.message) || e}`.slice(0, 400);
+      if (grouped) check(group, name, false, detail);
+      else check(group ? `${group}: ${name}` : name, false, detail);
     }
   }
   async function finish(out, report = results) {
@@ -53,7 +57,8 @@ export function recorder({ grouped = false } = {}) {
     const failed = results.filter((r) => !r.ok);
     const list = failed.map((f) => `  ${f.group ? `[${f.group}] ` : ""}${f.name} ${f.detail}`).join("\n");
     console.log(`\n${results.length - failed.length}/${results.length} checks passed${failed.length ? `; failed:\n${list}` : ""}`);
-    process.exit(failed.length ? 1 : 0);
+    if (!results.length) console.log("No checks ran: failing the suite (it crashed before checking anything, or every check was skipped).");
+    process.exit(failed.length || !results.length ? 1 : 0);
   }
   return { results, check, step, finish };
 }
@@ -63,17 +68,24 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 /** Serves the built site in `dist` (no caching) on localhost:port; close() it when done. */
 export function serveDir(dist, port) {
   return createServer(async (req, res) => {
-    let p = path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
-    if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-    if (!p.startsWith(dist) || !existsSync(p)) return res.writeHead(404).end();
-    res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-    res.end(await readFile(p));
+    try {
+      let p = path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
+      if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
+      if (!p.startsWith(dist) || !existsSync(p)) return res.writeHead(404).end();
+      const body = await readFile(p);
+      res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
+      res.end(body);
+    } catch (e) {
+      // A malformed URL or a file that vanished mid-read: answer instead of leaving an unhandled rejection and a hung request.
+      if (!res.headersSent) res.writeHead(e instanceof URIError ? 400 : 500);
+      res.end();
+    }
   }).listen(port, "localhost");
 }
 
 /** Headless Chromium with software GL (the embeds need WebGL). `gl: false` for suites that only drive the admin page. */
 export function launchBrowser({ gl = true, args = [] } = {}) {
-  return chromium.launch(gl ? { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", ...args] } : undefined);
+  return chromium.launch({ args: gl ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", ...args] : args });
 }
 
 /** A closed box as a ring: west, south, east, north. */

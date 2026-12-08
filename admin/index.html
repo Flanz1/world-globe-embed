@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Globe maps admin</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../src/admin/admin.css">
 <script src="../admin-theme-boot.js"></script>
 </head>
@@ -95,7 +96,7 @@
       <form id="new-slot" class="dlg-form" data-title="New slot">
         <p class="muted small">A slot is one embed address (<code>/v/&lt;slot&gt;/</code>) showing one of the base maps.</p>
         <label>Slot name <input name="slug" required pattern="[a-z0-9][a-z0-9\-]{0,63}" placeholder="e.g. inara"></label>
-        <label>Title <input name="title" placeholder="Shown as the page title"></label>
+        <label>Title <input name="title" maxlength="120" placeholder="Shown as the page title"></label>
         <label>Base map <select name="map" class="map-select" required></select></label>
         <p id="new-slot-error" class="error" role="alert" hidden></p>
         <div class="form-foot"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add slot</button></div>
@@ -171,7 +172,7 @@
                   <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Horse</span></span><span class="sw-ctl"><input id="pv-tr-horse" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-horse-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Horse, km per day"><span aria-hidden="true">km/day</span></span></div>
                   <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Cart</span></span><span class="sw-ctl"><input id="pv-tr-cart" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-cart-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Cart, km per day"><span aria-hidden="true">km/day</span></span></div>
                   <div class="pv-tr"><label class="sw-row"><span class="sw-text"><span>Sailing ship</span></span><span class="sw-ctl"><input id="pv-tr-ship" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-ship-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Sailing ship, km per day"><span aria-hidden="true">km/day</span></span></div>
-                  <div class="pv-tr"><label class="sw-row"><span class="sw-text"><input id="pv-tr-custom-name" type="text" maxlength="24" placeholder="Custom" aria-label="Custom travel name"></span><span class="sw-ctl"><input id="pv-tr-custom" type="checkbox" class="md-switch" role="switch" aria-label="Use a custom speed"><span class="sw-state" aria-hidden="true"></span></span></label><span class="pv-km"><input id="pv-tr-custom-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Custom, km per day"><span aria-hidden="true">km/day</span></span></div>
+                  <div class="pv-tr"><div class="sw-row"><span class="sw-text"><input id="pv-tr-custom-name" type="text" maxlength="24" placeholder="Custom" aria-label="Custom travel name"></span><span class="sw-ctl"><input id="pv-tr-custom" type="checkbox" class="md-switch" role="switch" aria-label="Use a custom speed"><span class="sw-state" aria-hidden="true"></span></span></div><span class="pv-km"><input id="pv-tr-custom-km" type="number" min="0" step="any" inputmode="decimal" aria-label="Custom, km per day"><span aria-hidden="true">km/day</span></span></div>
                   <span id="pv-travel-hint" class="muted small"></span>
                 </fieldset>
               </details>

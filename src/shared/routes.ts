@@ -219,11 +219,11 @@ export function parseRoutesFile(j: unknown): RoutesFile | null {
   for (const raw of list.slice(0, MAX_ROUTES_PER_SLOT)) {
     const r = raw as Partial<RouteData> | null;
     if (!r || typeof r !== "object") continue;
-    if (!ROUTE_ID.test(String(r.id)) || !isRouteKind(r.kind) || !text(r.name, ROUTE_NAME_MAX) || !r.name.trim()) continue;
+    if (typeof r.id !== "string" || !ROUTE_ID.test(r.id) || !isRouteKind(r.kind) || !text(r.name, ROUTE_NAME_MAX) || !r.name.trim()) continue;
     if (routeShapeProblem({ type: "MultiLineString", coordinates: r.lines })) continue;
     const link = r.link === undefined ? undefined : safeLink(r.link);
     out.push({
-      id: r.id as string,
+      id: r.id,
       name: r.name,
       kind: r.kind,
       lines: (r.lines as Position[][]).map((l) => l.map(([x, y]) => [x, y] as Position)),

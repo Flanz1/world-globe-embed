@@ -20,11 +20,16 @@ export function initComments(gh: () => GitHub): void {
 export function loadComments(force = false): Promise<void> {
   if (!getGh) return Promise.resolve();
   if (!loaded || force) {
-    loaded = getGh()
+    const p: Promise<void> = getGh()
       .comments()
       .then((c) => void (items = c))
-      .catch(() => void (items = []))
+      .catch(() => {
+        items = [];
+        // Not kept: the next load asks again instead of showing no comments until the page reloads.
+        if (loaded === p) loaded = null;
+      })
       .then(changed);
+    loaded = p;
   }
   return loaded;
 }

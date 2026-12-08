@@ -4,14 +4,16 @@
  *   npm run build; and npm run measure
  *   SLUG=align QUERY='region=landmark-disc&view=flat' DIST=/path/to/dist npm run measure
  *
- * Serves dist/ on http://localhost:4173 and a host page on http://127.0.0.1:4180
- * (different origin), then loads the host page in fresh browser contexts.
+ * Serves dist/ on http://localhost:4173 (gzipped where a static host would, so byte counts are what readers download)
+ * and a host page on http://127.0.0.1:4180 (different origin), then loads the host page in fresh browser contexts.
+ * Records first paint, the viewer's wge-interactive and wge-hires marks, long tasks (main-thread stalls) and bytes.
  * Uses the system Playwright + Chromium (not a project dependency).
  */
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -25,12 +27,24 @@ const RUNS = Number(process.env.RUNS || 3);
 const OUT = path.resolve(".e2e");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".json": "application/json", ".txt": "text/plain" };
 
+/** Text files go out gzipped (like GitHub Pages does); images are already compressed. */
+const GZIP = new Set([".html", ".js", ".css", ".json", ".txt"]);
+const gzCache = new Map();
 const site = createServer(async (req, res) => {
   let p = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
   if (existsSync(p) && statSync(p).isDirectory()) p = path.join(p, "index.html");
-  if (!p.startsWith(DIST) || !existsSync(p)) return res.writeHead(404).end();
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] ?? "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(await readFile(p));
+  const rel = path.relative(DIST, p);
+  if (rel.startsWith("..") || path.isAbsolute(rel) || !existsSync(p)) return res.writeHead(404).end();
+  const ext = path.extname(p);
+  const headers = { "Content-Type": TYPES[ext] ?? "application/octet-stream", "Cache-Control": "no-store", Vary: "Accept-Encoding" };
+  let body = await readFile(p);
+  if (GZIP.has(ext) && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) {
+    if (!gzCache.has(p)) gzCache.set(p, gzipSync(body, { level: 9 }));
+    body = gzCache.get(p);
+    headers["Content-Encoding"] = "gzip";
+  }
+  res.writeHead(200, headers);
+  res.end(body);
 }).listen(4173, "localhost");
 
 const host = createServer((req, res) => {
@@ -57,6 +71,17 @@ const results = [];
 for (const prof of PROFILES) {
   for (let i = 0; i < RUNS; i++) {
     const ctx = await browser.newContext({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 1 });
+    // Long tasks (50 ms or more on the main thread) from the very start, in every frame.
+    await ctx.addInitScript(() => {
+      window.__wgeLong = [];
+      try {
+        new PerformanceObserver((l) => {
+          for (const e of l.getEntries()) window.__wgeLong.push(e.duration);
+        }).observe({ type: "longtask", buffered: true });
+      } catch {
+        /* no long-task timing */
+      }
+    });
     const page = await ctx.newPage();
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Network.enable");
@@ -68,14 +93,26 @@ for (const prof of PROFILES) {
     await page.goto("http://127.0.0.1:4180/");
     const frame = page.frames().find((f) => f.url().startsWith("http://localhost:4173/"));
     await frame.waitForFunction(() => document.documentElement.dataset.state === "hires" || document.documentElement.dataset.state === "fallback", null, { timeout: 30000 });
+    // A moment for the upgrade's upload and crossfade to land in the long-task list.
+    await page.waitForTimeout(600);
     const m = await frame.evaluate(() => {
       const paint = (n) => performance.getEntriesByName(n)[0]?.startTime ?? null;
+      const res = performance.getEntriesByType("resource");
+      const bytesOf = (test) => res.filter((r) => test(r.name)).reduce((n, r) => n + (r.encodedBodySize || 0), 0);
+      const long = window.__wgeLong ?? [];
       return {
         crossOrigin: (() => { try { return window.parent.location.href && false; } catch { return true; } })(),
         state: document.documentElement.dataset.state,
         firstPaint: paint("first-paint"),
         fcp: paint("first-contentful-paint"),
-        interactive: performance.getEntriesByName("wge-interactive")[0]?.startTime ?? null,
+        interactive: paint("wge-interactive"),
+        hires: paint("wge-hires"),
+        longCount: long.length,
+        longTotal: long.reduce((a, b) => a + b, 0),
+        longMax: long.length ? Math.max(...long) : 0,
+        js: bytesOf((n) => /\.js(\?|$)/.test(n)),
+        textures: bytesOf((n) => /\.webp(\?|$)/.test(n)),
+        json: bytesOf((n) => /\.json(\?|$)/.test(n)),
         hiresTexture: performance.getEntriesByType("resource").filter((r) => r.name.endsWith(".webp")).map((r) => r.name.split("-").pop()).join(", "),
         threeLoaded: performance.getEntriesByType("resource").some((r) => /assets\/globe-/.test(r.name)),
         region: (() => {
@@ -111,9 +148,23 @@ site.close();
 host.close();
 
 const fmt = (v) => (v == null ? "n/a" : `${Math.round(v)} ms`);
-console.log(`\nEmbed: v/${SLUG}/?${QUERY || "grid=1"}`);
-console.log("\n| Profile | Run | Cross-origin | First paint | FCP | Region JSON loaded | Interactive | Three.js loaded | Textures loaded | Bytes | Errors |");
-console.log("|---|---|---|---|---|---|---|---|---|---|---|");
+const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(2)} MB` : `${(n / 1024).toFixed(1)} KB`);
+console.log(`\nEmbed: v/${SLUG}/?${QUERY || "grid=1"} (bytes as sent: text gzipped)`);
+console.log("\n| Profile | Run | Cross-origin | First paint | FCP | Region JSON loaded | Interactive | Hi-res | Long tasks (n / total / max) | Three.js loaded | Textures loaded | JS | Textures | JSON | Total bytes | Errors |");
+console.log("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
 for (const r of results)
-  console.log(`| ${r.profile} | ${r.run} | ${r.crossOrigin} | ${fmt(r.firstPaint)} | ${fmt(r.fcp)} | ${fmt(r.region)} | ${fmt(r.interactive)} | ${r.threeLoaded ? "yes" : "no"} | ${r.hiresTexture} | ${(r.bytes / 1024).toFixed(0)} KB | ${r.errors} |`);
+  console.log(
+    `| ${r.profile} | ${r.run} | ${r.crossOrigin} | ${fmt(r.firstPaint)} | ${fmt(r.fcp)} | ${fmt(r.region)} | ${fmt(r.interactive)} | ${fmt(r.hires)} | ${r.longCount} / ${fmt(r.longTotal)} / ${fmt(r.longMax)} | ${r.threeLoaded ? "yes" : "no"} | ${r.hiresTexture} | ${kb(r.js)} | ${kb(r.textures)} | ${kb(r.json)} | ${kb(r.bytes)} | ${r.errors} |`,
+  );
+// Medians per profile, so a run-to-run wobble doesn't hide (or fake) a change.
+const median = (xs) => {
+  const v = xs.filter((x) => x != null).sort((a, b) => a - b);
+  return v.length ? v[Math.floor(v.length / 2)] : null;
+};
+console.log("\n| Profile | Interactive | Hi-res | Long-task total | Longest task | Total bytes |");
+console.log("|---|---|---|---|---|---|");
+for (const prof of PROFILES) {
+  const rs = results.filter((r) => r.profile === prof.name);
+  console.log(`| ${prof.name} | ${fmt(median(rs.map((r) => r.interactive)))} | ${fmt(median(rs.map((r) => r.hires)))} | ${fmt(median(rs.map((r) => r.longTotal)))} | ${fmt(median(rs.map((r) => r.longMax)))} | ${kb(median(rs.map((r) => r.bytes)))} |`);
+}
 console.log(`\nScreenshots in ${OUT}/`);

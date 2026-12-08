@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- The "WE" monogram T3 Code gives this project. Letters are paths so no font is needed. -->
+  <style>svg{color:#155dfc}@media (prefers-color-scheme:dark){svg{color:#51a2ff}}</style>
+  <rect width="16" height="16" rx="4" fill="currentColor" fill-opacity=".14"/>
+  <path d="M2.55 5l1.05 5.8L4.9 6.4l1.3 4.4L7.25 5M13.4 5.6H9.5v4.7h3.9M9.5 7.9h3.3" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+</svg>

@@ -27,7 +27,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { SLOT, MAP } from "./fixture.mjs";
+import { SLOT, MAP, TEMPLATE_ENV } from "./fixture.mjs";
 import { tempDir } from "./temp.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
@@ -96,9 +96,18 @@ const extra = [
 ];
 
 /* ── Build the fixture (and origin/main, for the pixel-identity check) ── */
-async function build(fixtureModule, regions, branch) {
+// `own`: build the fixture from fixtureModule's own checkout, never from run.mjs's shared template (TEMPLATE_ENV),
+// which is a copy of this branch: origin/main's side of the identity check must be origin/main's code.
+async function build(fixtureModule, regions, branch, { own = false } = {}) {
   const { makeFixture: make } = await import(pathToFileURL(fixtureModule).href);
-  const dir = await make({ quiet: true });
+  const saved = process.env[TEMPLATE_ENV];
+  if (own) delete process.env[TEMPLATE_ENV];
+  let dir;
+  try {
+    dir = await make({ quiet: true, ...(own ? { template: false } : {}) });
+  } finally {
+    if (own && saved !== undefined) process.env[TEMPLATE_ENV] = saved;
+  }
   for (const r of regions) writeFileSync(path.join(dir, "content/regions", `${r.id}.json`), JSON.stringify(r, null, 2) + "\n");
   execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: branch }, stdio: "pipe" });
   return dir;
@@ -120,7 +129,7 @@ if (want("identity")) {
       const f = path.join(wt, file);
       writeFileSync(f, readFileSync(f, "utf8").replace(from, to));
     }
-    mainDir = await build(path.join(wt, "scripts/e2e/fixture.mjs"), [], BRANCH);
+    mainDir = await build(path.join(wt, "scripts/e2e/fixture.mjs"), [], BRANCH, { own: true });
     console.log(`origin/main fixture: ${mainDir}`);
   } catch (e) {
     mainNote = `couldn't build origin/main: ${(e && e.message) || e}`.slice(0, 300);
@@ -341,7 +350,19 @@ for (const view of want("embed") ? ["flat", "globe"] : []) {
 
   await step(G, "other maps on the slot never mark this one", async () => {
     const data = await (await fetch(`${SITE}/regions/layers-test.json`)).json();
-    check(G, "regions/layers-test.json carries nothing about the neighbour", data.clash === undefined && !JSON.stringify(data).includes("#2979ff\"}]") === !JSON.stringify(data).includes("March"), JSON.stringify(data.clash));
+    // Its own two parts (P and Q, west of lon 46) and its own legend, and nothing else: the neighbour reaches lon 54.
+    const lons = (data.geometry?.coordinates ?? []).flat(3).filter((_, i) => i % 2 === 0);
+    const own =
+      data.clash === undefined &&
+      data.contested === undefined &&
+      data.occupied === undefined &&
+      !JSON.stringify(data).includes("contested-neighbour") &&
+      JSON.stringify(data.legend) === JSON.stringify([{ label: "March", color: "#2979ff" }]) &&
+      data.geometry?.type === "MultiPolygon" &&
+      data.geometry.coordinates.length === 2 &&
+      lons.length > 0 &&
+      lons.every((x) => x >= LY.P[0] && x <= LY.Q[2]);
+    check(G, "regions/layers-test.json carries nothing about the neighbour", own, JSON.stringify({ clash: data.clash, legend: data.legend, parts: data.geometry?.coordinates?.length, maxLon: Math.max(...lons) }));
     const on = await openEmbed(q("layers-test"));
     const off = await openEmbed(q("layers-test", "&clash=0"));
     const a = await raw(await canvasShot(on));

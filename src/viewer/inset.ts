@@ -15,7 +15,7 @@
  * The maths (projection, outlines, sizes) lives in shared/inset.ts.
  */
 import { parseColour } from "../shared/embed-theme.ts";
-import { angleBetween, globeToImage, polygonsOf, type GlobeFrame, type Position } from "../shared/geo.ts";
+import { angleBetween, capBorder, globeToImage, polygonsOf, type GlobeFrame, type Position } from "../shared/geo.ts";
 import { INSET_FLOOR, insetSize, insetWanted, onLimb, orthoInverse, orthoProject, ringOnDisc, viewCentre, viewFootprint, wholeWorldVisible, type FootLine, type InsetView } from "../shared/inset.ts";
 import { parseInset } from "../shared/params.ts";
 import { regionFit, regionLayers, type RegionData } from "../shared/region.ts";
@@ -56,7 +56,8 @@ const CSS = `
 .wge-inset.act:hover{background:var(--wge-solid)}
 .wge-inset:focus-visible{outline:2px solid var(--wge-accent)}
 .rstack{max-width:calc(100% - 20px - var(--wge-ins,0px))}
-.rl{top:var(--wge-ins-h,${EDGE}px)}
+/* .rl.rl: beats ruler.ts's own .rl{top} whichever lazy chunk injects its <style> last. */
+.rl.rl{top:var(--wge-ins-h,${EDGE}px)}
 `;
 
 const hexRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
@@ -104,6 +105,8 @@ export function setupInset(host: InsetHost): Inset | null {
   let size = 0;
   let dpr = 1;
   let shown = false;
+  /** The size the room made for it (--wge-ins) was set for. */
+  let shownSize = 0;
   let base: HTMLCanvasElement | null = null;
   let baseKey = "";
   let followed: Position | null = null;
@@ -130,8 +133,10 @@ export function setupInset(host: InsetHost): Inset | null {
   }
 
   function setShown(on: boolean): void {
-    if (on === shown) return;
+    // Shown at a new size (a resize): the room made for it follows.
+    if (on === shown && !(on && shownSize !== size)) return;
     shown = on;
+    shownSize = size;
     el.hidden = !on;
     lastKey = "";
     // The legend column and the ruler panel make room for it.
@@ -207,7 +212,13 @@ export function setupInset(host: InsetHost): Inset | null {
   function paintRegion(cg: CanvasRenderingContext2D, S: number, centre: Position, frame: GlobeFrame): void {
     const half = S / 2;
     const minStep = (0.7 * dpr) / half;
-    const layers = shape!.layers.map((l) => ({ color: l.color, rings: polygonsOf(l.geometry).flatMap((poly) => poly.map((ring) => ringOnDisc(ring, centre, frame, minStep).map((p) => toPx(S, p)))) }));
+    const disc = (ring: Position[]) => ringOnDisc(ring, centre, frame, minStep).map((p) => toPx(S, p));
+    const layers = shape!.layers.map((l) => {
+      const rings = polygonsOf(l.geometry).flat();
+      // A polar cap's seam and pole edge aren't border: its outline is the rest, as open lines.
+      const lines = rings.flatMap((ring) => (capBorder(ring) ?? [ring]).map((line) => ({ pts: disc(line), closed: line === ring })));
+      return { color: l.color, rings: rings.map(disc), lines };
+    });
     let x0 = Infinity;
     let y0 = Infinity;
     let x1 = -Infinity;
@@ -246,6 +257,11 @@ export function setupInset(host: InsetHost): Inset | null {
         cg.fillStyle = l.color;
         cg.fill("evenodd");
         cg.globalAlpha = 1;
+        cg.beginPath();
+        for (const line of l.lines) {
+          line.pts.forEach(([x, y], i) => (i ? cg.lineTo(x, y) : cg.moveTo(x, y)));
+          if (line.closed) cg.closePath();
+        }
         cg.lineWidth = 3 * dpr;
         cg.strokeStyle = "rgba(0,0,0,.45)";
         cg.stroke();
@@ -369,7 +385,8 @@ export function setupInset(host: InsetHost): Inset | null {
       relock();
     }
   });
-  new MutationObserver(interactive).observe(canvas, { attributes: true, attributeFilter: ["data-locked"] });
+  const mo = new MutationObserver(interactive);
+  mo.observe(canvas, { attributes: true, attributeFilter: ["data-locked"] });
   interactive();
 
   /* ── Start: after the view is up, off the first-paint path ── */
@@ -381,10 +398,19 @@ export function setupInset(host: InsetHost): Inset | null {
   const stop = () => {
     gone = true;
     ro.disconnect();
+    mo.disconnect();
     setShown(false);
     el.remove();
     style.remove();
   };
+  function setShape(r: RegionData): void {
+    const layers = layersOf(r, stacked);
+    const frame = host.frame();
+    const union = { type: "MultiPolygon" as const, coordinates: layers.flatMap((l) => polygonsOf(l.geometry)) };
+    const names = (r.members && !stacked ? [r.members[r.members.length - 1]] : r.members?.filter((m) => !m.underOf) ?? [r]).map((m) => m.name).filter(Boolean).join(", ");
+    // A map with no parts (only pins) has nowhere to point at: the disc follows the view, as without a region.
+    shape = union.coordinates.length ? { layers, centre: regionFit(union, frame).centre, names } : null;
+  }
   const init = async (): Promise<void> => {
     try {
       const blob = await host.firstTexture;
@@ -404,14 +430,17 @@ export function setupInset(host: InsetHost): Inset | null {
     if (R) {
       const r = await R.data;
       if (!r) return stop(); // "Region not found": nothing to locate
-      const layers = layersOf(r, stacked);
-      const frame = host.frame();
-      const union = { type: "MultiPolygon" as const, coordinates: layers.flatMap((l) => polygonsOf(l.geometry)) };
-      const names = (r.members && !stacked ? [r.members[r.members.length - 1]] : r.members?.filter((m) => !m.underOf) ?? [r]).map((m) => m.name).filter(Boolean).join(", ");
-      // A map with no parts (only pins) has nowhere to point at: the disc follows the view, as without a region.
-      if (union.coordinates.length) shape = { layers, centre: regionFit(union, frame).centre, names };
+      setShape(r);
       regionPending = false;
       interactive();
+      // Another map of the group (the timeline scrubber) or a live update from the admin page: outline that instead.
+      R.subscribe?.((next) => {
+        if (gone) return;
+        setShape(next);
+        interactive();
+        base = null;
+        draw(true);
+      });
     }
     layout();
     draw(true);

@@ -204,6 +204,8 @@ export function listKeys(root: HTMLElement, o: ListKeys): void {
     if (ev.pointerType !== "touch") return;
     const row = (ev.target as HTMLElement).closest<HTMLElement>(".rrow[data-region]:not(.broken), .r-tile[data-region]:not(.broken)");
     if (!row || (ev.target as HTMLElement).closest("input, label, .rrow-acts")) return;
+    // A second finger replaces the first press (only one timer is ever pending, so cancel() stops it).
+    clearTimeout(timer);
     start = { x: ev.clientX, y: ev.clientY };
     timer = window.setTimeout(() => {
       start = null;

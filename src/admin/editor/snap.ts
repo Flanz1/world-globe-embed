@@ -7,7 +7,7 @@
  * model.ts; a point is compared with the copy of a ring nearest to it, so snapping works across the
  * antimeridian and in every copy of the wrapped map.
  */
-import { douglasPeuckerIndices, posKey, simplifyRing, type Position } from "../../shared/geo.ts";
+import { capBorder, capPole, holeShift, douglasPeuckerIndices, posKey, simplifyRing, type Position } from "../../shared/geo.ts";
 import type { Parts, VRef } from "./model.ts";
 
 /** A ring that can be snapped to: one of the region's own rings, or a neighbouring region's. */
@@ -18,6 +18,8 @@ export interface SnapRing {
   src: { kind: "part"; p: number; r: number } | { kind: "neighbour"; n: number; r: number } | { kind: "line"; l: number } | { kind: "coast"; c: number };
   /** Bounds of pts: [west, south, east, north]. */
   box: [number, number, number, number];
+  /** An open line (no closing edge from the last vertex back to the first): province border lines, and coast lines that aren't closed. */
+  open: boolean;
 }
 
 /** A snapped position: on ring `ring` (index into the rings list) at `at` = i + t along edge i → i+1. */
@@ -35,7 +37,7 @@ export interface Scale {
 
 const nearest = (lon: number, near: number) => lon + 360 * Math.round((near - lon) / 360);
 
-export function snapRing(pts: Position[], src: SnapRing["src"]): SnapRing {
+export function snapRing(pts: Position[], src: SnapRing["src"], open = src.kind === "line"): SnapRing {
   let w = Infinity;
   let s = Infinity;
   let e = -Infinity;
@@ -46,7 +48,25 @@ export function snapRing(pts: Position[], src: SnapRing["src"]): SnapRing {
     if (y < s) s = y;
     if (y > n) n = y;
   }
-  return { pts, src, box: [w, s, e, n] };
+  // A loop right round the globe (a polar coast, see coast.ts) closes on its first point one turn on: that's in the box too.
+  if (!open && pts.length > 1) {
+    const x0 = pts[0][0];
+    const x1 = pts[pts.length - 1][0];
+    const end = nearest(x0, x1);
+    if (end !== x0) [w, e] = [Math.min(w, end), Math.max(e, end)];
+  }
+  return { pts, src, box: [w, s, e, n], open };
+}
+
+/**
+ * A neighbour's ring as a snap target. A polar cap (see capPole in geo.ts) is only its border: a loop whose closing
+ * edge goes on to its start one turn east or west, like a coast right round the globe, so following it crosses the
+ * seam the short way and never runs down to the pole.
+ */
+export function borderLoop(open: Position[]): Position[] {
+  const runs = capBorder(open);
+  if (!runs || runs.length !== 1 || runs[0].length < 4) return open;
+  return runs[0].slice(0, -1);
 }
 
 /** The region's own rings as snap rings. */
@@ -87,8 +107,7 @@ function gridOf(ring: SnapRing): RingGrid | null {
     grids.set(ring, null);
     return null;
   }
-  const open = ring.src.kind === "line";
-  const edges = open ? n - 1 : n;
+  const edges = ring.open ? n - 1 : n;
   const cells = Math.max(1, Math.ceil(edges / 2));
   const bw = Math.max(e - w, 1e-9);
   const bh = Math.max(nn - s, 1e-9);
@@ -216,14 +235,16 @@ export function findSnap(
   near.forEach(({ ri }, ni) => {
     const pts = rings[ri].pts;
     const n = pts.length;
-    const last = rings[ri].src.kind === "line" ? n - 1 : n;
+    const last = rings[ri].open ? n - 1 : n;
     const list = cand[ni];
     const each = (i: number) => {
       const j = (i + 1) % n;
       if (skipVertex?.(ri, i) || skipVertex?.(ri, j)) return;
       const a = pts[i];
-      const b = pts[j];
-      // The copy of this line nearest the point (the ring is unwrapped, so a and b are continuous).
+      // The ring is unwrapped, so a and b are continuous; but a coast right round the globe closes on its first point
+      // one turn on, so b is taken in the copy nearest a.
+      const b: Position = j ? pts[j] : [nearest(pts[j][0], a[0]), pts[j][1]];
+      // The copy of this line nearest the point.
       const sh = nearest((a[0] + b[0]) / 2, pos[0]) - (a[0] + b[0]) / 2;
       const ax = (a[0] + sh - pos[0]) * sc.k;
       const ay = (a[1] - pos[1]) * sc.k * sc.ky;
@@ -294,8 +315,15 @@ export function traceBetween(ring: readonly Position[], from: Snap, to: Snap, ky
   if (open) return tracePath(ring, from, to, to.at >= from.at ? 1 : -1, true);
   const f = tracePath(ring, from, to, 1);
   const b = tracePath(ring, from, to, -1);
-  const lf = pathLength([from.pos, ...f.map((q) => q.pos), to.pos], ky);
-  const lb = pathLength([from.pos, ...b.map((q) => q.pos), to.pos], ky);
+  // Both ways end at the copy of `to` next to where they got to: `to` may have been snapped in another copy of the
+  // map (zoomed out), and the hop between copies would otherwise count for one way and not the other.
+  const len = (tr: TracePoint[]) => {
+    const pts = [from.pos, ...tr.map((q) => q.pos)];
+    const end = pts[pts.length - 1];
+    return pathLength([...pts, [nearest(to.pos[0], end[0]), to.pos[1]]], ky);
+  };
+  const lf = len(f);
+  const lb = len(b);
   const fwd = lf <= lb;
   return fwd !== flip ? f : b;
 }
@@ -338,13 +366,17 @@ export function followBorders(
     }
     // A run along ring s.ring: which way round did the pen go?
     const ring = rings[s.ring].pts;
-    const open = rings[s.ring].src.kind === "line";
+    const open = rings[s.ring].open;
     let sum = 0;
     for (let q = i + 1; q < j; q++) sum += open ? snaps[q]!.at - snaps[q - 1]!.at : ringStep(snaps[q - 1]!.at, snaps[q]!.at, ring.length);
-    const last = snaps[j - 1]!;
+    let last = snaps[j - 1]!;
+    const dir = open ? (last.at >= s.at ? 1 : -1) : sum >= 0 ? 1 : -1;
+    // The pen went right round the ring (back to or past where it started): follow it once round, back to the start,
+    // instead of the short way from start to end (nothing, when the run ends where it began).
+    if (!open && Math.abs(sum) - (((dir * (last.at - s.at)) % ring.length) + ring.length) % ring.length > ring.length / 2) last = { ...s, at: s.at - dir * 1e-6 };
     out.push({ pos: s.pos, keep: true });
     let prev = s.pos[0];
-    for (const t of tracePath(ring, s, last, open ? (last.at >= s.at ? 1 : -1) : sum >= 0 ? 1 : -1, open)) {
+    for (const t of tracePath(ring, s, last, dir, open)) {
       const pos: Position = [nearest(t.pos[0], prev), t.pos[1]];
       out.push({ pos, keep: true });
       prev = pos[0];
@@ -485,8 +517,7 @@ const lonNear = (lon: number, near: number) => lon + 360 * Math.round((near - lo
 
 function inPart(rings: readonly Position[][], pt: Position): boolean {
   if (!rings[0]?.length) return false;
-  const p: Position = [lonNear(pt[0], rings[0][0][0]), pt[1]];
-  const inside = (ring: readonly Position[]) => {
+  const inside = (ring: readonly Position[], p: Position) => {
     let c = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
       const [xi, yi] = ring[i];
@@ -495,7 +526,18 @@ function inPart(rings: readonly Position[][], pt: Position): boolean {
     }
     return c;
   };
-  return inside(rings[0]) && !rings.slice(1).some((h) => inside(h.map(([x, y]) => [lonNear(x, rings[0][0][0]), y] as Position)));
+  const holes = rings.slice(1).flatMap((h) => {
+    if (!h.length) return [];
+    const k = holeShift(rings[0], h[0][0]);
+    return [k ? h.map(([x, y]) => [x + k, y] as Position) : h];
+  });
+  // The point in the copy of the part that holds it; a polar cap wiggling past its seam may hold the next copy too.
+  const k0 = pt[0] + holeShift(rings[0], pt[0]);
+  const xs = capPole(rings[0] as Position[]) ? [k0, k0 - 360, k0 + 360] : [k0];
+  return xs.some((x) => {
+    const p: Position = [x, pt[1]];
+    return inside(rings[0], p) && !holes.some((h) => inside(h, p));
+  });
 }
 
 /** The part each line lies in (most of its points and segment midpoints inside it; contested zones don't own lines), or -1. */
@@ -533,6 +575,8 @@ export interface LinePin {
 /** The line points that sit on an outline (within `eps` degrees), each with the edge it's on. */
 export function linePins(parts: Parts, lines: readonly Position[][], eps = 1e-6, owners: readonly number[] = []): LinePin[] {
   const out: LinePin[] = [];
+  // Each ring's bounds, so a point far from a ring skips its edges (a ring under 180° wide is in one copy near the point).
+  const boxes = parts.map((rings) => rings.map((ring) => snapRing(ring, { kind: "part", p: 0, r: 0 }).box));
   lines.forEach((line, l) =>
     line.forEach((pt, k) => {
       let best: LinePin | null = null;
@@ -547,6 +591,12 @@ export function linePins(parts: Parts, lines: readonly Position[][], eps = 1e-6,
         const rings = parts[p];
         rings.forEach((ring, r) => {
           const n = ring.length;
+          const [w, s, east, north] = boxes[p][r];
+          if (pt[1] < s - eps || pt[1] > north + eps) return;
+          if (east - w < 180) {
+            const sh = lonNear((w + east) / 2, pt[0]) - (w + east) / 2;
+            if (pt[0] < w + sh - eps || pt[0] > east + sh + eps) return;
+          }
           for (let e = 0; e < n; e++) {
             const a = ring[e];
             const b = ring[(e + 1) % n];

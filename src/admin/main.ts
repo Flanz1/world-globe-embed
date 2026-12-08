@@ -10,7 +10,7 @@ import { GitHub, GitHubError, NotListed, type WorkflowRun } from "./github.ts";
 import { hasPendingSaves, initOptimistic } from "./optimistic.ts";
 import { initBaseMaps, renderMaps, renderSlots } from "./base-maps.ts";
 import { $, h, svg } from "./dom.ts";
-import { initRegions, loadRegions, openRegionById, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
+import { dropSelection, initRegions, loadRegions, openRegionById, regionDisplayName, regionFeatures, renderRegions, watchEditing } from "./regions.ts";
 import { initPins, loadPins } from "./pins.ts";
 import { initRoutes, loadRoutes } from "./routes.ts";
 import { initHealth, renderHealth } from "./health.ts";
@@ -94,7 +94,8 @@ function renderChecks(runs: WorkflowRun[]): void {
   lastRuns = runs;
   const deploys = !gh || gh.branch === gh.defaultBranch;
   const busy = runs.some((r) => r.status !== "completed");
-  const failed = runs.find((r) => r.conclusion === "failure");
+  // Only each workflow's latest run counts: a failure that a later run of the same workflow fixed is over.
+  const failed = latestPerWorkflow(runs).find((r) => r.conclusion === "failure");
   setChecks([
     // On a test branch the header badge already says so; no second warning here.
     ...(deploys ? [{ id: "branch", label: "Commits go to the live branch", state: "ok" as const, detail: gh?.branch }] : []),
@@ -224,7 +225,7 @@ function pollRuns(): void {
     const runs = await refreshRuns();
     const busy = runs.some((r) => r.status !== "completed");
     if (!busy && runs.length && Date.now() > until - 14 * 60_000) {
-      const failed = runs.find((r) => r.conclusion === "failure");
+      const failed = latestPerWorkflow(runs).find((r) => r.conclusion === "failure");
       if (failed) setStatus(`A workflow failed: open "${failed.name}" below to see why.`, "error");
       else setStatus("Live. Embeds update within about 10 minutes (GitHub Pages caching).", "ok");
       await loadAll().catch(() => {});
@@ -285,6 +286,7 @@ function showTab(name: Tab): void {
     b.tabIndex = t === name ? 0 : -1;
   }
   if (name === "regions") renderRegions();
+  else dropSelection();
   watchEditing(name === "regions");
   if (name === "health") renderHealth();
   if (name === "users") void loadUsers();
@@ -362,8 +364,18 @@ function takeFragment(): { session?: string; error?: string } {
   } catch {
     /* no storage */
   }
-  if (m[1] === "signin-error") return { error: decodeURIComponent(m[2]) };
-  if (!mine || m[3] !== mine) return { error: "That sign-in didn't start on this page, so it was ignored. Sign in again." };
+  const ours = !!mine && m[3] === mine;
+  if (m[1] === "signin-error") {
+    // The admin API always sends the tab's value back with the error too. Without it the link came from elsewhere:
+    // ignore it, so it can't sign anyone out or put its own words on the sign-in screen.
+    if (!ours) return {};
+    try {
+      return { error: decodeURIComponent(m[2]) };
+    } catch {
+      return { error: "Sign-in didn't work. Try again." };
+    }
+  }
+  if (!ours) return { error: "That sign-in didn't start on this page, so it was ignored. Sign in again." };
   return { session: m[2] };
 }
 
@@ -424,6 +436,15 @@ async function signIn(token: string): Promise<void> {
       return;
     }
     if (e instanceof GitHubError && e.status === 401) store.clear();
+    // Undo what got started before the failure, so the sign-in screen isn't backed by a live session.
+    clearTimeout(renewTimer);
+    clearTimeout(pollTimer);
+    watchEditing(false);
+    connectAccount(null);
+    account.show(false);
+    $("#theme-ctl").hidden = true;
+    gh = null;
+    setMe(null);
     showSignIn((e as Error).message);
   }
 }

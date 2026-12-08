@@ -15,6 +15,7 @@ import { flatUnder, groupRegionIds, regionGroups } from "../../src/shared/groups
 import { cleanLegends, pinsJson, type PinFeature } from "../../src/shared/pins.ts";
 import { linesOf, routeSummary, routesJson, type RouteFeature } from "../../src/shared/routes.ts";
 import { isYear } from "../../src/shared/timeline.ts";
+import { groupEnds } from "../../src/shared/eras.ts";
 import type { Content } from "./content.ts";
 
 export interface GeneratedPage {
@@ -28,10 +29,71 @@ export interface ViewerModules {
   globePreloads?: string[];
   flat?: string;
   flatPreloads?: string[];
+  /** The optional parts each viewer imports only when a page uses them: each one's chunk first, then what it imports. */
+  features?: Partial<Record<ViewerFeature, string[]>>;
+}
+
+/** The viewers' optional parts and their source modules (dynamic imports in globe.ts / flat.ts / route-load.ts). */
+export const FEATURE_MODULES = {
+  region: "src/viewer/region-kit.ts",
+  pins: "src/viewer/pins.ts",
+  routes: "src/viewer/routes.ts",
+  inset: "src/viewer/inset.ts",
+} as const;
+export type ViewerFeature = keyof typeof FEATURE_MODULES;
+
+/** One chunk in Vite's build manifest (dist/.vite/manifest.json). */
+export interface ManifestChunk {
+  file: string;
+  src?: string;
+  isEntry?: boolean;
+  isDynamicEntry?: boolean;
+  imports?: string[];
+  dynamicImports?: string[];
+}
+
+/** An entry's (or dynamic entry's) file plus every chunk it statically imports, from the Vite manifest. */
+export function chunksOf(manifest: Record<string, ManifestChunk>, key: string): { file: string; imports: string[] } {
+  const entry = manifest[key];
+  if (!entry) throw new Error(`${key} missing from the Vite manifest`);
+  const imports: string[] = [];
+  const seen = new Set<string>();
+  const walk = (k: string) => {
+    if (seen.has(k)) return;
+    seen.add(k);
+    for (const imp of manifest[k]?.imports ?? []) {
+      if (seen.has(imp)) continue;
+      const chunk = manifest[imp];
+      if (!chunk) continue;
+      if (!imports.includes(chunk.file)) imports.push(chunk.file);
+      walk(imp);
+    }
+  };
+  walk(key);
+  return { file: entry.file, imports };
+}
+
+/**
+ * The viewers' module URLs from the Vite manifest: each viewer with the chunks it loads up front, and each optional part
+ * (when the build has it) with its own chunks, for the boot script to preload on pages that use it.
+ */
+export function viewerModules(manifest: Record<string, ManifestChunk>): ViewerModules {
+  const globe = chunksOf(manifest, "src/viewer/globe.ts");
+  const flat = chunksOf(manifest, "src/viewer/flat.ts");
+  const features: Partial<Record<ViewerFeature, string[]>> = {};
+  for (const [f, key] of Object.entries(FEATURE_MODULES) as [ViewerFeature, string][]) {
+    if (!manifest[key]) continue;
+    const c = chunksOf(manifest, key);
+    features[f] = [c.file, ...c.imports];
+  }
+  return { globe: globe.file, globePreloads: globe.imports, flat: flat.file, flatPreloads: flat.imports, features };
 }
 
 const modules = (m: string | ViewerModules, preloads: string[] = []): ViewerModules =>
   typeof m === "string" ? { globe: m, globePreloads: preloads } : m;
+
+const featuresRel = (m: ViewerModules, rel: (p: string) => string) =>
+  m.features ? Object.fromEntries(Object.entries(m.features).map(([f, files]) => [f, files.map(rel)])) : undefined;
 
 /** The layer groups of a region for the inline index: only regions that exist on its slot (and aren't itself), and the maps whose pins show with it. */
 function underIndex(
@@ -85,13 +147,17 @@ function framePoints(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> |
   return pts;
 }
 
-/** A region's years and era group for the inline index (the boot script picks the era to load from them). */
-function datesIndex(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | undefined): Pick<RegionIndexEntry, "f" | "t" | "e"> {
+/**
+ * A region's dates and its group for the inline index (the boot script picks the map of the date from them). `ends` is
+ * eras.ts groupEnds: a map of a group ends when the group's next map starts.
+ */
+function datesIndex(r: RegionFeature, all: ReadonlyMap<string, RegionFeature> | undefined, ends: ReadonlyMap<string, number>): Pick<RegionIndexEntry, "f" | "t" | "e"> {
   const p = r.properties;
   const base = p.eraOf ? all?.get(p.eraOf) : undefined;
+  const to = ends.get(r.id) ?? p.to;
   return {
     ...(isYear(p.from) ? { f: p.from } : {}),
-    ...(isYear(p.to) ? { t: p.to } : {}),
+    ...(isYear(to) ? { t: to } : {}),
     // Only a base that exists on the same slot (and isn't an era itself) makes a group.
     ...(base && base.properties.slot === p.slot && !base.properties.eraOf ? { e: p.eraOf } : {}),
   };
@@ -114,8 +180,9 @@ export function regionIndex(content: Content, slug: string): Record<string, Regi
   for (const pin of content.pins?.values() ?? []) if (pin.properties.region && pin.properties.slot === slug) add(pin.properties.region, [pin.geometry.coordinates]);
   for (const route of slotRoutes(content, slug)) if (route.properties.region) add(route.properties.region, linesOf(route.geometry).flat());
   const whole = { lon: slot.lon ?? DEFAULT_VIEW.lon, lat: slot.lat ?? DEFAULT_VIEW.lat, zoom: slot.zoom ?? DEFAULT_VIEW.zoom };
+  const ends = groupEnds(content.regions ?? new Map());
   for (const [id, r] of content.regions ?? [])
-    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole), ...underIndex(r, content.regions, counts), ...datesIndex(r, content.regions) };
+    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole), ...underIndex(r, content.regions, counts), ...datesIndex(r, content.regions, ends) };
   return out;
 }
 
@@ -149,6 +216,7 @@ export function generateSlotPages(
         modulePreloads: (mods.globePreloads ?? []).map(rel),
         flatUrl: mods.flat ? rel(mods.flat) : undefined,
         flatPreloads: (mods.flatPreloads ?? []).map(rel),
+        featurePreloads: featuresRel(mods, rel),
         toRoot,
         regions: regionIndex(content, slug),
       }),
@@ -188,8 +256,10 @@ export function regionJson(f: RegionFeature): string {
 }
 
 export function generateRegionFiles(content: Content): { path: string; json: string }[] {
-  const regions = [...(content.regions ?? new Map<string, RegionFeature>()).values()];
-  return regions.map((r) => ({ path: `regions/${r.id}.json`, json: regionJson(r) }));
+  const all = content.regions ?? new Map<string, RegionFeature>();
+  // A map of a group (eras.ts) ends when the group's next map starts: the embed's file says so, the content file needn't.
+  const ends = groupEnds(all);
+  return [...all.values()].map((r) => ({ path: `regions/${r.id}.json`, json: regionJson(ends.has(r.id) ? { ...r, properties: { ...r.properties, to: ends.get(r.id) } } : r) }));
 }
 
 /** pins/<slot>.json for every slot that has pins: the places an embed draws with ?pins=… (minified, re-checked on the way out). */
@@ -232,6 +302,7 @@ export function generatePreviewPage(
       modulePreloads: (mods.globePreloads ?? []).map(rel),
       flatUrl: mods.flat ? rel(mods.flat) : undefined,
       flatPreloads: (mods.flatPreloads ?? []).map(rel),
+      featurePreloads: featuresRel(mods, rel),
       toRoot,
       maps: previewMaps(content.maps.values(), toRoot),
       noindex: true,

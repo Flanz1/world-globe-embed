@@ -22,7 +22,7 @@ export const ACCOUNTS = [
 ];
 
 export class MockGitHub {
-  constructor({ repo = "Flanz1/world-globe-embed", root, branches = ["main", "test/region-overlays"], defaultBranch = "main", maxBlobRequest = 40 * 1024 * 1024 }) {
+  constructor({ repo = "Flanz1/world-globe-embed", root, branches = ["main", "test/region-overlays"], defaultBranch = "main", maxBlobRequest = 40 * 1024 * 1024, contentsLimit = 1024 * 1024 }) {
     /** OAuth: code → account, and user token → account (the admin API's sign-in). */
     this.oauthCodes = new Map();
     this.userTokens = new Map();
@@ -30,6 +30,8 @@ export class MockGitHub {
     this.subtrees = new Map();
     /** Like GitHub, refuse blob uploads whose request body is bigger than this ("input too large"). */
     this.maxBlobRequest = maxBlobRequest;
+    /** Like GitHub, GET /contents/ leaves out the content of files bigger than this (encoding "none", size set). */
+    this.contentsLimit = contentsLimit;
     this.repo = repo;
     this.defaultBranch = defaultBranch;
     this.blobs = new Map();
@@ -214,7 +216,12 @@ export class MockGitHub {
       const files = this.filesAt(branch);
       if (!files) return json(404, { message: "No commit found for the ref" });
       const sha = files.get(fp);
-      if (sha) return json(200, { type: "file", path: fp, sha, encoding: "base64", content: this.blobs.get(sha).toString("base64") });
+      if (sha) {
+        const b = this.blobs.get(sha);
+        // GitHub answers files over 1 MB with their size but no content: the reader has to fetch the blob.
+        if (b.length > this.contentsLimit) return json(200, { type: "file", path: fp, sha, size: b.length, encoding: "none", content: "" });
+        return json(200, { type: "file", path: fp, sha, size: b.length, encoding: "base64", content: b.toString("base64") });
+      }
       const prefix = fp.replace(/\/$/, "") + "/";
       const names = new Map();
       for (const k of files.keys()) {
@@ -224,7 +231,11 @@ export class MockGitHub {
         names.set(name, rest.includes("/") ? "dir" : "file");
       }
       if (!names.size) return json(404, { message: "Not Found" });
-      return json(200, [...names].map(([name, type]) => ({ name, path: prefix + name, type, sha: type === "file" ? files.get(prefix + name) : undefined })));
+      const entry = (name, type) => {
+        const sha = type === "file" ? files.get(prefix + name) : undefined;
+        return { name, path: prefix + name, type, sha, size: sha ? this.blobs.get(sha).length : 0 };
+      };
+      return json(200, [...names].map(([name, type]) => entry(name, type)));
     }
     if (method === "GET" && p === `${base}/commits`) {
       const fp = url.searchParams.get("path");

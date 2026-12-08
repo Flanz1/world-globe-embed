@@ -5,7 +5,7 @@
  * Everything from the data is set with textContent. A press that moves more than a few pixels stays a drag, and
  * clicks are ignored while the ruler is on.
  */
-import { pointInPolygon, polygonsOf, type Position, type Ring } from "../shared/geo.ts";
+import { capBorder, pointInPolygon, polygonsOf, type Position, type Ring } from "../shared/geo.ts";
 import { nameFromId, parseFacts, type FactsFile } from "../shared/facts.ts";
 import { sphereAreaKm2, validRadius } from "../shared/measure.ts";
 import { pinIcon } from "../shared/pin-icons.ts";
@@ -89,9 +89,18 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
   host.stage.append(hl, card);
   // The part the card is about, outlined on the map; redrawn whenever the view moves.
   let shown: Ring[] | null = null;
+  /** The region and part the card is about, so it closes once that is no longer drawn (switched off, another year or era). */
+  let about: { id: string; part: number } | null = null;
   let painted = false;
   const redraw = (): void => {
     if (!painted && !shown) return;
+    if (about) {
+      const reg = host.region();
+      const m = reg && (reg.members ?? [reg]).find((x) => x.id === about!.id && !x.underOf);
+      const ring = m ? polygonsOf(m.geometry)[about.part] : undefined;
+      if (!ring) return close();
+      shown = ring;
+    }
     const w = Math.max(1, host.stage.clientWidth);
     const h = Math.max(1, host.stage.clientHeight);
     const d = Math.min(window.devicePixelRatio || 1, 2);
@@ -108,7 +117,8 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     for (const [width, color] of [[6, "rgba(255,255,255,.55)"], [2.5, "#ffd36a"]] as const) {
       g.lineWidth = width;
       g.strokeStyle = color;
-      for (const ring of shown) {
+      // A polar cap's seam and pole edge aren't border: highlight the rest.
+      for (const ring of shown.flatMap((r) => capBorder(r) ?? [r])) {
         g.beginPath();
         let pen = false;
         let prev: number | undefined;
@@ -146,6 +156,7 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     token++;
     card.hidden = true;
     shown = null;
+    about = null;
     redraw();
   };
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""): HTMLElementTagNameMap[K] => {
@@ -202,6 +213,7 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     card.setAttribute("aria-label", `${title} facts`);
     card.hidden = false;
     shown = polygonsOf(r.geometry)[hit.part] ?? null;
+    about = shown ? { id: r.id, part: hit.part } : null;
     redraw();
     // Touch moves focus to × (after the click the browser sends next, which would otherwise take it back to the page).
     if (viaTouch) {
@@ -222,13 +234,17 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
   const down = new Map<number, { x: number; y: number; t: number }>();
   let multi = false;
   host.canvas.addEventListener("pointerdown", (e) => {
+    // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
+    if (e.button !== 0) return;
     if (down.size) multi = true;
     down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   });
-  host.canvas.addEventListener("pointercancel", (e) => {
-    down.delete(e.pointerId);
-    if (!down.size) multi = false;
-  });
+  // Capture lost without a pointerup (focus loss, a system gesture): drop the press so the next click isn't swallowed.
+  for (const type of ["pointercancel", "lostpointercapture"] as const)
+    host.canvas.addEventListener(type, (e) => {
+      down.delete(e.pointerId);
+      if (!down.size) multi = false;
+    });
   host.canvas.addEventListener("pointerup", (e) => {
     const s = down.get(e.pointerId);
     down.delete(e.pointerId);

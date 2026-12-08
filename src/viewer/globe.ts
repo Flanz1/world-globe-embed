@@ -38,20 +38,19 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, parseHex } from "../shared/params.ts";
+import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, parseHex, parseInset } from "../shared/params.ts";
 import { globeToImage, imageToGlobe, polygonsOf, type Position } from "../shared/geo.ts";
-import { regionFit, regionLabelPoints, type LabelPoint, type RegionData } from "../shared/region.ts";
-import { paintLayerStack, type PaintLayer } from "../shared/raster.ts";
-import { hasContestedLayers, regionPaintLayers } from "../shared/region-paint.ts";
+import type { LabelPoint, RegionData } from "../shared/region.ts";
+import type { PaintLayer } from "../shared/raster.ts";
 import { deviceLimit, deviceMemory, nextTier } from "../shared/tiers.ts";
-import { closeImage, decode, isMobileDevice, layerSwitches, setupFullscreen, type Decoded } from "./common.ts";
+import { RELOCK_MS, closeImage, decode, isMobileDevice, markHires, setupFullscreen, type Decoded } from "./common.ts";
 import { createGlobeTiles } from "./globe-tiles.ts";
 import type { PreviewMessage, StartContext } from "./contract.ts";
-import { setupRegionCard } from "./region-card.ts";
-import { setupRuler } from "./ruler.ts";
-import { RELOCK_MS, labelOnScreen, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, mainLegendRows, type Lock } from "./region-ui.ts";
-import { setupPins, watchPreviewPins, type PinLayer } from "./pins.ts";
-import { setupInset, type Inset } from "./inset.ts";
+import { uploadChecked } from "./gpu-sync.ts";
+import type { PinLayer } from "./pins.ts";
+import type { Inset } from "./inset.ts";
+import type { Lock } from "./region-kit.ts";
+import { lazyRuler } from "./ruler-lazy.ts";
 import { loadRoutes, type RouteLayer } from "./route-load.ts";
 import { initTimeline } from "./timeline.ts";
 
@@ -120,12 +119,35 @@ function buildGrid(segs: number): Group {
   return group;
 }
 
+/**
+ * Starts the region overlay's paint worker (see overlay-worker.ts) without wiring it up yet, so its script loads
+ * while the first texture and the region are still on their way. A load error before it is adopted is remembered.
+ */
+function spawnOverlayWorker(): { wk: Worker; failed: boolean } | null {
+  if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") return null;
+  try {
+    const early = { wk: new Worker(new URL("./overlay-worker.ts", import.meta.url), { type: "module" }), failed: false };
+    early.wk.onerror = () => void (early.failed = true);
+    return early;
+  } catch {
+    return null;
+  }
+}
+
 export async function start(ctx: StartContext): Promise<void> {
   const { cfg, canvas, gl } = ctx;
   const R = ctx.region;
   const root = document.documentElement;
   const stage = document.getElementById("stage")!;
-  initTimeline(stage, ctx.cfg, R);
+  // Decodes while the scene is built below; nothing is put on the page until it has worked (see the await further down).
+  const firstDecoded = ctx.firstTexture.then((b) => decode(b, true));
+  // The optional parts this embed shows load alongside the first texture (the boot script has preloaded them):
+  // region UI and the overlay worker with a region, pin code when it shows pins (or in the admin preview), the inset when it's wanted.
+  const kitP = R ? import("./region-kit.ts") : null;
+  const pinsP = ctx.firstPins || cfg.slug === "preview" ? import("./pins.ts") : null;
+  const insetP = cfg.slug !== "preview" && (parseInset(location.search) ?? !!R) ? import("./inset.ts") : null;
+  for (const p of [pinsP, insetP]) p?.catch(() => {});
+  let earlyWorker = R ? spawnOverlayWorker() : null;
   const device = detectDevice();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -229,6 +251,21 @@ export async function start(ctx: StartContext): Promise<void> {
   world.add(globe, caps, atmosphere, grid);
   scene.add(world);
 
+  /*
+   * Everything above is GPU-side only. The overlays, observers and listeners below are mounted once the first texture
+   * has decoded: if it fails, boot.ts swaps in a static image, and nothing of the viewer may be left running on top of it.
+   */
+  let firstImg: Decoded;
+  let kit: Awaited<typeof kitP>;
+  try {
+    [firstImg, kit] = await Promise.all([firstDecoded, kitP]);
+  } catch (e) {
+    renderer.dispose();
+    earlyWorker?.wk.terminate();
+    throw e;
+  }
+  initTimeline(stage, ctx.cfg, R);
+
   /* ── Region overlay: the region rasterised into the same equirectangular UV space as the map,
    * on a band with the same padding and the same shift offset, so the two line up exactly. ── */
   let reg: RegionData | null = null;
@@ -280,7 +317,7 @@ export async function start(ctx: StartContext): Promise<void> {
     mesh.renderOrder = 1.5;
     mesh.visible = false;
     const dimCaps = new Group();
-    overlay = { mesh, canvas: null, tex, mat, dimCaps, w, worker: startOverlayWorker() };
+    overlay = { mesh, canvas: null, tex, mat, dimCaps, w, worker: adoptOverlayWorker() };
     buildOverlayGeometry();
     world.add(mesh, dimCaps);
     return overlay;
@@ -309,7 +346,8 @@ export async function start(ctx: StartContext): Promise<void> {
   const FLAT_LINE_PX = 1.2;
   let drawnLineW = 0;
   function overlayLineWidth(W: number): number {
-    const fCss = stage.clientHeight / 2 / Math.tan((camera.fov * DEG) / 2);
+    // At least one pixel tall: a hidden (0-height) embed would make the width Infinity.
+    const fCss = Math.max(1, stage.clientHeight) / 2 / Math.tan((camera.fov * DEG) / 2);
     const screenPxPerRad = fCss / Math.max(0.05, view.distance - 1);
     // Never below one texel: a thinner stroke fades out instead of getting thinner once the texture is magnified.
     return Math.max(1, (FLAT_LINE_PX * (W / (2 * Math.PI))) / screenPxPerRad);
@@ -318,10 +356,17 @@ export async function start(ctx: StartContext): Promise<void> {
    * The overlay is painted by a worker (see overlay-worker.ts), so a repaint (new zoom detail, a layer switch,
    * a live edit) never freezes the page. Without OffscreenCanvas or workers it is painted right here instead.
    */
-  function startOverlayWorker(): Worker | null {
-    if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") return null;
+  function adoptOverlayWorker(): Worker | null {
+    const early = earlyWorker ?? spawnOverlayWorker();
+    earlyWorker = null;
+    if (!early) return null;
+    // It failed to load before it was needed: paint on this thread.
+    if (early.failed) {
+      early.wk.terminate();
+      return null;
+    }
     try {
-      const wk = new Worker(new URL("./overlay-worker.ts", import.meta.url), { type: "module" });
+      const wk = early.wk;
       wk.onmessage = (e: MessageEvent<{ id: number; bitmap: ImageBitmap }>) => {
         if (!overlay || e.data.id !== paintSeq) return e.data.bitmap.close();
         paintBusy = false;
@@ -378,7 +423,7 @@ export async function start(ctx: StartContext): Promise<void> {
       const g = c.getContext("2d")!;
       g.clearRect(0, 0, W, H);
       // Map-image frame → texture pixels, exactly like the map texture's own UVs.
-      paintLayerStack(g, spec, (lon) => ((lon + 180) / 360) * W, (lat) => ((90 - lat) / 180) * H, [-360, 0, 360], { lineWidth: drawnLineW, dim: dimOn() }, { w: W, h: H });
+      kit!.paintLayerStack(g, spec, (lon) => ((lon + 180) / 360) * W, (lat) => ((90 - lat) / 180) * H, [-360, 0, 360], { lineWidth: drawnLineW, dim: dimOn() }, { w: W, h: H });
       o.tex.needsUpdate = true;
       o.mesh.visible = true;
       uploadQueued = true;
@@ -396,19 +441,19 @@ export async function start(ctx: StartContext): Promise<void> {
     o.worker.postMessage({ id: ++paintSeq, w: W, h: H, layers, lineWidth: drawnLineW, dim: dimOn() });
   }
   function drawRegion(): void {
-    if (!reg) return;
+    if (!reg || !kit || !visible) return;
     ensureOverlay();
     // Clashes are worked out once per region (or live update), not per redraw.
     const vis = visible.of(reg);
     if (specFor !== vis) {
-      spec = regionPaintLayers(vis);
+      spec = kit.regionPaintLayers(vis);
       specFor = vis;
     }
     requestPaint();
-    const pts = (R?.label ?? vis.label) ? regionLabelPoints(vis, R?.label === true) : [];
+    const pts = (R?.label ?? vis.label) ? kit.regionLabelPoints(vis, R?.label === true) : [];
     labelAt = pts;
     labels?.set(pts.map((p) => p.text));
-    regionKey?.set(R?.key ? mainLegendRows(vis, visible) : [], vis.legendTitle, !!R?.key && hasContestedLayers(spec!));
+    regionKey?.set(R?.key ? kit.mainLegendRows(vis, visible) : [], vis.legendTitle, !!R?.key && kit.hasContestedLayers(spec!));
   }
   /*
    * Live repaints (the admin editor streams every edit, undo and redo here) wait until the GPU has finished the
@@ -452,16 +497,21 @@ export async function start(ctx: StartContext): Promise<void> {
     drawRegion();
     invalidate();
   }
-  const visible = makeVisibility();
+  /** Which stacked regions are shown (region embeds); the pins and routes of a region that is switched off hide with it. */
+  const visible = kit?.makeVisibility() ?? null;
+  const regionOff = (id: string) => !!visible?.hidden.has(id);
   let spec: PaintLayer[] | null = null;
   let specFor: RegionData | null = null;
-  const labels = R ? makeLabels(stage) : null;
-  const regionKey = R ? makeLegend(stage) : null;
+  const labels = kit ? kit.makeLabels(stage) : null;
+  const regionKey = kit ? kit.makeLegend(stage) : null;
   regionKey?.onLayout(invalidate);
   // The legend opening, collapsing or resizing changes what labels must stay clear of: lay them out again.
   const keyBox = stage.querySelector(".rstack");
   if (keyBox) new ResizeObserver(() => invalidate()).observe(keyBox);
   const tmpV = new Vector3();
+  /** The stage's CSS size, read once per frame (and on resize) rather than for every point projected. */
+  let stageW = stage.clientWidth;
+  let stageH = stage.clientHeight;
   /**
    * Projects a globe position (same lat/lon → xyz convention as buildGrid): leaves its CSS pixel position in `v` (x, y)
    * and says whether it is on the camera's side of the horizon (cos θ > 1/d for a unit sphere, plus `margin`).
@@ -472,67 +522,66 @@ export async function start(ctx: StartContext): Promise<void> {
     v.applyQuaternion(world.quaternion);
     const facing = v.z / OVERLAY_R > 1 / view.distance + margin;
     v.project(camera);
-    v.x = ((v.x + 1) / 2) * stage.clientWidth;
-    v.y = ((1 - v.y) / 2) * stage.clientHeight;
+    v.x = ((v.x + 1) / 2) * stageW;
+    v.y = ((1 - v.y) / 2) * stageH;
     return facing;
   }
+  const toScreen = (at: Position): { x: number; y: number; facing: boolean } => {
+    const [lon, lat] = imageToGlobe(at, mapFrame());
+    const facing = screenOf(lon, lat, tmpV, 0.04);
+    return { x: tmpV.x, y: tmpV.y, facing };
+  };
   function placeLabel(): void {
-    if (!labels) return;
-    const toScreen = (at: Position): { x: number; y: number; facing: boolean } => {
-      const [lon, lat] = imageToGlobe(at, mapFrame());
-      const facing = screenOf(lon, lat, tmpV, 0.04);
-      return { x: tmpV.x, y: tmpV.y, facing };
-    };
+    if (!labels || !kit) return;
     labelAt.forEach((pt, i) => {
-      const { x, y, facing } = toScreen(pt.at);
-      const { fit } = labelOnScreen(pt, (p) => toScreen(p));
+      // One projection of the label point gives both where it goes and whether it faces the camera.
+      const { x, y, facing, fit } = kit.labelOnScreen(pt, toScreen);
       labels.place(i, x, y, facing, fit);
     });
   }
 
-  /* ── Ruler: picks and projects globe positions with the same lat/lon → xyz convention as buildGrid ── */
+  /* ── Globe positions for the ruler, routes and the region card: the same lat/lon → xyz convention as buildGrid ── */
   const rulerV = new Vector3();
   const rulerQ = world.quaternion.clone();
-  const ruler = setupRuler(cfg, {
-    canvas,
-    stage,
-    pick(x, y) {
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      const t = Math.tan((camera.fov * DEG) / 2);
-      // Ray from the camera (0, 0, distance) through the pixel, against the unit sphere.
-      const dx = ((2 * x) / w - 1) * t * camera.aspect;
-      const dy = (1 - (2 * y) / h) * t;
-      const len = Math.hypot(dx, dy, 1);
-      const d = view.distance;
-      const b = (-d) / len; // origin · direction (direction = (dx, dy, -1) / len)
-      const disc = b * b - (d * d - 1);
-      if (disc < 0) return null;
-      const k = -b - Math.sqrt(disc);
-      rulerV.set((k * dx) / len, (k * dy) / len, d - k / len);
-      rulerV.applyQuaternion(rulerQ.copy(world.quaternion).invert());
-      return [Math.atan2(-rulerV.z, rulerV.x) / DEG, Math.asin(clamp(rulerV.y, -1, 1)) / DEG];
-    },
-    project([lon, lat]) {
-      const ok = screenOf(lon, lat, rulerV, 0.01);
-      return { x: rulerV.x, y: rulerV.y, ok };
-    },
-  });
+  const pickGlobe = (x: number, y: number): Position | null => {
+    const w = stageW;
+    const h = stageH;
+    const t = Math.tan((camera.fov * DEG) / 2);
+    // Ray from the camera (0, 0, distance) through the pixel, against the unit sphere.
+    const dx = ((2 * x) / w - 1) * t * camera.aspect;
+    const dy = (1 - (2 * y) / h) * t;
+    const len = Math.hypot(dx, dy, 1);
+    const d = view.distance;
+    const b = (-d) / len; // origin · direction (direction = (dx, dy, -1) / len)
+    const disc = b * b - (d * d - 1);
+    if (disc < 0) return null;
+    const k = -b - Math.sqrt(disc);
+    rulerV.set((k * dx) / len, (k * dy) / len, d - k / len);
+    rulerV.applyQuaternion(rulerQ.copy(world.quaternion).invert());
+    return [Math.atan2(-rulerV.z, rulerV.x) / DEG, Math.asin(clamp(rulerV.y, -1, 1)) / DEG];
+  };
+  const projectGlobe = ([lon, lat]: Position) => {
+    const ok = screenOf(lon, lat, rulerV, 0.01);
+    return { x: rulerV.x, y: rulerV.y, ok };
+  };
+  const ruler = lazyRuler(cfg, { canvas, stage, pick: pickGlobe, project: projectGlobe });
+  // Slots with a world radius: fetch the ruler now, in the background, so a press opens it at once.
+  ruler.warm();
 
   /** Routes (?routes=…): lines over the map, under the pins; loaded only when asked. */
   let routeLayer: RouteLayer | null = null;
-  loadRoutes(cfg, { canvas, stage, project: ruler.project, regionOff: (id) => visible.hidden.has(id) }, (l) => ((routeLayer = l), invalidate()));
+  loadRoutes(cfg, { canvas, stage, project: projectGlobe, regionOff }, (l) => ((routeLayer = l), invalidate()));
 
   // Region embeds: clicking a part opens a card with its facts (not in the admin preview, whose region isn't built yet).
   const card =
-    R && cfg.slug !== "preview"
-      ? setupRegionCard(cfg, {
-      project: (p) => ruler.project(imageToGlobe(p, mapFrame())),
+    kit && visible && cfg.slug !== "preview"
+      ? kit.setupRegionCard(cfg, {
+      project: (p) => projectGlobe(imageToGlobe(p, mapFrame())),
       canvas,
       stage,
       region: () => (reg ? visible.of(reg) : null),
       pick(x, y) {
-        const g = ruler.pick(x, y);
+        const g = pickGlobe(x, y);
         return g && globeToImage(g, mapFrame());
       },
     })
@@ -563,16 +612,20 @@ export async function start(ctx: StartContext): Promise<void> {
     invalidate();
     return true;
   };
-  void setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, (id) => visible.hidden.has(id)).then((l) => {
-    if (!l) return;
-    pinLayer = l;
-    invalidate();
-  });
-  // The admin preview gets its pins from the admin page.
-  watchPreviewPins(stage, canvas, (l) => {
-    pinLayer = l;
-    invalidate();
-  }, zoomToPins, (id) => visible.hidden.has(id));
+  void pinsP
+    ?.then(async (m) => {
+      // The admin preview gets its pins from the admin page (only there: a published embed has no one to ask).
+      if (cfg.slug === "preview")
+        return m.watchPreviewPins(stage, canvas, (l) => {
+          pinLayer = l;
+          invalidate();
+        }, zoomToPins, regionOff);
+      const l = await m.setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, regionOff, ctx.firstPins);
+      if (!l) return;
+      pinLayer = l;
+      invalidate();
+    })
+    .catch(() => {});
 
   /* ── View state ── */
   const view = { yaw: 0, pitch: 0, distance: BASE_DISTANCE };
@@ -625,12 +678,19 @@ export async function start(ctx: StartContext): Promise<void> {
   let dirty = true;
   let lastT = 0;
   let onScreen = true;
-  const active = () => onScreen && document.visibilityState === "visible";
+  /** The GPU dropped the WebGL context (a reset, or the tab backgrounded on a phone): nothing renders until it's back. */
+  let contextLost = gl.isContextLost(); // (it can go while the first texture loads, before the listeners below)
+  if (contextLost) root.dataset.context = "lost";
+  /** Set when the context comes back: the canvas shows again on the frame after the next real render. */
+  let revealAfterRender = false;
+  const active = () => onScreen && document.visibilityState === "visible" && !contextLost;
   const euler = new Euler(0, 0, 0, "XYZ");
 
   function resize(): void {
-    const w = Math.max(1, stage.clientWidth);
-    const h = Math.max(1, stage.clientHeight);
+    stageW = stage.clientWidth;
+    stageH = stage.clientHeight;
+    const w = Math.max(1, stageW);
+    const h = Math.max(1, stageH);
     renderer.setPixelRatio(dpr());
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -678,7 +738,15 @@ export async function start(ctx: StartContext): Promise<void> {
       world.quaternion.setFromEuler(euler);
       camera.position.set(0, 0, view.distance);
       renderer.render(scene, camera);
+      if (revealAfterRender) {
+        revealAfterRender = false;
+        requestAnimationFrame(() => {
+          if (!contextLost) root.classList.add("ready");
+        });
+      }
       fenceUpload();
+      stageW = stage.clientWidth;
+      stageH = stage.clientHeight;
       placeLabel();
       ruler.redraw();
       routeLayer?.redraw();
@@ -715,6 +783,27 @@ export async function start(ctx: StartContext): Promise<void> {
   reducedMotion.addEventListener("change", () => {
     if (reducedMotion.matches) spinning = false;
   });
+  // A lost context leaves the canvas blank: stop the loop and show the poster again until it is restored.
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault(); // ask the browser to restore it (three.js does this too)
+    contextLost = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    lastT = 0;
+    uploadFence = null; // belonged to the lost context
+    root.classList.remove("ready");
+    root.dataset.context = "lost";
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    // three.js rebuilt its GL state; meshes and textures upload again from the images they keep on the next render.
+    contextLost = false;
+    uploadFence = null;
+    delete root.dataset.context;
+    resize();
+    // Shown once a frame has actually rendered (an embed scrolled off-screen renders only when it's back).
+    revealAfterRender = true;
+    invalidate();
+  });
 
   /* ── Input: direct manipulation only, no inertia ── */
   const pointers = new Map<number, { x: number; y: number }>();
@@ -729,6 +818,8 @@ export async function start(ctx: StartContext): Promise<void> {
     return Math.hypot(a.x - b.x, a.y - b.y);
   };
   canvas.addEventListener("pointerdown", (e) => {
+    // Primary button only: a right-click's context menu eats its pointerup, which would leave the drag stuck.
+    if (e.button !== 0) return;
     // Locked: leave the gesture to the page (no capture, no preventDefault).
     if (lock?.locked) return;
     canvas.setPointerCapture(e.pointerId);
@@ -762,6 +853,8 @@ export async function start(ctx: StartContext): Promise<void> {
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  // Capture lost without a pointerup (e.g. a system gesture or the window losing focus): end that pointer's drag too.
+  canvas.addEventListener("lostpointercapture", up);
   canvas.addEventListener(
     "wheel",
     (e) => {
@@ -816,8 +909,8 @@ export async function start(ctx: StartContext): Promise<void> {
   });
 
   /* ── Region: overlay, label, framing and the view lock ── */
-  if (R) {
-    lock = setupLock(canvas, R.lock, (locked) => {
+  if (R && kit && visible) {
+    lock = kit.setupLock(canvas, R.lock, (locked) => {
       if (!locked) return invalidate();
       pointers.clear();
       spinning = false;
@@ -828,15 +921,17 @@ export async function start(ctx: StartContext): Promise<void> {
       if (!reg) return;
       const ownGeo = reg.members ? reg.members[reg.members.length - 1].geometry : reg.geometry;
       const part = focus >= 0 ? polygonsOf(ownGeo)[focus] : undefined;
-      const f = regionFit(part ? { type: "Polygon", coordinates: part } : reg.geometry, mapFrame());
+      const f = kit.regionFit(part ? { type: "Polygon", coordinates: part } : reg.geometry, mapFrame());
       if (!R.explicit.lon) cfg.lon = f.lon;
       if (!R.explicit.lat) cfg.lat = f.lat;
       if (!R.explicit.zoom) cfg.zoom = f.zoom;
     };
-    const layerBar = layerSwitches(R, regionKey, visible, () => (drawRegion(), invalidate()));
+    const layerBar = kit.layerSwitches(R, regionKey, visible, () => (drawRegion(), invalidate()));
     void R.data.then((r) => {
       if (!r) {
-        regionNote("Map not found");
+        kit.regionNote("Map not found");
+        earlyWorker?.wk.terminate();
+        earlyWorker = null;
         lock?.remove();
         return invalidate();
       }
@@ -865,7 +960,7 @@ export async function start(ctx: StartContext): Promise<void> {
   }
 
   /* ── Textures: 1024 first, then upgrade with a crossfade ── */
-  const first = makeTexture(await decode(await ctx.firstTexture, true));
+  const first = makeTexture(firstImg);
   globeMat.map = first;
   globeMat.needsUpdate = true;
   resize();
@@ -875,10 +970,15 @@ export async function start(ctx: StartContext): Promise<void> {
   frame(performance.now());
   // Show the canvas on the frame after the first real render, so the poster crossfade has pixels to reveal.
   requestAnimationFrame(() => {
-    root.classList.add("ready");
+    if (!contextLost) root.classList.add("ready"); // otherwise webglcontextrestored shows it
     if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
     performance.mark("wge-interactive");
-    inset = setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame: mapFrame, view: () => ({ kind: "globe", yaw: view.yaw, pitch: view.pitch, distance: view.distance, w: stage.clientWidth, h: stage.clientHeight }) });
+    void insetP
+      ?.then((m) => {
+        inset = m.setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame: mapFrame, view: () => ({ kind: "globe", yaw: view.yaw, pitch: view.pitch, distance: view.distance, w: stageW, h: stageH }) });
+        invalidate();
+      })
+      .catch(() => {});
   });
 
   /* Then a sharper texture to match what's on screen: 2048, or 4096 when zoomed in or on a large, dense
@@ -890,7 +990,7 @@ export async function start(ctx: StartContext): Promise<void> {
     if (upgrading || fade) return;
     const pick = nextTier(cfg.textures, texW, textureWant(), texLimit);
     if (!pick) {
-      root.dataset.state = "hires";
+      markHires(root);
       // Past 8192: the tiles under the view (16384, then 32768), desktop only like the 8192.
       if (texW >= 8192 && cfg.tiles?.length && texLimit >= 8192) {
         tiles ??= createGlobeTiles({
@@ -913,11 +1013,9 @@ export async function start(ctx: StartContext): Promise<void> {
     upgrading = true;
     try {
       const next = makeTexture(await decode(await fetchBlob(pick.url), true));
-      // Clear stale errors so the check below is about this upload.
-      for (let i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i++) continue;
-      renderer.initTexture(next);
-      // An 8192 texture can be too big for the GPU's free memory even when its size limit allows it.
-      if (gl.getError() === gl.OUT_OF_MEMORY) {
+      // An 8192 texture can be too big for the GPU's free memory even when its size limit allows it. The check waits
+      // for the upload on a fence instead of a getError() straight after it, which froze the page until the GPU was done.
+      if (!(await uploadChecked(gl, () => renderer.initTexture(next)))) {
         releaseTexture(next);
         throw new Error("out of GPU memory");
       }
@@ -947,7 +1045,7 @@ export async function start(ctx: StartContext): Promise<void> {
           fade = null;
           texW = pick.w;
           upgrading = false;
-          root.dataset.state = "hires";
+          markHires(root);
           root.dataset.tex = String(pick.w);
           void upgradeTexture(); // the next stage (8192 after 4096), or zoomed in further meanwhile?
         },
@@ -959,7 +1057,8 @@ export async function start(ctx: StartContext): Promise<void> {
       upgrading = false;
       if (failedTiers.has(pick.w)) {
         texLimit = Math.min(texLimit, pick.w - 1); // failed twice: cap below this size; keep the current texture
-        root.dataset.state = "hires";
+        markHires(root);
+        void upgradeTexture(); // a smaller tier between the current texture and the cap, if the view wants one
       } else {
         failedTiers.add(pick.w); // a transient failure (network, memory under load) gets one retry
         setTimeout(() => void upgradeTexture(), 1500);

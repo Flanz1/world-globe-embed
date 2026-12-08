@@ -35,6 +35,7 @@ import {
 import { drawArrows, lineSample, strokeCasing, strokeRuns } from "../../shared/route-draw.ts";
 import { SITE, copyText, h, switchRow } from "../dom.ts";
 import { applyDates, datesFields } from "../dates.ts";
+import type { Calendar } from "../../shared/timeline.ts";
 import { confirmBox, modal } from "../region-dialogs.ts";
 import { can, canDelete, canEdit } from "../session.ts";
 import { deleteRouteById, saveRouteFrom } from "../routes.ts";
@@ -42,6 +43,8 @@ import { deleteRouteById, saveRouteFrom } from "../routes.ts";
 export interface RouteToolOptions {
   canvas: HTMLCanvasElement;
   slot: string;
+  /** The slot's timeline, when it has one: its calendar writes the dates typed in the form. */
+  calendar?: Calendar | null;
   /** The slot's map id (saved in each route). */
   mapId: string;
   /** The slot's pole padding and prime meridian shift: routes are great circles on the globe, so they bend on the flat map. */
@@ -150,6 +153,8 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
   (o.canvas as HTMLCanvasElement & { wgeRoutes?: unknown }).wgeRoutes = {
     points: () => vertexHandles.map((v) => [v.x, v.y]),
     mids: () => midHandles.map((m) => [m.x, m.y]),
+    /** How many saved routes the editor knows of (0 until the admin has loaded them). */
+    count: () => o.routes().length,
   };
 
   const state = () => JSON.stringify([draft?.properties, lines]);
@@ -175,6 +180,9 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     lines = [];
     drawing = null;
     hoverAt = null;
+    // A drag that was going on points into the lines just dropped (Esc mid-drag).
+    gesture = null;
+    pts.clear();
     popover.hidden = true;
     popover.replaceChildren();
     o.changed();
@@ -300,6 +308,8 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
       return { x: o.sx(lon), y: o.sy(p[1]) };
     };
     lines.forEach((l, li) => {
+      // Each section starts in the copy nearest the centre, as its line is drawn (runsOf), not where the last one ended.
+      ref = cx;
       const pts = l.map((p) => at(p));
       if (li === drawing && hoverAt && l.length) {
         const last = l[l.length - 1];
@@ -500,7 +510,9 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
         pt.y = p.y;
       }
       if (gesture.kind === "vertex") {
-        lines[gesture.li][gesture.i] = pointAt(p.x, p.y);
+        const l = lines[gesture.li];
+        if (!l || gesture.i >= l.length) return void (gesture = null);
+        l[gesture.i] = pointAt(p.x, p.y);
         o.changed();
         return;
       }
@@ -582,6 +594,8 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
   function key(e: KeyboardEvent): boolean {
     if (!on || drawing === null || document.querySelector("dialog[open] dialog[open]")) return false;
     if (e.key === "Enter") {
+      // Enter on a focused button (the popover's Cancel, a toolbar button) presses that button instead.
+      if (e.target instanceof Element && e.target.closest("button, a[href], summary, [role='button']")) return false;
       finish();
       return true;
     }
@@ -693,7 +707,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the route's note)", autocomplete: "off", ariaLabel: "Link", name: "route-link" });
     const err = h("p", { className: "error small", role: "alert" });
     // The years the route exists (src/admin/dates.ts); only applied while they make sense.
-    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the route" });
+    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the route", calendar: o.calendar });
     const save = h("button", { type: "submit", textContent: "Save route", dataset: { action: "save-route" } });
     const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete route", dataset: { action: "delete-route" } });
     const sync = () => {
@@ -805,29 +819,64 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     f.geometry = routeGeometry(ls.map((l) => l.map(([x, y]) => [round(x), round(y)] as Position)));
     f.properties.slot = o.slot;
     f.properties.map = o.mapId || f.properties.map;
+    // The commit takes seconds: by the time it lands the person may have closed this route, opened another, left the
+    // tool or kept editing. Only the route that was saved, if it is still open, takes the saved state.
+    const subject = draft;
+    const at = state();
     busy = true;
-    const why = await saveRouteFrom(f, isNew, (s) => {
-      // Stays open as saved, so it can be changed again or embedded.
-      selected = s.id;
-      draft = structuredClone(s);
-      lines = structuredClone(linesOf(s.geometry));
-      snapshot = state();
-      lastKind = isRouteKind(s.properties.kind) ? s.properties.kind : lastKind;
-      render();
-      o.changed();
-    });
-    busy = false;
-    if (why) return void (err.textContent = why);
+    let why: string | null;
+    try {
+      why = await saveRouteFrom(f, isNew, (s) => {
+        lastKind = isRouteKind(s.properties.kind) ? s.properties.kind : lastKind;
+        if (draft !== subject || !draft) return;
+        selected = s.id;
+        if (state() === at) {
+          // Stays open as saved, so it can be changed again or embedded.
+          draft = structuredClone(s);
+          lines = structuredClone(linesOf(s.geometry));
+          snapshot = state();
+        } else {
+          // Changed while it was saving: keep those changes, now as changes to the saved route.
+          draft.id = s.id;
+          draft.properties.createdBy = s.properties.createdBy;
+          draft.properties.created = s.properties.created;
+          draft.properties.updatedBy = s.properties.updatedBy;
+          draft.properties.updated = s.properties.updated;
+          snapshot = JSON.stringify([s.properties, linesOf(s.geometry)]);
+        }
+        render();
+        o.changed();
+      });
+    } finally {
+      busy = false;
+    }
+    if (why) {
+      if (draft === subject) err.textContent = why;
+      return;
+    }
     o.onSaved?.();
   }
 
   async function remove(err: HTMLElement): Promise<void> {
-    if (!draft || selected === "new") return;
+    if (!draft || selected === "new" || busy) return;
+    const subject = draft;
     const f = savedOf(selected) ?? draft;
     if (!(await confirmBox("Delete route", `Delete “${f.properties.name}”? Embeds stop showing it once the site has rebuilt. It can be restored from Recently deleted for a few days.`, "Delete route", "Cancel", true))) return;
-    const why = await deleteRouteById(f.id);
-    if (why) return void (err.textContent = why);
-    close();
+    // Closed, switched or already saving while the question was open.
+    if (draft !== subject || busy) return;
+    busy = true;
+    let why: string | null;
+    try {
+      why = await deleteRouteById(f.id);
+    } finally {
+      busy = false;
+    }
+    if (why) {
+      if (draft === subject) err.textContent = why;
+      return;
+    }
+    // Close it only if it is still the route open (not one opened while the delete was saving).
+    if (draft === subject) close();
     o.onSaved?.();
   }
 

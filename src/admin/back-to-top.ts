@@ -12,6 +12,9 @@ export function initBackToTop(): void {
   window.addEventListener("scroll", update, { passive: true });
   window.addEventListener("resize", update);
   document.addEventListener("click", () => setTimeout(update, 0));
+  // Back, Forward or a changed #tab switch the tab without a click or a scroll.
+  window.addEventListener("hashchange", () => setTimeout(update, 0));
+  window.addEventListener("popstate", () => setTimeout(update, 0));
   btn.addEventListener("click", () => {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });

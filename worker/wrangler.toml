@@ -31,8 +31,16 @@ type = "ratelimit"
 namespace_id = "1001"
 simple = { limit = 900, period = 60 }
 
-# "X is editing this region": every admin tab holds a WebSocket to this one Durable Object (src/presence.ts).
-# It keeps nothing in storage, so it never touches the KV limits; SQLite-backed because that's what the free plan offers.
+# The sign-in endpoints (/auth/*) get their own, stricter limit across instances (a binding has one limit for every key).
+[[unsafe.bindings]]
+name = "AUTH_RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }
+
+# "X is editing this region": every admin tab holds a WebSocket to the instance named "editing" (src/presence.ts), which keeps
+# nothing in storage. The instance named "comments" keeps the reviewer comments (src/comments.ts) in its storage, so changes
+# never race. Neither touches the KV limits; SQLite-backed because that's what the free plan offers.
 [[durable_objects.bindings]]
 name = "EDITING_ROOM"
 class_name = "EditingRoom"

@@ -86,8 +86,10 @@ try {
   await p.waitForSelector("#account-menu:popover-open");
   await p.evaluate(() => ((window).__before = 1));
   await p.click("#forget-menu");
-  await p.waitForFunction(() => !(window).__before, null, { timeout: 10000 });
-  check("phone: Sign out in the menu signs out (the page reloads)", true);
+  const reloaded = await p.waitForFunction(() => !(window).__before, null, { timeout: 10000 }).then(() => true, () => false);
+  await p.waitForSelector("#signin", { state: "visible", timeout: 10000 }).catch(() => {});
+  const out = { signin: await p.isVisible("#signin"), main: await p.isVisible("#main"), kept: await p.evaluate(() => !!(sessionStorage.getItem("wge-admin-session") || localStorage.getItem("wge-admin-session"))) };
+  check("phone: Sign out in the menu signs out (the page reloads to the sign-in screen, no session kept)", reloaded && out.signin && !out.main && !out.kept, JSON.stringify({ reloaded, ...out }));
   check("no errors on the phone page", phone.errors.length === 0, phone.errors.join(" | "));
   await phone.ctx.close();
 

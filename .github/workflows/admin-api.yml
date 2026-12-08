@@ -8,11 +8,18 @@ on:
     branches: [main]
     paths:
       - "worker/**"
+      # Every src/shared file the Worker bundle imports, directly or not (tests/admin-api-paths.test.ts checks this).
       - "src/shared/access.ts"
       - "src/shared/categories.ts"
+      - "src/shared/geo.ts"
+      - "src/shared/history.ts"
+      - "src/shared/label-place.ts"
+      - "src/shared/measure.ts"
+      - "src/shared/params.ts"
+      - "src/shared/pins.ts"
+      - "src/shared/region.ts"
       - "src/shared/routes.ts"
       - "src/shared/timeline.ts"
-      - "src/shared/history.ts"
       - "schema/*.schema.json"
       - ".github/workflows/admin-api.yml"
   workflow_dispatch:

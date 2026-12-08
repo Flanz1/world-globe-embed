@@ -49,7 +49,8 @@ export function parseColour(v: unknown): string | undefined {
     const h = hex[1];
     return h.length <= 4 ? `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}` : `#${h.slice(0, 6)}`;
   }
-  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/.exec(s);
+  const num = String.raw`(\d+(?:\.\d*)?|\.\d+)`;
+  const rgb = new RegExp(String.raw`^rgba?\(\s*${num}[\s,]+${num}[\s,]+${num}\s*(?:[,/]\s*${num}%?\s*)?\)$`).exec(s);
   if (rgb) return `#${byte(+rgb[1])}${byte(+rgb[2])}${byte(+rgb[3])}`;
   return undefined;
 }

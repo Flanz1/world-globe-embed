@@ -109,6 +109,8 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       if (!existsSync(path.join(paths.publicDir, p)))
         errors.push(`${rel}: the ${w}px texture "public/${p}" is missing; re-upload the map so it gets processed again`);
     }
+    if (meta.coast && !existsSync(path.join(paths.publicDir, meta.coast)))
+      errors.push(`${rel}: the coastline file "public/${meta.coast}" is missing; run "npm run coast" for this map or re-upload it`);
     for (const [w, l] of Object.entries(meta.tiles ?? {})) {
       const missing: string[] = [];
       for (let r = 0; r < l.rows; r++) for (let c = 0; c < l.cols; c++) if (!existsSync(path.join(paths.publicDir, tileUrl(l, c, r)))) missing.push(`${c}-${r}`);

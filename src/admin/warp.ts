@@ -18,7 +18,7 @@ import { account, canEdit, currentUser } from "./session.ts";
 import { regionEntries, serialize, stamp } from "./regions.ts";
 import { pinEntries } from "./pins.ts";
 import { routeEntries } from "./routes.ts";
-import { linesOf, routeColor, routeGeometry, routePath, routeShapeProblem, type RouteFeature } from "../shared/routes.ts";
+import { linesOf, routeColor, routeGeometry, routePath, routeShapeProblem, unwrapLine, type RouteFeature } from "../shared/routes.ts";
 import { GitHubError, type GitHub, type FileChange } from "./github.ts";
 import type { MapMeta, Slot } from "../shared/types.ts";
 import type { RegionFeature } from "../shared/region.ts";
@@ -453,7 +453,8 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
         for (const off of offsets)
           for (const l of lines) {
             ctx.beginPath();
-            l.forEach(([lon, lat], i) => (i ? ctx.lineTo(x(lon + off), y(lat)) : ctx.moveTo(x(lon + off), y(lat))));
+            // Unwrapped, so a leg over ±180° takes the short way instead of streaking across the map.
+            unwrapLine(l).forEach(([lon, lat], i) => (i ? ctx.lineTo(x(lon + off), y(lat)) : ctx.moveTo(x(lon + off), y(lat))));
             ctx.stroke();
           }
         ctx.setLineDash([]);
@@ -568,6 +569,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   }
 
   function remove(i: number): void {
+    if (busy) return;
     spots.splice(i, 1);
     selected = Math.min(selected, spots.length - 1);
     changed();
@@ -634,12 +636,12 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
           { className: `wp-point${i === selected ? " selected" : ""}${done ? "" : " open"}`, dataset: { index: String(i) } },
           styled(h("button", { type: "button", className: "wp-num ghost", textContent: String(i + 1), ariaLabel: `Select point ${i + 1}`, ariaPressed: String(i === selected), onclick: () => select(i) }), { "--wp-c": colourOf(i) }),
           info,
-          h("button", { type: "button", className: "ghost danger tiny", textContent: "Delete", ariaLabel: `Delete point pair ${i + 1}`, onclick: () => remove(i) }),
+          h("button", { type: "button", className: "ghost danger tiny", textContent: "Delete", ariaLabel: `Delete point pair ${i + 1}`, disabled: busy, onclick: () => remove(i) }),
         );
         return row;
       }),
     );
-    clear.disabled = !spots.length;
+    clear.disabled = !spots.length || busy;
     hint.textContent = spots.length
       ? ps.length < MIN_PAIRS
         ? `Place ${MIN_PAIRS - ps.length} more pair${MIN_PAIRS - ps.length > 1 ? "s" : ""}: click a spot on the old base map, then the same spot on the new base map.`
@@ -688,6 +690,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     let drag: { x: number; y: number; moved: number } | null = null;
     b.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
+      if (busy) return;
       b.setPointerCapture(e.pointerId);
       drag = { x: e.clientX, y: e.clientY, moved: 0 };
     });
@@ -703,17 +706,22 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       b.style.top = `${e.clientY - r.top}px`;
       pane.draw();
     });
-    b.addEventListener("pointerup", () => {
+    // A cancelled drag (the browser took the touch over) ends like a drop, where the point already is; it never selects.
+    const end = (cancelled: boolean) => () => {
       const was = drag;
       drag = null;
       if (!was) return;
-      if (was.moved < 3) select(i);
-      else {
+      if (was.moved < 3) {
+        if (!cancelled) select(i);
+      } else {
         selected = i;
         changed();
       }
-    });
+    };
+    b.addEventListener("pointerup", end(false));
+    b.addEventListener("pointercancel", end(true));
     b.addEventListener("keydown", (e) => {
+      if (busy) return;
       const step = e.shiftKey ? 10 : 1;
       const d = e.key === "ArrowLeft" ? [-step, 0] : e.key === "ArrowRight" ? [step, 0] : e.key === "ArrowUp" ? [0, -step] : e.key === "ArrowDown" ? [0, step] : null;
       if (e.key === "Delete" || e.key === "Backspace") {
@@ -754,8 +762,9 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     whatList.replaceChildren(
       ...(items.length
         ? items.map((it) => {
-            const box = h("input", { type: "checkbox", checked: it.on, disabled: !!it.why, name: `move-${it.kind}-${it.id}` });
+            const box = h("input", { type: "checkbox", checked: it.on, disabled: !!it.why || busy, name: `move-${it.kind}-${it.id}` });
             box.addEventListener("change", () => {
+              if (busy) return void (box.checked = it.on);
               it.on = box.checked;
               changed();
             });
@@ -798,6 +807,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   }
 
   fromSel.addEventListener("change", () => {
+    if (busy) return void (fromSel.value = fromMap);
     fromMap = fromSel.value;
     key = DRAFT(slug, fromMap, toMap);
     const d = loadDraft(key);
@@ -814,16 +824,19 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     changed();
   });
   straight.addEventListener("click", () => {
+    if (busy) return;
     const on = straight.getAttribute("aria-pressed") !== "true";
     straight.setAttribute("aria-pressed", String(on));
     smooth.disabled = on;
     changed();
   });
   smooth.addEventListener("input", () => {
+    if (busy) return;
     smoothVal.textContent = smooth.value;
     changed();
   });
   clear.addEventListener("click", () => {
+    if (busy) return;
     spots = [];
     selected = -1;
     changed();
@@ -864,10 +877,10 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   /* ── Apply ── */
 
   /** Rewrites one region or pin file for the new map, from its current text. null = nothing to do (moved already, or gone). */
-  function rewrite(it: Item, text: string, f: WarpFit): { content: string } | { problem: string } | null {
+  function rewrite(it: Item, text: string, f: WarpFit, from: string): { content: string } | { problem: string } | null {
     if (it.kind === "route") {
       const r = JSON.parse(text) as RouteFeature;
-      if (r.properties.map !== fromMap) return null;
+      if (r.properties.map !== from) return null;
       const lines = linesOf(r.geometry).map((l) => l.map((q) => warpPoint(f, q)).map(([lon, lat]) => [round(wrapLonHalfOpen(lon)), round(Math.max(-90, Math.min(90, lat)))] as Position));
       const geometry = routeGeometry(lines);
       const bad = routeShapeProblem(geometry);
@@ -877,13 +890,13 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     }
     if (it.kind === "pin") {
       const p = JSON.parse(text) as PinFeature;
-      if (p.properties.map !== fromMap) return null;
+      if (p.properties.map !== from) return null;
       const [lon, lat] = warpPoint(f, p.geometry.coordinates);
       const next: PinFeature = { ...p, properties: { ...p.properties, map: toMap, updatedBy: account(), updated: stamp() }, geometry: { type: "Point", coordinates: [round(lon), round(lat)] } };
       return { content: stringifyCompact(next) + "\n" };
     }
     const r = JSON.parse(text) as RegionFeature;
-    if (r.properties.map !== fromMap) return null;
+    if (r.properties.map !== from) return null;
     const w = warpShape(f, r.geometry, r.properties.provinceBorders);
     if (w.problems.length) return { problem: w.problems[0] };
     const props = { ...r.properties, map: toMap, updatedBy: account(), updated: stamp() };
@@ -906,9 +919,23 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
 
   apply.addEventListener("click", () => void run(items.filter((i) => i.on)));
 
+  /** Locks what changes the warp (the From base map, the fit options, the points, what moves) while it is saving. */
+  function lock(on: boolean): void {
+    busy = on;
+    fromSel.disabled = on;
+    straight.disabled = on;
+    smooth.disabled = on || options().straight;
+    closeBtn.disabled = on;
+    closeBtn.title = on ? "Wait until the warp is saved" : "";
+    cancel.disabled = on;
+  }
+
   async function run(todo: Item[]): Promise<void> {
     if (!fit || busy || !todo.length) return;
+    // What this warp is about, fixed for the whole save (the controls are locked too, see lock()).
     const f = fit;
+    const from = fromMap;
+    const draftKey = key;
     const bad = dryRun(f);
     const badSet = new Set(bad.map((b) => b.item.path));
     const go = todo.filter((i) => !badSet.has(i.path));
@@ -918,74 +945,72 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     const held = heldText(go);
     const ok = await confirmWarp(
       go.length
-        ? `Moves ${plural(nr, "map")} and ${held} from ${fromMap} onto ${toMap}, in ${plural(saves, "save")}. You can bring back any map's old outline from its History.`
+        ? `Moves ${plural(nr, "map")} and ${held} from ${from} onto ${toMap}, in ${plural(saves, "save")}. You can bring back any map's old outline from its History.`
         : "Nothing can move with these points.",
       bad.map((b) => `${b.item.name}: ${b.problem}`),
       go.length > 0,
     );
-    if (!ok) return;
-    busy = true;
-    alert.hidden = true;
-    closeBtn.disabled = true;
-    closeBtn.title = "Wait until the warp is saved";
-    cancel.disabled = true;
-    renderFoot();
-    const gh = deps.gh();
+    if (!ok || busy || fromMap !== from) return;
     const moved: Item[] = [];
     const skipped: string[] = [];
     let last = "";
     let failed: Error | null = null;
-    const batches: Item[][] = [];
-    for (let i = 0; i < go.length; i += per) batches.push(go.slice(i, i + per));
-    for (let b = 0; b < batches.length; b++) {
-      status.textContent = `Saving ${b + 1} of ${batches.length}…`;
-      const batch = batches[b];
-      let batchSkipped: string[] = [];
-      try {
-        let wrote: Item[] = [];
-        const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "map")} and ${heldText(batch)} from base map "${fromMap}" onto "${toMap}" (${pairs().length} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
-          wrote = [];
-          batchSkipped = [];
-          const changes: FileChange[] = [];
-          for (const it of batch) {
-            let text: string;
-            try {
-              text = (await gh.readFile(it.path)).text;
-            } catch (err) {
-              if (err instanceof GitHubError && err.status === 404) {
-                batchSkipped.push(`${it.name}: it was deleted meanwhile`);
+    lock(true);
+    try {
+      alert.hidden = true;
+      changed(false, false);
+      const nPairs = pairs().length;
+      const gh = deps.gh();
+      const batches: Item[][] = [];
+      for (let i = 0; i < go.length; i += per) batches.push(go.slice(i, i + per));
+      for (let b = 0; b < batches.length; b++) {
+        status.textContent = `Saving ${b + 1} of ${batches.length}…`;
+        const batch = batches[b];
+        let batchSkipped: string[] = [];
+        try {
+          let wrote: Item[] = [];
+          const sha = await gh.commit(`Warp ${plural(batch.filter((i) => i.kind === "region").length, "map")} and ${heldText(batch)} from base map "${from}" onto "${toMap}" (${nPairs} point pairs${batches.length > 1 ? `, part ${b + 1} of ${batches.length}` : ""})`, async () => {
+            wrote = [];
+            batchSkipped = [];
+            const changes: FileChange[] = [];
+            for (const it of batch) {
+              let text: string;
+              try {
+                text = (await gh.readFile(it.path)).text;
+              } catch (err) {
+                if (err instanceof GitHubError && err.status === 404) {
+                  batchSkipped.push(`${it.name}: it was deleted meanwhile`);
+                  continue;
+                }
+                throw err;
+              }
+              const r = rewrite(it, text, f, from);
+              if (!r) continue;
+              if ("problem" in r) {
+                batchSkipped.push(`${it.name}: ${r.problem}`);
                 continue;
               }
-              throw err;
+              changes.push({ path: it.path, content: r.content });
+              wrote.push(it);
             }
-            const r = rewrite(it, text, f);
-            if (!r) continue;
-            if ("problem" in r) {
-              batchSkipped.push(`${it.name}: ${r.problem}`);
-              continue;
-            }
-            changes.push({ path: it.path, content: r.content });
-            wrote.push(it);
-          }
-          if (!changes.length) throw new Nothing();
-          return changes;
-        });
-        last = sha;
-        moved.push(...wrote);
-        skipped.push(...batchSkipped);
-      } catch (e) {
-        if (e instanceof Nothing) {
+            if (!changes.length) throw new Nothing();
+            return changes;
+          });
+          last = sha;
+          moved.push(...wrote);
           skipped.push(...batchSkipped);
-          continue;
+        } catch (e) {
+          if (e instanceof Nothing) {
+            skipped.push(...batchSkipped);
+            continue;
+          }
+          failed = e as Error;
+          break;
         }
-        failed = e as Error;
-        break;
       }
+    } finally {
+      lock(false);
     }
-    busy = false;
-    closeBtn.disabled = false;
-    closeBtn.title = "";
-    cancel.disabled = false;
     const movedSet = new Set(moved.map((i) => i.path));
     // What's left on the old map stays in the list (unticked ones too), so a retry only does the rest.
     items = items.filter((i) => !movedSet.has(i.path));
@@ -1003,8 +1028,9 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
       alert.replaceChildren(h("p", { className: "small", textContent: `Not moved: ${[...bad.map((b) => `${b.item.name}: ${b.problem}`), ...skipped].join("; ")}.` }));
     }
     status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "map")} and ${heldText(moved)} onto ${toMap}.` : failed ? "" : "Nothing needed moving.";
-    const cleared = moved.length > 0 && !failed && go.every((i) => movedSet.has(i.path));
-    if (cleared) saveDraft(key, null);
+    // The points stay saved while anything ticked couldn't move (bad ones too), so they can be fixed and tried again.
+    const cleared = moved.length > 0 && !failed && !bad.length && go.every((i) => movedSet.has(i.path));
+    if (cleared) saveDraft(draftKey, null);
     warped = new Map();
     changed(true, !cleared);
     status.textContent = moved.length ? `Moved ${plural(moved.filter((i) => i.kind === "region").length, "map")} and ${heldText(moved)} onto ${toMap}.` : status.textContent;

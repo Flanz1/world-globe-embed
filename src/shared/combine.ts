@@ -20,6 +20,7 @@ import {
   type LinkedNames,
   UNDER_MAX,
   type RegionFeature,
+  type RegionProperties,
 } from "./region.ts";
 
 /** Most parts a region may have (schema maxItems of partLabels / partLegend / partContested). */
@@ -205,6 +206,26 @@ export interface LinkedResult {
 }
 
 /**
+ * The settings a linked combined region keeps of its own, not taken from the regions it links: its pins' legend
+ * words, layer and border settings, and its place on the timeline (from / to / eraOf). Its layers (under,
+ * underTitle, layerGroups), names and save stamps are handled by the callers.
+ */
+export function linkedOwnProps(p: RegionProperties): Partial<RegionProperties> {
+  return {
+    ...(p.pinLegend ? { pinLegend: p.pinLegend } : {}),
+    ...(p.underClip === false ? { underClip: false } : {}),
+    ...(p.ownToggle ? { ownToggle: true } : {}),
+    ...(typeof p.layerFill === "number" ? { layerFill: p.layerFill } : {}),
+    ...(p.layerLabel ? { layerLabel: p.layerLabel } : {}),
+    ...(p.provinceBorders?.length ? { provinceBorders: p.provinceBorders } : {}),
+    ...(p.nationalBorders ? { nationalBorders: true } : {}),
+    ...(typeof p.from === "number" ? { from: p.from } : {}),
+    ...(typeof p.to === "number" ? { to: p.to } : {}),
+    ...(p.eraOf ? { eraOf: p.eraOf } : {}),
+  };
+}
+
+/**
  * A linked combined region (`properties.linked`) rebuilt from the regions it links, as they are now: their
  * parts, labels and colours combined (combineRegions), under the linked region's own id, slot and map,
  * keeping its link list and who made it. Linked regions aren't followed (no chains).
@@ -228,17 +249,10 @@ export function resolveLinked(f: RegionFeature, lookup: (id: string) => RegionFe
     ...r.feature.properties,
     linked: [...ids],
     ...(names ? { linkedNames: names } : {}),
-    // The linked region's own layers, pins and border settings are its own, not its sources'.
     ...(p.under?.length ? { under: p.under } : {}),
     ...(p.layerGroups?.length ? { layerGroups: p.layerGroups } : {}),
-    ...(p.pinLegend ? { pinLegend: p.pinLegend } : {}),
     ...(p.underTitle ? { underTitle: p.underTitle } : {}),
-    ...(p.underClip === false ? { underClip: false } : {}),
-    ...(p.ownToggle ? { ownToggle: true } : {}),
-    ...(typeof p.layerFill === "number" ? { layerFill: p.layerFill } : {}),
-    ...(p.layerLabel ? { layerLabel: p.layerLabel } : {}),
-    ...(p.provinceBorders?.length ? { provinceBorders: p.provinceBorders } : {}),
-    ...(p.nationalBorders ? { nationalBorders: true } : {}),
+    ...linkedOwnProps(p),
     ...(p.created ? { created: p.created } : {}),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}),
     ...(p.updated ? { updated: p.updated } : {}),
