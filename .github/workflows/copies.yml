@@ -1,0 +1,39 @@
+name: Hand-kept copies
+
+# Compares the code this repository keeps by hand with its twins in the other repository (scripts/hand-kept-copies.json
+# lists them). Findings are warning annotations, never a failure: paired PRs land one after the other. It runs when a
+# copy may have changed here, and weekly for changes on the other side.
+on:
+  pull_request:
+    paths:
+      - "scripts/check-copies.mjs"
+      - "scripts/hand-kept-copies.json"
+      - ".github/workflows/copies.yml"
+      - "worker/src/**"
+      - "src/shared/**"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copies-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Needs no dependencies: Node's fetch reads the other repository's public files.
+      - name: Compare hand-kept copies
+        run: node scripts/check-copies.mjs
+        continue-on-error: true
