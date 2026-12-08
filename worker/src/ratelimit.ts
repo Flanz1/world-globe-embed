@@ -10,7 +10,8 @@
  *
  * Hand-kept copy, shared with fantasy-timeline (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/ratelimit.ts).
  * The two copies are kept in step by hand (there is no drift check): change both in paired PRs.
- * Known difference: the header wording, and GENERAL (900 requests a minute here, 300 there). See docs/architecture/02-embed-contract.md, "Hand-kept copies".
+ * Known difference: the header wording only. GENERAL is 900 requests a minute in both (the timeline's 300 was drift, raised to
+ * 900 in its paired PR). See docs/architecture/02-embed-contract.md, "Hand-kept copies".
  */
 
 export interface RateLimiter {
