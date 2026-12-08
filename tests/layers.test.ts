@@ -32,9 +32,7 @@ const VIEWER_CONTRACT = "src/viewer/contract.ts";
  * Edges that break a rule today, each with the finding that removes it (docs/architecture/review.md). Remove the
  * line when the fix lands; the last test fails while a listed edge no longer exists, so the list can't go stale.
  */
-const KNOWN: Record<string, string> = {
-  "src/admin/editor/editor.ts -> src/admin/regions.ts": "G4: the editor imports regionPath/serialize/stamp from the Maps tab, which opens the editor",
-};
+const KNOWN: Record<string, string> = {};
 
 function layerOf(p: string): Layer {
   if (p.startsWith("src/admin/editor/")) return "editor";

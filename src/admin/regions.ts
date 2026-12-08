@@ -41,7 +41,7 @@ export { newRegion, openRegionById, regionDisplayName } from "./regions-open.ts"
 export { editTogether, openCombine, regionFeatures } from "./regions-actions.ts";
 export { dropSelection } from "./regions-bulk.ts";
 
-/** Other screens (the editor, the warp tool) import these two from here. */
+/** The warp tool imports these two from here (the editor imports them from helpers.ts and shared/json.ts). */
 export { stamp, serialize };
 
 /** Bumped by every loadRegions: an older load that finishes after a newer one has started is dropped. */
