@@ -8,7 +8,7 @@
  * something shown starts or ends, evenly spaced however far apart they are. Dragging, the arrows, the arrow keys and
  * the mouse wheel over it all step through them.
  *
- * The region painters (region-ui.ts makeVisibility, common.ts layerSwitches) and the pins (pins.ts) read `currentYear()`
+ * The region painters (region-layers.ts makeVisibility, common.ts layerSwitches) and the pins (pins.ts) read `currentYear()`
  * and listen with `onYear`; each also `register`s its dated items, which decides whether the scrubber shows (only when
  * something shown has dates, unless ?timeline=1) and which stops it has. Changing the date never refetches a region:
  * each map's file loads once, on demand, and repaints happen only when what is shown actually changes.
