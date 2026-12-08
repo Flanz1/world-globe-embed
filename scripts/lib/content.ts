@@ -2,7 +2,7 @@
 import { tileUrl } from "../../src/shared/tiles.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { Ajv2020 } from "ajv/dist/2020.js";
+import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import type { MapMeta, SlotsFile } from "../../src/shared/types.ts";
 import type { RegionFeature } from "../../src/shared/region.ts";
 import { MAX_PINS_PER_SLOT, type PinFeature } from "../../src/shared/pins.ts";
@@ -67,57 +67,71 @@ const hintFor = (want: string, known: string[]): string => {
   return near.length ? ` Did you mean "${near[0]}"?` : "";
 };
 
-export function loadContent(paths: ContentPaths = contentPaths()): ValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  const maps = new Map<string, MapMeta>();
-  const regions = new Map<string, RegionFeature>();
-  const pins = new Map<string, PinFeature>();
-  const routes = new Map<string, RouteFeature>();
+/** What the loaders report into, in the order they find it: problems that fail the build, and ones that don't. */
+interface Report {
+  errors: string[];
+  warnings: string[];
+}
 
-  const mapFiles = existsSync(paths.mapsDir) ? readdirSync(paths.mapsDir).filter((f) => f.endsWith(".json")) : [];
-  for (const f of mapFiles) {
-    const rel = `content/maps/${f}`;
+const jsonFiles = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")) : []);
+
+/**
+ * The files of a content folder that parse and match their schema, one at a time (`content/<folder>/<file>`, the file
+ * name without .json, the data). A file that doesn't is reported and skipped.
+ */
+function* validFiles<T>(dir: string, files: string[], folder: string, validate: ValidateFunction, r: Report): Generator<{ rel: string; stem: string; data: T }> {
+  for (const f of files) {
+    const rel = `content/${folder}/${f}`;
     let data: unknown;
     try {
-      data = readJson(path.join(paths.mapsDir, f));
+      data = readJson(path.join(dir, f));
     } catch (e) {
-      errors.push(`${rel}: is not valid JSON (${(e as Error).message})`);
+      r.errors.push(`${rel}: is not valid JSON (${(e as Error).message})`);
       continue;
     }
-    if (!validateMap(data)) {
-      errors.push(...describeSchemaErrors(rel, validateMap.errors));
+    if (!validate(data)) {
+      r.errors.push(...describeSchemaErrors(rel, validate.errors));
       continue;
     }
-    const meta = data as MapMeta;
-    const stem = f.slice(0, -5);
-    if (meta.id !== stem) errors.push(`${rel}: "id" is "${meta.id}" but the file is named "${stem}.json"`);
+    yield { rel, stem: f.slice(0, -5), data: data as T };
+  }
+}
+
+/** content/maps/*.json, with the textures, coast file and tiles each one names. */
+function loadMaps(paths: ContentPaths, r: Report): Map<string, MapMeta> {
+  const maps = new Map<string, MapMeta>();
+  for (const { rel, stem, data: meta } of validFiles<MapMeta>(paths.mapsDir, jsonFiles(paths.mapsDir), "maps", validateMap, r)) {
+    if (meta.id !== stem) r.errors.push(`${rel}: "id" is "${meta.id}" but the file is named "${stem}.json"`);
     for (const [w, p] of Object.entries(meta.sizes)) {
       if (!existsSync(path.join(paths.publicDir, p)))
-        errors.push(`${rel}: the ${w}px texture "public/${p}" is missing; re-upload the map so it gets processed again`);
+        r.errors.push(`${rel}: the ${w}px texture "public/${p}" is missing; re-upload the map so it gets processed again`);
     }
     if (meta.coast && !existsSync(path.join(paths.publicDir, meta.coast)))
-      errors.push(`${rel}: the coastline file "public/${meta.coast}" is missing; run "npm run coast" for this map or re-upload it`);
+      r.errors.push(`${rel}: the coastline file "public/${meta.coast}" is missing; run "npm run coast" for this map or re-upload it`);
     for (const [w, l] of Object.entries(meta.tiles ?? {})) {
       const missing: string[] = [];
-      for (let r = 0; r < l.rows; r++) for (let c = 0; c < l.cols; c++) if (!existsSync(path.join(paths.publicDir, tileUrl(l, c, r)))) missing.push(`${c}-${r}`);
-      if (missing.length) errors.push(`${rel}: ${missing.length} of the ${w}px tiles are missing (e.g. ${missing[0]}); re-upload the map so it gets processed again`);
+      for (let row = 0; row < l.rows; row++) for (let c = 0; c < l.cols; c++) if (!existsSync(path.join(paths.publicDir, tileUrl(l, c, row)))) missing.push(`${c}-${row}`);
+      if (missing.length) r.errors.push(`${rel}: ${missing.length} of the ${w}px tiles are missing (e.g. ${missing[0]}); re-upload the map so it gets processed again`);
     }
     maps.set(meta.id, meta);
   }
+  return maps;
+}
 
+/** content/slots.json, and each slot's timeline and map; null when it is missing or doesn't match its schema. */
+function loadSlots(paths: ContentPaths, maps: Map<string, MapMeta>, r: Report): SlotsFile | null {
   let slots: SlotsFile | null = null;
   if (!existsSync(paths.slotsFile)) {
-    errors.push("content/slots.json: file is missing");
+    r.errors.push("content/slots.json: file is missing");
   } else {
     let data: unknown;
     try {
       data = readJson(paths.slotsFile);
     } catch (e) {
-      errors.push(`content/slots.json: is not valid JSON (${(e as Error).message}). Check for a missing comma or quote.`);
+      r.errors.push(`content/slots.json: is not valid JSON (${(e as Error).message}). Check for a missing comma or quote.`);
     }
     if (data !== undefined) {
-      if (!validateSlots(data)) errors.push(...describeSchemaErrors("content/slots.json", validateSlots.errors));
+      if (!validateSlots(data)) r.errors.push(...describeSchemaErrors("content/slots.json", validateSlots.errors));
       else slots = data as SlotsFile;
     }
   }
@@ -125,73 +139,72 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   if (slots) {
     const known = [...maps.keys()].sort();
     for (const [slug, slot] of Object.entries(slots.slots)) {
-      if (slot.timeline) errors.push(...checkTimeline(slot.timeline, `content/slots.json: slot "${slug}"`));
+      if (slot.timeline) r.errors.push(...checkTimeline(slot.timeline, `content/slots.json: slot "${slug}"`));
       if (maps.has(slot.map)) continue;
       const hint = hintFor(slot.map, known);
       const list = known.length ? ` Known maps: ${known.join(", ")}.` : " There are no processed maps yet.";
-      errors.push(`content/slots.json: slot "${slug}" points at map "${slot.map}", which doesn't exist.${hint}${list}`);
+      r.errors.push(`content/slots.json: slot "${slug}" points at map "${slot.map}", which doesn't exist.${hint}${list}`);
     }
-    if (!Object.keys(slots.slots).length) errors.push("content/slots.json: there are no slots");
+    if (!Object.keys(slots.slots).length) r.errors.push("content/slots.json: there are no slots");
   }
+  return slots;
+}
 
-  const regionFiles = existsSync(paths.regionsDir) ? readdirSync(paths.regionsDir).filter((f) => f.endsWith(".json")).sort() : [];
-  for (const f of regionFiles) {
-    const rel = `content/regions/${f}`;
-    let data: unknown;
-    try {
-      data = readJson(path.join(paths.regionsDir, f));
-    } catch (e) {
-      errors.push(`${rel}: is not valid JSON (${(e as Error).message})`);
-      continue;
-    }
-    if (!validateRegion(data)) {
-      errors.push(...describeSchemaErrors(rel, validateRegion.errors));
-      continue;
-    }
-    const region = data as RegionFeature;
-    const stem = f.slice(0, -5);
+/** A file's slot isn't in content/slots.json: the error, with the known slots. */
+const unknownSlot = (rel: string, slotName: string, slots: SlotsFile) => {
+  const known = Object.keys(slots.slots).sort();
+  return `${rel}: slot "${slotName}" doesn't exist in content/slots.json.${hintFor(slotName, known)} Known slots: ${known.join(", ")}.`;
+};
+
+/**
+ * content/regions/*.json (the good ones, by id), then what spans regions: eras, linked combined regions (rebuilt from
+ * the regions they link) and the regions shown under others. `files` is every region file name, good or not.
+ */
+function loadRegions(paths: ContentPaths, slots: SlotsFile | null, maps: Map<string, MapMeta>, r: Report): { regions: Map<string, RegionFeature>; files: string[] } {
+  const regions = new Map<string, RegionFeature>();
+  const files = jsonFiles(paths.regionsDir).sort();
+  for (const { rel, stem, data: region } of validFiles<RegionFeature>(paths.regionsDir, files, "regions", validateRegion, r)) {
     let ok = true;
     if (region.id !== stem) {
-      errors.push(`${rel}: "id" is "${region.id}" but the file is named "${stem}.json". The id is permanent (embeds use it), so rename the file, not the id`);
+      r.errors.push(`${rel}: "id" is "${region.id}" but the file is named "${stem}.json". The id is permanent (embeds use it), so rename the file, not the id`);
       ok = false;
     }
     const bad = fileProblems("region", rel, region);
     if (bad.length) {
-      errors.push(...bad);
+      r.errors.push(...bad);
       ok = false;
     }
     const { slot: slotName, map } = region.properties;
     if (slots) {
       const slot = slots.slots[slotName];
       if (!slot) {
-        const known = Object.keys(slots.slots).sort();
-        errors.push(`${rel}: slot "${slotName}" doesn't exist in content/slots.json.${hintFor(slotName, known)} Known slots: ${known.join(", ")}.`);
+        r.errors.push(unknownSlot(rel, slotName, slots));
         ok = false;
       } else if (slot.map !== map) {
-        warnings.push(
+        r.warnings.push(
           `${rel}: region "${region.id}" was drawn on map "${map}", but slot "${slotName}" now shows map "${slot.map}". Check that it still lines up, then re-save it in the admin page.`,
         );
       }
     }
-    if (!maps.has(map)) warnings.push(`${rel}: the map it was drawn on ("${map}") no longer exists.`);
+    if (!maps.has(map)) r.warnings.push(`${rel}: the map it was drawn on ("${map}") no longer exists.`);
     if (ok) regions.set(region.id, region);
   }
 
   // Eras: eraOf must name the group's base on the same slot (a missing base is only a warning, so deleting one never breaks a deploy).
   {
     const e = checkEras(regions);
-    errors.push(...e.errors);
-    warnings.push(...e.warnings);
+    r.errors.push(...e.errors);
+    r.warnings.push(...e.warnings);
   }
 
   // Linked combined regions are rebuilt from the regions they link, so every page and embed shows them as those regions are now.
   for (const [id, region] of regions) {
     if (!region.properties.linked) continue;
-    const r = resolveLinked(region, (x) => regions.get(x));
+    const l = resolveLinked(region, (x) => regions.get(x));
     const rel = `content/regions/${id}.json`;
-    if (r.missing.length) warnings.push(`${rel}: linked region${r.missing.length > 1 ? "s" : ""} ${r.missing.join(", ")} ${r.missing.length > 1 ? "don't" : "doesn't"} exist (or can't be linked); the rest are combined.`);
-    if (r.errors.length) warnings.push(`${rel}: can't combine its linked regions (${r.errors[0]}); the saved snapshot is shown instead.`);
-    if (r.feature) regions.set(id, r.feature);
+    if (l.missing.length) r.warnings.push(`${rel}: linked region${l.missing.length > 1 ? "s" : ""} ${l.missing.join(", ")} ${l.missing.length > 1 ? "don't" : "doesn't"} exist (or can't be linked); the rest are combined.`);
+    if (l.errors.length) r.warnings.push(`${rel}: can't combine its linked regions (${l.errors[0]}); the saved snapshot is shown instead.`);
+    if (l.feature) regions.set(id, l.feature);
   }
 
   // Regions shown under a linked combined region are shown under every region it links too.
@@ -202,139 +215,113 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
     for (const e of regionGroups(region.properties).flatMap((g) => g.regions)) {
       const other = regions.get(e.id);
       if (e.id === id || !other || other.properties.slot !== region.properties.slot)
-        warnings.push(`content/regions/${id}.json: the region shown under it ("${e.id}") doesn't exist on slot "${region.properties.slot}", so it isn't shown.`);
+        r.warnings.push(`content/regions/${id}.json: the region shown under it ("${e.id}") doesn't exist on slot "${region.properties.slot}", so it isn't shown.`);
     }
   }
+  return { regions, files };
+}
 
-  // Map pins (optional): a bad pin is a build error, like a bad region, so a typo never silently drops a place.
-  const pinFiles = existsSync(paths.pinsDir) ? readdirSync(paths.pinsDir).filter((f) => f.endsWith(".json")).sort() : [];
+/** How pins and routes differ in their folder, their checks and their words; the loading is the same. */
+interface OnMapKind {
+  kind: "pin" | "route";
+  folder: "pins" | "routes";
+  validate: ValidateFunction;
+  /** "placed" (a pin) or "drawn" (a route). */
+  made: string;
+  maxPerSlot: number;
+}
+const PIN_KIND: OnMapKind = { kind: "pin", folder: "pins", validate: validatePin, made: "placed", maxPerSlot: MAX_PINS_PER_SLOT };
+const ROUTE_KIND: OnMapKind = { kind: "route", folder: "routes", validate: validateRoute, made: "drawn", maxPerSlot: MAX_ROUTES_PER_SLOT };
+
+/** Map pins or routes (optional): a bad one is a build error, like a bad region, so a typo never silently drops a place or a road. */
+function loadOnMap<T extends PinFeature | RouteFeature>(dir: string, k: OnMapKind, slots: SlotsFile | null, r: Report): Map<string, T> {
+  const out = new Map<string, T>();
   const perSlot = new Map<string, number>();
-  for (const f of pinFiles) {
-    const rel = `content/pins/${f}`;
-    let data: unknown;
-    try {
-      data = readJson(path.join(paths.pinsDir, f));
-    } catch (e) {
-      errors.push(`${rel}: is not valid JSON (${(e as Error).message})`);
-      continue;
-    }
-    if (!validatePin(data)) {
-      errors.push(...describeSchemaErrors(rel, validatePin.errors));
-      continue;
-    }
-    const pin = data as PinFeature;
-    const stem = f.slice(0, -5);
+  for (const { rel, stem, data: item } of validFiles<T>(dir, jsonFiles(dir).sort(), k.folder, k.validate, r)) {
     let ok = true;
-    if (pin.id !== stem) {
-      errors.push(`${rel}: "id" is "${pin.id}" but the file is named "${stem}.json". The id is permanent, so rename the file, not the id`);
+    if (item.id !== stem) {
+      r.errors.push(`${rel}: "id" is "${item.id}" but the file is named "${stem}.json". The id is permanent, so rename the file, not the id`);
       ok = false;
     }
-    const bad = fileProblems("pin", rel, pin);
+    const bad = fileProblems(k.kind, rel, item);
     if (bad.length) {
-      errors.push(...bad);
+      r.errors.push(...bad);
       ok = false;
     }
-    if (slots && !slots.slots[pin.properties.slot]) {
-      const known = Object.keys(slots.slots).sort();
-      errors.push(`${rel}: slot "${pin.properties.slot}" doesn't exist in content/slots.json.${hintFor(pin.properties.slot, known)} Known slots: ${known.join(", ")}.`);
+    if (slots && !slots.slots[item.properties.slot]) {
+      r.errors.push(unknownSlot(rel, item.properties.slot, slots));
       ok = false;
     }
-    if (slots && ok && slots.slots[pin.properties.slot]?.map !== pin.properties.map)
-      warnings.push(`${rel}: pin "${pin.id}" was placed on map "${pin.properties.map}", but slot "${pin.properties.slot}" now shows map "${slots.slots[pin.properties.slot]?.map}". Check that it still lines up.`);
+    if (slots && ok && slots.slots[item.properties.slot]?.map !== item.properties.map)
+      r.warnings.push(`${rel}: ${k.kind} "${item.id}" was ${k.made} on map "${item.properties.map}", but slot "${item.properties.slot}" now shows map "${slots.slots[item.properties.slot]?.map}". Check that it still lines up.`);
     if (ok) {
-      pins.set(pin.id, pin);
-      perSlot.set(pin.properties.slot, (perSlot.get(pin.properties.slot) ?? 0) + 1);
+      out.set(item.id, item);
+      perSlot.set(item.properties.slot, (perSlot.get(item.properties.slot) ?? 0) + 1);
     }
   }
-  for (const [slot, n] of perSlot) if (n > MAX_PINS_PER_SLOT) errors.push(`content/pins/: slot "${slot}" has ${n} pins; at most ${MAX_PINS_PER_SLOT} are allowed.`);
+  for (const [slot, n] of perSlot) if (n > k.maxPerSlot) r.errors.push(`content/${k.folder}/: slot "${slot}" has ${n} ${k.folder}; at most ${k.maxPerSlot} are allowed.`);
+  return out;
+}
 
-  // Routes (optional): checked like pins; a bad route is a build error.
-  const routesDir = paths.routesDir ?? path.join(paths.content, "routes");
-  const routeFiles = existsSync(routesDir) ? readdirSync(routesDir).filter((f) => f.endsWith(".json")).sort() : [];
-  const routesPerSlot = new Map<string, number>();
-  for (const f of routeFiles) {
-    const rel = `content/routes/${f}`;
-    let data: unknown;
-    try {
-      data = readJson(path.join(routesDir, f));
-    } catch (e) {
-      errors.push(`${rel}: is not valid JSON (${(e as Error).message})`);
-      continue;
-    }
-    if (!validateRoute(data)) {
-      errors.push(...describeSchemaErrors(rel, validateRoute.errors));
-      continue;
-    }
-    const route = data as RouteFeature;
-    const stem = f.slice(0, -5);
-    let ok = true;
-    if (route.id !== stem) {
-      errors.push(`${rel}: "id" is "${route.id}" but the file is named "${stem}.json". The id is permanent, so rename the file, not the id`);
-      ok = false;
-    }
-    const bad = fileProblems("route", rel, route);
-    if (bad.length) {
-      errors.push(...bad);
-      ok = false;
-    }
-    if (slots && !slots.slots[route.properties.slot]) {
-      const known = Object.keys(slots.slots).sort();
-      errors.push(`${rel}: slot "${route.properties.slot}" doesn't exist in content/slots.json.${hintFor(route.properties.slot, known)} Known slots: ${known.join(", ")}.`);
-      ok = false;
-    }
-    if (slots && ok && slots.slots[route.properties.slot]?.map !== route.properties.map)
-      warnings.push(`${rel}: route "${route.id}" was drawn on map "${route.properties.map}", but slot "${route.properties.slot}" now shows map "${slots.slots[route.properties.slot]?.map}". Check that it still lines up.`);
-    if (ok) {
-      routes.set(route.id, route);
-      routesPerSlot.set(route.properties.slot, (routesPerSlot.get(route.properties.slot) ?? 0) + 1);
-    }
+/** A pin or route that belongs to a map (region) names one that is gone or on another slot: only a warning (deleting a region leaves such ids behind). */
+function checkOnMapRegions(items: Iterable<PinFeature | RouteFeature>, k: OnMapKind, regions: Map<string, RegionFeature>, r: Report): void {
+  for (const item of items) {
+    const id = item.properties.region;
+    const region = regions.get(id);
+    if (!region) r.warnings.push(`content/${k.folder}/${item.id}.json: the map "${id}" doesn't exist, so the ${k.kind} isn't in one.`);
+    else if (region.properties.slot !== item.properties.slot) r.warnings.push(`content/${k.folder}/${item.id}.json: the ${k.kind} is on slot "${item.properties.slot}" but its map "${id}" is on slot "${region.properties.slot}".`);
   }
-  for (const [slot, n] of routesPerSlot) if (n > MAX_ROUTES_PER_SLOT) errors.push(`content/routes/: slot "${slot}" has ${n} routes; at most ${MAX_ROUTES_PER_SLOT} are allowed.`);
+}
 
-  // A pin or route that belongs to a map (region) names one that is gone or on another slot: only a warning (deleting a region leaves such ids behind).
-  for (const pin of pins.values()) {
-    const id = pin.properties.region;
-    const r = regions.get(id);
-    if (!r) warnings.push(`content/pins/${pin.id}.json: the map "${id}" doesn't exist, so the pin isn't in one.`);
-    else if (r.properties.slot !== pin.properties.slot) warnings.push(`content/pins/${pin.id}.json: the pin is on slot "${pin.properties.slot}" but its map "${id}" is on slot "${r.properties.slot}".`);
-  }
-  for (const route of routes.values()) {
-    const id = route.properties.region;
-    const r = regions.get(id);
-    if (!r) warnings.push(`content/routes/${route.id}.json: the map "${id}" doesn't exist, so the route isn't in one.`);
-    else if (r.properties.slot !== route.properties.slot) warnings.push(`content/routes/${route.id}.json: the route is on slot "${route.properties.slot}" but its map "${id}" is on slot "${r.properties.slot}".`);
-  }
-
-  // Who may use the admin page (optional: without it only the repository owner can sign in).
+/** Who may use the admin page (optional: without it only the repository owner can sign in). */
+function checkAccessFile(paths: ContentPaths, r: Report): void {
   const accessFile = path.join(paths.content, "access.json");
-  if (existsSync(accessFile)) {
-    try {
-      const data = readJson(accessFile);
-      if (!validateAccess(data)) errors.push(...describeSchemaErrors("content/access.json", validateAccess.errors));
-      else errors.push(...checkAccess(data).map((e) => `content/access.json: ${e}`));
-    } catch (e) {
-      errors.push(`content/access.json: is not valid JSON (${(e as Error).message})`);
-    }
+  if (!existsSync(accessFile)) return;
+  try {
+    const data = readJson(accessFile);
+    if (!validateAccess(data)) r.errors.push(...describeSchemaErrors("content/access.json", validateAccess.errors));
+    else r.errors.push(...checkAccess(data).map((e) => `content/access.json: ${e}`));
+  } catch (e) {
+    r.errors.push(`content/access.json: is not valid JSON (${(e as Error).message})`);
   }
+}
 
-  // Region categories (optional). A region id that no longer exists is only a warning: deleting a region leaves its id behind until the next category change tidies it up.
+/**
+ * Region categories (optional). A region id that no longer exists is only a warning: deleting a region leaves its id
+ * behind until the next category change tidies it up. `regionFiles` is every region file name.
+ */
+function loadCategories(paths: ContentPaths, regionFiles: string[], r: Report): CategoriesFile | undefined {
   const categoriesFile = path.join(paths.content, "categories.json");
+  if (!existsSync(categoriesFile)) return undefined;
   let categories: CategoriesFile | undefined;
-  if (existsSync(categoriesFile)) {
-    try {
-      const data = readJson(categoriesFile);
-      if (!validateCategories(data)) errors.push(...describeSchemaErrors("content/categories.json", validateCategories.errors));
-      else {
-        errors.push(...checkCategories(data).map((e) => `content/categories.json: ${e}`));
-        categories = data as CategoriesFile;
-        for (const k of (data as CategoriesFile).categories)
-          for (const r of k.regions)
-            if (!regionFiles.includes(`${r}.json`)) warnings.push(`content/categories.json: category "${k.name}" lists the region "${r}", which doesn't exist (it was probably deleted).`);
-      }
-    } catch (e) {
-      errors.push(`content/categories.json: is not valid JSON (${(e as Error).message})`);
+  try {
+    const data = readJson(categoriesFile);
+    if (!validateCategories(data)) r.errors.push(...describeSchemaErrors("content/categories.json", validateCategories.errors));
+    else {
+      r.errors.push(...checkCategories(data).map((e) => `content/categories.json: ${e}`));
+      categories = data as CategoriesFile;
+      for (const k of (data as CategoriesFile).categories)
+        for (const id of k.regions)
+          if (!regionFiles.includes(`${id}.json`)) r.warnings.push(`content/categories.json: category "${k.name}" lists the region "${id}", which doesn't exist (it was probably deleted).`);
     }
+  } catch (e) {
+    r.errors.push(`content/categories.json: is not valid JSON (${(e as Error).message})`);
   }
+  return categories;
+}
 
+/** Everything in content/, checked: the content when there is no error, every error and every warning. */
+export function loadContent(paths: ContentPaths = contentPaths()): ValidationResult {
+  const r: Report = { errors: [], warnings: [] };
+  const maps = loadMaps(paths, r);
+  const slots = loadSlots(paths, maps, r);
+  const { regions, files: regionFiles } = loadRegions(paths, slots, maps, r);
+  const pins = loadOnMap<PinFeature>(paths.pinsDir, PIN_KIND, slots, r);
+  const routes = loadOnMap<RouteFeature>(paths.routesDir ?? path.join(paths.content, "routes"), ROUTE_KIND, slots, r);
+  checkOnMapRegions(pins.values(), PIN_KIND, regions, r);
+  checkOnMapRegions(routes.values(), ROUTE_KIND, regions, r);
+  checkAccessFile(paths, r);
+  const categories = loadCategories(paths, regionFiles, r);
+  const { errors, warnings } = r;
   return { content: errors.length || !slots ? null : { slots, maps, regions, pins, categories, routes }, errors, warnings };
 }
