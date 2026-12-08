@@ -142,7 +142,10 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/usage-health.ts` | Health tab section "Broken embeds": embeds in published notes that point at a slot or region that no longer exists. |
 | `src/admin/usage.ts` | Embed usage on the admin page: reads usage.json, gives cards "Used in N notes" and the delete / change-id dialogs their "These N notes will show a broken embed" warning. |
 | `src/admin/users.ts` | The Users tab: who may use the admin page and what they may do (content/access.json), plus the people who signed in but aren't on the list yet (Asked for access); + Add person… is a dialog. |
-| `src/admin/warp.ts` | "Warp regions…" (a slot's More… menu in Maps & slots): match points on the old and new map, preview, and move every region and pin of the slot onto the redrawn map in batched saves. |
+| `src/admin/warp-apply.ts` | The Warp dialog's Apply step: checks the ticked maps against the full warp, asks to confirm, then rewrites each region, pin and route file (re-read fresh) onto the new base map in batched saves, with "Try the rest again" after a failed save. |
+| `src/admin/warp-pane.ts` | The Warp dialog's map pane: a pannable, zoomable flat map on a canvas with a layer of point markers (drag, wheel, pinch and keys), and its screen ↔ map coordinate maths. |
+| `src/admin/warp-preview.ts` | The Warp dialog's two panes: the old base map with the shapes as drawn, the new one with the ticked shapes warped and the old outlines as an onion skin, and the numbered point markers over both. |
+| `src/admin/warp.ts` | "Warp regions…" (a slot's More… menu in Maps & slots): match points on the old and new map, preview, and move every region and pin of the slot onto the redrawn map in batched saves. The dialog: its head bar, the point list, What moves and the footer; the panes and Apply are in warp-preview.ts and warp-apply.ts. |
 
 ## Region editor (`src/admin/editor/`)
 
