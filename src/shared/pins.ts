@@ -9,8 +9,9 @@ import type { Account } from "./access.ts";
 import { round } from "./geo.ts";
 import { clamp } from "./params.ts";
 import { checkDates, isYear } from "./timeline.ts";
+import { ID_PATTERN } from "./ids.ts";
 
-export const PIN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const PIN_ID = ID_PATTERN;
 export const PIN_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 export const PIN_NAME_MAX = 80;
 export const PIN_DESCRIPTION_MAX = 300;

@@ -43,11 +43,6 @@ export interface Env {
 
 export type Upstream = (url: string, init?: RequestInit) => Promise<Response>;
 
-export interface Prefs {
-  seed: string;
-  mode: "light" | "dark" | "system";
-}
-
 export interface Session {
   id: number;
   login: string;

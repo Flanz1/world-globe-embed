@@ -4,7 +4,7 @@ The admin page doesn't use personal GitHub tokens any more. People **sign in wit
 save goes through the **admin API**, a small Cloudflare Worker in `worker/`. The API is the only thing
 that can write to the repository: it checks each change against `content/access.json` and then commits
 it as the site's **GitHub App**. Hiding tabs and buttons on the page is only a convenience; the rules
-are enforced in the API (`src/shared/access.ts`, tested in `tests/admin-api.test.ts`).
+are enforced in the API (`src/shared/access.ts`, tested in `tests/worker-review.test.ts`).
 
 ## Permissions
 
@@ -140,7 +140,7 @@ Once you've signed in through the new page:
 
 ## Running the API locally or in tests
 
-`tests/admin-api.test.ts` runs the real handler in Node against the in-memory GitHub in `scripts/e2e/lib/mock-github.mjs`, through the admin page's own client. The browser checks (`npm run e2e:*`) do the same inside Playwright. The schema validators the Worker uses are generated: after changing `schema/region.schema.json` or `schema/access.schema.json`, run `npm run worker:validators` (a test fails if you forget).
+`tests/worker-*.test.ts` (one file per Worker module, setup in `tests/worker-harness.ts`) run the real handler in Node against the in-memory GitHub in `scripts/e2e/lib/mock-github.mjs`, through the admin page's own client. The browser checks (`npm run e2e:*`) do the same inside Playwright. The schema validators the Worker uses are generated: after changing `schema/region.schema.json` or `schema/access.schema.json`, run `npm run worker:validators` (a test fails if you forget).
 
 ## Trash (Recently deleted)
 

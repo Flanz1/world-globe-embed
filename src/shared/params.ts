@@ -1,4 +1,5 @@
 import type { ViewDefaults } from "./types.ts";
+import { ID_PATTERN } from "./ids.ts";
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
@@ -85,7 +86,7 @@ export interface RouteSelection {
   maps: Set<string>;
 }
 
-const ROUTE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const ROUTE_NAME = ID_PATTERN;
 const OFF = ["0", "false", "no"];
 const ALL = ["1", "true", "all"];
 // `region:<id>` names a map the same way a bare id does (see shared/pins.ts selectionIds).

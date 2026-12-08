@@ -66,4 +66,4 @@ KV has a small daily write/list limit on the free plan: never put or list KV per
 
 ## Tests
 
-`tests/admin-api.test.ts` runs `handle()` against an in-memory GitHub; `tests/presence.test.ts` runs the room against fake sockets; `scripts/e2e/admin-api.mjs` fronts the admin page with the real handler for the browser suites.
+`tests/worker-*.test.ts` (one file per Worker module, setup in `tests/worker-harness.ts`) run `handle()` against an in-memory GitHub; `tests/presence.test.ts` runs the room against fake sockets; `scripts/e2e/admin-api.mjs` fronts the admin page with the real handler for the browser suites.
