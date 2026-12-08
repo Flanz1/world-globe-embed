@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Slowest first, so the long ones start immediately and short ones fill the gaps.
 import { ALL, QUARANTINED, changes, explain } from "./select.mjs";
-import { TEMPLATE_ENV, makeTemplate } from "./fixture.mjs";
+import { TEMPLATE_ENV, makeTemplate } from "./lib/fixture.mjs";
 
 const args = process.argv.slice(2);
 let jobs = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
@@ -76,7 +76,7 @@ function runSuite(name, index) {
     const t0 = Date.now();
     const logFile = path.join(LOGS, `${name}.log`);
     const log = createWriteStream(logFile);
-    const child = spawn(process.execPath, ["--import", "tsx", "--import", pathToFileURL(path.join(HERE, "ci-timeouts.mjs")).href, path.join(HERE, `${name}.mjs`)], {
+    const child = spawn(process.execPath, ["--import", "tsx", "--import", pathToFileURL(path.join(HERE, "lib/ci-timeouts.mjs")).href, path.join(HERE, `${name}.mjs`)], {
       env: { ...process.env, E2E_PORT_BASE: String(20000 + index * 20) },
       stdio: ["ignore", "pipe", "pipe"],
     });

@@ -29,7 +29,9 @@ Create `scripts/e2e/<name>.mjs` with this first line, and you're done:
 - `cut`: optional files where the import graph stops for this suite (changes there don't select it), for a
   suite that loads a page but tests only part of it. See `pins.mjs`.
 
-There's no shared list to edit, so two branches that each add a suite don't conflict. Run a suite with
+There's no shared list to edit, so two branches that each add a suite don't conflict. Only files directly in
+`scripts/e2e/` can be suites: the helpers they share (`makeFixture()`, the browser harness, the in-memory GitHub, ports,
+Regions-tab steps) are in `scripts/e2e/lib/`, and a change there runs every suite. Run a suite with
 `npm run e2e -- <name>` (package.json has no per-suite `e2e:<name>` scripts). A browser check that
 is only run by hand starts with `// e2e-tool: <why>` instead, and says in its head comment how to run it.
 

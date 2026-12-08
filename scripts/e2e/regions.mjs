@@ -4,7 +4,7 @@
  *
  *   npm run e2e -- regions
  *
- * 1. Builds a throwaway copy of the repo with test content (scripts/e2e/fixture.mjs), with the admin
+ * 1. Builds a throwaway copy of the repo with test content (scripts/e2e/lib/fixture.mjs), with the admin
  *    page pointed at the branch test/region-overlays.
  * 2. Embeds: loads region embeds in a cross-origin iframe and checks rendering, the label, the lock,
  *    the motion model, the fallback for unknown ids, and that view=flat never loads Three.js.
@@ -19,14 +19,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { makeFixture, PROVINCES, SLOT, edTab } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
+import { makeFixture, PROVINCES, SLOT, edTab } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { checkGeometry } from "../../src/shared/geo.ts";
 
-import { port } from "./ports.mjs";
-import { pickRegion, openFolderMore, partAct, openPartRow, newMap, tickRegion, selectionAct } from "./regions-ui.mjs";
-import { launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { port } from "./lib/ports.mjs";
+import { pickRegion, openFolderMore, partAct, openPartRow, newMap, tickRegion, selectionAct } from "./lib/regions-ui.mjs";
+import { launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 

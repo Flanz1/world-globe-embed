@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { handle, resetCaches } from "../worker/src/handler.ts";
-import { MockGitHub, mockFetch } from "../scripts/e2e/mock-github.mjs";
+import { MockGitHub, mockFetch } from "../scripts/e2e/lib/mock-github.mjs";
 import { ANN, API, OWNER, REPO, bearer, call, client, env, fixture, head, mock as freshMock, put, region, session, useAdminApi } from "./worker-harness.ts";
 
 useAdminApi();
