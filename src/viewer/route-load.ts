@@ -7,6 +7,7 @@
 import { routeSelection, routesWanted } from "../shared/params.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import type { RouteHost, RouteLayer } from "./routes.ts";
+import type { PinsMessage, Unchecked } from "./contract.ts";
 
 export type { RouteHost, RouteLayer };
 
@@ -29,11 +30,11 @@ export function loadRoutes(cfg: ViewerConfig, host: RouteHost, ready: (layer: Ro
 function watchPreviewRoutes(cfg: ViewerConfig, host: RouteHost, ready: (layer: RouteLayer | null) => void): void {
   let layer: RouteLayer | null = null;
   let seq = 0;
-  window.addEventListener("message", (e: MessageEvent) => {
+  window.addEventListener("message", (e: MessageEvent<Unchecked<PinsMessage> | null>) => {
     if (e.origin !== location.origin || e.source !== window.parent || e.data?.type !== "wge-pins") return;
     const n = ++seq;
     const sel = routeSelection(`?pins=${encodeURIComponent(typeof e.data.show === "string" ? e.data.show : "")}`);
-    const data: unknown = e.data.routes;
+    const data = e.data.routes;
     const want = !!sel && !!data && Array.isArray((data as { routes?: unknown }).routes) && (data as { routes: unknown[] }).routes.length > 0;
     if (!want) {
       layer?.destroy();
