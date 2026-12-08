@@ -31,7 +31,7 @@ import {
 } from "../../shared/geo.ts";
 import { findClashes, prepare, type Prepared } from "../../shared/clash.ts";
 import { formatArea, sphereAreaKm2, validRadius } from "../../shared/measure.ts";
-import { paintLayerStack, paintSpec, traceGeometry, traceOutline, traceRing, traceRingOutline, type PaintLayer } from "../../shared/raster.ts";
+import { paintLayerStack, paintSpec, traceGeometry, traceOutline, traceRingOutline, type PaintLayer } from "../../shared/raster.ts";
 import { fillUnderLayers, paintSpecOf, partColours, regionPaintLayers, type Clashes, type LayersShown } from "../../shared/region-paint.ts";
 import {
   LEGEND_LABEL_MAX,
@@ -66,6 +66,7 @@ import { clampPadding } from "../../shared/params.ts";
 import { TEXTURE_WIDTHS, type MapMeta, type SlotsFile, type TextureWidth } from "../../shared/types.ts";
 import { deviceLimit, nextTier } from "../../shared/tiers.ts";
 import { h, switchCtl, switchRow } from "../dom.ts";
+import { showHelp as showShortcutHelp } from "./shortcuts.ts";
 import { moreMenu } from "../more-menu.ts";
 import { plural } from "../helpers.ts";
 import { icon, iconify, withIcon, type IconName } from "./icons.ts";
@@ -77,8 +78,7 @@ import { SITE } from "../dom.ts";
 import { createOverlayFilter, type OverlayCategory, type OverlayMeta } from "./overlay-filter.ts";
 import { flatTiles } from "../../shared/flat-tiles.ts";
 import { TILE_LEVELS, levelFor, type TileLevel } from "../../shared/tiles.ts";
-import type { RegionMessage } from "../../viewer/contract.ts";
-import { alertBox, askText, confirmBox, modal, openEmbedDialog, openRegionPreview, previewUrl, sendRegion } from "../region-dialogs.ts";
+import { alertBox, askText, confirmBox, modal, openEmbedDialog, openRegionPreview } from "../region-dialogs.ts";
 import { openHistory } from "../region-history.ts";
 import { NO_FILE, enterEditor, focusMapRow, type EditorAddress } from "../editor-route.ts";
 import { routeHash } from "../router.ts";
@@ -90,7 +90,7 @@ import { shield, viewSwitches, zoomControls } from "./map-controls.ts";
 import { regionPath, serialize, stamp } from "../regions.ts";
 import { account, currentUser } from "../session.ts";
 import { editingNote, startPresence } from "./presence.ts";
-import { combineKind, combineParts, extendPart, type MergeResult } from "./merge.ts";
+import { extendPart, type MergeResult } from "./merge.ts";
 import { LINKED_MAX, combineRegions, linkedOwnProps } from "../../shared/combine.ts";
 import { MAX_LIVE, applyLinkedNames, linkedNamesOf, liveState, ownEntry, previewLegend, removeLiveEntry, revertLinkedNames, splitLive, type LiveSource } from "./live.ts";
 import {
@@ -139,18 +139,19 @@ import {
 } from "./model.ts";
 import { GROUPS_MAX, GROUP_NAME_MAX, GROUP_REGIONS_MAX, flatUnder, groupRegionIds, regionGroups, type LayerGroup } from "../../shared/groups.ts";
 import { legendDialog } from "../legend-names.ts";
-import { cleanLegend, kindInfo, pinColor, type PinFeature, type PinLegend, type LegendsByMap } from "../../shared/pins.ts";
-import { pinIcon, inkFor } from "../../shared/pin-icons.ts";
-import { deletePins, movePinsToRegion, onPinsChange, ownPins, pinEntries, pinsWhy } from "../pins.ts";
-import { Selection, bulkDeleteDialog, bulkMoveDialog } from "../bulk.ts";
+import { cleanLegend, type PinFeature, type PinLegend, type LegendsByMap } from "../../shared/pins.ts";
+import { onPinsChange, pinEntries } from "../pins.ts";
 import { createPinsLayer } from "./pins-layer.ts";
 import { createPinTool } from "./pin-tool.ts";
 import { createRouteTool } from "./route-tool.ts";
-import { deleteRoutes, moveRoutesToRegion, onRoutesChange, ownRoutes, routeEntries, routesWhy } from "../routes.ts";
-import { linesOf, routeColor, routeKindInfo, type RouteFeature } from "../../shared/routes.ts";
-import { lineSample } from "../../shared/route-draw.ts";
+import { onRoutesChange, routeEntries } from "../routes.ts";
+import { linesOf, type RouteFeature } from "../../shared/routes.ts";
 import { createCommentTool } from "./comments.ts";
-import { keepPinsSent, regionPinShow, sendPins } from "../preview-pins.ts";
+import { createPreviewSync } from "./preview-sync.ts";
+import { createListsPanel } from "./lists-panel.ts";
+import { createCombineTool } from "./combine-tool.ts";
+import { editorTestHook } from "./test-hook.ts";
+import { keepPinsSent, regionPinShow } from "../preview-pins.ts";
 import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
 import { Coast, loadCoast, thinTrace, wrapsRound } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
@@ -262,90 +263,6 @@ async function gitBlobSha(text: string): Promise<string> {
 }
 
 class Conflict extends Error {}
-
-/** Keyboard and mouse shortcuts, grouped for the "?" dialog: short key to action rows. */
-export const SHORTCUT_GROUPS: { title: string; rows: [string, string][] }[] = [
-  {
-    title: "Tools",
-    rows: [
-      ["V", "Select tool"],
-      ["P", "Polygon tool"],
-      ["F", "Freehand tool"],
-      ["B", "Fill tool: click inside an area to trace it out to the coast and to other parts' borders"],
-      ["I", "Pin tool: place, edit, or drag pins on the map"],
-      ["R", "Route tool: draw a route (click to add points, double-click or Enter to finish, Backspace removes the last point), or click a route to edit it"],
-      ["S", "Snapping on or off (hold Ctrl to place one point freely)"],
-      ["O", "Coast snapping on or off"],
-      ["G", "Show or hide the grid"],
-      ["?", "This list"],
-    ],
-  },
-  {
-    title: "Drawing",
-    rows: [
-      ["Click", "Add a point (polygon)"],
-      ["Double-click / Enter", "Finish the outline"],
-      ["Click the lit-up first point", "Close the outline (freehand closes on release, unless Keep open is on)"],
-      ["K", "Freehand: Open line, so the next stroke continues from the end of the last"],
-      ["Backspace / right-click", "Remove the last point (repeat to go back to the start)"],
-      ["Tab", "Follow a border the other way round"],
-      ["Esc", "Cancel the outline, or clear the selection"],
-    ],
-  },
-  {
-    title: "Vertices",
-    rows: [
-      ["Drag", "Move a vertex"],
-      ["Ctrl+drag", "Move one vertex, without snapping"],
-      ["Drag a midpoint", "Insert a vertex"],
-      ["Shift+click / box drag", "Select several vertices"],
-      ["Click a line", "Select the whole outline (Shift adds)"],
-      ["Alt+click / right-click", "Delete a vertex (select tool)"],
-      ["Delete / Backspace", "Delete the selected vertices, else the selected part"],
-      ["Arrow keys", "Nudge 1 px (Shift: 10 px)"],
-    ],
-  },
-  {
-    title: "Parts",
-    rows: [
-      ["Click inside", "Select that part"],
-      ["Alt+click inside", "Select the next part underneath"],
-      ["Drag inside", "Move the part (Ctrl/Cmd+drag: the whole map)"],
-      ["Shift+click", "Pick several parts"],
-      ["Right-click inside", "Delete the part"],
-      ["C", "Combine the picked parts"],
-      ["E", "Extend the selected part"],
-      ["]  /  [", "Bring forward / send backward"],
-      ["L", "Lock or unlock the part"],
-    ],
-  },
-  {
-    title: "View and history",
-    rows: [
-      ["Wheel / pinch", "Zoom"],
-      ["+  /  −", "Zoom in / out"],
-      ["0", "Fit the map's parts in view"],
-      ["Space+drag / middle drag", "Pan"],
-      ["Ctrl+Z", "Undo"],
-      ["Ctrl+Shift+Z / Ctrl+Y", "Redo"],
-    ],
-  },
-];
-
-/** The longer explanations, shown under the key lists. */
-export const SHORTCUT_NOTES: [string, string][] = [
-  ["Snapping", "A dragged or drawn point snaps to vertices and lines of other parts and maps. Dragging a vertex also moves any vertices attached to it (other parts' vertices on the same spot); Ctrl+drag pulls just that one off a shared border. Dragging a midpoint on a shared border inserts a vertex on both sides."],
-  ["Coast snapping", "With O on, points also snap to the base map's coastline (when no part or map is in reach). Click two points on the coast to follow it."],
-  ["Following a border", "Click two points on one border and the vertices in between are filled in; Tab takes the other way round, and clicking the first point to close follows the border too. A freehand stroke along a border follows its vertices exactly."],
-  ["Combining", "C combines the picked parts into one and fills small gaps. With one part selected it combines that part and the parts touching it; click parts to add or remove them, then Enter to apply."],
-  ["Extending", "E on a selected part: draw a shape that touches it, and it is added to the part."],
-  ["Colours and parts", "Each colour is a folder of parts in the Parts tab. Give a colour a label and the embed lists it in the legend. Click a part's row (or the part on the map) to select it: its colour menu, Centre, Contested, Lock, Delete and its label switch appear at the bottom of the panel. Shift or Ctrl+click picks several parts; the colour menu then moves them all."],
-  ["Layers", "Where parts overlap, the part drawn last (the higher number) is on top. The Layer order bar at the map's top left, or ] and [, moves the selected part past the next part it overlaps."],
-  ["Contested areas", "Where parts of different colours overlap, the overlap is contested: equal stripes of every colour, with the borders through it dashed in each. A contested area (a colour's + Contested, or a part's Contested button) is an occupied area: striped and dash-bordered the same way, but the borders of the parts under it stay solid, as they were. The Parts tab's footer counts the overlaps; click the count to list them."],
-  ["Map groups", "In the Legend tab: other maps of this slot drawn under this one. Each group is one section of the embed's legend with one switch, its colours merged; its switch says whether it is shown when the embed opens. Clip groups to this map shows only what lies inside this map's outline."],
-  ["Locking", "A locked part can't be moved; its vertices and midpoints can still be edited."],
-  ["Deleting", "Deleting a part always asks first."],
-];
 
 export function openEditor(o: EditorOptions): void {
   const slotName = o.feature?.properties.slot ?? o.slot!;
@@ -868,29 +785,37 @@ export function openEditor(o: EditorOptions): void {
     h("div", { className: "row" }, btn("Apply", "Apply the simplification (one undo step)", () => applySimplify(), "simplify-apply"), btn("Cancel", "", () => toggleSimplify(false))),
   );
 
-  const combRange = h("input", { type: "range", min: "0", max: "40", value: "10", ariaLabel: "Fill gaps up to (pixels)", name: "combine-gap" });
-  const combGapOut = h("output", {});
-  const combInfo = h("p", { className: "small ed-comb-info", ariaLive: "polite" });
-  const combApply = btn("Combine", "Combine the picked parts into one (one undo step; Enter)", () => applyCombine(), "combine-apply");
-  const combPanel = h(
-    "div",
-    { className: "ed-combine", hidden: true },
-    h("strong", { textContent: "Combine parts" }),
-    h("p", { className: "muted small", textContent: "Click parts on the map to add or remove them. Small gaps between them are filled." }),
-    h("label", {}, "Fill gaps up to", combRange, combGapOut),
-    combInfo,
-    h("div", { className: "row" }, combApply, btn("Cancel", "", () => closeCombine())),
-  );
+  /* The Combine parts mode (combine-tool.ts). */
+  const combineTool = createCombineTool({
+    canvas,
+    hist,
+    ky,
+    vertexCap,
+    btn,
+    dlg: () => dlg,
+    view: () => view,
+    parts: () => parts(),
+    drawing: () => drawing,
+    tool: () => tool,
+    setTool,
+    selPart: () => selPart,
+    setSelPart: (p) => (selPart = p),
+    pickedNow: () => pickedNow(),
+    setPicked: (p) => (picked = p),
+    selection: () => selection,
+    sx: (lon) => sx(lon),
+    sy: (lat) => sy(lat),
+    partLabel: (p) => partLabel(p),
+    tryMerge,
+    toggleSimplify,
+    selectPart,
+    setMsg,
+    draw,
+    changed,
+  });
+  const combPanel = combineTool.panel;
 
-  /* The Pins section: this map's own pins (hidden while it has none). Clicking one opens it in the Pin tool; Select ticks several to move or delete. */
-  const pinsSearch = h("input", { type: "search", placeholder: "Name or kind", autocomplete: "off", ariaLabel: "Search this map's pins", name: "ed-pins-search" });
-  const pinsSelectBtn = btn("Select", "Tick pins to move or delete several at once", () => setPinsSelecting(!pinSel.on), "pins-select");
-  pinsSelectBtn.setAttribute("aria-pressed", "false");
-  const pinsCount = h("span", { className: "small", role: "status", ariaLive: "polite" });
-  const pinsMoveBtn = btn("Move to another map…", "", () => movePinsDialog(), "pins-move");
-  const pinsDeleteBtn = h("button", { type: "button", className: "ghost danger", textContent: "Delete…", dataset: { act: "pins-delete" }, onclick: () => deletePinsDialog() });
-  const pinsBulk = h("div", { className: "ed-pins-bulk", hidden: true }, pinsCount, h("div", { className: "row" }, pinsMoveBtn, pinsDeleteBtn));
-  const pinsRows = h("div", { className: "ed-pins-list", dataset: { role: "own-pins" } });
+  /* The Pins and Routes tabs (lists-panel.ts). */
   // This map's own words for its pin legend (`pinLegend`): part of the map, so they save with Save and undo like its other settings.
   const legendBtn = h("button", { type: "button", className: "text tiny lg-open", dataset: { action: "legend-names" } });
   legendBtn.addEventListener("click", () =>
@@ -908,34 +833,20 @@ export function openEditor(o: EditorOptions): void {
     legendBtn.hidden = !!live;
   };
   syncLegendBtn();
-  const pinsIntro = h("p", { className: "muted small", textContent: "The pins that belong to this map: its embed shows them. Place more with the Pin tool. Pins save on their own, not with Save." });
-  const pinsTools = h("div", { className: "row ed-pins-tools" }, pinsSearch, pinsSelectBtn, legendBtn);
-  /** No pins yet: what the tab is for and how to add the first one. */
-  const pinsEmpty = h(
-    "div",
-    { className: "empty ed-empty-tab", hidden: true, dataset: { empty: "pins" } },
-    h("p", { textContent: "No pins on this map yet. Pick the Pin tool (I) and click the map to place one; pins save on their own, as soon as you place them." }),
-    h("button", { type: "button", className: "tonal", textContent: "Place a pin", dataset: { act: "pins-first" }, onclick: () => void pinTool.toggle(true) }),
-  );
-  const pinsBox = h("fieldset", { className: "ed-pins" }, h("legend", { textContent: "Pins on this map" }), pinsEmpty, pinsIntro, pinsTools, pinsBulk, pinsRows);
-  /* The Routes section: this map's own routes (hidden while it has none). Clicking one opens it in the Route tool; Select ticks several to move or delete. */
-  const routesSearch = h("input", { type: "search", placeholder: "Name or kind", autocomplete: "off", ariaLabel: "Search this map's routes", name: "ed-routes-search" });
-  const routesSelectBtn = btn("Select", "Tick routes to move or delete several at once", () => setRoutesSelecting(!routeSel.on), "routes-select");
-  routesSelectBtn.setAttribute("aria-pressed", "false");
-  const routesCount = h("span", { className: "small", role: "status", ariaLive: "polite" });
-  const routesMoveBtn = btn("Move to another map…", "", () => moveRoutesDialog(), "routes-move");
-  const routesDeleteBtn = h("button", { type: "button", className: "ghost danger", textContent: "Delete…", dataset: { act: "routes-delete" }, onclick: () => deleteRoutesDialog() });
-  const routesBulk = h("div", { className: "ed-pins-bulk", hidden: true }, routesCount, h("div", { className: "row" }, routesMoveBtn, routesDeleteBtn));
-  const routesRows = h("div", { className: "ed-pins-list", dataset: { role: "own-routes" } });
-  const routesIntro = h("p", { className: "muted small", textContent: "The routes that belong to this map: its embed shows them. Draw more with the Route tool. Routes save on their own, not with Save." });
-  const routesTools = h("div", { className: "row ed-pins-tools" }, routesSearch, routesSelectBtn);
-  const routesEmpty = h(
-    "div",
-    { className: "empty ed-empty-tab", hidden: true, dataset: { empty: "routes" } },
-    h("p", { textContent: "No routes on this map yet. Pick the Route tool (R), click the map to add points and double-click (or Enter) to finish; routes save on their own." }),
-    h("button", { type: "button", className: "tonal", textContent: "Draw a route", dataset: { act: "routes-first" }, onclick: () => void routeTool.toggle(true) }),
-  );
-  const routesBox = h("fieldset", { className: "ed-pins ed-routes" }, h("legend", { textContent: "Routes on this map" }), routesEmpty, routesIntro, routesTools, routesBulk, routesRows);
+  const lists = createListsPanel({
+    slotName,
+    btn,
+    legendBtn,
+    ownSet: () => ownSet,
+    moveTargets,
+    showPin,
+    showRoute,
+    setMsg,
+    side: () => side,
+    pinTool: () => pinTool,
+    routeTool: () => routeTool,
+  });
+  const { pinsBox, routesBox } = lists;
 
   /* The inspector: tabbed sections (Map, Parts, Pins, Routes, Legend), docked beside the map (wide) or a bottom sheet (phones, tablets). */
   const side = sidePanel({
@@ -1100,69 +1011,12 @@ export function openEditor(o: EditorOptions): void {
     changed: () => draw(),
   });
 
-  /* ── The Pins section: this map's own pins ── */
-  const pinSel = new Selection();
-  /** This map's own pins (editing several regions: all of theirs), by name. */
-  const ownPinsNow = (): PinFeature[] =>
-    [...ownSet]
-      .flatMap((rid) => ownPins(rid).map((e) => e.feature))
-      .filter((f) => f.properties.slot === slotName)
-      .sort((a, b) => a.properties.name.localeCompare(b.properties.name) || a.id.localeCompare(b.id));
+  /* ── The Pins section: this map's own pins (the list: lists-panel.ts) ── */
   function renderPinsList(): void {
-    const all = ownPinsNow();
-    pinSel.keepOnly(new Set(all.map((f) => f.id)));
-    if (!all.length && pinSel.on) setPinsSelecting(false, false);
-    const q = pinsSearch.value.trim().toLowerCase();
-    const rows = all.filter((f) => !q || f.properties.name.toLowerCase().includes(q) || f.id.includes(q) || kindInfo(f.properties.kind).label.toLowerCase().includes(q));
-    pinsRows.replaceChildren(
-      ...rows.map((f) => {
-        const p = f.properties;
-        const sw = h("span", { className: "pn-sw" }, pinIcon(p.kind, 12));
-        sw.style.background = pinColor(p);
-        sw.style.color = inkFor(pinColor(p));
-        const row = h(
-          "button",
-          { type: "button", className: "pn-row", dataset: { ownPin: f.id }, title: pinSel.on ? "Tick or untick this pin" : "Show this pin on the map and open its form" },
-          sw,
-          h("span", { className: "pn-name", textContent: p.name }),
-          h("span", { className: "muted small", textContent: kindInfo(p.kind).label }),
-        );
-        row.addEventListener("click", () => {
-          if (!pinSel.on) return void showPin(f);
-          pinSel.toggle(f.id);
-          renderPinsList();
-        });
-        if (!pinSel.on) return row;
-        const box = h("input", { type: "checkbox", className: "bulk-box", checked: pinSel.has(f.id), ariaLabel: `Select ${p.name}`, dataset: { action: "select", id: f.id } });
-        box.addEventListener("change", () => {
-          pinSel.toggle(f.id, box.checked);
-          renderPinsList();
-        });
-        return h("div", { className: `pn-item${pinSel.has(f.id) ? " selected" : ""}`, dataset: { pin: f.id } }, h("label", { className: "pn-sel", title: `Select ${p.name}` }, box), row);
-      }),
-      rows.length ? "" : h("p", { className: "muted small", textContent: "No pin matches." }),
-    );
-    const ids = [...pinSel.ids];
-    pinsBulk.hidden = !pinSel.on;
-    pinsCount.textContent = ids.length ? `${ids.length} selected` : "Tick pins to act on them";
-    const none = "Select at least one pin first.";
-    const moveWhy = ids.length ? pinsWhy.move(ids) : none;
-    const delWhy = ids.length ? pinsWhy.delete(ids) : none;
-    pinsMoveBtn.disabled = !!moveWhy;
-    pinsMoveBtn.title = moveWhy || "Move the ticked pins to another map of this slot";
-    pinsDeleteBtn.disabled = !!delWhy;
-    pinsDeleteBtn.title = delWhy || "Delete the ticked pins";
-    side.badge("pins", all.length ? String(all.length) : "");
-    // Always there; with no pins it says how to add the first one.
-    pinsEmpty.hidden = !!all.length;
-    for (const el of [pinsIntro, pinsTools, pinsRows]) el.hidden = !all.length;
+    lists.renderPinsList();
   }
-  function setPinsSelecting(on: boolean, render = true): void {
-    pinSel.setMode(on);
-    pinsSelectBtn.setAttribute("aria-pressed", String(on));
-    pinsSelectBtn.textContent = on ? "Done" : "Select";
-    pinsSelectBtn.title = on ? "Stop selecting" : "Tick pins to move or delete several at once";
-    if (render) renderPinsList();
+  function ownPinsNow(): PinFeature[] {
+    return lists.ownPinsNow();
   }
   /** Centres the map on a pin and opens it in the Pin tool. */
   async function showPin(f: PinFeature): Promise<void> {
@@ -1181,19 +1035,6 @@ export function openEditor(o: EditorOptions): void {
       .map((f): [string, string] => [f.id, f.properties.name?.trim() ? `${f.properties.name.trim()} (${f.id})` : f.id])
       .sort((a, b) => a[1].localeCompare(b[1]));
   }
-  function movePinsDialog(): void {
-    const ids = [...pinSel.ids];
-    if (!ids.length || pinsWhy.move(ids)) return;
-    const options = moveTargets();
-    if (!options.length) return setMsg("This slot has no other map to move the pins to.", "error");
-    bulkMoveDialog({ title: "Move to another map", ids, noun: "pin", where: "map", field: "bulk-region", options, perSave: 16, run: (rid) => void (rid && movePinsToRegion(ids, rid).then(() => setPinsSelecting(false))) });
-  }
-  function deletePinsDialog(): void {
-    const ids = [...pinSel.ids];
-    if (!ids.length || pinsWhy.delete(ids)) return;
-    bulkDeleteDialog({ ids, noun: "pin", perSave: 16, effect: "They disappear once the site has rebuilt.", run: (x) => void deletePins(x).then(() => setPinsSelecting(false)) });
-  }
-  pinsSearch.addEventListener("input", () => renderPinsList());
   /** Bumped whenever the pins in memory change, so the preview sends them again. */
   let pinsVersion = 0;
   const stopPinsWatch = onPinsChange(() => {
@@ -1203,64 +1044,12 @@ export function openEditor(o: EditorOptions): void {
     sendPinsPreview();
   });
 
-  /* ── The Routes section: this map's own routes ── */
-  const routeSel = new Selection();
-  const ownRoutesNow = (): RouteFeature[] =>
-    [...ownSet]
-      .flatMap((rid) => ownRoutes(rid).map((e) => e.feature))
-      .filter((f) => f.properties.slot === slotName)
-      .sort((a, b) => a.properties.name.localeCompare(b.properties.name) || a.id.localeCompare(b.id));
+  /* ── The Routes section: this map's own routes (the list: lists-panel.ts) ── */
   function renderRoutesList(): void {
-    const all = ownRoutesNow();
-    routeSel.keepOnly(new Set(all.map((f) => f.id)));
-    if (!all.length && routeSel.on) setRoutesSelecting(false, false);
-    const q = routesSearch.value.trim().toLowerCase();
-    const rows = all.filter((f) => !q || f.properties.name.toLowerCase().includes(q) || f.id.includes(q) || f.properties.kind.includes(q) || routeKindInfo(f.properties.kind).label.toLowerCase().includes(q));
-    routesRows.replaceChildren(
-      ...rows.map((f) => {
-        const p = f.properties;
-        const row = h(
-          "button",
-          { type: "button", className: "pn-row rt-row", dataset: { ownRoute: f.id }, title: routeSel.on ? "Tick or untick this route" : "Show this route on the map and open its form" },
-          h("span", { className: "rt-sw" }, lineSample(p.kind, routeColor(p))),
-          h("span", { className: "pn-name", textContent: p.name }),
-          h("span", { className: "muted small", textContent: routeKindInfo(p.kind).label }),
-        );
-        row.addEventListener("click", () => {
-          if (!routeSel.on) return void showRoute(f);
-          routeSel.toggle(f.id);
-          renderRoutesList();
-        });
-        if (!routeSel.on) return row;
-        const box = h("input", { type: "checkbox", className: "bulk-box", checked: routeSel.has(f.id), ariaLabel: `Select ${p.name}`, dataset: { action: "select", id: f.id } });
-        box.addEventListener("change", () => {
-          routeSel.toggle(f.id, box.checked);
-          renderRoutesList();
-        });
-        return h("div", { className: `pn-item${routeSel.has(f.id) ? " selected" : ""}`, dataset: { route: f.id } }, h("label", { className: "pn-sel", title: `Select ${p.name}` }, box), row);
-      }),
-      rows.length ? "" : h("p", { className: "muted small", textContent: "No route matches." }),
-    );
-    const ids = [...routeSel.ids];
-    routesBulk.hidden = !routeSel.on;
-    routesCount.textContent = ids.length ? `${ids.length} selected` : "Tick routes to act on them";
-    const none = "Select at least one route first.";
-    const moveWhy = ids.length ? routesWhy.move(ids) : none;
-    const delWhy = ids.length ? routesWhy.delete(ids) : none;
-    routesMoveBtn.disabled = !!moveWhy;
-    routesMoveBtn.title = moveWhy || "Move the ticked routes to another map of this slot";
-    routesDeleteBtn.disabled = !!delWhy;
-    routesDeleteBtn.title = delWhy || "Delete the ticked routes";
-    side.badge("routes", all.length ? String(all.length) : "");
-    routesEmpty.hidden = !!all.length;
-    for (const el of [routesIntro, routesTools, routesRows]) el.hidden = !all.length;
+    lists.renderRoutesList();
   }
-  function setRoutesSelecting(on: boolean, render = true): void {
-    routeSel.setMode(on);
-    routesSelectBtn.setAttribute("aria-pressed", String(on));
-    routesSelectBtn.textContent = on ? "Done" : "Select";
-    routesSelectBtn.title = on ? "Stop selecting" : "Tick routes to move or delete several at once";
-    if (render) renderRoutesList();
+  function ownRoutesNow(): RouteFeature[] {
+    return lists.ownRoutesNow();
   }
   /** Centres the map on a route and opens it in the Route tool. */
   async function showRoute(f: RouteFeature): Promise<void> {
@@ -1274,19 +1063,6 @@ export function openEditor(o: EditorOptions): void {
     }
     await routeTool.edit(f);
   }
-  function moveRoutesDialog(): void {
-    const ids = [...routeSel.ids];
-    if (!ids.length || routesWhy.move(ids)) return;
-    const options = moveTargets();
-    if (!options.length) return setMsg("This slot has no other map to move the routes to.", "error");
-    bulkMoveDialog({ title: "Move to another map", ids, noun: "route", where: "map", field: "bulk-region", options, perSave: 16, run: (rid) => void (rid && moveRoutesToRegion(ids, rid).then(() => setRoutesSelecting(false))) });
-  }
-  function deleteRoutesDialog(): void {
-    const ids = [...routeSel.ids];
-    if (!ids.length || routesWhy.delete(ids)) return;
-    bulkDeleteDialog({ ids, noun: "route", perSave: 16, effect: "They disappear once the site has rebuilt.", run: (x) => void deleteRoutes(x).then(() => setRoutesSelecting(false)) });
-  }
-  routesSearch.addEventListener("input", () => renderRoutesList());
   /** Bumped whenever the routes in memory change, so the preview sends them again. */
   let routesVersion = 0;
   const stopRoutesWatch = onRoutesChange(() => {
@@ -1583,9 +1359,6 @@ export function openEditor(o: EditorOptions): void {
   let problem: RingProblem | null = null;
   let gridOn = false;
   let simplifyPreview: Parts | null = null;
-  /** The Combine panel: the parts picked (the first keeps its place) and the result or why not. */
-  let combine: { set: number[]; res: MergeResult | string; version: number } | null = null;
-  let combineTimer = 0;
   /** The part an Extend shape is added to (-1: the part the shape starts in). */
   let extendTarget = -1;
   let spaceHeld = false;
@@ -2070,8 +1843,8 @@ export function openEditor(o: EditorOptions): void {
     pinTool.reposition();
     routeTool.reposition();
     commentTool.reposition();
-    if (combine) drawCombine(offs);
-    if (tool === "select" && !simplifyPreview && !combine) {
+    if (combineTool.state) drawCombine(offs);
+    if (tool === "select" && !simplifyPreview && !combineTool.state) {
       drawHandles(offs);
       drawLineHandles(offs);
     }
@@ -2511,74 +2284,7 @@ export function openEditor(o: EditorOptions): void {
     ),
     ...(hist.state.lines?.length ? { provinceBorders: storedLines(hist.state.lines) } : {}),
   });
-  let previewRaf = 0;
-  let previewTimer = 0;
-  let lastSent = -1;
-  /** While dragging, the globe updates only once the pointer rests this long (and again on drop). */
-  const PREVIEW_REST_MS = 300;
-  /** The underlays for the globe preview, only when they changed since the last send (the regions can be big). */
-  let underSig = "";
-  function underFor(force = false): RegionMessage["under"] {
-    const p = hist.state.props;
-    const groups = groupsNow().filter((g) => g.regions.length);
-    const list = flatUnder(groups);
-    const sig = JSON.stringify([groups, p.underClip, p.layerLabel, p.ownToggle]);
-    if (!force && sig === underSig) return undefined;
-    underSig = sig;
-    const regions = list.flatMap((e) => {
-      const n = neighbours.find((x) => x.id === e.id);
-      if (!n) return [];
-      const d = underData(n);
-      const fill = underFill(e.fill);
-      return [fill === undefined ? d : { ...d, fillOpacity: fill }];
-    });
-    return {
-      regions,
-      clip: p.underClip !== false,
-      hidden: list.filter((e) => !e.on).map((e) => e.id),
-      names: { [previewId()]: p.layerLabel ?? "" },
-      title: "",
-      groups: groups.filter((g) => g.name.trim()).map((g) => ({ n: g.name.trim(), ids: g.regions.map((e) => e.id) })),
-      own: p.ownToggle === true,
-    };
-  }
-  const underData = (() => {
-    const cache = new Map<string, RegionData>();
-    return (n: RegionFeature): RegionData => cache.get(n.id) ?? (cache.set(n.id, regionData(n)), cache.get(n.id)!);
-  })();
-  function sendPreview(centre = false, focus?: number): void {
-    sendPinsPreview();
-    if (centre) return sendRegion(frameEl, regionNow(), true, focus, underFor());
-    if (lastSent === hist.version) return;
-    const send = () => {
-      previewRaf = 0;
-      previewTimer = 0;
-      if (lastSent === hist.version) return;
-      lastSent = hist.version;
-      sendRegion(frameEl, regionNow(), false, undefined, underFor());
-    };
-    if (hist.dragging) {
-      // Every globe update repaints the region onto the globe's large overlay texture and uploads it to the GPU.
-      // Doing that mid-drag, even a few times a second, is what made dragging stutter (also with one small part),
-      // so a drag only updates the globe when the pointer rests, and when it ends.
-      window.clearTimeout(previewTimer);
-      previewTimer = window.setTimeout(send, PREVIEW_REST_MS);
-      return;
-    }
-    window.clearTimeout(previewTimer);
-    previewTimer = 0;
-    // At most one update per animation frame.
-    if (!previewRaf) previewRaf = requestAnimationFrame(send);
-  }
   /** The pins the embed will show by default, in the preview: this map's own and its layer groups' regions' own (a layer that is switched off hides its pins there). */
-  let pinsSig = "";
-  function sendPinsPreview(force = false): void {
-    const show = pinShow();
-    const sig = `${show}|${pinEntries().length}|${pinsVersion}|${routesVersion}|${JSON.stringify(legendsNow() ?? null)}`;
-    if (!force && sig === pinsSig) return;
-    pinsSig = sig;
-    sendPins(frameEl, slotName, show, legendsNow());
-  }
   const pinShow = (): string => regionPinShow(slotName, [...ownSet], groupRegionIds(groupsNow()));
   /** The legend words by map id: this map's own (`pinLegend`; each region's own when editing together), then its layers' own. */
   const legendsNow = (): LegendsByMap | undefined => {
@@ -2594,12 +2300,26 @@ export function openEditor(o: EditorOptions): void {
     return Object.keys(out).length ? out : undefined;
   };
   const stopPinsSent = keepPinsSent(frameEl, slotName, pinShow, legendsNow);
-  frameEl.addEventListener("load", () => {
-    lastSent = -1;
-    sendRegion(frameEl, regionNow(), true, undefined, underFor(true));
-    sendPinsPreview(true);
+  const globeSync = createPreviewSync({
+    frame: frameEl,
+    slot,
+    slotName,
+    hist,
+    neighbours,
+    regionNow,
+    previewId,
+    groupsNow: () => groupsNow(),
+    pinShow,
+    legendsNow,
+    pinsVersion: () => pinsVersion,
+    routesVersion: () => routesVersion,
   });
-  frameEl.src = previewUrl(slot, { region: previewId(), lock: "0" });
+  function sendPreview(centre = false, focus?: number): void {
+    globeSync.sendPreview(centre, focus);
+  }
+  function sendPinsPreview(): void {
+    globeSync.sendPinsPreview();
+  }
 
   /* ── Side panel ↔ state ── */
   function syncPanel(): void {
@@ -3329,7 +3049,7 @@ export function openEditor(o: EditorOptions): void {
     chipSoon();
     if (only === "panel") {
       // An edit that neither moves nor recolours anything (the description): skip the map redraw and the globe update.
-      if (combine && combine.version !== hist.version) closeCombine(true);
+      if (combineTool.state && combineTool.state.version !== hist.version) closeCombine(true);
       undoBtn.disabled = !hist.canUndo;
       redoBtn.disabled = !hist.canRedo;
     histTitles();
@@ -3341,7 +3061,7 @@ export function openEditor(o: EditorOptions): void {
     if (selLine >= (hist.state.lines ?? []).length) selLine = -1;
     if (target !== "extend" || extendTarget >= parts().length) extendTarget = -1;
     // Any other edit while combining (undo, a delete in the Parts list…) makes the picked parts stale.
-    if (combine && combine.version !== hist.version) closeCombine(true);
+    if (combineTool.state && combineTool.state.version !== hist.version) closeCombine(true);
     // Mid-drag only the map and the globe change; the side panel (colour folders, part rows, buttons) is
     // brought up to date once, when the drag ends. With a hundred parts it costs more than the drawing.
     if (!hist.dragging) syncPanel();
@@ -3634,8 +3354,6 @@ export function openEditor(o: EditorOptions): void {
 
   /* ── Combine and extend ── */
   const partLabel = (p: number) => `part ${p + 1}${hist.state.labels[p]?.trim() ? ` (${hist.state.labels[p].trim()})` : ""}`;
-  /** The Combine gap in map units (degrees of longitude, latitude scaled by ky), from screen pixels at this zoom. */
-  const combineGap = () => Number(combRange.value) / view.k;
   /** combineParts, but a geometry-library failure becomes a message instead of an exception. */
   function tryMerge(f: () => MergeResult | string): MergeResult | string {
     try {
@@ -3645,141 +3363,23 @@ export function openEditor(o: EditorOptions): void {
       return "The shapes are too tangled to merge here. Try a smaller gap, or simplify the parts first.";
     }
   }
-  /** Bounding boxes of part outer rings, in unwrapped longitudes. */
-  const partBox = (p: number) => {
-    const r = parts()[p]?.[0] ?? [];
-    let x0 = Infinity,
-      y0 = Infinity,
-      x1 = -Infinity,
-      y1 = -Infinity;
-    for (const [x, y] of r) {
-      x0 = Math.min(x0, x);
-      x1 = Math.max(x1, x);
-      y0 = Math.min(y0, y);
-      y1 = Math.max(y1, y);
-    }
-    return { x0, y0, x1, y1 };
-  };
-  /** Parts whose boxes come within the gap of part p's (any copy of the map), and that can be combined with it. */
-  function combineNeighbours(p: number): number[] {
-    const a = partBox(p);
-    const gx = combineGap();
-    const gy = gx / ky;
-    const out: number[] = [];
-    parts().forEach((_, q) => {
-      if (q === p || typeof combineKind(hist.state.contested, [p, q]) === "string") return;
-      const b = partBox(q);
-      const k = Math.round(((a.x0 + a.x1) / 2 - (b.x0 + b.x1) / 2) / 360) * 360;
-      if (b.x0 + k > a.x1 + gx || b.x1 + k < a.x0 - gx || b.y0 > a.y1 + gy || b.y1 < a.y0 - gy) return;
-      const res = tryMerge(() => combineParts(hist.state, [p, q], combineGap(), ky));
-      if (typeof res !== "string") out.push(q);
-    });
-    return out;
-  }
-  /** "Combine…": opens the panel with the selected part and the parts touching it picked. */
   function openCombine(): void {
-    if (parts().length < 2) return setMsg("Combine needs at least two parts.", "error");
-    if (drawing) return;
-    const pk = pickedNow();
-    let p = selPart;
-    if (pk.length < 2 && p < 0 && parts().length === 2) p = 0;
-    if (pk.length < 2 && p < 0) return setMsg("Pick the parts to combine first: click one, then Shift+click the others. Then press C.", "error");
-    if (tool !== "select") setTool("select");
-    toggleSimplify(false);
-    // The picked parts are what gets combined; with only one selected, its touching neighbours are offered.
-    combine = { set: pk.length >= 2 ? [...pk] : [p, ...combineNeighbours(p)], res: "", version: hist.version };
-    picked = [];
-    combPanel.hidden = false;
-    updateCombine();
-    combRange.focus();
+    combineTool.open();
   }
   function closeCombine(quiet = false): void {
-    if (!combine) return;
-    combine = null;
-    // Hiding the panel would drop the focus out of the dialog (and its shortcuts) if the slider had it.
-    if (combPanel.contains(document.activeElement)) canvas.focus();
-    combPanel.hidden = true;
-    if (!quiet) setMsg("Combine cancelled.");
-    draw();
+    combineTool.close(quiet);
   }
-  function updateCombine(): void {
-    if (!combine) return;
-    combGapOut.textContent = ` ${combRange.value} px`;
-    const set = combine.set;
-    combine.res = set.length < 2 ? "Click another part on the map to combine it with " + partLabel(set[0]) + "." : tryMerge(() => combineParts(hist.state, set, combineGap(), ky));
-    const res = combine.res;
-    const names = set.map((q) => q + 1).join(", ");
-    if (typeof res === "string") {
-      combInfo.textContent = set.length < 2 ? res : `Parts ${names}: ${res}`;
-      combInfo.className = `small ed-comb-info ${set.length < 2 ? "muted" : "error"}`;
-    } else {
-      combInfo.textContent = `Parts ${names} → one part (${partLabel(set[0])} keeps its place, colour and label)${res.filled ? ", gaps filled" : ""}.`;
-      combInfo.className = "small ed-comb-info ok";
-    }
-    combApply.disabled = typeof res === "string";
-    draw();
-  }
-  combRange.addEventListener("input", updateCombine);
-  /** The gap is in screen pixels: after a zoom (once it rests) the preview is worked out again at the new scale. */
   function combineSoon(): void {
-    window.clearTimeout(combineTimer);
-    if (combine) combineTimer = window.setTimeout(() => dlg.isConnected && updateCombine(), 150);
+    combineTool.soon();
   }
-  /** A click on the map while combining: adds or removes the part under the pointer. */
   function toggleCombinePart(here: number[], badge: number): void {
-    if (!combine) return;
-    const set = combine.set;
-    const p = badge >= 0 ? badge : (here.find((q) => !set.includes(q)) ?? here.find((q) => set.includes(q) && q !== set[0]) ?? -1);
-    if (p < 0) return;
-    if (set.includes(p)) {
-      if (p === set[0]) return setMsg(`${partLabel(p)} is the part the others combine into. Cancel to start from another part.`);
-      combine.set = set.filter((q) => q !== p);
-    } else {
-      const why = combineKind(hist.state.contested, [...set, p]);
-      if (typeof why === "string") return setMsg(why, "error");
-      combine.set = [...set, p];
-    }
-    updateCombine();
+    combineTool.togglePart(here, badge);
   }
   function applyCombine(): void {
-    if (!combine) return;
-    // What the preview shows (worked out for these parts at this state: any other edit closes Combine).
-    const res = combine.res;
-    if (typeof res === "string") return setMsg(res, "error");
-    if (countVertices(res.state.parts) > vertexCap) return setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
-    const prob = res.problem ?? ringProblem([res.state.parts[res.into]])?.message.toLowerCase();
-    if (prob) return setMsg(`Can't combine: ${prob}`, "error");
-    const n = combine.set.length;
-    hist.apply(`Combine ${n} parts`, res.state);
-    selection.clear();
-    closeCombine(true);
-    selPart = res.into;
-    setMsg(`Combined ${n} parts into ${partLabel(res.into)}${res.filled ? ", filling the gaps between them" : ""}. Ctrl+Z undoes it.`, "ok");
-    changed();
-    selectPart(res.into);
+    combineTool.apply();
   }
-  /** The Combine preview: picked parts outlined, the result drawn dashed over them. */
   function drawCombine(offs: number[]): void {
-    if (!combine) return;
-    g.save();
-    g.lineWidth = 3;
-    g.lineJoin = "round";
-    g.strokeStyle = "#ffd400";
-    g.beginPath();
-    for (const p of combine.set) for (const ring of parts()[p] ?? []) traceRingOutline(g, ring, sx, sy, offs);
-    g.stroke();
-    if (typeof combine.res !== "string") {
-      const rings = combine.res.state.parts[combine.res.into];
-      g.beginPath();
-      for (const ring of rings) traceRing(g, ring, sx, sy, offs);
-      g.fillStyle = "rgba(255,255,255,.18)";
-      g.fill("evenodd");
-      g.setLineDash([6, 4]);
-      g.lineWidth = 2;
-      g.strokeStyle = "#ffffff";
-      g.stroke();
-    }
-    g.restore();
+    combineTool.draw(g, offs);
   }
 
   /** "Extend": draw land onto the selected part (or, with none selected, the part the shape starts in). */
@@ -4269,7 +3869,7 @@ export function openEditor(o: EditorOptions): void {
     }
     const w0: Position = [wx(x), wy(y)];
     if (simplifyPreview) return;
-    if (combine) return void toggleCombinePart(partsAt(parts(), w0, hist.state.contested), hitBadge(x, y));
+    if (combineTool.state) return void toggleCombinePart(partsAt(parts(), w0, hist.state.contested), hitBadge(x, y));
     const free = e.ctrlKey || e.metaKey;
     if (tool === "polygon") {
       const sn = free ? null : snapAt(w0);
@@ -4789,7 +4389,7 @@ export function openEditor(o: EditorOptions): void {
     }
     // Enter on a focused button (Combine's Cancel, a panel's own buttons) presses that button.
     const pressable = e.key === "Enter" && !!t.closest("button, a[href], summary, [role='button']");
-    if (e.key === "Enter" && combine && !drawing && !pressable) {
+    if (e.key === "Enter" && combineTool.state && !drawing && !pressable) {
       e.preventDefault();
       return applyCombine();
     }
@@ -4871,7 +4471,7 @@ export function openEditor(o: EditorOptions): void {
     if (!ctxMenu.hidden) return hideMenu();
     if (!overlays.panel.hidden) return overlays.close();
     if (viewSw.close()) return;
-    if (combine) return closeCombine();
+    if (combineTool.state) return closeCombine();
     if (drawing || drag?.kind === "free") {
       drawing = null;
       drag = null;
@@ -4893,35 +4493,7 @@ export function openEditor(o: EditorOptions): void {
   });
 
   function showHelp(): void {
-    const m = modal("Keyboard shortcuts", "help-dlg");
-    // The toolbar's icons, named (touch screens have no tooltips): icon, name, shortcut and what it does.
-    const named = [...dlg.querySelectorAll<HTMLButtonElement>(".ed-rail button[data-icon], .ed-view-list button[data-icon]")].filter((b) => !b.hidden);
-    if (named.length)
-      m.body.append(
-        h(
-          "section",
-          { className: "sc-group" },
-          h("h3", { textContent: "Toolbar" }),
-          h(
-            "dl",
-            { className: "sc-icons" },
-            ...named.flatMap((b) => {
-              const name = b.getAttribute("aria-label") ?? (b.textContent ?? "").trim();
-              // A dimmed tool's tooltip is its reason: the help says what the tool does (its own words, kept in data-tip).
-              const tip = b.dataset.tip ?? b.title;
-              const key = /\(([^)]{1,14})\)/.exec(tip)?.[1];
-              return [h("dt", {}, b.querySelector("svg")!.cloneNode(true), name, key ? h("kbd", { textContent: key }) : null), h("dd", { textContent: tip.replace(/^[^(:]*(\([^)]*\))?:?\s*/, "").replace(/\s*\([^)]{1,14}\)\s*$/, "").replace(/^./, (c) => c.toUpperCase()) })];
-            }),
-          ),
-        ),
-      );
-    for (const g of SHORTCUT_GROUPS)
-      m.body.append(
-        h("section", { className: "sc-group" }, h("h3", { textContent: g.title }), h("dl", { className: "shortcuts" }, ...g.rows.flatMap(([k, v]) => [h("dt", {}, h("kbd", { textContent: k })), h("dd", { textContent: v })]))),
-      );
-    m.body.append(
-      h("section", { className: "sc-group" }, h("h3", { textContent: "How it works" }), h("dl", { className: "sc-notes" }, ...SHORTCUT_NOTES.flatMap(([k, v]) => [h("dt", { textContent: k }), h("dd", { textContent: v })]))),
-    );
+    showShortcutHelp(dlg);
   }
 
   function embed(): void {
@@ -5506,16 +5078,13 @@ export function openEditor(o: EditorOptions): void {
     stopRoutesWatch();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
-    if (previewRaf) cancelAnimationFrame(previewRaf);
-    previewRaf = 0;
-    window.clearTimeout(previewTimer);
-    previewTimer = 0;
+    globeSync.stop();
     window.clearTimeout(panTimer);
     panTimer = 0;
     window.clearTimeout(typingTimer);
     typingTimer = 0;
     window.clearTimeout(chipTimer);
-    window.clearTimeout(combineTimer);
+    combineTool.stop();
     draftFlush();
     presence.stop();
     ro.disconnect();
@@ -5566,24 +5135,23 @@ export function openEditor(o: EditorOptions): void {
   if (o.openComments) commentTool.toggle(true);
   void draftOffer();
   // Test hook: lets the browser tests read the editor's state; exposes nothing the page doesn't already have.
-  (dlg as HTMLDialogElement & { wgeEditor?: unknown }).wgeEditor = {
-    state: () => hist.state,
-    view: () => ({ ...view }),
-    setView: (cx: number, cy: number, k: number) => {
+  (dlg as HTMLDialogElement & { wgeEditor?: unknown }).wgeEditor = editorTestHook({
+    hist,
+    view: () => view,
+    setView: (cx, cy, k) => {
       view = { cx, cy, k };
       touched = true;
       draw();
     },
-    toScreen: (lon: number, lat: number) => [sx(lon), sy(lat)],
+    sx,
+    sy,
     id: () => id,
-    selectedPart: () => selPart,
-    selectedVertices: () => [...selection.values()],
-    clashes: () => clashState().clashes,
+    selPart: () => selPart,
+    selection: () => selection,
+    clashState,
     snapOn: () => snapOn,
-    coastLines: () => coast?.data.lines.length ?? 0,
-    coastOn: () => coastActive(),
-    borders: () => clashState().spec.borders ?? null,
-    lines: () => (hist.state.lines ?? []).map((l) => l.map((q) => [...q])),
-    drawing: () => (drawing ? drawing.map((q) => [...q]) : null),
-  };
+    coast: () => coast,
+    coastActive,
+    drawing: () => drawing,
+  });
 }

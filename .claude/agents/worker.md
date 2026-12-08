@@ -8,7 +8,7 @@ model: sonnet
 Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants.
 
 ## Ownership
-- Own `worker/src/` (`handler.ts`, `index.ts`, `crypto.ts`, `presence.ts`, `proposals.ts`, `comments.ts`, `ratelimit.ts`) and worker-specific tests (`tests/session-token.test.ts`, `tests/presence.test.ts`, `tests/live*.test.ts`, etc.).
+- Own `worker/src/` (`handler.ts` router; routes in `auth.ts`, `account.ts`, `save-log.ts`, `collab.ts`, `gh-proxy.ts`, `review.ts`; helpers `types.ts`, `http.ts`, `github.ts`, `session.ts`; plus `index.ts`, `crypto.ts`, `presence.ts`, `proposals.ts`, `comments.ts`, `ratelimit.ts`) and worker-specific tests (`tests/session-token.test.ts`, `tests/presence.test.ts`, `tests/live*.test.ts`, etc.).
 - Implement the server side of `schema/` as specified; never edit `schema/*.schema.json` directly—report needed schema changes to the user.
 - Diagrams 6 (sign-in) and 7 (save) in `docs/architecture/` describe this area: a change to a route, a check or the module split updates them in the same PR.
 

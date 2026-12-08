@@ -120,7 +120,16 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/region-filter.ts` | Search, creator filter and sorting for lists of regions. |
 | `src/admin/region-history.ts` | Version history of one region: the saves that changed its file (who, when), a preview of an old outline dashed over the current one, and a one-click restore. |
 | `src/admin/router.ts` | Addresses inside the admin page (`#<tab>/<part>…` in the URL hash): `parseHash`, `routeHash`, `currentRoute`, `navigate` (a new history entry, or `replace`) and `onRoute` for the screens that follow them. |
-| `src/admin/regions.ts` | The Regions tab: a tree list of folders and saved regions beside an inspector (a sheet on phones and tablets) showing the selected folder or region's thumbnail, details and actions (edit, rename, duplicate, delete, preview, copy embed code), plus combining and editing several regions together. |
+| `src/admin/regions-actions.ts` | The Maps tab's actions on one map: change its id (with the maps, pins and routes that refer to it), duplicate, the Combine dialog, edit together and linked maps, transfer, delete and its Undo. |
+| `src/admin/regions-bulk.ts` | The Maps tab's selection: ticking several maps, the selection bar's Move to…, Recolour…, Combine…, Edit together and Delete…, the Delete key, and More → Rename… (a map's display name). |
+| `src/admin/regions-card.ts` | The Maps tab's map card, the body of the detail pane: the thumbnail (outline, pins and routes over the base map), its facts, Edit / Suggest changes, Embed code, Preview and the More… menu. |
+| `src/admin/regions-dnd.ts` | The Maps tab's folder arrows (open or shut, remembered in localStorage), dragging maps and folders onto folders, and pinning maps to the top of a folder. |
+| `src/admin/regions-open.ts` | The Maps tab's ways into the editor: edit, suggest changes, review a suggestion, a new map (filed into the picked folder), and `openRegionById` for the Activity and Health tabs. |
+| `src/admin/regions-render.ts` | The Maps tab's list drawing: who has a map open in an editor, the folder tree and the Grid view's groups, filters, `renderRegions`, Collapse all, and what the search sees of a map. |
+| `src/admin/regions-rows.ts` | The Maps tab's list items and detail pane: map rows, Grid tiles and folders, picking (`pick`), the folder pane, the map pane and the overview. |
+| `src/admin/regions-state.ts` | The Maps tab's shared state: the variables several regions-*.ts modules assign (the loaded maps, what is picked, what is dragged…), read as live bindings and set through one setter each. |
+| `src/admin/regions-store.ts` | The Maps tab's data: `RegionEntry`, `RegionsDeps`, `regionPath`, `regionEntries` and the parse cache the list loads through. |
+| `src/admin/regions.ts` | The Maps tab (`#regions`) entry point: `initRegions` (selection bar, clicks, keys, dragging, suggestions, folders) and `loadRegions`; re-exports what other screens use from the regions-*.ts modules, so no importer changed when they were split out. |
 | `src/admin/session-token.ts` | Reads expiry and the "Keep me signed in" flag from the signed session token so the admin page knows where to store it and when to renew it. |
 | `src/admin/session.ts` | Who is signed in to the admin page and what they may do. |
 | `src/admin/shortcuts-help.ts` | The Maps tab's "Keyboard shortcuts" dialog (`?` and the ⋮ menu): the list of keys, in the shared `modal`. |
@@ -140,6 +149,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | File | Purpose |
 |---|---|
 | `src/admin/editor/coast.ts` | The map's coastline as snap targets for the region editor (data: shared/coast.ts, made by scripts/lib/coast-mask.ts). |
+| `src/admin/editor/combine-tool.ts` | The Combine parts mode: its panel (Fill gaps up to), the picked parts and the merged preview drawn on the map, and Combine (one undo step). The parts to combine are worked out with merge.ts. |
 | `src/admin/editor/comments.ts` | The region editor's Comment tool: click the map to leave a comment, numbered markers, a popover to read, resolve, reopen or delete. |
 | `src/admin/editor/draft.ts` | Local copy of the editor's unsaved work, so a crash, a reload or a closed tab doesn't lose it. |
 | `src/admin/editor/editor.ts` | The region editor: a flat equirectangular canvas for drawing and editing, with the real globe (the preview page) beside it, updated live by postMessage. |
@@ -147,6 +157,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/fill.ts` | The fill tool: click inside an area and get its outline, traced out to the coast and to the borders of other parts and regions. |
 | `src/admin/editor/hint.ts` | The hint bar at the bottom centre of the editor's map: the tool's name, the next step with its keys (`{Key}` in `TOOL_HINTS`), then the selected part's vertex count; `note()` shows a dimmed tool's reason in its place for a few seconds. |
 | `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |
+| `src/admin/editor/lists-panel.ts` | The inspector's Pins and Routes tabs: this map's own pins and routes listed (search, Select to tick several, Move to another map…, Delete…), with their badges and empty states. |
 | `src/admin/editor/live.ts` | Editing several saved regions together ("Edit together" in the Combine regions dialog): their parts load into one editor state, each part tagged with the region it belongs to (`owners`), and saving splits the state back into one… |
 | `src/admin/editor/map-controls.ts` | Controls floating on the editor's map: the view switches (top right, one View button on phones) and the zoom controls (bottom right: −, percent, +, Fit). |
 | `src/admin/editor/merge.ts` | Combining parts and extending a part with a drawn shape: polygon unions that also close small gaps between the shapes. |
@@ -156,12 +167,15 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/pin-tool.ts` | The region editor's Pin tool: click the map to drop a pin, click to edit, or drag to move pins from inside the editor (each pin saved on its own through admin/pins.ts). A new pin belongs to the open map; the last kind is remembered. |
 | `src/admin/editor/pins-layer.ts` | Pins overlay painted on the editor canvas beneath region handles: the open map's own pins always, the slot's other pins dimmed under the "Show other pins" switch. |
 | `src/admin/editor/presence.ts` | "Someone is editing this": an editor tab tells the admin API's editing room which regions it has open (../editing.ts keeps a WebSocket to it), and hears straight away who else has regions open. |
+| `src/admin/editor/preview-sync.ts` | The globe preview beside the editor's map: sends the region, its underlays and its pins to the preview iframe (one update per frame, or when a drag rests), and loads that page. |
 | `src/admin/editor/route-tool.ts` | The region editor's Route tool: click the map to draw a route on the open map (double-click or Enter finishes), click a route to edit it: drag points, add one from a midpoint, Alt+click to delete, snap to pins, + Section, the form with years and Embed code (each route saved on its own through admin/routes.ts). |
 | `src/admin/editor/sheet-math.ts` | Pure calculations for the editor's inspector: the bottom sheet's heights and snap points (`peek` holds the handle, the group tabs, one row of tools and the tabs; `half`, `full`) and the tab it opens on (`startTab`: a stale remembered tab falls back to the first). |
 | `src/admin/editor/sheet.ts` | The editor's tabbed inspector (Map, Parts, Pins, Routes, Legend; every tab shows its icon and name): docked beside the map on wide screens (its left edge drags it narrower or wider, Fold leaves an icon strip), a bottom sheet (peek / half / full) on phones and tablets; each tab can have a toolbar above and a docked bar below its scrolling body. Also the globe minimap. |
+| `src/admin/editor/shortcuts.ts` | The map editor's keyboard and mouse shortcuts (`SHORTCUT_GROUPS`, `SHORTCUT_NOTES`) and the "?" help dialog that lists them with the toolbar's icons. |
 | `src/admin/editor/spot.ts` | Gaps and slivers in the editor, the maths: where to look when the Health tab opens the editor on a spot, and Snap to neighbour (vertices near the spot onto the neighbour's border, the border's own vertices added along it). Pure. |
 | `src/admin/editor/spot-ui.ts` | The marker (a dashed ring or box on the canvas) and the bar (what it is, Snap to neighbour, Hide marker) for a spot. |
 | `src/admin/editor/snap.ts` | Snapping, border tracing and attached (glued) vertices for the region editor. |
+| `src/admin/editor/test-hook.ts` | `dlg.wgeEditor`, the editor's hook for the browser tests (scripts/e2e): reads the editor's state, and sets the view. Exposes nothing the page doesn't already have. |
 | `src/admin/editor/tool-groups.ts` | The palette's logic, pure: the 15 tools and their four groups, the tool that is current, why a tool can't be used now (`toolWhy`: the conditions the tools already check, in the words they use), and the arrow-key target. |
 | `src/admin/editor/topbar.ts` | The editor's top bar: Back, the map's name (click to rename) over slot · base map, the Saved / Unsaved changes chip, who else has it open, Undo, Redo, Preview, Save and ⋮ (Embed code…, History, Help, Discard changes). |
 
@@ -169,13 +183,23 @@ One line per source file: what it is for. The first comment in each file says mo
 
 | File | Purpose |
 |---|---|
+| `worker/src/account.ts` | The signed-in person's session info and colour theme, and the Users tab's routes (look up an account, the waiting list). |
+| `worker/src/auth.ts` | Sign-in with GitHub (the App's user authorization) and session renewal. |
+| `worker/src/collab.ts` | Working together: the live "X is editing" socket, suggested changes (proposals.ts) and reviewer comments (comments.ts). |
 | `worker/src/comments.ts` | Reviewer comments: anyone on the admin list can drop a short comment at a spot on a region; people who may edit the region see it and tick it off. Kept in one KV value, never listed. |
 | `worker/src/crypto.ts` | Signing helpers for the admin API: HMAC-signed session and state tokens, and the GitHub App's RS256 JWT. |
-| `worker/src/handler.ts` | The admin API: a Cloudflare Worker that is the only thing allowed to write to the repository. |
+| `worker/src/gh-proxy.ts` | `/gh/...`: the admin page's whole GitHub vocabulary, passed on as the App, and the branch move that runs the commit review. |
+| `worker/src/github.ts` | GitHub as the site's App: the installation token (cached per Worker instance), API calls, and reading files and regions. |
+| `worker/src/handler.ts` | The admin API: a Cloudflare Worker that is the only thing allowed to write to the repository. This file is the router; the routes and helpers are in the files below. |
+| `worker/src/http.ts` | Request and response helpers: JSON responses, CORS, the sign-in return check, capped body readers, schema errors. |
 | `worker/src/index.ts` | Cloudflare Worker entry for the admin API (see handler.ts), and the Durable Object behind "X is editing" (presence.ts). |
 | `worker/src/presence.ts` | "Who has a region open", kept live in one Durable Object (the EditingRoom class in index.ts) that every admin tab holds a WebSocket to. |
 | `worker/src/proposals.ts` | Suggested changes: someone who can't edit a region (they didn't create it and lack "Edit others' regions") edits it anyway in the editor and sends the result as a proposal. |
 | `worker/src/ratelimit.ts` | Rate limits for the public admin API, kept apart from the handler so the endpoints other features add only have to be listed in `limitFor`. |
+| `worker/src/review.ts` | The checks on a commit before the branch moves to it: changed files, permissions, schemas and per-file content rules. |
+| `worker/src/save-log.ts` | `GET /history`: the save log (commits on the content branch), shaped for the admin page. |
+| `worker/src/session.ts` | Who is calling: the session token, the access list (cached per Worker instance), the waiting list, and what a person may write. |
+| `worker/src/types.ts` | The admin API's shared types: its bindings (`Env`), the upstream fetch, the session token's payload, and `HttpError`. |
 
 ## Build and content scripts (`scripts/`)
 
