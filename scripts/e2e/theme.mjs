@@ -15,7 +15,7 @@ import { makeFixture } from "./fixture.mjs";
 import { MockGitHub } from "./mock-github.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { port } from "./ports.mjs";
-import { contrast, schemeFromSeed } from "../../src/shared/hct.ts";
+import { DEFAULT_SEED, contrast, schemeFromSeed } from "../../src/shared/hct.ts";
 import { pickRegion } from "./regions-ui.mjs";
 import { apiPages, launchBrowser, recorder, serveDir } from "./harness.mjs";
 
@@ -57,6 +57,7 @@ const waitFor = async (page, fn, ms = 10000) => {
 };
 const puts = (api) => api.requests.filter((r) => r.method === "PUT" && r.url.endsWith("/prefs")).length;
 const signedIn = (page) => page.waitForSelector("#theme-ctl:not([hidden]) .theme-swatch", { timeout: 15000 });
+const DEFAULT = schemeFromSeed(DEFAULT_SEED, false);
 const GOLD = schemeFromSeed("#8a6a1f", false);
 const SEA = schemeFromSeed("#036879", false);
 const SEA_DARK = schemeFromSeed("#036879", true);
@@ -67,15 +68,18 @@ await step(T, "default, picking a preset, and the switch", async () => {
   await page.goto(ADMIN);
   await signedIn(page);
   check(T, "the header has the colour swatch and the dark-mode switch", (await page.locator('.theme-swatch[aria-label^="Accent colour"]').count()) === 1 && (await page.locator('.theme-mode[aria-label="Dark mode"]').count()) === 1);
-  check(T, "the swatch's name includes the current choice", (await page.getAttribute(".theme-swatch", "aria-label")) === "Accent colour: Gold");
-  check(T, "an account that never chose is Gold and follows the system (light here)", (await token(page, "--md-sys-color-primary")) === GOLD.primary && (await page.getAttribute(".theme-mode", "aria-pressed")) === "false");
+  check(T, "the swatch's name includes the current choice", (await page.getAttribute(".theme-swatch", "aria-label")) === "Accent colour: Rosé Pine");
+  check(T, "an account that never chose has the default and follows the system (light here)", (await token(page, "--md-sys-color-primary")) === DEFAULT.primary && (await page.getAttribute(".theme-mode", "aria-pressed")) === "false");
   await page.click(".theme-swatch");
-  check(T, "the menu lists 8 presets, Custom… and the three modes as one segmented control", (await page.locator('.theme-menu [data-group="seed"]').count()) === 8 && (await page.locator(".theme-custom").count()) === 1 && (await page.locator('.theme-menu .theme-seg [data-group="mode"]').count()) === 3);
+  check(T, "the menu lists 9 presets, Custom… and the three modes as one segmented control", (await page.locator('.theme-menu [data-group="seed"]').count()) === 9 && (await page.locator(".theme-custom").count()) === 1 && (await page.locator('.theme-menu .theme-seg [data-group="mode"]').count()) === 3);
   await waitFor(page, () => page.evaluate(() => !!document.activeElement?.closest(".theme-menu")));
-  check(T, "focus moves into the menu and Gold shows as chosen", (await page.locator('.theme-menu [data-group="seed"][aria-checked="true"]').count()) === 1 && (await page.textContent('.theme-menu [data-group="seed"][aria-checked="true"]'))?.trim() === "Gold" && (await page.evaluate(() => !!document.activeElement?.closest(".theme-menu"))));
+  check(T, "focus moves into the menu and the default shows as chosen", (await page.locator('.theme-menu [data-group="seed"][aria-checked="true"]').count()) === 1 && (await page.textContent('.theme-menu [data-group="seed"][aria-checked="true"]'))?.trim() === "Rosé Pine" && (await page.evaluate(() => !!document.activeElement?.closest(".theme-menu"))));
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  check(T, "arrow keys and Enter pick a colour (Sea is next after Gold)", (await token(page, "--md-sys-color-primary")) === SEA.primary, await token(page, "--md-sys-color-primary"));
+  check(T, "arrow keys and Enter pick a colour (Gold, next after the default, is still Gold)", (await token(page, "--md-sys-color-primary")) === GOLD.primary, await token(page, "--md-sys-color-primary"));
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  check(T, "and the next one (Sea, after Gold)", (await token(page, "--md-sys-color-primary")) === SEA.primary, await token(page, "--md-sys-color-primary"));
   await page.keyboard.press("Escape");
   check(T, "Escape closes the menu and focus returns to the swatch", !(await page.locator(".theme-menu").evaluate((m) => m.matches(":popover-open"))) && (await page.evaluate(() => document.activeElement?.classList.contains("theme-swatch"))));
   const [p, on] = [await token(page, "--md-sys-color-primary"), await token(page, "--md-sys-color-on-primary")];
@@ -106,7 +110,7 @@ await step(T, "kept per account across browsers", async () => {
   const b = await open("carto-ann");
   await b.page.goto(ADMIN);
   await signedIn(b.page);
-  check(T, "another account still has Gold and the system mode", (await token(b.page, "--md-sys-color-primary")) === GOLD.primary && (await b.page.evaluate(() => document.documentElement.dataset.theme)) === undefined);
+  check(T, "another account still has the default and the system mode", (await token(b.page, "--md-sys-color-primary")) === DEFAULT.primary && (await b.page.evaluate(() => document.documentElement.dataset.theme)) === undefined);
   await b.page.click(".theme-swatch");
   await b.page.fill(".theme-custom input", "#336699");
   await waitFor(b.page, async () => puts(b.api) >= 1);
@@ -132,7 +136,7 @@ await step(T, "no flash: painted from the cache before the API answers", async (
   // Now the API goes away: the cached colours must still be there at once.
   await ctx.route(`${ADMIN_API}/**`, (r) => r.abort());
   await page.reload({ waitUntil: "domcontentloaded" });
-  check(T, "the boot script sets the cached colours on <html> (no API, no flash of Gold)", (await page.evaluate(() => document.documentElement.style.getPropertyValue("--md-sys-color-primary"))) === SEA_DARK.primary);
+  check(T, "the boot script sets the cached colours on <html> (no API, no flash of the default)", (await page.evaluate(() => document.documentElement.style.getPropertyValue("--md-sys-color-primary"))) === SEA_DARK.primary);
   await page.screenshot({ path: path.join(OUT, "offline-cache.png") });
   await ctx.close();
 });

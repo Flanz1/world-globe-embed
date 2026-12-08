@@ -1,7 +1,7 @@
 /**
  * The look of the two static public pages (landing page, atlas): the admin page's Material You colour roles and
  * button kinds, generated at build time so neither page imports the admin stylesheet. The role values come from
- * schemeFromSeed() (default seed Gold) under the same custom property names admin.css declares, light and dark
+ * schemeFromSeed() (the default seed gives the Rosé Pine default scheme) under the same custom property names admin.css declares, light and dark
  * following the system. Map, pin and outline colours are data and never use these roles.
  */
 import { DEFAULT_SEED, ROLES, schemeFromSeed } from "../../src/shared/hct.ts";

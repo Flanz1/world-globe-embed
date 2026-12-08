@@ -1,44 +1,44 @@
 /* ── Theme: Material You (M3) colour roles ──
-   Every UI colour comes from these roles. The values are the scheme of the default seed (Gold, #8a6a1f) made by
-   schemeFromSeed() in src/shared/hct.ts; tests/theme.test.ts checks they match. An account's own seed (later) sets the
+   Every UI colour comes from these roles. The values are the default scheme (Rosé Pine, DEFAULT_SCHEME in
+   src/shared/hct.ts, which schemeFromSeed() returns for the default seed); tests/theme.test.ts checks they match. An account's own seed (later) sets the
    same properties on :root at runtime. Light and dark follow the system, and [data-theme=light|dark] on <html> overrides
    it. Map, region, pin and canvas colours are data and never use these roles. */
 /* theme:light */
 :root {
   color-scheme: light;
-    --md-sys-color-primary: #7a5900; --md-sys-color-on-primary: #ffffff; --md-sys-color-primary-container: #ffdf9c; --md-sys-color-on-primary-container: #261900;
-    --md-sys-color-secondary: #6b5c3f; --md-sys-color-on-secondary: #ffffff; --md-sys-color-secondary-container: #f5e0bb; --md-sys-color-on-secondary-container: #241a04;
-    --md-sys-color-surface: #fff8ee; --md-sys-color-surface-container-lowest: #ffffff; --md-sys-color-surface-container-low: #fbf2e7; --md-sys-color-surface-container: #f6ede2;
-    --md-sys-color-surface-container-high: #f0e7dc; --md-sys-color-surface-container-highest: #eae1d6; --md-sys-color-on-surface: #1f1b14; --md-sys-color-on-surface-variant: #4f4635;
-    --md-sys-color-outline: #817663; --md-sys-color-outline-variant: #d3c5af; --md-sys-color-inverse-surface: #353029; --md-sys-color-inverse-on-surface: #f8efe4;
-    --md-sys-color-error: #ba1b1b; --md-sys-color-on-error: #ffffff; --md-sys-color-error-container: #ffdad4; --md-sys-color-on-error-container: #410001;
-    --app-warn: #8f4d00; --app-on-warn: #ffffff; --app-warn-container: #ffdcbf; --app-on-warn-container: #2f1500;
-    --app-ok: #296c2a;
+    --md-sys-color-primary: #9d4441; --md-sys-color-on-primary: #ffffff; --md-sys-color-primary-container: #ffdad6; --md-sys-color-on-primary-container: #3d0608;
+    --md-sys-color-secondary: #6c5884; --md-sys-color-on-secondary: #ffffff; --md-sys-color-secondary-container: #ebddf6; --md-sys-color-on-secondary-container: #20182a;
+    --md-sys-color-surface: #faf4ed; --md-sys-color-surface-container-lowest: #fffaf3; --md-sys-color-surface-container-low: #f5eee9; --md-sys-color-surface-container: #efe9e5;
+    --md-sys-color-surface-container-high: #eae3e1; --md-sys-color-surface-container-highest: #dfdad9; --md-sys-color-on-surface: #575279; --md-sys-color-on-surface-variant: #605c79;
+    --md-sys-color-outline: #7d7a8a; --md-sys-color-outline-variant: #cecacd; --md-sys-color-inverse-surface: #1f1d2e; --md-sys-color-inverse-on-surface: #e0def4;
+    --md-sys-color-error: #94485f; --md-sys-color-on-error: #ffffff; --md-sys-color-error-container: #ffd9e2; --md-sys-color-on-error-container: #3f001a;
+    --app-warn: #895400; --app-on-warn: #ffffff; --app-warn-container: #ffdcb8; --app-on-warn-container: #2c1700;
+    --app-ok: #256781;
 }
 /* theme:dark */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --md-sys-color-primary: #edc061; --md-sys-color-on-primary: #402d00; --md-sys-color-primary-container: #5c4200; --md-sys-color-on-primary-container: #ffdf9c;
-    --md-sys-color-secondary: #d8c4a0; --md-sys-color-on-secondary: #3b2f16; --md-sys-color-secondary-container: #52452a; --md-sys-color-on-secondary-container: #f5e0bb;
-    --md-sys-color-surface: #16130d; --md-sys-color-surface-container-lowest: #110e08; --md-sys-color-surface-container-low: #1f1b14; --md-sys-color-surface-container: #231f18;
-    --md-sys-color-surface-container-high: #2e2922; --md-sys-color-surface-container-highest: #39342d; --md-sys-color-on-surface: #eae1d6; --md-sys-color-on-surface-variant: #d3c5af;
-    --md-sys-color-outline: #9b8f7c; --md-sys-color-outline-variant: #4f4635; --md-sys-color-inverse-surface: #eae1d6; --md-sys-color-inverse-on-surface: #353029;
-    --md-sys-color-error: #ffb4a9; --md-sys-color-on-error: #680003; --md-sys-color-error-container: #930006; --md-sys-color-on-error-container: #ffdad4;
-    --app-warn: #ffb775; --app-on-warn: #4d2700; --app-warn-container: #6d3a00; --app-on-warn-container: #ffdcbf;
-    --app-ok: #91d788;
+    --md-sys-color-primary: #e6aaa8; --md-sys-color-on-primary: #191724; --md-sys-color-primary-container: #773031; --md-sys-color-on-primary-container: #ffdad7;
+    --md-sys-color-secondary: #c4a7e7; --md-sys-color-on-secondary: #191724; --md-sys-color-secondary-container: #4c4357; --md-sys-color-on-secondary-container: #ebddf6;
+    --md-sys-color-surface: #191724; --md-sys-color-surface-container-lowest: #1f1d2e; --md-sys-color-surface-container-low: #211f2e; --md-sys-color-surface-container: #292737;
+    --md-sys-color-surface-container-high: #312f41; --md-sys-color-surface-container-highest: #403d52; --md-sys-color-on-surface: #e0def4; --md-sys-color-on-surface-variant: #aca8c7;
+    --md-sys-color-outline: #8b87a0; --md-sys-color-outline-variant: #524f67; --md-sys-color-inverse-surface: #faf4ed; --md-sys-color-inverse-on-surface: #575279;
+    --md-sys-color-error: #ff85a8; --md-sys-color-on-error: #191724; --md-sys-color-error-container: #861b44; --md-sys-color-on-error-container: #ffd9e2;
+    --app-warn: #f6c177; --app-on-warn: #191724; --app-warn-container: #633f00; --app-on-warn-container: #ffddaf;
+    --app-ok: #74b3d0;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-    --md-sys-color-primary: #edc061; --md-sys-color-on-primary: #402d00; --md-sys-color-primary-container: #5c4200; --md-sys-color-on-primary-container: #ffdf9c;
-    --md-sys-color-secondary: #d8c4a0; --md-sys-color-on-secondary: #3b2f16; --md-sys-color-secondary-container: #52452a; --md-sys-color-on-secondary-container: #f5e0bb;
-    --md-sys-color-surface: #16130d; --md-sys-color-surface-container-lowest: #110e08; --md-sys-color-surface-container-low: #1f1b14; --md-sys-color-surface-container: #231f18;
-    --md-sys-color-surface-container-high: #2e2922; --md-sys-color-surface-container-highest: #39342d; --md-sys-color-on-surface: #eae1d6; --md-sys-color-on-surface-variant: #d3c5af;
-    --md-sys-color-outline: #9b8f7c; --md-sys-color-outline-variant: #4f4635; --md-sys-color-inverse-surface: #eae1d6; --md-sys-color-inverse-on-surface: #353029;
-    --md-sys-color-error: #ffb4a9; --md-sys-color-on-error: #680003; --md-sys-color-error-container: #930006; --md-sys-color-on-error-container: #ffdad4;
-    --app-warn: #ffb775; --app-on-warn: #4d2700; --app-warn-container: #6d3a00; --app-on-warn-container: #ffdcbf;
-    --app-ok: #91d788;
+    --md-sys-color-primary: #e6aaa8; --md-sys-color-on-primary: #191724; --md-sys-color-primary-container: #773031; --md-sys-color-on-primary-container: #ffdad7;
+    --md-sys-color-secondary: #c4a7e7; --md-sys-color-on-secondary: #191724; --md-sys-color-secondary-container: #4c4357; --md-sys-color-on-secondary-container: #ebddf6;
+    --md-sys-color-surface: #191724; --md-sys-color-surface-container-lowest: #1f1d2e; --md-sys-color-surface-container-low: #211f2e; --md-sys-color-surface-container: #292737;
+    --md-sys-color-surface-container-high: #312f41; --md-sys-color-surface-container-highest: #403d52; --md-sys-color-on-surface: #e0def4; --md-sys-color-on-surface-variant: #aca8c7;
+    --md-sys-color-outline: #8b87a0; --md-sys-color-outline-variant: #524f67; --md-sys-color-inverse-surface: #faf4ed; --md-sys-color-inverse-on-surface: #575279;
+    --md-sys-color-error: #ff85a8; --md-sys-color-on-error: #191724; --md-sys-color-error-container: #861b44; --md-sys-color-on-error-container: #ffd9e2;
+    --app-warn: #f6c177; --app-on-warn: #191724; --app-warn-container: #633f00; --app-on-warn-container: #ffddaf;
+    --app-ok: #74b3d0;
 }
 /* theme:end */
 :root {
