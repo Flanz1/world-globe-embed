@@ -1,6 +1,6 @@
 /**
  * The admin API's request handling (worker/src/http.ts, through the router): bad percent-encoding in a path and JSON
- * bodies that are null, not objects or too big answer 400, 413 or 422, never 500; and what an unexpected error logs.
+ * bodies that aren't JSON, are null, not objects or too big answer 400 or 413, never 500; and what an unexpected error logs.
  * Setup: tests/worker-harness.ts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,17 +27,25 @@ describe("admin API hardening", () => {
       const r = await call(url, { method, headers: hdr });
       expect(r.status, `${method} ${url}`).toBe(400);
     }
-    // Null or non-object JSON bodies return 400/422, never 500.
-    for (const bad of ["null", "[]", "123", '"str"']) {
-      expect((await call(`${API}/proposals`, { method: "POST", headers: annHdr, body: bad })).status).toBe(400);
-      expect((await call(`${API}/comments`, { method: "POST", headers: annHdr, body: bad })).status).toBe(400);
-      expect((await call(`${API}/gh/repos/${REPO}/git/trees`, { method: "POST", headers: annHdr, body: bad })).status).toBe(422);
-      expect((await call(`${API}/gh/repos/${REPO}/git/commits`, { method: "POST", headers: annHdr, body: bad })).status).toBe(422);
-      expect((await call(`${API}/gh/repos/${REPO}/git/refs/heads/main`, { method: "PATCH", headers: annHdr, body: bad })).status).toBe(422);
-    }
-    // POST /proposals/:id/declined with null JSON body does not throw 500.
+    // Bodies that aren't JSON, or are null or not an object, return 400, never 500 (and never read as {}).
     await (await client(ANN)).suggest("simon-land", JSON.parse(region("simon-land", SIMON, ANN)), "note");
-    const dec = await call(`${API}/proposals/simon-land~${ANN.id}/declined`, { method: "POST", headers: simonHdr, body: "null" });
+    for (const bad of ["null", "[]", "123", '"str"', "", "not json", "{"]) {
+      expect((await call(`${API}/proposals`, { method: "POST", headers: annHdr, body: bad })).status, bad).toBe(400);
+      for (const [method, url, hdr] of [
+        ["POST", `${API}/comments`, annHdr],
+        ["POST", `${API}/proposals/simon-land~${ANN.id}/declined`, simonHdr],
+        ["POST", `${API}/gh/repos/${REPO}/git/trees`, annHdr],
+        ["POST", `${API}/gh/repos/${REPO}/git/commits`, annHdr],
+        ["PATCH", `${API}/gh/repos/${REPO}/git/refs/heads/main`, annHdr],
+      ] as const) {
+        const r = await call(url, { method, headers: hdr, body: bad });
+        expect(r.status, `${method} ${url} ${JSON.stringify(bad)}`).toBe(400);
+        expect(((await r.json()) as { message: string }).message).toMatch(/^That request isn't (JSON|a JSON object)\.$/);
+      }
+    }
+    // The refused decline left the suggestion as it was; with an object it goes through.
+    expect((await (await client(SIMON)).suggestion(`simon-land~${ANN.id}`)).status).toBe("pending");
+    const dec = await call(`${API}/proposals/simon-land~${ANN.id}/declined`, { method: "POST", headers: simonHdr, body: JSON.stringify({ reason: "" }) });
     expect(dec.status).toBe(200);
     // POST /proposals Content-Length pre-check and UTF-8 byte length limit.
     const tooBigHdr = await call(`${API}/proposals`, { method: "POST", headers: { ...annHdr, "Content-Length": String(4 * 1024 * 1024 + 1) }, body: "{}" });

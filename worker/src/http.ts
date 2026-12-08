@@ -1,10 +1,13 @@
-/** Request and response helpers for the admin API: JSON responses, error logging, CORS, the sign-in return check, capped body readers, schema errors. */
+/** Request and response helpers for the admin API: JSON and plain-text responses, error logging, CORS, the sign-in return check, capped body readers, schema errors. */
 import { schemaProblems } from "../../src/shared/schema-errors.ts";
 import type { ValidateFn } from "./generated/validators.js";
 import { HttpError, type Env } from "./types.ts";
 
 export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
+
+/** Every plain-text response the API gives (the sign-in refusals, the hello at /, the Durable Object's refusals). As fantasy-timeline's text() (worker/src/http.ts). */
+export const text = (status: number, body: string) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 
 /**
  * Logs an error the API didn't expect (Workers Logs): a fixed "admin API: <where>:" prefix and the error's name only (or
@@ -114,15 +117,17 @@ export async function readBodyText(req: Request, maxBytes: number, tooBig: strin
   return new TextDecoder().decode(buf);
 }
 
-/** A JSON body of at most `maxBytes` (413 over it); anything that isn't a JSON object reads as {}. */
+/** A JSON body of at most `maxBytes` (413 over it); anything that isn't a JSON object is refused with 400. As fantasy-timeline's readObject (worker/src/http.ts). */
 export async function readObject(r: Request, maxBytes = MAX_SMALL_BODY): Promise<Record<string, unknown>> {
-  const text = await readBodyText(r, maxBytes, "That request is too big.");
+  const raw = await readBodyText(r, maxBytes, "That request is too big.");
+  let v: unknown;
   try {
-    const v: unknown = JSON.parse(text);
-    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    v = JSON.parse(raw);
   } catch {
-    return {};
+    throw new HttpError(400, "That request isn't JSON.");
   }
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new HttpError(400, "That request isn't a JSON object.");
+  return v as Record<string, unknown>;
 }
 
 /**

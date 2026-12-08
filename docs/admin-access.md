@@ -65,7 +65,7 @@ While a region is open in the editor, that tab keeps a WebSocket open to the adm
 
 ## One-time setup (repository owner)
 
-You do this once. Until it's done, the Admin API workflow skips its deploy and the admin page says sign-in isn't set up.
+You do this once. Until it's done, the Admin API workflow skips its deploy with a notice (it checks all four secrets and three variables of step 3) and the admin page says sign-in isn't set up.
 
 ### 1. Cloudflare
 
@@ -116,6 +116,7 @@ Variables:
 | `APP_ID` | the App ID |
 | `APP_CLIENT_ID` | the Client ID |
 | `ADMIN_API_URL` | `https://admin-api.garmeley.com` |
+| `API_DEPLOY_REQUIRED` | `true` once the API is live: `admin-api.yml` then fails on `main` when a secret or variable above is missing, instead of skipping its deploy with a notice. Optional |
 
 ### 4. Site address (editor.garmeley.com)
 
@@ -129,7 +130,7 @@ Old `https://flanz1.github.io/world-globe-embed/...` links, including iframes al
 
 ### 5. Deploy
 
-**Actions → Admin API → Run workflow**, then **Actions → Deploy → Run workflow** (so the admin page is rebuilt with `ADMIN_API_URL`). Open the admin page and sign in.
+**Actions → Admin API → Run workflow** (on `main`: a run on another branch only tests), then **Actions → Deploy → Run workflow** (so the admin page is rebuilt with `ADMIN_API_URL`). Open the admin page and sign in.
 
 ### 6. Lock it down
 

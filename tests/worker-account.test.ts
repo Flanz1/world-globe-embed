@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { NotListed } from "../src/admin/github.ts";
-import { ANN, API, BO, MANAGER, REPO, STRANGER, bearer, call, client, kv, session, useAdminApi } from "./worker-harness.ts";
+import { ACCESS, ANN, API, BO, MANAGER, REPO, STRANGER, bearer, call, client, kv, mock, session, useAdminApi } from "./worker-harness.ts";
 
 useAdminApi();
 
@@ -21,6 +21,44 @@ describe("admin API sign-in", () => {
     await expect((await client(ANN)).waiting()).rejects.toThrow(/manage users/);
     await (await client(MANAGER)).dismissWaiting(STRANGER.id);
     expect(kv.data.size).toBe(0);
+  });
+});
+
+describe("the Users tab's routes read the access list fresh", () => {
+  const routes = async () => {
+    const h = await bearer(MANAGER);
+    return [
+      await call(`${API}/users/octocat`, { headers: h }),
+      await call(`${API}/waiting`, { headers: h }),
+      await call(`${API}/waiting/${STRANGER.id}`, { method: "DELETE", headers: h }),
+    ];
+  };
+  const writeAccess = (users: typeof ACCESS.users) => mock.externalWrite("main", "content/access.json", JSON.stringify({ ...ACCESS, users }, null, 2) + "\n");
+
+  it("refuses someone whose users permission was just taken away, within the 30 s the access list is cached", async () => {
+    // Everything else MANAGER does now reads the cached list; the change below doesn't go through the API, so nothing clears it.
+    expect((await call(`${API}/session`, { headers: await bearer(MANAGER) })).status).toBe(200);
+    expect((await call(`${API}/waiting`, { headers: await bearer(MANAGER) })).status).toBe(200);
+    writeAccess(ACCESS.users.map((u) => (u.id === MANAGER.id ? { ...u, permissions: ["regions"] } : u)));
+    for (const r of await routes()) {
+      expect(r.status, r.url).toBe(403);
+      expect(((await r.json()) as { message: string }).message).toMatch(/manage users/);
+    }
+  });
+
+  it("refuses someone just taken off the list as not listed", async () => {
+    expect((await call(`${API}/waiting`, { headers: await bearer(MANAGER) })).status).toBe(200);
+    writeAccess(ACCESS.users.filter((u) => u.id !== MANAGER.id));
+    for (const r of await routes()) {
+      expect(r.status).toBe(403);
+      expect(await r.json()).toMatchObject({ notListed: true, login: MANAGER.login });
+    }
+  });
+
+  it("lets someone just given the users permission in at once", async () => {
+    expect((await call(`${API}/waiting`, { headers: await bearer(ANN) })).status).toBe(403);
+    writeAccess(ACCESS.users.map((u) => (u.id === ANN.id ? { ...u, permissions: ["regions", "users"] } : u)));
+    expect((await call(`${API}/waiting`, { headers: await bearer(ANN) })).status).toBe(200);
   });
 });
 

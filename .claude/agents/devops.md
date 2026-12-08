@@ -21,6 +21,7 @@ Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook win
 
 ## Dependencies & secrets
 - Batch minor/patch updates in one PR; one PR per major bump. Full CI (`check` + `build` + `e2e`) must pass on the PR, and note breaking changes/deprecations.
+- TypeScript stays below 6.1 (Dependabot ignores `typescript >= 6.1.0`): typescript-eslint doesn't support newer. Lift the rule only when typescript-eslint does, in a paired PR with fantasy-timeline, which has the same rule.
 - Never print, log, commit, or echo secrets. Use secret stores; never create/change secrets without my approval. If exposed, stop and report immediately.
 
 ## Deployments
