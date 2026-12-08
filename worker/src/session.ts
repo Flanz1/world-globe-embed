@@ -33,13 +33,18 @@ export async function loadAccess(env: Env, up: Upstream, ref: string): Promise<A
   }
 }
 
-/** The access list, cached for 30 s (writes always read it fresh at the commit they build on). */
+/** The access list on the branch, read fresh; the cache takes it too. */
+async function freshAccess(env: Env, up: Upstream): Promise<AccessFile | null> {
+  const access = await loadAccess(env, up, branchOf(env));
+  accessCache = { key: `${env.REPO}@${branchOf(env)}`, at: Date.now(), access };
+  return access;
+}
+
+/** The access list, cached for 30 s (writes always read it fresh at the commit they build on; so does listedActor with `need`). */
 export async function cachedAccess(env: Env, up: Upstream): Promise<AccessFile | null> {
   const key = `${env.REPO}@${branchOf(env)}`;
   if (accessCache && accessCache.key === key && Date.now() - accessCache.at < 30_000) return accessCache.access;
-  const access = await loadAccess(env, up, branchOf(env));
-  accessCache = { key, at: Date.now(), access };
-  return access;
+  return freshAccess(env, up);
 }
 
 export function actorOf(s: Session, access: AccessFile | null, env: Env): Actor | null {
@@ -47,7 +52,8 @@ export function actorOf(s: Session, access: AccessFile | null, env: Env): Actor 
   return perms ? { id: s.id, login: s.login, permissions: perms, owner: s.id === ownerId(env) } : null;
 }
 
-export async function session(req: Request, env: Env): Promise<Session> {
+/** The caller's session from the Bearer token; throws a 401 when it is missing, expired or not ours. */
+export async function requireSession(req: Request, env: Env): Promise<Session> {
   const m = /^Bearer (\S+)$/.exec(req.headers.get("Authorization") ?? "");
   const s = m ? await verify<Session>(m[1], env.SESSION_KEY) : null;
   if (!s || !Number.isSafeInteger(s.id) || typeof s.login !== "string") throw new HttpError(401, "You're signed out (the session expired). Sign in again.");
@@ -65,17 +71,27 @@ async function noteWaiting(env: Env, s: { id: number; login: string }): Promise<
   }
 }
 
-/** A signed-in person who is on the list (or the owner). */
-export async function listedActor(req: Request, env: Env, up: Upstream, opts: { noteWaiting?: boolean } = {}): Promise<Actor> {
-  const s = await session(req, env);
-  const actor = actorOf(s, await cachedAccess(env, up), env);
+/**
+ * A signed-in person who is on the list (or the owner). With `need`, they must hold that permission, and the list is
+ * read fresh so that someone taken off it (or the permission taken away) loses it at once. As fantasy-timeline's
+ * listedActor (worker/src/session.ts).
+ */
+export async function listedActor(req: Request, env: Env, up: Upstream, opts: { need?: Permission; noteWaiting?: boolean } = {}): Promise<Actor> {
+  const s = await requireSession(req, env);
+  const actor = actorOf(s, opts.need ? await freshAccess(env, up) : await cachedAccess(env, up), env);
   if (!actor) {
     // Only the page's own sign-in check (/session) puts someone on the waiting list, not every refused request.
     if (opts.noteWaiting) await noteWaiting(env, s);
     throw new HttpError(403, `${s.login} isn't on the admin list yet. Ask the site's owner to add you in the Users tab.`, { notListed: true, login: s.login });
   }
+  if (opts.need && !actor.owner && !actor.permissions.has(opts.need)) throw new HttpError(403, REFUSED[opts.need] ?? "You don't have permission to do that.");
   return actor;
 }
+
+/** What a person without the `need`ed permission is told. */
+const REFUSED: Partial<Record<Permission, string>> = {
+  users: "You don't have permission to manage users.",
+};
 
 /** The address GitHub links to a person's account; commits made through the API carry it as their author. */
 export const noreplyEmail = (a: { id: number; login: string }) => `${a.id}+${a.login}@users.noreply.github.com`;
