@@ -886,6 +886,20 @@ export function openEditor(o: EditorOptions): void {
       draw();
     },
   });
+  /** The Pin, Comment and Route tools' view.pan: moves the map by (dx, dy) screen pixels. */
+  const panBy = (dx: number, dy: number): void => {
+    view.cx -= dx / view.k;
+    view.cy = Math.max(-90, Math.min(90, view.cy + dy / (view.k * ky)));
+    touched = true;
+    draw();
+  };
+  /** Where a new pin or route goes: the open map (editing several: the region new parts go to), once it has been saved. */
+  const toolHome = (noun: "pin" | "route"): { id: string; name: string } | { why: string } =>
+    live
+      ? { id: newOwner, name: regionName(newOwner) }
+      : isNew
+        ? { why: `Save the map first: a ${noun} belongs to a saved map, and this one gets its id when you save it (it can be saved with just a name).` }
+        : { id, name: hist.state.props.name?.trim() || id };
   // The Pin tool: place, edit and move pins on this map (they save on their own, apart from the region).
   const pinTool = createPinTool({
     canvas,
@@ -893,13 +907,7 @@ export function openEditor(o: EditorOptions): void {
     slot: slotName,
     calendar: slot.timeline,
     mapId: map?.id ?? "",
-    // New pins belong to the open map (editing several: the region new parts go to), once it has been saved.
-    home: () =>
-      live
-        ? { id: newOwner, name: regionName(newOwner) }
-        : isNew
-          ? { why: "Save the map first: a pin belongs to a saved map, and this one gets its id when you save it (it can be saved with just a name)." }
-          : { id, name: hist.state.props.name?.trim() || id },
+    home: () => toolHome("pin"),
     refuse: (why) => setMsg(why, "error"),
     onSaved: () => renderPinsList(),
     local: (e) => local(e),
@@ -910,12 +918,7 @@ export function openEditor(o: EditorOptions): void {
     view: {
       get: () => view,
       zoom: (f, x, y) => zoomAt(f, x, y),
-      pan: (dx, dy) => {
-        view.cx -= dx / view.k;
-        view.cy = Math.max(-90, Math.min(90, view.cy + dy / (view.k * ky)));
-        touched = true;
-        draw();
-      },
+      pan: panBy,
     },
     beforeOn: async () => (!commentTool.active() || (await commentTool.toggle(false))) && (!routeTool.active() || (await routeTool.toggle(false))),
     onToggle: (on) => {
@@ -939,12 +942,7 @@ export function openEditor(o: EditorOptions): void {
     offsets: () => offsets(),
     view: {
       zoom: (f, x, y) => zoomAt(f, x, y),
-      pan: (dx, dy) => {
-        view.cx -= dx / view.k;
-        view.cy = Math.max(-90, Math.min(90, view.cy + dy / (view.k * ky)));
-        touched = true;
-        draw();
-      },
+      pan: panBy,
     },
     beforeOn: async () => (!pinTool.active() || (await pinTool.toggle(false))) && (!routeTool.active() || (await routeTool.toggle(false))),
     onToggle: (on) => {
@@ -970,12 +968,7 @@ export function openEditor(o: EditorOptions): void {
     // Other maps' routes go with their pins: the "Show other pins" switch.
     others: () => pinsLayer.on(),
     pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName && (pinsLayer.on() || pinsLayer.isOwn(e.feature)) ? [e.feature] : [])),
-    home: () =>
-      live
-        ? { id: newOwner, name: regionName(newOwner) }
-        : isNew
-          ? { why: "Save the map first: a route belongs to a saved map, and this one gets its id when you save it (it can be saved with just a name)." }
-          : { id, name: hist.state.props.name?.trim() || id },
+    home: () => toolHome("route"),
     refuse: (why) => setMsg(why, "error"),
     onSaved: () => renderRoutesList(),
     local: (e) => local(e),
@@ -987,12 +980,7 @@ export function openEditor(o: EditorOptions): void {
     size: () => size(),
     view: {
       zoom: (f, x, y) => zoomAt(f, x, y),
-      pan: (dx, dy) => {
-        view.cx -= dx / view.k;
-        view.cy = Math.max(-90, Math.min(90, view.cy + dy / (view.k * ky)));
-        touched = true;
-        draw();
-      },
+      pan: panBy,
     },
     beforeOn: async () => (!pinTool.active() || (await pinTool.toggle(false))) && (!commentTool.active() || (await commentTool.toggle(false))),
     onToggle: (on) => {
@@ -1083,7 +1071,7 @@ export function openEditor(o: EditorOptions): void {
       part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => startDraw("part", () => ((newPartStyle = OWN_COLOUR), (newPartOccupied = false), (newPartOwner = null))), "add-part"), "add-part", false),
       cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => startDraw("cut"), "cut-hole"), "cut", false),
       split: iconify(btn("Split", "Draw a line right across a part to split it into separate parts", () => startDraw("split"), "split"), "split", false),
-      combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => openCombine(), "combine"), "combine", false),
+      combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => openCombineParts(), "combine"), "combine", false),
       extend: iconify(btn("Extend", "Draw a shape that touches the selected part to add it to that part (E)", () => startExtend(), "extend"), "extend", false),
       border: iconify(
         btn(
@@ -2861,7 +2849,7 @@ export function openEditor(o: EditorOptions): void {
       return "The shapes are too tangled to merge here. Try a smaller gap, or simplify the parts first.";
     }
   }
-  function openCombine(): void {
+  function openCombineParts(): void {
     combineTool.open();
   }
   function closeCombine(quiet = false): void {
@@ -3937,7 +3925,7 @@ export function openEditor(o: EditorOptions): void {
     else if (k === "k" && tool === "freehand" && !lineTarget()) toggleKeepOpen();
     else if (k === "l" && selPart >= 0) togglePartLock(selPart);
     else if ((e.key === "]" || e.key === "[") && selPart >= 0 && !drawing) moveLayer(selPart, e.key === "]" ? 1 : -1);
-    else if (k === "c" && !drawing) palette.run("combine", () => openCombine());
+    else if (k === "c" && !drawing) palette.run("combine", () => openCombineParts());
     else if (k === "e" && !drawing) palette.run("extend", () => startExtend());
     else if (k === "o") toggleCoast();
     else if (e.key === "+" || e.key === "=") zoomAt(ZOOM_STEP, size().vw / 2, size().h / 2);
