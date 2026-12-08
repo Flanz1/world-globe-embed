@@ -1,6 +1,7 @@
 import type { RegionData, RegionIndexEntry } from "../shared/region.ts";
 import type { PreviewMap, TravelSpeed, ViewerConfig } from "../shared/types.ts";
 import type { Era } from "../shared/eras.ts";
+import type { LegendsByMap } from "../shared/pins.ts";
 
 /** JSON inlined into each slot page as <script type="application/json" id="wge-data">. */
 export interface BootData {
@@ -64,6 +65,48 @@ export interface RegionMessage {
     groups?: { n: string; ids: string[] }[];
   };
 }
+
+/**
+ * postMessage from the admin page to its same-origin preview iframe: the slot's pins (and routes) to show, as the admin
+ * page has them before they are deployed. Sent by src/admin/preview-pins.ts; read by pins.ts and route-load.ts, which
+ * validate `file`, `routes` and `legends` like a fetched file.
+ */
+export interface PinsMessage {
+  type: "wge-pins";
+  /** A pins file (pins/<slot>.json), validated with parsePinsFile on arrival. */
+  file: unknown;
+  /** What ?pins= would say: `region:<id>` for a map's own pins, comma separated ("" shows none). */
+  show: string;
+  /** A routes file (routes/<slot>.json), when the slot has routes; validated on arrival. */
+  routes?: unknown;
+  /** The legend words by map, validated with cleanLegends on arrival. */
+  legends?: LegendsByMap;
+}
+
+/** postMessage from the preview iframe's viewer to the admin page once it listens for PinsMessage (the page answers with one). */
+export interface PinsWantedMessage {
+  type: "wge-pins-wanted";
+}
+
+/**
+ * postMessage from the page around an embed (any origin; docs/obsidian-theme.md) with its theme. Each field is checked
+ * by parseThemeMessage (src/shared/embed-theme.ts); colours given in the URL win.
+ */
+export interface ThemeMessage {
+  type: "wge-theme";
+  theme?: "dark" | "light";
+  panel?: string;
+  text?: string;
+  accent?: string;
+}
+
+/** postMessage from an embed to the page around it (to "*"), asking for a ThemeMessage in case the page sent one before it loaded. */
+export interface ThemeRequestMessage {
+  type: "wge-theme-request";
+}
+
+/** A message as it arrives, before it is checked: any field may be missing or of any type. */
+export type Unchecked<M> = { [K in keyof M]?: unknown };
 
 export type { ViewMode } from "../shared/types.ts";
 

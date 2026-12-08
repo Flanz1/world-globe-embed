@@ -75,7 +75,7 @@ The timeline builds the address in
 
 **Globe-internal (same origin, never crosses the seam):** `wge-preview`, `wge-region`, `wge-pins` (admin page →
 preview iframe) and `wge-pins-wanted` (preview → admin page); both sides check `e.origin === location.origin` and
-`e.source`. Types for the first two are in
+`e.source`. Their types, and those of `wge-theme` and `wge-theme-request`, are in
 [`src/viewer/contract.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/viewer/contract.ts). See the globe's
 [diagram 9](https://github.com/Flanz1/world-globe-embed/blob/main/docs/architecture/09-map-editor.md).
 
