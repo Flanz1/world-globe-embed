@@ -1,6 +1,6 @@
 /** Sign-in with GitHub (the App's user authorization) and session renewal. Diagram: docs/architecture/06-sign-in.md. */
 import { nonce, sign, verify } from "./crypto.ts";
-import { API, WEB } from "./github.ts";
+import { AGENT, API, WEB, ghHeaders } from "./github.ts";
 import { json, readJson, returnAllowed } from "./http.ts";
 import { session } from "./session.ts";
 import type { Env, Session, Upstream } from "./types.ts";
@@ -38,12 +38,12 @@ export async function authCallback(req: Request, env: Env, up: Upstream): Promis
   if (!code) return back(`signin-error=${encodeURIComponent("GitHub sign-in was cancelled.")}`);
   const tok = await up(`${WEB}/login/oauth/access_token`, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "world-globe-admin" },
+    headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": AGENT },
     body: JSON.stringify({ client_id: env.APP_CLIENT_ID, client_secret: env.APP_CLIENT_SECRET, code, redirect_uri: new URL("/auth/callback", url).href }),
   });
   const t = await readJson<{ access_token?: string }>(tok);
   if (!tok.ok || !t.access_token) return back(`signin-error=${encodeURIComponent("GitHub didn't confirm the sign-in. Try again.")}`);
-  const me = await up(`${API}/user`, { headers: { Authorization: `Bearer ${t.access_token}`, Accept: "application/vnd.github+json", "User-Agent": "world-globe-admin" } });
+  const me = await up(`${API}/user`, { headers: ghHeaders(t.access_token) });
   const u = await readJson<{ id?: number; login?: string }>(me);
   if (!me.ok || !Number.isSafeInteger(u.id) || typeof u.login !== "string") return back(`signin-error=${encodeURIComponent("Couldn't read your GitHub account. Try again.")}`);
   // The user's GitHub token isn't kept: the API only needed to learn who they are.

@@ -181,6 +181,19 @@ describe("admin API sign-in failures", () => {
     }
   });
 
+  it("asks GitHub who signed in with the same headers as every other API call (ghHeaders)", async () => {
+    const base = mockFetch(mock);
+    const seen: Record<string, string>[] = [];
+    const recording = async (url: string, init?: RequestInit) => {
+      if (url === "https://api.github.com/user") seen.push(Object.fromEntries(new Headers(init?.headers).entries()));
+      return base(url, init);
+    };
+    expect(fragment(await callback(await startState(), mock.oauthCode("carto-ann"), "", recording))!.has("session")).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "world-globe-admin" });
+    expect(seen[0].authorization).toMatch(/^Bearer \S+$/);
+  });
+
   it("a missing or expired state is refused before anything reaches GitHub", async () => {
     let calls = 0;
     const base = mockFetch(mock);
