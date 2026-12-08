@@ -150,6 +150,7 @@ import { createCommentTool } from "./comments.ts";
 import { createPreviewSync } from "./preview-sync.ts";
 import { createListsPanel } from "./lists-panel.ts";
 import { createCombineTool } from "./combine-tool.ts";
+import { editorTestHook } from "./test-hook.ts";
 import { keepPinsSent, regionPinShow } from "../preview-pins.ts";
 import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
 import { Coast, loadCoast, thinTrace, wrapsRound } from "./coast.ts";
@@ -5134,24 +5135,23 @@ export function openEditor(o: EditorOptions): void {
   if (o.openComments) commentTool.toggle(true);
   void draftOffer();
   // Test hook: lets the browser tests read the editor's state; exposes nothing the page doesn't already have.
-  (dlg as HTMLDialogElement & { wgeEditor?: unknown }).wgeEditor = {
-    state: () => hist.state,
-    view: () => ({ ...view }),
-    setView: (cx: number, cy: number, k: number) => {
+  (dlg as HTMLDialogElement & { wgeEditor?: unknown }).wgeEditor = editorTestHook({
+    hist,
+    view: () => view,
+    setView: (cx, cy, k) => {
       view = { cx, cy, k };
       touched = true;
       draw();
     },
-    toScreen: (lon: number, lat: number) => [sx(lon), sy(lat)],
+    sx,
+    sy,
     id: () => id,
-    selectedPart: () => selPart,
-    selectedVertices: () => [...selection.values()],
-    clashes: () => clashState().clashes,
+    selPart: () => selPart,
+    selection: () => selection,
+    clashState,
     snapOn: () => snapOn,
-    coastLines: () => coast?.data.lines.length ?? 0,
-    coastOn: () => coastActive(),
-    borders: () => clashState().spec.borders ?? null,
-    lines: () => (hist.state.lines ?? []).map((l) => l.map((q) => [...q])),
-    drawing: () => (drawing ? drawing.map((q) => [...q]) : null),
-  };
+    coast: () => coast,
+    coastActive,
+    drawing: () => drawing,
+  });
 }
