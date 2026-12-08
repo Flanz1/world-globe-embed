@@ -78,4 +78,4 @@ the four tokens are shared by name ([diagram 2](architecture/02-embed-contract.m
 
 Browsers keep an iframe transparent only when its colour scheme matches the page's. The embed allows both, so this
 normally just works; if a white or black box shows around the globe, set `bg` to the theme's background colour (see the
-README).
+[user manual](manual.md#embedding-in-obsidian-publish)).
