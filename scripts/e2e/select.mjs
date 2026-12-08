@@ -19,6 +19,7 @@ import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reach } from "../lib/import-graph.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const HERE = path.join(ROOT, "scripts/e2e");
@@ -87,10 +88,11 @@ const CUTS = Object.fromEntries(SUITES.map((s) => [s.name, s.cut]));
 const RULES = [
   [/^(docs|tests|content)\//, []],
   [/\.md$/, []],
-  [/^scripts\/e2e\/select\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts
+  [/^scripts\/(e2e\/select|lib\/import-graph)\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts and tests/layers.test.ts
   [/^scripts\/e2e\/run\.mjs$/, ["view", "ring-select"]], // a quick smoke of the runner
   [/^scripts\/e2e\/shards\.mjs$/, ["view", "ring-select"]], // e2e.yml builds its job matrix with it: a quick smoke of that
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
+  [/^\.github\/actions\//, ["view", "ring-select"]], // the setup action, which e2e runs inside the Playwright container
   [/^scripts\/e2e\/(fixture|ports|mock-github|admin-api|ci-timeouts|regions-ui|harness|temp)\.(mjs|d\.mts)$/, ALL],
   // A suite's own file runs that suite, unless only the `weight=` in its header changed.
   [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m, f, ctx) => (!ALL.includes(m[1]) || weightOnly(f, ctx) ? [] : [m[1]])],
@@ -116,8 +118,8 @@ const RULES = [
 let graph;
 /**
  * suite → Set of repo-relative files its entries import. Built once with esbuild.
- * The cut is applied by walking the metafile's import edges rather than through esbuild's `external`,
- * which doesn't match absolute paths on Windows (so the cut silently did nothing there).
+ * The cut is applied by walking the metafile's import edges (reach, scripts/lib/import-graph.mjs) rather than through
+ * esbuild's `external`, which doesn't match absolute paths on Windows (so the cut silently did nothing there).
  */
 function importGraph() {
   if (graph) return graph;
@@ -139,19 +141,8 @@ function importGraph() {
     });
     const norm = (f) => f.replace(/\\/g, "/");
     const inputs = Object.fromEntries(Object.entries(r.metafile.inputs).map(([f, v]) => [norm(f), v]));
-    const cut = new Set(CUTS[suite]);
-    const seen = new Set();
-    const todo = entries.filter((e) => !cut.has(e));
-    while (todo.length) {
-      const f = todo.pop();
-      if (seen.has(f)) continue;
-      seen.add(f);
-      for (const imp of inputs[f]?.imports ?? []) {
-        const p = norm(imp.path);
-        if (!imp.external && p in inputs && !cut.has(p) && !seen.has(p)) todo.push(p);
-      }
-    }
-    graph[suite] = seen;
+    const next = (f) => (inputs[f]?.imports ?? []).filter((imp) => !imp.external).map((imp) => norm(imp.path)).filter((p) => p in inputs);
+    graph[suite] = reach(entries, next, new Set(CUTS[suite]));
   }
   return graph;
 }

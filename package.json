@@ -10,7 +10,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "npm run validate && vite build && tsx scripts/generate-pages.ts",
+    "build": "npm run validate && npm run build:site",
+    "build:site": "vite build && tsx scripts/generate-pages.ts",
     "preview": "vite preview --port 4173",
     "validate": "tsx scripts/validate-content.ts",
     "health": "tsx scripts/content-health.ts",

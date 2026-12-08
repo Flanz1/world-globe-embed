@@ -12,6 +12,11 @@ on:
       - "src/shared/access.ts"
       - "src/shared/categories.ts"
       - "src/shared/content-rules.ts"
+      - "src/shared/geo-caps.ts"
+      - "src/shared/geo-lon.ts"
+      - "src/shared/geo-planar.ts"
+      - "src/shared/geo-simplify.ts"
+      - "src/shared/geo-sphere.ts"
       - "src/shared/geo.ts"
       - "src/shared/history.ts"
       - "src/shared/ids.ts"
@@ -19,6 +24,8 @@ on:
       - "src/shared/measure.ts"
       - "src/shared/params.ts"
       - "src/shared/pins.ts"
+      - "src/shared/region-frame.ts"
+      - "src/shared/region-id.ts"
       - "src/shared/region.ts"
       - "src/shared/routes.ts"
       - "src/shared/schema-errors.ts"
@@ -57,14 +64,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         if: steps.ready.outputs.ready == 'true'
-        with:
-          node-version: 22
-          cache: npm
-
-      - if: steps.ready.outputs.ready == 'true'
-        run: npm ci
 
       - name: Generated validators are up to date
         if: steps.ready.outputs.ready == 'true'
