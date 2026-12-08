@@ -36,6 +36,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/clash.ts` | Where parts overlap ("clash"): shared by the editor, the build and the renderers. |
 | `src/shared/coast.ts` | Coastlines of a map, for snapping region edges to the shore in the admin editor. |
 | `src/shared/combine.ts` | Combining several saved regions into one new region. |
+| `src/shared/content-rules.ts` | `fileProblems`: the rules a region, pin or route file must follow beyond its schema (geometry, legend, parts, dates; pin and route checks), used by both `npm run validate` and the admin API's commit review. |
 | `src/shared/eras.ts` | A map at several dates: region files of one group (`eraOf` its base), each tied to the date it starts at and shown until the next starts. Finding the group and the map of a date, the derived ends for the build, copying a map to another date ("Add this map at another date…"), and the validation rules. |
 | `src/shared/embed.ts` | Embed snippets for regions. |
 | `src/shared/facts.ts` | Region facts, worked out at build time: each part's share of the world, the regions it borders (shared edges) and the pins inside it; also parses the file the embed fetches. |

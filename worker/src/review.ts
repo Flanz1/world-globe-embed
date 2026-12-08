@@ -1,12 +1,9 @@
 /** The checks on a commit before the branch moves to it: changed files, permissions, schemas and per-file content rules. Diagram: docs/architecture/07-save.md. */
 import { diffCategories, MAX_MOVED_PER_COMMIT, regionsPerCommit, type CategoriesFile } from "../../src/shared/categories.ts";
 import { checkChange, checkIdChange, pathKind, regionOwner, type Actor, type FileDiff, type PathKind } from "../../src/shared/access.ts";
-import { checkGeometry } from "../../src/shared/geo.ts";
+import { fileProblems } from "../../src/shared/content-rules.ts";
 import { ID_PATTERN } from "../../src/shared/ids.ts";
-import { checkPin, type PinFeature } from "../../src/shared/pins.ts";
-import { checkLegend, checkParts, type RegionFeature } from "../../src/shared/region.ts";
-import { checkRoute, type RouteFeature } from "../../src/shared/routes.ts";
-import { checkDates, checkTimeline, type SlotTimeline } from "../../src/shared/timeline.ts";
+import { checkTimeline, type SlotTimeline } from "../../src/shared/timeline.ts";
 import { validateAccess, validateCategories, validateMap, validatePin, validateRegion, validateRoute, validateSlots, type ValidateFn } from "./generated/validators.js";
 import { blobText, gh, ghJson, regionInfo } from "./github.ts";
 import { MAX_SCHEMA_ERRORS, ownerId, readJson, repoPath, schemaError, type SchemaFailure } from "./http.ts";
@@ -117,20 +114,6 @@ async function checkMapsFile(env: Env, up: Upstream, path: string, blob: string,
 /** The files whose text the API reads and checks, with the schema each must match (any other kind: only whether it exists matters). */
 const SCHEMA_OF: Partial<Record<PathKind, ValidateFn>> = { region: validateRegion, pin: validatePin, route: validateRoute, access: validateAccess, categories: validateCategories };
 
-/**
- * The rules `npm run validate` adds to the schema for one region, pin or route file (scripts/lib/content.ts), so a save
- * can't put a file on the branch that fails every deploy after it. Rules that span files (eras, slots) are left to the build.
- */
-function contentProblems(kind: PathKind, path: string, data: unknown): string[] {
-  if (kind === "region") {
-    const r = data as RegionFeature;
-    return [...checkGeometry(r.geometry, `${path}: geometry`), ...checkLegend(r.properties, r.geometry, path), ...checkParts(r.properties, r.geometry, path), ...checkDates(r.properties, path)];
-  }
-  if (kind === "pin") return checkPin(data as PinFeature, path);
-  if (kind === "route") return checkRoute(data as RouteFeature, path);
-  return [];
-}
-
 const REGION_PATH = /^content\/regions\/([^/]+)\.json$/;
 
 /** Why a commit is refused (empty = fine), and every schema error of its files, as `npm run validate` lists them. */
@@ -215,8 +198,8 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
         schemaFailed(err);
         continue;
       }
-      // The owner's saves skip these (as they skip reading what a file was): they can push to the repository anyway, and a big save would cost too much CPU.
-      if (!actor.owner) problems.push(...contentProblems(kind, c.path, data));
+      // The per-file rules `npm run validate` adds to the schema (src/shared/content-rules.ts). The owner's saves skip them (as they skip reading what a file was): they can push to the repository anyway, and a big save would cost too much CPU.
+      if (!actor.owner) problems.push(...fileProblems(kind, c.path, data));
       const rm = kind === "region" ? REGION_PATH.exec(c.path) : null;
       if (rm && owners) owners[rm[1]] = regionOwner(data as { properties?: { createdBy?: { id: number; login: string } } }, ownerId(env));
     }
