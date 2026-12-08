@@ -34,10 +34,15 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select(["scripts/e2e/harness.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/temp.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/select.mjs", "tests/e2e-select.test.ts"])).toEqual([]);
+    // Its import graph helper is unit-tested here and in tests/layers.test.ts, like select.mjs itself.
+    expect(select(["scripts/lib/import-graph.mjs", "scripts/lib/import-graph.d.mts"])).toEqual([]);
   });
   it("e2e.yml changes run the smoke suites matching run.mjs", () => {
     expect(select([".github/workflows/e2e.yml"])).toEqual(select(["scripts/e2e/run.mjs"]));
     expect(select([".github/workflows/e2e.yml"])).toEqual(ALL.filter((x) => ["view", "ring-select"].includes(x)));
+  });
+  it("a change to the setup action runs the same smoke suites (e2e runs it in the Playwright container)", () => {
+    expect(select([".github/actions/setup/action.yml"])).toEqual(select([".github/workflows/e2e.yml"]));
   });
   it("the editor's CSS (src/admin/css/editor.css, routes.css) runs the editor suites", () => {
     const editor = readSuites().filter((x) => x.editor && !x.quarantine).map((x) => x.name);

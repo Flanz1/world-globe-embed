@@ -16,7 +16,7 @@ npm ci
 npm run dev                  # http://localhost:5173/v/inara/ and /admin/
 npm run check                # typecheck + lint + tests
 npm run validate             # check content/slots.json and content/maps
-npm run build                # production build into dist/
+npm run build                # production build into dist/ (validate, then build:site; CI runs the two apart)
 npm run preview              # serve dist/ at http://localhost:4173/v/inara/
 
 # Process images sitting in content/incoming/ locally (CI normally does this)
@@ -91,6 +91,7 @@ scripts/                processing, validation, page generation, sample, measure
 tests/                  unit tests (vitest)
 docs/                   see below
 .github/workflows/      ci.yml (PR checks), e2e.yml, deploy.yml, process-maps.yml, admin-api.yml, health.yml
+.github/actions/setup/  the Node + npm ci setup every workflow job runs after its checkout
 ```
 
 ### More documentation
