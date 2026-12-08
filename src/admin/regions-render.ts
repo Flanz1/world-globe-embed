@@ -21,15 +21,10 @@ import { creatorName } from "./regions-card.ts";
 import { creatorOptions, folder, folderInfo, lookFor, markPicked, renderInspector, row, tile, ui } from "./regions-rows.ts";
 import { newRegion, regionTitle } from "./regions-open.ts";
 import { sel, showKeys } from "./regions-bulk.ts";
+import { tryStorage } from "../shared/storage.ts";
 
 /** A phone visit that has never opened or closed a folder: the page starts with every folder shut, so a long list is short. */
-let collapseOnFirstVisit = (() => {
-  try {
-    return localStorage.getItem(COLLAPSED_KEY) === null && window.matchMedia("(max-width: 720px)").matches;
-  } catch {
-    return false;
-  }
-})();
+let collapseOnFirstVisit = tryStorage(() => localStorage.getItem(COLLAPSED_KEY) === null && window.matchMedia("(max-width: 720px)").matches, false);
 
 /* ── Who has a region open in an editor (live while the Regions tab is showing: editing.ts) ── */
 let editingNow: Editing[] = [];
