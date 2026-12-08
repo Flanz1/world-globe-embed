@@ -64,10 +64,11 @@ sequenceDiagram
 | Commit review | `reviewCommit`, `diffTrees`, `checkMapsFile`, `SCHEMA_OF` in [`review.ts`](../../worker/src/review.ts); the per-file rules are `fileProblems` in [`src/shared/content-rules.ts`](../../src/shared/content-rules.ts), shared with the build |
 | Permission per file | [`src/shared/access.ts`](../../src/shared/access.ts) |
 | Schemas | [`schema/`](../../schema), compiled to [`worker/src/generated/validators.js`](../../worker/src/generated/validators.js) and its generated `.d.ts` (one table: [`scripts/lib/schemas.ts`](../../scripts/lib/schemas.ts)) |
-| Schema errors | `schemaError` in [`worker/src/http.ts`](../../worker/src/http.ts), worded by [`src/shared/schema-errors.ts`](../../src/shared/schema-errors.ts) as `npm run validate` words them |
+| Schema errors | `sizeProblem` and `schemaError` in [`worker/src/http.ts`](../../worker/src/http.ts), worded by [`src/shared/schema-errors.ts`](../../src/shared/schema-errors.ts) as `npm run validate` words them |
 
 **A refused save** lists its reasons in `errors`. When a file fails its schema, `schemaErrors` is there too: one line per
-schema error (at most 100), where `message` names only the first and how many more.
+schema error (at most 100), where `message` names only the first and how many more. A file too big to check (a list over
+its cap, or over 100,000 list entries and fields in all) is refused before the schema runs, with one such line.
 
 **Live editing** (several maps at once) uses the same commit path with all the maps' files in one commit; its
 `build()` checks every map's SHA, and `liveConflict` offers to reload every map from GitHub.

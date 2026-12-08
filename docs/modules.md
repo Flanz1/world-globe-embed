@@ -226,7 +226,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `worker/src/gh-proxy.ts` | `/gh/...`: the admin page's whole GitHub vocabulary, passed on as the App, and the branch move that runs the commit review. |
 | `worker/src/github.ts` | GitHub as the site's App: the installation token (cached per Worker instance), API calls, and reading files and regions. |
 | `worker/src/handler.ts` | The admin API: a Cloudflare Worker that is the only thing allowed to write to the repository. This file is the router; the routes and helpers are in the files below. |
-| `worker/src/http.ts` | Request and response helpers: JSON responses, CORS, the sign-in return check, capped body readers, schema errors. |
+| `worker/src/http.ts` | Request and response helpers: JSON responses, CORS, the sign-in return check, capped body readers, schema errors and the size check before the schema (`sizeProblem`). |
 | `worker/src/index.ts` | Cloudflare Worker entry for the admin API (see handler.ts), and the Durable Object behind "X is editing" (presence.ts). |
 | `worker/src/presence.ts` | "Who has a region open", kept live in one Durable Object (the EditingRoom class in index.ts) that every admin tab holds a WebSocket to. |
 | `worker/src/proposals.ts` | Suggested changes: someone who can't edit a region (they didn't create it and lack "Edit others' regions") edits it anyway in the editor and sends the result as a proposal. |
@@ -240,7 +240,7 @@ One line per source file: what it is for. The first comment in each file says mo
 
 | File | Purpose |
 |---|---|
-| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval); and validators.d.ts, their types. |
+| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval); and validators.d.ts, their types. Ajv's error gathering is made linear (`appendErrors`). |
 | `scripts/check-copies.mjs` | Compares the hand-kept copies listed in `scripts/hand-kept-copies.json` with their twins in fantasy-timeline (fetched from its public files), comments left out; differences are warnings, never a failure. Run by `copies.yml` on pull requests that touch a copy and weekly. Itself a hand-kept copy; types in `check-copies.d.mts`. |
 | `scripts/coast.ts` | Builds (or rebuilds) the coast file of maps that are already processed, from their textures: npm run coast                 every map npm run coast -- my-map    one map npm run coast -- my-map --mask out/mask.png   also write the… |
 | `scripts/content-health.ts` | CLI: the content health check over content/, with gaps and slivers, as a Markdown report (also to the Actions job summary): npm run health, add --fail to exit 3 when a problem is found (any other non-zero exit is a crash) (notices, such as gaps and slivers, never fail it). |
