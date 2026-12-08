@@ -8,6 +8,7 @@
 import { lonDelta } from "../shared/geo.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
 import { leftStack } from "./stack.ts";
+import type { PinsMessage, PinsWantedMessage, Unchecked } from "./contract.ts";
 import { activeAt, hasDates } from "../shared/timeline.ts";
 import { currentYear, onYear, register } from "./timeline.ts";
 import { PIN_ID, PIN_KINDS, kindInfo, cleanLegends, kindLabel, legendTitle, markerSize, resolveLegend, selectionIds, type LegendsByMap, parsePinsFile, parsePinsParam, pinColor, pinShown, safeLink, type PinData } from "../shared/pins.ts";
@@ -106,7 +107,7 @@ export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: s
  */
 export function watchPreviewPins(stage: HTMLElement, canvas: HTMLElement, set: (layer: PinLayer | null) => void, zoomTo?: ZoomTo, regionOff?: (id: string) => boolean): void {
   let layer: PinLayer | null = null;
-  window.addEventListener("message", (e: MessageEvent) => {
+  window.addEventListener("message", (e: MessageEvent<Unchecked<PinsMessage> | null>) => {
     if (e.origin !== location.origin || e.source !== window.parent || e.data?.type !== "wge-pins") return;
     layer?.destroy();
     const sel = parsePinsParam(typeof e.data.show === "string" ? e.data.show : null);
@@ -114,7 +115,7 @@ export function watchPreviewPins(stage: HTMLElement, canvas: HTMLElement, set: (
     set(layer);
   });
   // The viewer starts after the page has loaded, so the admin page can't know when it's listening: ask for the pins.
-  if (window.parent !== window) window.parent.postMessage({ type: "wge-pins-wanted" }, location.origin);
+  if (window.parent !== window) window.parent.postMessage({ type: "wge-pins-wanted" } satisfies PinsWantedMessage, location.origin);
 }
 
 function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typeof parsePinsFile>, sel: NonNullable<ReturnType<typeof parsePinsParam>>, zoomTo?: ZoomTo, legends?: LegendsByMap, order: string[] = [], regionOff?: (id: string) => boolean): PinLayer | null {
