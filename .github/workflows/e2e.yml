@@ -67,11 +67,9 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       # select.mjs imports esbuild, so dependencies must be installed before it runs.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+          install-args: --ignore-scripts --no-audit --no-fund
       - name: Pick suites
         id: pick
         env:
@@ -121,16 +119,14 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
-          cache: npm
+          install-args: --no-audit --no-fund
       - name: Install
         run: |
           # The workspace is mounted from the host; let git (layers suite: worktree of origin/main) use it.
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch -q --depth=1 origin main:refs/remotes/origin/main
-          npm ci --no-audit --no-fund
           npm install --no-save --no-audit --no-fund playwright@1.63.0
       - name: Run ${{ matrix.suites }}
         env:
