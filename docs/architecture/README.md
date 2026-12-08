@@ -19,6 +19,8 @@ draw the code as it is; a PR that moves a boundary updates its diagram in the sa
 **Overview page.** [`overview/index.html`](overview/index.html) draws diagram 1 so that each box opens its detailed
 diagram. It reads the `.md` files next to it, so serve the `docs/architecture/` folder over HTTP (for example
 `npx vite docs/architecture` or `python -m http.server -d docs/architecture`) and open `/overview/`.
+A copy is served on the tailnet only (not public); the address, refresh and rollback commands are in
+[review.md, "Overview page on the VPS"](review.md#overview-page-on-the-vps-live).
 
 **Review.** [review.md](review.md) is the architecture review these diagrams came from: ranked findings, the split
 plans, and open questions.

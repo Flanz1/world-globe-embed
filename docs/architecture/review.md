@@ -235,42 +235,39 @@ Still over 600 lines: `editor.ts` (G1 steps 6–9); three Medium findings not st
 which the Leave table keeps as they are; and a dozen files of 600–920 lines (geometry in `src/shared/`, e2e suites,
 `coast-mask.ts`).
 
-## Overview page on the VPS (awaiting approval)
+## Overview page on the VPS (live)
 
-Not done: the devops playbook needs Marko's approval for anything that changes how a machine is reachable.
+Approved by Marko and deployed from the coordinator thread on 2026-12-08. Tailnet only:
+**http://markovps.tail28e1a9.ts.net:8088/architecture/overview/**
 
-**What is there today** (read-only check on `fedora-8gb-nbg1-1`, 2026-12-08). Fedora 44. Caddy runs as the podman
-container `caddy`, publishing `0.0.0.0:80/443` for one public site (`photos.flanz.store`), so **a new Caddy site
-would be public; don't use it**. nginx is installed but inactive. No `tailscale serve` or funnel config. Tailnet name
-`markovps` (100.75.122.105). firewalld zones: `public` on `eth0` (ssh, mdns), `tailnet` on `tailscale0` (not readable
-without root). `/srv` is empty.
-
-**Proposed steps** (tailnet-only, no firewall change, no public port):
+- Plain HTTP on port 8088: the tailnet has no HTTPS certificates enabled (`CertDomains` is empty).
+- Funnel is off. From the public IP, `:8088` does not connect and `:80` is only Caddy's redirect to HTTPS, which
+  serves nothing for this address.
+- The content was copied from `origin/arch/as-built`, because `docs/architecture` is not on `main` yet. Refresh it
+  from `main` once #296 and #309 merge.
+- The page loads Mermaid 11.4.1 from jsdelivr in the viewer's browser, so the VPS serves only static files.
 
 ```sh
-# 1. Copy the docs out of git (not a working checkout agents use). Re-run to update.
-mkdir -p ~/sites/wge-architecture
-git -C ~/world-globe-embed fetch origin main
-git -C ~/world-globe-embed archive origin/main docs/architecture \
-  | tar -x -C ~/sites/wge-architecture --strip-components=2
+# How it is served (run once; the VPS login shell is fish)
+tailscale serve --bg --http=8088 --set-path /architecture /home/marko/sites/wge-architecture
 
-# 2. Serve that folder on the tailnet only (HTTPS on the machine's ts.net name). Needs approval.
-#    (If HTTPS certificates are not enabled for the tailnet, enable them in the admin console first,
-#     or use --http=8088 instead of the default HTTPS.)
-sudo tailscale serve --bg --set-path /architecture ~/sites/wge-architecture
+# Refresh after #296 / #309 merge (and after later diagram changes)
+git -C ~/world-globe-embed fetch origin main && rm -rf ~/sites/wge-architecture && mkdir -p ~/sites/wge-architecture && git -C ~/world-globe-embed archive origin/main docs/architecture | tar -x -C ~/sites/wge-architecture --strip-components=2
 
-# 3. Check
-tailscale serve status        # shows /architecture -> the folder, tailnet only
-tailscale funnel status       # must stay "No serve config" / off
-curl -sI https://markovps.<tailnet>.ts.net/architecture/overview/   # 200, from the VPS or any tailnet device
-curl -m5 -sI http://<public-ip>/architecture/                        # from outside: Caddy has no such site
+# Check
+tailscale serve status        # /architecture -> the folder, tailnet only
+tailscale funnel status       # must stay off
 
 # Roll back
-sudo tailscale serve --https=443 --set-path /architecture off
+sudo tailscale serve --http=8088 off
 ```
 
-Open the page at `https://markovps.<tailnet>.ts.net/architecture/overview/`. It loads Mermaid 11.4.1 from
-jsdelivr in the viewer's browser, so the VPS serves only static files.
+**The machine before the deploy** (read-only check on `fedora-8gb-nbg1-1`, 2026-12-08): Fedora 44.
+- Caddy runs as the podman container `caddy`, publishing `0.0.0.0:80/443` for one public site, so **a Caddy site would
+  be public; don't use it for this**.
+- nginx is installed but inactive.
+- There was no `tailscale serve` or funnel config.
+- firewalld: `public` on `eth0`, `tailnet` on `tailscale0`.
 
 ## Questions for Marko
 
@@ -279,8 +276,8 @@ jsdelivr in the viewer's browser, so the VPS serves only static files.
    `https://timeline.garmeley.com`) and post to each frame's own origin? It is a change on the wiki, not in either repo.
 2. **Rate limit asymmetry.** `ratelimit.ts` allows 900 requests/min here and 300 in fantasy-timeline. Intended? If
    so, should the limit become a parameter so the two copies can be byte-identical?
-3. **Overview page on the VPS.** OK to run the steps in "Overview page on the VPS" above (`tailscale serve` on the
-   tailnet only)? They change what the VPS serves over Tailscale, so nothing was run.
+3. **Overview page on the VPS.** Answered: approved and done. Live on the tailnet at
+   http://markovps.tail28e1a9.ts.net:8088/architecture/overview/ (see "Overview page on the VPS" above).
 4. **Later items that change behaviour** (W5 always log Worker errors by name, B6 open an issue on a failed deploy,
    S3 send month/day in `year`, SC9 fuller schema errors to admins): which, if any, do you want as follow-ups?
 5. **Dead code (A2, A8).** OK to delete `card()` (~130 lines; `regions-card.ts` after #302) and the unused exports in a cleanup PR?
