@@ -49,6 +49,8 @@ The other cross-file rules are only checked by the build; see [content-model.md]
 
 Problems come back as `403` with `errors: [...]`; a clean commit moves the branch and clears the permissions cache.
 
+**Schema failures** (`schemaError` in `http.ts`, also used for suggestions, which answer `422`) add `schemaErrors`: one line per error as `npm run validate` words it, at most 100 (`MAX_SCHEMA_ERRORS`), each cut to 300 characters; `message` names the first and counts them all. Before the schema runs, `sizeProblem` refuses a file too big to check, as a schema failure of one line: a list over its cap (the schema's `maxItems`, or one no real file comes near), an object with over 100 fields (5,000 for the slots map), or over 100,000 list entries and fields in all, where a geometry position counts once. Lists under fields no schema knows, and anything deeper than 8 levels, aren't counted: the schema refuses them without looking inside. `PUT /prefs` runs the same check before its schema. The limits are ported from fantasy-timeline's `worker/src/check.ts`; the caps are this repository's (`MAX_ITEMS` and `GEOMETRY_ITEMS` in `http.ts`, checked against `schema/` by `tests/worker-size.test.ts`).
+
 ## Bindings and settings
 
 | Name | Kind | Purpose |
@@ -66,7 +68,7 @@ KV has a small daily write/list limit on the free plan: never put or list KV per
 
 ## Generated validators
 
-`worker/src/generated/validators.js` is built from `schema/*.json` by `npm run worker:validators` (Workers can't compile schemas at run time). Never merge it by hand; see [parallel-work.md](parallel-work.md).
+`worker/src/generated/validators.js` is built from `schema/*.json` by `npm run worker:validators` (Workers can't compile schemas at run time). Never merge it by hand; see [parallel-work.md](parallel-work.md). They list every error (Ajv's `allErrors`); the build replaces Ajv's `vErrors.concat(...)`, which copies the list once per failing item, with an `appendErrors` helper that adds in place, and refuses to build if Ajv gathers errors in a form it doesn't replace.
 
 ## Tests
 
