@@ -62,8 +62,8 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 | 33 | B3 | Low | `scripts/lib/coast-mask.ts` is 888 lines (sea, lettering, mask, trace) | `coast-mask.ts:75-888` | Move-only split into four files | M | Low | Later |
 | 34 | B5/B7 | Low | Repeated CI setup steps; `validate` runs twice per build; e2e helpers sit beside suites | `ci.yml:25-35`, `deploy.yml:103-131`, `select.mjs:94` | Composite action; `scripts/e2e/lib/` | S | Low | Later |
 | 35 | V9/SH4 | Low | No unit tests for the boot script's region planner (a top-level IIFE), `compact.ts`, `route-draw.ts`, or directly for `params`, `page`, `hct`, `region-paint` | `boot.ts:90-390`, `tests/` | Extract the planner as a pure function, then test; add small direct tests | M | Med | Later |
-| 36 | — | Low | Doc mismatches (listed under "Docs that disagree with code" below) | — | Fix in the docs PR or the PR that touches the area | S | None | Fix (docs) |
-| 37 | S4 | Low | `ft-select` and the "set year" message are one-sided: the timeline posts `ft-select`, nobody listens; "set year" is a README follow-up, built on neither side | timeline `main.ts:332`, `README.md:102` | Build or document as unsupported | M | Med | Decided: "set year" documented as unsupported (diagram 2) |
+| 36 | — | Low | Doc mismatches (listed under "Docs that disagree with code" below) | — | Fix in the docs PR or the PR that touches the area | S | None | Fixed (round-2 docs PR) |
+| 37 | S4 | Low | `ft-select` and the "set year" message are one-sided: the timeline posts `ft-select`, nobody listens; "set year" is a README follow-up, built on neither side | timeline `main.ts:332`, `README.md:102` | Build or document as unsupported | M | Med | Decided: "set year" documented as unsupported (diagram 2); `ft-select` is kept as a documented outbound hook (Marko's decision) |
 | 38 | S6 | Low | The wiki theme script answers only `editor.garmeley.com`, so a timeline embedded on the wiki gets no theme | `docs/obsidian-theme.md` (`EMBED` check) | Allow a list of embed origins in `publish.js` | S | Low | Decided: done in the wiki-theme PR; paste into the wiki pending |
 
 ### Leave (looked at, fine)
@@ -154,8 +154,9 @@ Order (smallest risk first). Steps 1-6 need no state objects, because each conce
 After step 9 `editor.ts` would be ~1,800-2,200 lines of wiring and dialog DOM. Each state-object PR comes with a unit
 test for its object.
 
-**Done in this review: steps 1–5** (#303–#307), 5,589 → 5,158 lines. Steps 6–9 are open follow-ups; step 6
-(groups panel) is the next safe move-only one, and steps 7–9 need the state objects above.
+**Done in this review: steps 1–5** (#303–#307), 5,589 → 5,158 lines. Step 6 (groups panel) is PR #311. Steps 7–9,
+which need the state objects above, are next, after Marko merges #303–#307 and step 6, so they stack on a clean
+`main`. Splitting `model.ts`, `route-tool.ts` and `snap.ts` waits with them.
 
 ### Expected rebase pain
 
@@ -174,23 +175,23 @@ hunks in whichever new module now holds that code. None of these branches were c
 
 ## Docs that disagree with code
 
-| Doc | Says | Code |
-|---|---|---|
-| `docs/architecture.md` (Data flow) | build writes regions, pins, facts, landing | also `routes/{slot}.json`, atlas and preview pages |
-| `docs/architecture.md` (Deploy) | `admin-api.yml` runs for `worker/**`, `src/shared/access.ts`, schemas | also ten named `src/shared` files and the workflow itself (`admin-api.yml:9-24`); the build also runs `npm run check` |
-| `docs/architecture.md` (runtimes) | `src/shared` has no DOM "unless a file says so" | four files use the DOM; one says so |
-| `docs/architecture.md` (The editor) | `editor.ts` is "the DOM, canvas and input layer" | no mention of the extracted tools and panels |
-| `docs/modules.md` | — | missing rows: `embed-theme.ts`; viewer `features`, `region-cache`, `region-kit`, `gpu-sync`, `ruler-lazy`; admin `map-badges`, `map-saves`, `map-thumb`, `maps-address`, `maps-overview`, `maps-toolbar`; `content.ts` loads more than slots/maps/regions |
-| `docs/content-model.md` | content is "validated … on every admin save" | the Worker checks schemas for all, per-file rules for non-owners only, and no cross-file rules; the 2,000-pins-per-slot cap and `prefs.schema.json` are undocumented |
-| `docs/admin-access.md:60` | sessions last 12 hours, one tab | 12 hours, or 30 days with "Keep me signed in" (`worker-api.md:5` is right) |
-| `docs/worker-api.md` | `EDITING_ROOM` "no storage"; `/history` params; commit message cap 2,000 | the comments instance uses storage; `/history` also takes `page`; `AUTH_RATE_LIMITER` missing; the cap is 1,900 + trailer |
-| `.claude/agents/schema.md:11` | contract types live in `types.ts` | also `region.ts`, `pins.ts`, `routes.ts`, `categories.ts`, `access.ts`, `theme-prefs.ts` |
-| `README.md` "How a page loads" | boot creates the WebGL context and imports the viewer | omits the flat branch and the lazy imports (see [diagram 8](08-embed-page-load.md)) |
-| `README.md:491` | lists five workflows | `health.yml` missing |
-| `scripts/build-worker-validators.ts:5` | "tests run this" `--check` | tests call `generateValidators()`; CI runs `--check` |
+| Doc | Says | Code | Status |
+|---|---|---|---|
+| `docs/architecture.md` (Data flow) | build writes regions, pins, facts, landing | also `routes/{slot}.json`, atlas and preview pages | Fixed |
+| `docs/architecture.md` (Deploy) | `admin-api.yml` runs for `worker/**`, `src/shared/access.ts`, schemas | also ten more named `src/shared` files and the workflow itself (`admin-api.yml:9-24`); the build also runs `npm run check` | Fixed |
+| `docs/architecture.md` (runtimes) | `src/shared` has no DOM "unless a file says so" | four files use the DOM or a canvas | Fixed |
+| `docs/architecture.md` (The editor) | `editor.ts` is "the DOM, canvas and input layer" | no mention of the extracted tools and panels | Fixed |
+| `docs/modules.md` | — | missing rows: `embed-theme.ts`; viewer `features`, `region-cache`, `region-kit`, `gpu-sync`, `ruler-lazy`; admin `map-badges`, `map-saves`, `map-thumb`, `maps-address`, `maps-overview`, `maps-toolbar`; `content.ts` loads more than slots/maps/regions | Fixed |
+| `docs/content-model.md` | content is "validated … on every admin save" | the Worker checks schemas and some rules for everyone, most per-file rules for non-owners only, and few cross-file rules; the 2,000-pins-per-slot cap and `prefs.schema.json` were undocumented | Fixed |
+| `docs/admin-access.md:60` | sessions last 12 hours, one tab | 12 hours, or 30 days with "Keep me signed in" | Fixed |
+| `docs/worker-api.md` | `EDITING_ROOM` "no storage"; `/history` params; commit message cap 2,000 | the comments instance uses storage; `/history` also takes `page`; `AUTH_RATE_LIMITER` missing; the cap is 1,900 + trailer | Fixed |
+| `.claude/agents/schema.md:11` | contract types live in `types.ts` | also other `src/shared` files | Fixed |
+| `README.md` "How a page loads" (now in `docs/development.md`) | boot creates the WebGL context and imports the viewer | omits the flat branch and the lazy imports (see [diagram 8](08-embed-page-load.md)) | Fixed |
+| `README.md:491` (now in `docs/development.md`) | lists five workflows | `health.yml` missing | Fixed |
+| `scripts/build-worker-validators.ts:5` | "tests run this" `--check` | tests call `generateValidators()`; CI runs `--check` | Handled in the open PR that rewrites this file |
 
-These are fixed in the PR that touches the area: the diagrams PR (#296) links the new docs, and the README split (#300)
-fixes the two README rows (and `development.md` now lists `health.yml`). The rest stays here as a checklist.
+These rows were fixed in the round-2 docs PR (the `health.yml` one already by the README split, #300), except the
+validators-comment row, which is handled in the PR that rewrites `scripts/build-worker-validators.ts`.
 
 ## Fix PRs
 

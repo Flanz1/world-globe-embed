@@ -57,7 +57,7 @@ Suggestions are kept in Cloudflare KV (the `PROPOSALS` binding if present, other
 1. **Users** tab → type their GitHub username → choose a preset → **Add person** → **Save changes**.
 2. Send them the admin page link. They click **Sign in with GitHub**. That's all they need: a free GitHub account, no token, no repository invite.
 
-If someone signs in before they're added, they're told they're waiting, and they appear under **Asked for access** in the Users tab, where you can approve them in one click. Removing someone takes effect on their next save, even while they're still signed in. Sessions last 12 hours and only live in that browser tab.
+If someone signs in before they're added, they're told they're waiting, and they appear under **Asked for access** in the Users tab, where you can approve them in one click. Removing someone takes effect on their next save, even while they're still signed in. A session lasts 12 hours and only lives in that browser tab, or, with **Keep me signed in** ticked, 30 days in that browser, renewed as they keep using the page.
 
 Each account's colour theme (the accent colour and light/dark/system choice from the header) is one small KV value, key `pref:<GitHub account id>` (the `PREFS` binding if present, otherwise the waiting list's namespace). The sign-in check (`GET /session`) returns it, which costs one KV read per sign-in, and `PUT /prefs` replaces it (schema `schema/prefs.schema.json`); the page sends it a moment after the last change and the Worker skips the write when nothing changed, so a few dozen writes a day at most against the free plan's 1,000.
 
