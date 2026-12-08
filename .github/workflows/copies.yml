@@ -24,6 +24,8 @@ concurrency:
 
 jobs:
   compare:
+    # The weekly run is for this repository only, not for forks of it.
+    if: github.event_name != 'schedule' || !github.event.repository.fork
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

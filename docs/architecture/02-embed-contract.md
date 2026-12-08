@@ -82,8 +82,8 @@ preview iframe) and `wge-pins-wanted` (preview → admin page); both sides check
 ## Hand-kept copies
 
 These files, and four functions of the two Workers, exist in both repositories and are kept in step by hand. Each copy
-has a header comment naming its counterpart and its intended differences; the function-level copies also name the
-other repository's commit they were "last compared at". The globe's Worker is where these functions came from; the timeline's are the copies.
+has a header comment naming its counterpart, its intended differences and the other repository's commit it was "last
+compared at" (a copy whose header names none is a warning in the drift check below). The globe's Worker is where these functions came from; the timeline's are the copies.
 
 **Drift check.** [`scripts/check-copies.mjs`](../../scripts/check-copies.mjs) compares each copy listed in
 [`scripts/hand-kept-copies.json`](../../scripts/hand-kept-copies.json) with its twin on the other repository's default

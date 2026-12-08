@@ -19,3 +19,4 @@ export function verdict(
   thereNow: Region | null,
   thereThen: Region | null,
 ): { level: "ok" | "notice" | "warning"; text: string };
+export function annotation(level: "notice" | "warning", file: string | null, line: number, text: string): string;
