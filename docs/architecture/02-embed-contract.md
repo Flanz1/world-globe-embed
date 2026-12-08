@@ -35,7 +35,7 @@ sequenceDiagram
 ## URL parameters the timeline sets on globe URLs
 
 The timeline builds the address in
-[`fantasy-timeline/src/view/links.ts` `globeUrl`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/view/links.ts#L69):
+[`fantasy-timeline/src/view/links.ts` `globeUrl`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/view/links.ts#L72):
 `integrations.globe.baseUrl`, then every key of `integrations.globe.params`, then the event's own `globe` keys, then `year`.
 
 | Param | Set from | Globe reads it in | Notes |
@@ -67,10 +67,10 @@ The timeline builds the address in
 |---|---|---|---|---|
 | `wge-theme-request` | globe embed → parent | posted to `"*"` | `{type}` | [`src/viewer/boot.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/viewer/boot.ts) |
 | `wge-theme` | parent → globe embed | accepted only if `e.source === window.parent`, any origin; each field parsed | `{theme?: "dark"\|"light", panel?, text?, accent?}`; URL colours win | `boot.ts`, [`src/shared/embed-theme.ts` `parseThemeMessage`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) |
-| `wge-theme-request` | timeline embed → parent | posted to `"*"` | `{type}` | [`fantasy-timeline/src/main.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/main.ts#L702) |
-| `wge-theme` | parent → timeline embed | `type` checked, fields parsed, any origin | same as the globe's | [`fantasy-timeline/src/ui/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts) |
-| `wge-theme` | timeline embed → its info-box globe | answers the globe's `wge-theme-request`, and forwards each `wge-theme` it gets from the wiki; posted to the globe frame's own origin | same as the globe's | fantasy-timeline (being built in the timeline repository) |
-| `ft-select` | timeline embed → parent | posted to `"*"` | `{type, event: id \| null}` | [`fantasy-timeline/src/main.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/main.ts#L332) — no listener in either repo or the wiki script |
+| `wge-theme-request` | timeline embed → parent | posted to `"*"` | `{type}` | [`fantasy-timeline/src/page/theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/page/theme.ts#L104) |
+| `wge-theme` | parent → timeline embed | accepted only if `e.source === window.parent`, any origin; `type` checked, each field parsed | same as the globe's | [`fantasy-timeline/src/page/theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/page/theme.ts#L93), [`src/shared/embed-theme.ts` `parseThemeMessage`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts#L102) |
+| `wge-theme` | timeline embed → its info-box globe | answers a `wge-theme-request` only from an info-box globe frame (`e.source` and `e.origin` both match it), and sends to every globe frame when a `wge-theme` comes from the wiki or the system colour scheme changes; posted to the frame's own origin (from its `src`, never `"*"`) | same as the globe's | [`fantasy-timeline/src/page/theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/page/theme.ts#L76) (`tellGlobes`, the request listener), [`src/shared/theme-forward.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/theme-forward.ts) (`themeMessage`, `frameOrigin`) |
+| `ft-select` | timeline embed → parent | posted to `"*"` | `{type, event: id \| null}` | [`fantasy-timeline/src/main.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/main.ts#L231) — no listener in either repo or the wiki script; this is intended: it is a documented outbound hook |
 | wiki theme script | wiki → embeds | `EMBEDS` lists `https://editor.garmeley.com` and `https://timeline.garmeley.com`: sends to a frame only if its `src` starts with a listed origin, addressed to that origin; answers `wge-theme-request` only from a listed origin, to that origin | `wge-theme` | [`docs/obsidian-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/obsidian-theme.md) |
 
 **Globe-internal (same origin, never crosses the seam):** `wge-preview`, `wge-region`, `wge-pins` (admin page →
@@ -91,7 +91,7 @@ timeline's are the copies.
 |---|---|---|
 | [`worker/src/crypto.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/crypto.ts) | [`worker/src/crypto.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/crypto.ts) | header wording only |
 | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/ratelimit.ts) | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/ratelimit.ts) | header wording only; `GENERAL` is 900/min in both (the timeline's 300 was drift, raised to 900 in its paired PR) |
-| [`src/shared/embed-theme.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) | [`src/ui/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts) | the globe copy adds the `DARK`/`LIGHT` defaults and `THEME_CSS` (the base-token CSS its page template inlines) |
+| [`src/shared/embed-theme.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts) | the globe copy adds the `DARK`/`LIGHT` defaults and `THEME_CSS` (the base-token CSS its page template inlines) |
 | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the doc comment's wording; the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
 | `corsHeaders` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `corsHeaders` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
 | `authCallback` in [`worker/src/auth.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/auth.ts) | `authCallback` in [`worker/src/auth.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts) | the User-Agent, the copy text, the timeline's `text()` helper for the 400; its helpers `backTo` (no extra headers in the globe) and `logError` (the globe logs the error's name only) |

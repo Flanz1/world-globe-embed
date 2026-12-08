@@ -44,7 +44,7 @@ sequenceDiagram
   loop texture upgrade
     V->>S: 2048 → 4096 → 8192 → tiles (globe-tiles.ts / flat-tiles.ts)
   end
-  V->>V: import routes.ts (route-load.ts), ruler.ts (ruler-lazy.ts) when asked
+  V->>V: import routes.ts (route-load.ts) if routes show,<br/>ruler.ts (ruler-lazy.ts) if the slot has a radius
   B->>V: click a region part
   V->>S: fetch facts/{id}.json (region-card.ts)
 ```
