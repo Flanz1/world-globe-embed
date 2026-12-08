@@ -17,7 +17,8 @@ import { initHealth, renderHealth } from "./health.ts";
 import { initActivity, loadActivity } from "./activity.ts";
 import { can, setMe } from "./session.ts";
 import { adopt, colourMenu, connectAccount, forgetTheme, initTheme, modeButton, parsePrefs } from "./theme.ts";
-import { needsRenewal, renewCheckMs, sessionRemembers } from "./session-token.ts";
+import { sessionRemembers } from "./session-token.ts";
+import { Renewer } from "./renew.ts";
 import { initUsers, loadUsers } from "./users.ts";
 import { initAccountMenu } from "./account-menu.ts";
 import { initBackToTop } from "./back-to-top.ts";
@@ -77,9 +78,6 @@ let slots: SlotsFile = { slots: {} };
  * wherever you are on the page; errors also show in the banner at the top. A new action clears the old error.
  */
 function setStatus(text: string, kind: "muted" | "error" | "ok" = "muted"): void {
-  // After the session ended the sign-in screen says so; work that was still under way fails quietly instead of
-  // repeating it (or showing what failed because the session is gone).
-  if (kind === "error" && sessionEnded) return;
   const el = $("#status");
   el.textContent = text;
   el.className = kind;
@@ -440,73 +438,49 @@ async function signIn(token: string): Promise<void> {
       return;
     }
     if (isSignedOut(e)) store.clear();
-    endSession((e as Error).message);
+    // Undo what got started before the failure, so the sign-in screen isn't backed by a live session.
+    renewer.stop();
+    clearTimeout(pollTimer);
+    watchEditing(false);
+    connectAccount(null);
+    account.show(false);
+    $("#theme-ctl").hidden = true;
+    gh = null;
+    setMe(null);
+    showSignIn((e as Error).message);
   }
 }
 
-/** Undoes what a sign-in started, so the sign-in screen (showing `message`) isn't backed by a live session. */
-function endSession(message: string): void {
-  stopRenew();
-  clearTimeout(pollTimer);
-  watchEditing(false);
-  connectAccount(null);
-  account.show(false);
-  $("#theme-ctl").hidden = true;
-  gh = null;
-  setMe(null);
-  showSignIn(message);
-}
-
-/** Set once any request got a 401: from then on the sign-in screen has said it, so nothing else repeats it. */
+/** Set when the session ended under the page: the reload that follows says so on the sign-in screen (once). */
+const SIGNED_OUT_KEY = "wge-admin-signed-out";
 let sessionEnded = false;
 /**
- * A 401 from any request after sign-in (a load, a save, a renewal): the session ended under the page. Forget it
- * everywhere and say so once, on the sign-in screen. The map editor's unsaved work is kept in its draft.
+ * A 401 from any request after sign-in (a load, a save, an upload, a renewal): the session ended under the page.
+ * Forget it everywhere and start again from the sign-in screen, as signing out does: a reload, so nothing keeps
+ * working on with the old session. Unsaved work asks first (the editor's and the settings' own leave prompts; who
+ * stays sees the same message on each failed request) and the map editor keeps its draft.
  */
 function signedOut(): void {
+  if (sessionEnded) return;
   sessionEnded = true;
+  renewer.stop();
+  clearTimeout(pollTimer);
   store.clear();
-  showError(null);
-  endSession(SIGNED_OUT_MESSAGE);
+  tryStorage(() => sessionStorage.setItem(SIGNED_OUT_KEY, "1"), undefined);
+  location.reload();
 }
 
 /**
  * The session is renewed when the page opens and then on a timer while it stays open: a remembered one only ends after
  * 30 days away, a tab-only one stays signed in while the tab is open.
  */
-let renewTimer = 0;
-/** Changes whenever renewing stops (sign-out, a newer keepFresh): a renewal still waiting for the API then drops its token. */
-let renewGeneration = 0;
-function stopRenew(): void {
-  renewGeneration++;
-  clearTimeout(renewTimer);
-}
+const renewer = new Renewer();
 function keepFresh(client: GitHub, token: string): void {
-  stopRenew();
-  const generation = renewGeneration;
-  let current = token;
-  const renew = async () => {
-    if (needsRenewal(current)) {
-      let fresh: string | null = null;
-      try {
-        fresh = await client.refreshSession();
-      } catch {
-        /* Offline or the API is down: try again later; the old token still works until it expires. (A 401 signs out.) */
-      }
-      // Signed out, or a newer keepFresh took over, while the API was answering: never store that token again.
-      if (renewGeneration !== generation) return;
-      if (fresh) {
-        current = fresh;
-        store.set(current, sessionRemembers(current));
-      }
-    }
-    renewTimer = window.setTimeout(renew, renewCheckMs(current));
-  };
-  void renew();
+  void renewer.start(client, token, (t) => store.set(t, sessionRemembers(t)));
 }
 
 function signOut(): void {
-  stopRenew();
+  renewer.stop();
   store.clear();
   connectAccount(null);
   forgetTheme();
@@ -558,7 +532,10 @@ if (framed) {
 
   if (back.session) store.set(back.session, sessionRemembers(back.session));
   const saved = store.get();
+  // The session ended under the page before this reload (signedOut): say so once.
+  const ended = tryStorage(() => sessionStorage.getItem(SIGNED_OUT_KEY), null) !== null;
+  tryStorage(() => sessionStorage.removeItem(SIGNED_OUT_KEY), undefined);
   if (back.error) showSignIn(back.error);
   else if (saved) void signIn(saved);
-  else showSignIn();
+  else showSignIn(ended ? SIGNED_OUT_MESSAGE : "");
 }
