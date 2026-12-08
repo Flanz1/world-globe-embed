@@ -1,10 +1,11 @@
 /** The signed-in person's session info and colour theme, and the Users tab's routes (look up an account, the waiting list). */
 import { PERMISSIONS, type Actor } from "../../src/shared/access.ts";
+import type { Prefs } from "../../src/shared/theme-prefs.ts";
 import { validatePrefs } from "./generated/validators.js";
 import { gh } from "./github.ts";
 import { branchOf, json, MAX_SMALL_BODY, readBodyText, readJson, schemaError } from "./http.ts";
 import { listedActor } from "./session.ts";
-import { HttpError, type Env, type Prefs, type Upstream } from "./types.ts";
+import { HttpError, type Env, type Upstream } from "./types.ts";
 
 export async function sessionInfo(req: Request, env: Env, up: Upstream): Promise<Response> {
   const a = await listedActor(req, env, up, { noteWaiting: true });
