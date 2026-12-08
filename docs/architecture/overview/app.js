@@ -457,25 +457,39 @@ function contentAt(vx, vy) {
   const { w, h } = current.size;
   return { x: (vx - w / 2) / s + w / 2 - x, y: (vy - h / 2) / s + h / 2 - y };
 }
+/**
+ * The part of the viewport a diagram is placed in: a 16 px margin, and below the zoom bar, so the bar (top right)
+ * covers nothing when a diagram opens or is fitted, such as a sequence diagram's last participant.
+ */
+function freeArea() {
+  const v = vpSize();
+  const below = $("zoombar").getBoundingClientRect().bottom - $("viewport").getBoundingClientRect().top + 8;
+  const top = Math.min(Math.max(16, below), v.h / 3);
+  return { left: 16, top, right: v.w - 16, bottom: v.h - 16, w: Math.max(40, v.w - 32), h: Math.max(40, v.h - 16 - top) };
+}
+/** The smallest scale a diagram opens at: Mermaid's 15–16 px text is about 9 px at 60 %, still readable. */
+const MIN_OPEN = 0.6;
 function fit(animate = false) {
   if (!current?.size) return;
-  const v = vpSize();
+  const a = freeArea();
   const { w, h } = current.size;
-  const s = clampScale(Math.min((v.w - 32) / w, (v.h - 32) / h, 1.6));
-  centreOn(w / 2, h / 2, s, animate);
+  const s = clampScale(Math.min(a.w / w, a.h / h, 1.6));
+  placeAt(w / 2, h / 2, (a.left + a.right) / 2, (a.top + a.bottom) / 2, s, animate);
 }
 /**
- * The view a diagram opens with: all of it when that is readable, else readable text (Mermaid's 15 px at 80 %, 60 % on
- * a phone) from its top left, where its flow starts. "Fit" (0) still shows all of it.
+ * The view a diagram opens with: all of it ("Fit") when its text is still readable (MIN_OPEN). A diagram too wide for
+ * that is fitted to the height instead (at most 100 %) and pans sideways; one too tall for that too opens at MIN_OPEN.
+ * Along an axis it doesn't fit, it starts at its left or top edge, where its flow starts; along one it fits, centred.
  */
 function initialView() {
   if (!current?.size) return;
-  const v = vpSize();
+  const a = freeArea();
   const { w, h } = current.size;
-  const all = Math.min((v.w - 32) / w, (v.h - 32) / h, 1.6);
-  const s = phone.matches ? 0.6 : 0.8;
-  if (all >= s) return fit();
-  centreOn(w * s <= v.w - 32 ? w / 2 : (v.w / 2 - 16) / s, h * s <= v.h - 32 ? h / 2 : (v.h / 2 - 16) / s, s, false);
+  if (Math.min(a.w / w, a.h / h, 1.6) >= MIN_OPEN) return fit();
+  const s = clampScale(Math.max(MIN_OPEN, Math.min(a.h / h, 1)));
+  const [px, vx] = w * s <= a.w ? [w / 2, (a.left + a.right) / 2] : [0, a.left];
+  const [py, vy] = h * s <= a.h ? [h / 2, (a.top + a.bottom) / 2] : [0, a.top];
+  placeAt(px, py, vx, vy, s, false);
 }
 function zoomBy(f) {
   if (!current?.size) return;
