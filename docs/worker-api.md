@@ -12,9 +12,9 @@ Rate limit, per caller IP (`ratelimit.ts`): 20 requests a minute on `/auth/*` an
 |---|---|---|
 | `GET /` | anyone | Plain-text hello. |
 | `GET /auth/login` | anyone | Starts GitHub sign-in (redirects to GitHub; pass `remember=1` for a rolling 30-day "Keep me signed in" session instead of 12 hours). |
-| `GET /auth/callback` | anyone | Finishes sign-in and redirects back to the admin page with a session token. |
+| `GET /auth/callback` | anyone | Finishes sign-in and redirects back to the admin page with `#session=<token>&nonce=…`. A sign-in that fails goes back with `#signin-error=<reason>&nonce=…` instead: cancelled, GitHub not confirming the code or the account, GitHub unreachable (logged by error name only), or a state this API signed that is past its 10 minutes. A state that wasn't signed here, or names another address, gets a plain-text 400 and is never redirected. |
 | `GET /session` | signed in | Who you are: `{ id, login, owner, permissions, repo, branch, prefs }`. Signing in as someone not on the list adds them to the waiting list (`noteWaiting`). |
-| `POST /session/refresh` | signed in | Renews a "Keep me signed in" session for another 30 days and returns `{ session, exp }` (stateless, no KV use). Regular 12-hour sessions are returned unchanged. |
+| `POST /session/refresh` | signed in | Renews a still-valid session from now and returns `{ session, exp }` (stateless, no KV use): a "Keep me signed in" one for another 30 days, a tab-only one for another 12 hours, still tab-only. Only the signed token decides which; an expired or forged one gets 401. The admin page asks only for remembered sessions (`keepFresh` in `src/admin/main.ts`). |
 | `GET /users/<login>` | `users` | Looks a GitHub username up: `{ id, login }`. People only, not orgs or bots. |
 | `PUT /prefs` | listed user | Saves the account's colour theme `{ seed, mode }` (KV). |
 | `GET /history` | listed user | The save log (commits touching `content/`), for the activity feed, version history and trash. Query: `path`, `since` (ISO time), `limit` (up to 50, or 20 with `files=1`), `page` (further back in time), `files=1` (each save's changed files). |
@@ -70,4 +70,4 @@ KV has a small daily write/list limit on the free plan: never put or list KV per
 
 ## Tests
 
-`tests/admin-api.test.ts` runs `handle()` against an in-memory GitHub; `tests/presence.test.ts` runs the room against fake sockets; `scripts/e2e/admin-api.mjs` fronts the admin page with the real handler for the browser suites.
+`tests/worker-*.test.ts` (one file per Worker module, setup in `tests/worker-harness.ts`) run `handle()` against an in-memory GitHub; `tests/presence.test.ts` runs the room against fake sockets; `scripts/e2e/admin-api.mjs` fronts the admin page with the real handler for the browser suites.

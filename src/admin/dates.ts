@@ -17,7 +17,7 @@ export function yearValue(text: string): number | undefined {
 export const DATE_HOW = "a year (412), or year-month-day (412-3-14; negative years for before year 0)";
 
 /** Why the dates can't be saved, or "" when they can. `cal` (the slot's timeline) also checks them against its months. */
-export function datesProblem(d: { from?: number; to?: number }, cal?: Calendar | null): string {
+function datesProblem(d: { from?: number; to?: number }, cal?: Calendar | null): string {
   if (Number.isNaN(d.from) || Number.isNaN(d.to)) return `Type ${DATE_HOW}.`;
   const p = checkDates(d, "x");
   if (p.length) return `"Until" must come after "From": it's the first date it no longer exists.`;

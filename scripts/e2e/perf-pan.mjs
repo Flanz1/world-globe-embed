@@ -12,11 +12,11 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { SLOT, MAP, makeFixture } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
+import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { port } from "./ports.mjs";
-import { pickRegion } from "./regions-ui.mjs";
+import { port } from "./lib/ports.mjs";
+import { pickRegion } from "./lib/regions-ui.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");

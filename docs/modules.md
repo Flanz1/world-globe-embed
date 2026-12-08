@@ -1,6 +1,6 @@
 # Module map
 
-One line per source file: what it is for. The first comment in each file says more. Files are grouped by where they run; see [architecture.md](architecture.md) for how the parts fit together, and the [diagrams in architecture/](architecture/README.md) for how they depend on and talk to each other. Test files are not listed (`tests/` mirrors `src/` by name); each `scripts/e2e/*.mjs` starts with a header describing its suite.
+One line per source file: what it is for. The first comment in each file says more. Files are grouped by where they run; see [architecture.md](architecture.md) for how the parts fit together, and the [diagrams in architecture/](architecture/README.md) for how they depend on and talk to each other. Test files are not listed (`tests/` mirrors `src/` by name); each `scripts/e2e/*.mjs` starts with a header describing its suite, and the helpers the suites share (fixture, browser harness, in-memory GitHub, ports, Regions-tab steps, CI timeouts) are in `scripts/e2e/lib/`.
 
 
 ## Viewer (`src/viewer/`)
@@ -8,10 +8,13 @@ One line per source file: what it is for. The first comment in each file says mo
 | File | Purpose |
 |---|---|
 | `src/viewer/boot.ts` | Tiny inline boot script, compiled to an IIFE and inlined into every slot page: poster, query params, starts loading the viewer. |
-| `src/viewer/common.ts` | What the globe and flat viewers both need: decoding a texture, releasing a bitmap, the phone check, the fullscreen button and the region legend's layer switches. |
+| `src/viewer/common.ts` | What the globe and flat viewers both need: decoding a texture, releasing a bitmap, the phone check, the fullscreen button, the "hires" state, and the start and end of `start()`: `loadParts()` (the lazy region kit, pins and inset) and `showInteractive()`. |
 | `src/viewer/contract.ts` | The JSON inlined into each slot page (`#wge-data`): the shape the page generator writes and the boot script and viewers read; and the `wge-` postMessage types (preview, region, pins, theme). Types only: the admin page imports it with `import type`. |
-| `src/viewer/features.ts` | Which optional parts (region UI, pins, routes, inset) a page uses, worked out by the boot script so it preloads just those chunks and starts fetching the pins file alongside the region. |
+| `src/viewer/flat-grid.ts` | The flat viewer's grid: the globe's 15° lines drawn where they fall on the map image, and the grid button that turns them (and the grid legend) on and off. |
+| `src/viewer/flat-input.ts` | The flat viewer's input: drag to pan, pinch and wheel to zoom about the pointer, while the view is unlocked; no inertia. |
+| `src/viewer/flat-textures.ts` | The flat viewer's map image: the first 1024 px texture, sharper textures as the view asks for them, and the tiles past 8192 under the view. |
 | `src/viewer/flat.ts` | The flat (2D) viewer for view=flat. |
+| `src/viewer/globe-overlay.ts` | The globe's region overlay: the region painted into the map's UV space on a sphere band with the same padding and shift (by `overlay-worker.ts`, or on the main thread without workers), and the region's labels, legend and visibility switches. |
 | `src/viewer/globe-tiles.ts` | The globe's tile layers above 8192 (see shared/tiles.ts). |
 | `src/viewer/globe.ts` | The 3D globe, ported from GlobePanel in Fantasy-World-Visualizer (src/App.jsx) as plain TypeScript with no React. |
 | `src/viewer/gpu-sync.ts` | Checks a big texture upload for GPU out-of-memory without stalling the page (a WebGL fence, then `getError()` once it has signalled). |
@@ -23,7 +26,11 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/region-cache.ts` | The flat map's region layer, kept on its own canvas and repainted only when the region, the view or the canvas size changes (scaled into place while a zoom is under way). |
 | `src/viewer/region-card.ts` | Region cards: clicking a part of a region embed opens a small card (a sheet from the bottom edge on phones) with its area (km² and share of the world), the regions it borders and the pins inside it, read from the build-time facts/<region>.json. |
 | `src/viewer/region-kit.ts` | Everything a region embed adds to both viewers (lock, labels, legend and layer switches, facts card, region painting), in one chunk that plain embeds never load. |
-| `src/viewer/region-ui.ts` | Region embed UI shared by the globe and flat viewers: the view lock, the region label, the "Map not found" note and the legend (a chip with its row count that opens as a panel over the map on small embeds). |
+| `src/viewer/region-labels.ts` | The region labels in the embed (globe and flat): an HTML label per labelled part, placed from its label point, sized to the part, kept clear of the buttons, the legend and each other, with one layout read per frame. |
+| `src/viewer/region-layers.ts` | Stacked regions and layers in the embed (globe and flat): which members exist in the embed's year and which are switched off (the region to paint), the main legend list, and the legend's layer switches. |
+| `src/viewer/region-legend.ts` | The region legend in the embed (globe and flat): colour rows and layer switches in the left-edge stack, a chip with its row count that opens as a panel over the map on small embeds. |
+| `src/viewer/region-plan.ts` | The boot script's region planner (pure, bundled into the inline boot script): from the slot's region index, the start year and the URL (`?region=`, `?regions=`, `?under=`, `?pins=`, …), which region or era and which stacked regions and underlays to fetch, the pins they bring, the legend's layers and the framing. |
+| `src/viewer/region-ui.ts` | Region embed UI shared by the globe and flat viewers: the view lock and the "Map not found" note; re-exports the labels, legend and layer switches (`region-labels.ts`, `region-legend.ts`, `region-layers.ts`), so importers use this one file. |
 | `src/viewer/ruler-lazy.ts` | The ruler button without the ruler: shows it when the slot has a world radius and loads `ruler.ts` only then, in the background. |
 | `src/viewer/ruler.ts` | The embed's ruler: a reader tool (corner button) that measures distance along the globe's surface and the area of a shape, in km or miles, using the world radius an admin set for the slot. |
 | `src/viewer/timeline.ts` | The embed's date: the current date and its listeners, and the timeline scrubber at the bottom centre (one evenly spaced stop per timeline date and per change of what is shown, the date's name or written date as the readout, earlier/later buttons, keyboard, mouse wheel) shown when the slot has a timeline and something shown is dated; swaps the maps of a region made at several dates, fetching each file once. |
@@ -41,12 +48,18 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/clash.ts` | Where parts overlap ("clash"): shared by the editor, the build and the renderers. |
 | `src/shared/coast.ts` | Coastlines of a map, for snapping region edges to the shore in the admin editor. |
 | `src/shared/combine.ts` | Combining several saved regions into one new region. |
+| `src/shared/content-rules.ts` | `fileProblems`: the rules a region, pin or route file must follow beyond its schema (geometry, legend, parts, dates; pin and route checks), used by both `npm run validate` and the admin API's commit review. |
 | `src/shared/eras.ts` | A map at several dates: region files of one group (`eraOf` its base), each tied to the date it starts at and shown until the next starts. Finding the group and the map of a date, the derived ends for the build, copying a map to another date ("Add this map at another date…"), and the validation rules. |
 | `src/shared/embed-theme.ts` | The embed's own UI colours (corner buttons, legend, cards, ruler): four base tokens, taken from the URL, the host page's `wge-theme` message or the reader's light/dark setting. No DOM; hand-kept copy shared with fantasy-timeline. |
 | `src/shared/embed.ts` | Embed snippets for regions. |
 | `src/shared/facts.ts` | Region facts, worked out at build time: each part's share of the world, the regions it borders (shared edges) and the pins inside it; also parses the file the embed fetches. |
 | `src/shared/flat-tiles.ts` | The close-up tile layer of a flat map on a 2D canvas (tile levels above 8192, see tiles.ts), for the flat embed and the admin region editor. |
 | `src/shared/gaps.ts` | Gaps and slivers between neighbouring regions of one group: unclaimed strips and small pockets, thin overlaps. Draws only the blocks of the map where two borders nearly meet, at half a map pixel, and measures how thick each unclaimed or overlapping stretch is. Pure; also runs in small steps for the page. |
+| `src/shared/geo-caps.ts` | Polar caps for geo.ts: rings that wind around a pole (cap edges, closing over the pole), hole shifts and longitude bounds. Re-exported from geo.ts. |
+| `src/shared/geo-lon.ts` | Longitude wrapping for geo.ts: wrapping, unwrapped rings, rounding to the stored decimals. Re-exported from geo.ts. |
+| `src/shared/geo-planar.ts` | Planar helpers for geo.ts (on unwrapped rings: area, crossings, point in ring) and winding. Re-exported from geo.ts. |
+| `src/shared/geo-simplify.ts` | Simplification and smoothing for geo.ts (Douglas-Peucker, Chaikin), keeping polar cap edges. Re-exported from geo.ts. |
+| `src/shared/geo-sphere.ts` | Spherical helpers for geo.ts: unit vectors, angles, areas, centroid and bounding cap on the sphere. Re-exported from geo.ts. |
 | `src/shared/geo.ts` | Small geometry toolkit for regions, shared by the validator, the page generator, the viewer and the admin editor. |
 | `src/shared/compact.ts` | The two size thresholds of a small embed, as media queries, read by the embed's CSS and scripts. |
 | `src/shared/groups.ts` | Layer groups: hand-picked sets of underlay regions shown as one legend section with one switch, each bringing its own pins (replacing the older flat `under` list while still loading it). |
@@ -54,6 +67,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/health.ts` | Content health check: finds regions on another map than their slot shows, pins that belong to no map or to a map that doesn't exist, regions in no folder, empty colour folders and regions near the vertex limit; gaps and slivers when asked for. Pure; the Health tab and scripts/content-health.ts both use it. |
 | `src/shared/health-gaps.ts` | The gap and sliver check of the health check: which regions are compared (same slot, map and top-level folder; linked regions left out) and how a finding is worded, with km² from the slot's radius. |
 | `src/shared/history.ts` | The save log: who changed what in content/, and when, as the admin API's GET /history serves it. |
+| `src/shared/ids.ts` | `ID_PATTERN`: what a map, pin, route, slot, base map or folder id may be (the pattern the schemas spell as a string); the build, the pages and the admin API all test ids with it. |
 | `src/shared/inset.ts` | The locator inset's maths: its size for an embed, the orthographic projection, a region's rings on the disc, and the outline of what the globe or flat view shows. |
 | `src/shared/json.ts` | Region files as text: pretty-printed JSON, except that a position stays on one line. |
 | `src/shared/label-place.ts` | Where and how a region label sits: visual centre of each part (with size and long-axis direction for narrow parts) in flat lon/lat, projected by both viewers. |
@@ -67,9 +81,12 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/route-draw.ts` | Drawing routes on a canvas (a kind's stroke, its dark casing, march arrowheads) and the small SVG line samples for legends and lists; shared by the embed and the admin page. |
 | `src/shared/routes.ts` | Routes: lines on a slot's map (roads, trade routes, rivers, sea lanes, army marches, pilgrim paths). Kinds and their line styles, the checks the schema can't express, the embed file, great-circle paths, length, midpoint and wrapping maths. |
 | `src/shared/raster.ts` | Draws a region onto a 2D canvas. |
+| `src/shared/region-frame.ts` | Framing a region: where the globe faces and how far in for a region or some pins, the inline index entry, and the flat view's fit. Re-exported from region.ts. |
+| `src/shared/region-id.ts` | Region ids: slugs from names, free ids (unique, random, copies) and the name shown for an id. Re-exported from region.ts. |
 | `src/shared/region-paint.ts` | Turns a region into what raster.ts paints: a colour per part, which parts overlap which, and the contested land where parts of different colours overlap. |
 | `src/shared/region.ts` | Region types and helpers shared by the build, the viewer and the admin page. |
 | `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it), rewriting the references to it, its pins' `region` included. |
+| `src/shared/schema-errors.ts` | Schema errors in words: where in a file and what is wrong, as `npm run validate` lists them and the admin API returns them with a refused save or suggestion. Typed by shape, so it imports no Ajv (the Worker bundles it). |
 | `src/shared/timeline.ts` | Dates on regions, pins and routes (`from` inclusive, `to` exclusive) and a slot's timeline. Date numbers (year, month and day in one number), typed dates and `?year=`, the slot's calendar (months, formats) and the names its timeline gives dates, `activeAt`, overlap, the scrubber's stops, and the checks. Pure, generic over anything with `from`/`to`. |
 | `src/shared/theme-prefs.ts` | The colour theme of an account (accent seed + light/dark/system), as the admin page and the admin API both see it. |
 | `src/shared/tiers.ts` | Which texture to load next. |
@@ -155,7 +172,10 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/usage-health.ts` | Health tab section "Broken embeds": embeds in published notes that point at a slot or region that no longer exists. |
 | `src/admin/usage.ts` | Embed usage on the admin page: reads usage.json, gives cards "Used in N notes" and the delete / change-id dialogs their "These N notes will show a broken embed" warning. |
 | `src/admin/users.ts` | The Users tab: who may use the admin page and what they may do (content/access.json), plus the people who signed in but aren't on the list yet (Asked for access); + Add person… is a dialog. |
-| `src/admin/warp.ts` | "Warp regions…" (a slot's More… menu in Maps & slots): match points on the old and new map, preview, and move every region and pin of the slot onto the redrawn map in batched saves. |
+| `src/admin/warp-apply.ts` | The Warp dialog's Apply step: checks the ticked maps against the full warp, asks to confirm, then rewrites each region, pin and route file (re-read fresh) onto the new base map in batched saves, with "Try the rest again" after a failed save. |
+| `src/admin/warp-pane.ts` | The Warp dialog's map pane: a pannable, zoomable flat map on a canvas with a layer of point markers (drag, wheel, pinch and keys), and its screen ↔ map coordinate maths. |
+| `src/admin/warp-preview.ts` | The Warp dialog's two panes: the old base map with the shapes as drawn, the new one with the ticked shapes warped and the old outlines as an onion skin, and the numbered point markers over both. |
+| `src/admin/warp.ts` | "Warp regions…" (a slot's More… menu in Maps & slots): match points on the old and new map, preview, and move every region and pin of the slot onto the redrawn map in batched saves. The dialog: its head bar, the point list, What moves and the footer; the panes and Apply are in warp-preview.ts and warp-apply.ts. |
 
 ## Region editor (`src/admin/editor/`)
 
@@ -168,6 +188,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/editor.ts` | The region editor: a flat equirectangular canvas for drawing and editing, with the real globe (the preview page) beside it, updated live by postMessage. |
 | `src/admin/editor/era.ts` | The editor's Dates section (side panel): the region's dates and the "Add this map at another date…" dialog (editor.ts saves the copy, and the open map's unsaved edits, in one commit). |
 | `src/admin/editor/fill.ts` | The fill tool: click inside an area and get its outline, traced out to the coast and to the borders of other parts and regions. |
+| `src/admin/editor/groups-panel.ts` | The inspector's side panel: the Legend tab's map groups and the map's own switch, and the Parts tab's colour folders, part rows and the dock that follows the selected part. The part actions it offers stay in editor.ts. |
 | `src/admin/editor/hint.ts` | The hint bar at the bottom centre of the editor's map: the tool's name, the next step with its keys (`{Key}` in `TOOL_HINTS`), then the selected part's vertex count; `note()` shows a dimmed tool's reason in its place for a few seconds. |
 | `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |
 | `src/admin/editor/lists-panel.ts` | The inspector's Pins and Routes tabs: this map's own pins and routes listed (search, Select to tick several, Move to another map…, Delete…), with their badges and empty states. |
@@ -218,7 +239,7 @@ One line per source file: what it is for. The first comment in each file says mo
 
 | File | Purpose |
 |---|---|
-| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval). |
+| `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval); and validators.d.ts, their types. |
 | `scripts/coast.ts` | Builds (or rebuilds) the coast file of maps that are already processed, from their textures: npm run coast                 every map npm run coast -- my-map    one map npm run coast -- my-map --mask out/mask.png   also write the… |
 | `scripts/content-health.ts` | CLI: the content health check over content/, with gaps and slivers, as a Markdown report (also to the Actions job summary): npm run health, add --fail to exit 3 when a problem is found (any other non-zero exit is a crash) (notices, such as gaps and slivers, never fail it). |
 | `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
@@ -227,14 +248,19 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/atlas.ts` | Generates the static atlas page (`v/<slot>/atlas/index.html`): every map of a slot by folder (a folder list that follows the admin page's tree, a menu on phones), as tiles with inline SVG previews drawn by `src/shared/outline.ts` (outline, or dots for a map with only pins), Load live view and Copy embed code. Linked from the landing page. |
 | `scripts/lib/build-boot.ts` | Compiles `src/viewer/boot.ts` into a small minified IIFE for inlining. |
 | `scripts/lib/coast-build.ts` | Builds a map's coast file (public/maps/<id>/<hash>-coast.bin) from its textures, and the pieces process-maps and `npm run coast` share. |
-| `scripts/lib/coast-mask.ts` | Finds land and open sea in a painted map, and traces the coast between them. |
+| `scripts/lib/coast-lettering.ts` | Tells white sea names from ice and snow, for the mask. |
+| `scripts/lib/coast-mask.ts` | Finds land and open sea in a painted map (`buildLandMask`): rivers, inland seas, name boxes, lettering and pictures in the sea. |
+| `scripts/lib/coast-sea.ts` | The mask's building blocks: per-pixel state bits, the sea colour, the distance transform and the flood fill. |
+| `scripts/lib/coast-trace.ts` | Traces the land/sea mask into simplified coast lines (`traceCoast`). |
 | `scripts/lib/content.ts` | Loads and validates `content/`: `slots.json`, base maps, maps (regions), pins, routes, `access.json` and `categories.json`. |
 | `scripts/lib/facts.ts` | Writes facts/<region>.json for every region (borders only count between regions in the same top-level category folder). |
+| `scripts/lib/import-graph.mjs` | The repo's relative import graph (a regex scan of every source file, reachability with cuts, cycles), shared by `tests/layers.test.ts` and `scripts/e2e/select.mjs`; types in `import-graph.d.mts`. |
 | `scripts/lib/landing.ts` | The landing page (`/`, unindexed): one card per slot with a lazy live globe, Open, Copy embed code and Browse the atlas, and an Admin page button in the top right. |
 | `scripts/lib/pages.ts` | Generates the static files for a build: slot pages, the preview page, region and pin JSON. |
 | `scripts/lib/paths.ts` | Repository paths (content, regions, pins, maps) shared by the scripts. |
 | `scripts/lib/public-style.ts` | The look of the landing page and the atlas: the admin page's Material You roles (from `schemeFromSeed()`, same property names, light and dark), buttons, and the Copy embed code script, generated at build time so neither page imports the admin stylesheet. |
 | `scripts/lib/process.ts` | Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. |
+| `scripts/lib/schemas.ts` | The JSON schemas by name (schema/<file>): the one table `npm run validate` and the Worker's generated validators are compiled from. |
 | `scripts/lib/usage-scan.ts` | Reads an Obsidian Publish site (its file list and each note) and decides which usage.json to publish; `fetch` is a parameter so tests use a fake site. |
 | `scripts/make-sample.ts` | Generates a procedural equirectangular test world (seamless, sampled on the sphere) and runs it through the same processing as uploads. |
 | `scripts/measure.mjs` | Cold-load measurement in a headless browser, with the embed in a cross-origin iframe. |
@@ -250,6 +276,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `admin/index.html` | The admin page's HTML (built by Vite with `src/admin/main.ts`). |
 | `public/admin-theme-boot.js` | Tiny script that paints the cached colour theme before the admin page loads. |
 | `schema/*.schema.json` | JSON schemas for every content file; compiled to `worker/src/generated/validators.js`. |
-| `worker/src/generated/validators.js` | Generated; never edit or merge by hand (`npm run worker:validators`). |
+| `worker/src/generated/validators.js`, `validators.d.ts` | Generated; never edit or merge by hand (`npm run worker:validators`). |
 | `vite.config.ts` | Build config plus the dev-server middleware that serves slot pages and regions from `content/`. |
 | `.github/workflows/` | `ci.yml` (PR checks), `e2e.yml` (browser suites), `deploy.yml` (build and publish), `process-maps.yml` (image processing), `admin-api.yml` (Worker deploy), `health.yml` (weekly content health check). |
+| `.github/actions/setup/` | Composite action every workflow job uses after its checkout: Node 22 with the npm cache, then `npm ci` (extra flags through `install-args`). |

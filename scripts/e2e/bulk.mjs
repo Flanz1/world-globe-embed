@@ -15,12 +15,12 @@ import { mkdir } from "node:fs/promises";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { makeFixture } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
-import { openRecentlyDeleted, tickRegion } from "./regions-ui.mjs";
-import { port } from "./ports.mjs";
+import { makeFixture } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
+import { openRecentlyDeleted, tickRegion } from "./lib/regions-ui.mjs";
+import { port } from "./lib/ports.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 
 const OUT = path.resolve(".e2e/bulk");
 const BRANCH = "test/bulk";

@@ -3,6 +3,7 @@
  * notes at build time and writes usage.json; the admin page reads it to show "Used in 3 notes" on cards, to warn before a delete or an id
  * change, and to list embeds that point at something that no longer exists (Health tab). Pure: no DOM, no network, no Node imports.
  */
+import { ID_PATTERN } from "./ids.ts";
 import { REGION_SEL, parsePinsParam } from "./pins.ts";
 
 /** Where embeds of this site can live (the site's own address, and its old GitHub Pages one). Lower case; `prefix` is the path before /v/. */
@@ -52,7 +53,7 @@ export interface UsageFile {
   notes: UsageNote[];
 }
 
-const SLOT = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const SLOT = ID_PATTERN;
 const KNOWN = new Set(["region", "regions", "pins", "routes", "view"]);
 
 /** `&amp;` and friends: the published notes come back as HTML, so addresses inside them are entity-encoded. */
