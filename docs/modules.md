@@ -140,6 +140,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | File | Purpose |
 |---|---|
 | `src/admin/editor/coast.ts` | The map's coastline as snap targets for the region editor (data: shared/coast.ts, made by scripts/lib/coast-mask.ts). |
+| `src/admin/editor/combine-tool.ts` | The Combine parts mode: its panel (Fill gaps up to), the picked parts and the merged preview drawn on the map, and Combine (one undo step). The parts to combine are worked out with merge.ts. |
 | `src/admin/editor/comments.ts` | The region editor's Comment tool: click the map to leave a comment, numbered markers, a popover to read, resolve, reopen or delete. |
 | `src/admin/editor/draft.ts` | Local copy of the editor's unsaved work, so a crash, a reload or a closed tab doesn't lose it. |
 | `src/admin/editor/editor.ts` | The region editor: a flat equirectangular canvas for drawing and editing, with the real globe (the preview page) beside it, updated live by postMessage. |
