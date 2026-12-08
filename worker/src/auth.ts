@@ -88,13 +88,14 @@ export async function authCallback(req: Request, env: Env, up: Upstream): Promis
 }
 
 /**
- * Renews a "Keep me signed in" session for another 30 days. It is stateless (nothing stored, so no KV use) and only
- * works while the old session is still valid; sessions without the tick are returned unchanged and never grow.
- * Access is still checked on every real request, so someone removed from the list loses access at once.
+ * Renews a session from now: a "Keep me signed in" one for another 30 days, a tab-only one for another 12 hours (and
+ * it stays tab-only). It is stateless (nothing stored, so no KV use) and only works while the old session is still
+ * valid, so a session left unused for its whole length ends. Access is still checked on every real request, so someone
+ * removed from the list loses access at once.
  */
 export async function refreshSession(req: Request, env: Env): Promise<Response> {
   const s = await session(req, env);
-  if (!s.m) return json(200, { session: req.headers.get("Authorization")!.slice(7), exp: s.exp });
-  const exp = Math.floor(Date.now() / 1000) + sessionSeconds(true);
-  return json(200, { session: await sign({ id: s.id, login: s.login, m: 1, exp }, env.SESSION_KEY), exp });
+  const remember = !!s.m;
+  const exp = Math.floor(Date.now() / 1000) + sessionSeconds(remember);
+  return json(200, { session: await sign({ id: s.id, login: s.login, ...(remember ? { m: 1 as const } : {}), exp }, env.SESSION_KEY), exp });
 }

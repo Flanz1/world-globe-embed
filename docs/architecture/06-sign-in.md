@@ -38,8 +38,8 @@ sequenceDiagram
     A->>KV: noteWaiting (once)
     A-->>P: 403 notListed
   end
-  P->>A: POST /session/refresh (before expiry, from src/admin/github.ts)
-  A-->>P: new token
+  P->>A: POST /session/refresh (before expiry, from src/admin/github.ts;<br/>the page asks only for remembered sessions)
+  A-->>P: new token from now: 30 days, or 12 h and still tab-only
 ```
 
 ## Code

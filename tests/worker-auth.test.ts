@@ -76,7 +76,7 @@ describe("admin API sign-in", () => {
     expect(me).toEqual({ ...ANN, owner: false, permissions: ["regions"], prefs: null });
   });
 
-  it("keeps a remembered sign-in for 30 days and renews it without storing anything", async () => {
+  it("keeps a remembered sign-in for 30 days, renews it and tab-only sessions without storing anything", async () => {
     const NONCE = "r".repeat(24);
     const login = async (remember: boolean) => {
       const start = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}${remember ? "&remember=1" : ""}`);
@@ -102,11 +102,30 @@ describe("admin API sign-in", () => {
     expect(f).toMatchObject({ ...ANN, m: 1 });
     expect(f!.exp - Date.now() / 1000).toBeGreaterThan(29 * 86400);
 
-    // A 12-hour session never grows, and expired or forged ones can't be renewed.
+    // A tab-only session with an hour left gets a fresh 12 hours and stays tab-only: exactly id, login and exp.
     const short = await session(ANN);
     const same = await call(`${API}/session/refresh`, { method: "POST", headers: { Authorization: `Bearer ${short}` } });
-    expect(((await same.json()) as { session: string }).session).toBe(short);
-    for (const t of [await sign({ ...ANN, m: 1, exp: Math.floor(Date.now() / 1000) - 5 }, KEY), await sign({ ...ANN, m: 1, exp: 9e9 }, "x".repeat(40))]) {
+    expect(same.status).toBe(200);
+    const renewed = (await same.json()) as { session: string; exp: number };
+    expect(renewed.session).not.toBe(short);
+    const p = await verify<{ id: number; login: string; m?: number; exp: number }>(renewed.session, KEY);
+    expect(p).toEqual({ ...ANN, exp: renewed.exp });
+    expect(renewed.exp - Date.now() / 1000).toBeGreaterThan(12 * 3600 - 5);
+    expect(renewed.exp - Date.now() / 1000).toBeLessThanOrEqual(12 * 3600 + 5);
+    // Nothing the caller sends can make it remembered or longer: only the signed token counts.
+    const asked = await call(`${API}/session/refresh?remember=1`, { method: "POST", headers: { Authorization: `Bearer ${short}`, "Content-Type": "application/json" }, body: JSON.stringify({ m: 1, exp: 9e9 }) });
+    const a = (await asked.json()) as { session: string; exp: number };
+    expect(await verify<{ m?: number; exp: number }>(a.session, KEY)).toEqual({ ...ANN, exp: a.exp });
+    expect(a.exp - Date.now() / 1000).toBeLessThanOrEqual(12 * 3600 + 5);
+
+    // Expired or forged sessions of either kind can't be renewed.
+    const past = Math.floor(Date.now() / 1000) - 5;
+    for (const t of [
+      await sign({ ...ANN, m: 1, exp: past }, KEY),
+      await sign({ ...ANN, exp: past }, KEY),
+      await sign({ ...ANN, m: 1, exp: 9e9 }, "x".repeat(40)),
+      await sign({ ...ANN, exp: 9e9 }, "x".repeat(40)),
+    ]) {
       expect((await call(`${API}/session/refresh`, { method: "POST", headers: { Authorization: `Bearer ${t}` } })).status).toBe(401);
     }
     // Someone removed from the list is still refused with a renewed session.
