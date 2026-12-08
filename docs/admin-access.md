@@ -140,7 +140,7 @@ Once you've signed in through the new page:
 
 ## Running the API locally or in tests
 
-`tests/admin-api.test.ts` runs the real handler in Node against the in-memory GitHub in `scripts/e2e/mock-github.mjs`, through the admin page's own client. The browser checks (`npm run e2e:*`) do the same inside Playwright. The schema validators the Worker uses are generated: after changing `schema/region.schema.json` or `schema/access.schema.json`, run `npm run worker:validators` (a test fails if you forget).
+`tests/admin-api.test.ts` runs the real handler in Node against the in-memory GitHub in `scripts/e2e/lib/mock-github.mjs`, through the admin page's own client. The browser checks (`npm run e2e:*`) do the same inside Playwright. The schema validators the Worker uses are generated: after changing `schema/region.schema.json` or `schema/access.schema.json`, run `npm run worker:validators` (a test fails if you forget).
 
 ## Trash (Recently deleted)
 

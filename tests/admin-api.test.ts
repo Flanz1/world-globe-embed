@@ -11,7 +11,7 @@ import { GitHub, GitHubError, NotListed, mapLimit, retrying, type FileChange } f
 import { MAX_KEYS, rateLimited, rateLimitSize, resetRateLimits } from "../worker/src/ratelimit.ts";
 import { handle, resetCaches, returnAllowed, type Env, type KV } from "../worker/src/handler.ts";
 import { appJwt, fromB64url, sign, verify } from "../worker/src/crypto.ts";
-import { MockGitHub, mockFetch } from "../scripts/e2e/mock-github.mjs";
+import { MockGitHub, mockFetch } from "../scripts/e2e/lib/mock-github.mjs";
 import { VALIDATORS_FILE, generateValidators } from "../scripts/build-worker-validators.ts";
 import type { AccessFile } from "../src/shared/access.ts";
 import { MAX_MOVED_PER_COMMIT, type CategoriesFile } from "../src/shared/categories.ts";

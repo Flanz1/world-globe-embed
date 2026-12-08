@@ -11,12 +11,12 @@ import { mkdir } from "node:fs/promises";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { makeFixture, SLOT } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
-import { port } from "./ports.mjs";
-import { pickRegion } from "./regions-ui.mjs";
+import { makeFixture, SLOT } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
+import { port } from "./lib/ports.mjs";
+import { pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { adminPages, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 
 const OUT = path.resolve(".e2e/usage-live");
 const SITE = `http://localhost:${port(4173)}`;

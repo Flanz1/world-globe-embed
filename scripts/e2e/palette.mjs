@@ -26,12 +26,12 @@ import { mkdir } from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { makeFixture, SLOT } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
-import { port } from "./ports.mjs";
-import { newMap, partAct, pickRegion } from "./regions-ui.mjs";
+import { makeFixture, SLOT } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
+import { port } from "./lib/ports.mjs";
+import { newMap, partAct, pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, box, launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { adminPages, box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 
 const OUT = path.resolve(".e2e/palette");
 const BRANCH = "test/palette";

@@ -28,10 +28,10 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   });
   it("a suite's own file selects just that suite; shared harness files select all", () => {
     expect(select(["scripts/e2e/locks.mjs"])).toEqual(["locks"]);
-    expect(select(["scripts/e2e/fixture.mjs"])).toEqual(ALL);
-    expect(select(["scripts/e2e/ci-timeouts.mjs"])).toEqual(ALL);
-    expect(select(["scripts/e2e/regions-ui.mjs"])).toEqual(ALL);
-    expect(select(["scripts/e2e/harness.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/lib/fixture.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/lib/ci-timeouts.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/lib/regions-ui.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/lib/harness.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/temp.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/select.mjs", "tests/e2e-select.test.ts"])).toEqual([]);
   });
@@ -81,7 +81,7 @@ describe("e2e suite registry (the header line of each scripts/e2e/<name>.mjs)", 
     }
   });
   it("a browser check without a header is marked as a hand-run tool, not forgotten", () => {
-    for (const file of readdirSync(E2E).filter((f) => f.endsWith(".mjs") && f !== "fixture.mjs")) {
+    for (const file of readdirSync(E2E).filter((f) => f.endsWith(".mjs"))) {
       const src = readFileSync(path.join(E2E, file), "utf8");
       if (!/makeFixture\(/.test(src)) continue;
       expect(/^\/\/ e2e-(suite|tool):/.test(src), `${file}: add a "// e2e-suite: roots=..." first line (or "// e2e-tool:" if it is run by hand)`).toBe(true);
@@ -91,7 +91,7 @@ describe("e2e suite registry (the header line of each scripts/e2e/<name>.mjs)", 
     for (const [name, issue] of Object.entries(QUARANTINED)) {
       expect(issue, `${name}: quarantine= must be an issue number`).toMatch(/^\d+$/);
       expect(ALL).not.toContain(name);
-      expect(select(["scripts/e2e/fixture.mjs"])).not.toContain(name);
+      expect(select(["scripts/e2e/lib/fixture.mjs"])).not.toContain(name);
     }
   });
 });
