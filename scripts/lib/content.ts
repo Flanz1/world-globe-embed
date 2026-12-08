@@ -2,7 +2,7 @@
 import { tileUrl } from "../../src/shared/tiles.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import type { MapMeta, SlotsFile } from "../../src/shared/types.ts";
 import { checkGeometry } from "../../src/shared/geo.ts";
 import { checkLegend, checkParts, type RegionFeature } from "../../src/shared/region.ts";
@@ -14,6 +14,7 @@ import { regionGroups } from "../../src/shared/groups.ts";
 import { inheritLinkedUnder, resolveLinked } from "../../src/shared/combine.ts";
 import { checkDates, checkTimeline } from "../../src/shared/timeline.ts";
 import { checkEras } from "../../src/shared/eras.ts";
+import { describeSchemaErrors } from "../../src/shared/schema-errors.ts";
 import { ROOT, contentPaths, type ContentPaths } from "./paths.ts";
 
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
@@ -29,21 +30,6 @@ const validateAccess = compile("access.schema.json");
 const validateCategories = compile("categories.schema.json");
 const validatePin = compile("pin.schema.json");
 const validateRoute = compile("route.schema.json");
-
-function describe(file: string, errors: ErrorObject[] | null | undefined): string[] {
-  // if/then/else failures are always accompanied by the specific error inside the branch.
-  return (errors ?? []).filter((e) => e.keyword !== "if").map((e) => {
-    const at = e.instancePath ? e.instancePath.replace(/^\//, "").replace(/\//g, ".") : "(top level)";
-    let msg = e.message ?? "is invalid";
-    if (e.keyword === "additionalProperties") msg = `has an unknown field "${(e.params as { additionalProperty: string }).additionalProperty}"`;
-    if (e.keyword === "propertyNames") msg = `slot names must be lowercase letters, digits and dashes`;
-    if (e.keyword === "enum") msg += `: ${JSON.stringify((e.params as { allowedValues: unknown }).allowedValues)}`;
-    if (e.keyword === "minItems" && /^geometry\.coordinates(\.\d+){1,2}$/.test(at))
-      msg = `has fewer than ${(e.params as { limit: number }).limit} positions; a ring needs at least 4 (3 corners plus the first one repeated at the end)`;
-    if (e.keyword === "pattern" && at.endsWith(".color")) msg = "must be a colour like #c0392b or #c33";
-    return `${file}: ${at} ${msg}`;
-  });
-}
 
 /** Small edit distance, for "did you mean" hints. */
 function distance(a: string, b: string): number {
@@ -99,7 +85,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       continue;
     }
     if (!validateMap(data)) {
-      errors.push(...describe(rel, validateMap.errors));
+      errors.push(...describeSchemaErrors(rel, validateMap.errors));
       continue;
     }
     const meta = data as MapMeta;
@@ -130,7 +116,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       errors.push(`content/slots.json: is not valid JSON (${(e as Error).message}). Check for a missing comma or quote.`);
     }
     if (data !== undefined) {
-      if (!validateSlots(data)) errors.push(...describe("content/slots.json", validateSlots.errors));
+      if (!validateSlots(data)) errors.push(...describeSchemaErrors("content/slots.json", validateSlots.errors));
       else slots = data as SlotsFile;
     }
   }
@@ -158,7 +144,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       continue;
     }
     if (!validateRegion(data)) {
-      errors.push(...describe(rel, validateRegion.errors));
+      errors.push(...describeSchemaErrors(rel, validateRegion.errors));
       continue;
     }
     const region = data as RegionFeature;
@@ -237,7 +223,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       continue;
     }
     if (!validatePin(data)) {
-      errors.push(...describe(rel, validatePin.errors));
+      errors.push(...describeSchemaErrors(rel, validatePin.errors));
       continue;
     }
     const pin = data as PinFeature;
@@ -280,7 +266,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       continue;
     }
     if (!validateRoute(data)) {
-      errors.push(...describe(rel, validateRoute.errors));
+      errors.push(...describeSchemaErrors(rel, validateRoute.errors));
       continue;
     }
     const route = data as RouteFeature;
@@ -328,7 +314,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   if (existsSync(accessFile)) {
     try {
       const data = readJson(accessFile);
-      if (!validateAccess(data)) errors.push(...describe("content/access.json", validateAccess.errors));
+      if (!validateAccess(data)) errors.push(...describeSchemaErrors("content/access.json", validateAccess.errors));
       else errors.push(...checkAccess(data).map((e) => `content/access.json: ${e}`));
     } catch (e) {
       errors.push(`content/access.json: is not valid JSON (${(e as Error).message})`);
@@ -341,7 +327,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   if (existsSync(categoriesFile)) {
     try {
       const data = readJson(categoriesFile);
-      if (!validateCategories(data)) errors.push(...describe("content/categories.json", validateCategories.errors));
+      if (!validateCategories(data)) errors.push(...describeSchemaErrors("content/categories.json", validateCategories.errors));
       else {
         errors.push(...checkCategories(data).map((e) => `content/categories.json: ${e}`));
         categories = data as CategoriesFile;

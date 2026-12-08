@@ -37,7 +37,7 @@ export async function editingLive(req: Request, env: Env, up: Upstream): Promise
 
 /** The refusals of proposals.ts and comments.ts become responses; anything else is unexpected and goes on up. */
 function storeFailed(e: unknown): never {
-  if (e instanceof proposals.StoreError) throw new HttpError(e.status, e.message);
+  if (e instanceof proposals.StoreError) throw new HttpError(e.status, e.message, e.extra);
   throw e;
 }
 

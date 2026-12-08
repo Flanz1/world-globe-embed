@@ -62,6 +62,8 @@ export class StoreError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** More fields for the response body (the schema errors of a refused suggestion). */
+    public extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -75,7 +77,8 @@ export interface ProposalCtx {
   /** The region as it is on the branch now: its blob SHA and creator's id, or null when there is none. */
   region: (id: string) => Promise<{ sha: string; owner: number } | null>;
   /** The reason a region file doesn't match its schema, or null. */
-  schemaProblem: (data: unknown) => string | null;
+  /** Null when the map matches its schema; otherwise the message and every schema error (worker/src/http.ts schemaError). */
+  schemaProblem: (data: unknown) => { message: string; errors: string[] } | null;
 }
 
 /** The key-value store, or a 501 when the Worker has none (the message says which feature needs it). */
@@ -208,7 +211,7 @@ export async function propose(c: ProposalCtx, body: { region?: unknown; feature?
   const f = body.feature as { id?: unknown } | null;
   if (!f || typeof f !== "object" || f.id !== body.region) throw new StoreError(422, `The suggested map must have the id "${body.region}".`);
   const bad = c.schemaProblem(f);
-  if (bad) throw new StoreError(422, `The suggestion doesn't match the map schema: ${bad}`);
+  if (bad) throw new StoreError(422, `The suggestion doesn't match the map schema: ${bad.message}`, { schemaErrors: bad.errors });
   const cur = await c.region(body.region);
   if (!cur) throw new StoreError(404, `There's no map "${body.region}" to suggest changes to.`);
   const id = `${body.region}~${c.actor.id}`;

@@ -14,7 +14,8 @@ import { ROOT } from "./lib/paths.ts";
 export const VALIDATORS_FILE = path.join(ROOT, "worker/src/generated/validators.js");
 
 export function generateValidators(): string {
-  const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false, code: { source: true, esm: true, lines: true } });
+  // allErrors: a refused save lists every schema error, as `npm run validate` does (src/shared/schema-errors.ts words them).
+  const ajv = new Ajv2020({ allErrors: true, strict: true, validateFormats: false, code: { source: true, esm: true, lines: true } });
   for (const [name, file] of [["region", "region.schema.json"], ["access", "access.schema.json"], ["categories", "categories.schema.json"], ["slots", "slots.schema.json"], ["map", "map.schema.json"], ["pin", "pin.schema.json"], ["route", "route.schema.json"], ["prefs", "prefs.schema.json"]])
     ajv.addSchema(JSON.parse(readFileSync(path.join(ROOT, "schema", file), "utf8")) as object, name);
   const gen = (standaloneCode as unknown as { default?: typeof standaloneCode }).default ?? standaloneCode;
