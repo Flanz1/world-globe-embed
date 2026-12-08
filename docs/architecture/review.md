@@ -35,7 +35,7 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 | 6 | G6 | Med | The docs describe files (`modules.md`) but not relationships: no diagram of runtimes, folders, flows or the seam | `docs/architecture.md`, `docs/modules.md` | Diagrams 1–9 in `docs/architecture/` + the overview page | M | None | Fix (done on `arch/diagrams`) |
 | 7 | S1 | Med | `worker/src/crypto.ts`, `worker/src/ratelimit.ts` and `src/shared/embed-theme.ts` are hand-kept copies shared with fantasy-timeline; none names its counterpart | `crypto.ts:1`, `ratelimit.ts:1-2`, `embed-theme.ts:1-15`; diffs in [diagram 2](02-embed-contract.md#hand-kept-copies) | A header comment on each copy naming the other (Marko's decision 2: they stay copies) | S | None | Fix |
 | 8 | S2 | Med | The cross-site contract (URL params, `year`, `wge-theme`, `wge-theme-request`, `ft-select`) existed only as prose in two READMEs | `boot.ts:41-57`, timeline `src/view/links.ts:69`, `src/main.ts:332,702` | [Diagram 2](02-embed-contract.md), mirrored in both repos | S | None | Fix (done) |
-| 9 | S3 | Med | Two date models: the timeline resolves to absolute days, the globe uses `year + month/100 + day/10000`; only the year number crosses, month/day are lost and calendars are not reconciled | timeline `src/core/calendar.ts` `yearOf`, `links.ts:80-87`; globe `src/shared/timeline.ts:78,82-85,204` | Document (done in diagram 2). Sending `year-month-day` and mapping calendars is a behaviour change | M | Med | Later |
+| 9 | S3 | Med | Two date models: the timeline resolves to absolute days, the globe uses `year + month/100 + day/10000`; only the year number crosses, month/day are lost and calendars are not reconciled | timeline `src/core/calendar.ts` `yearOf`, `links.ts:80-87`; globe `src/shared/timeline.ts:78,82-85,204` | Document (done in diagram 2). Sending `year-month-day` and mapping calendars is a behaviour change | M | Med | Decided: leave as documented (diagram 2) |
 | 10 | SC1 | Med | The build and the Worker each keep their own copy of the per-file content rules | `scripts/lib/content.ts:167-180,246-254,289-297` vs `handler.ts:806-818` (comment says it copies them) | One `fileProblems(kind, rel, data)` in `src/shared/content-rules.ts`, called by both | S | Low (keep messages) | Later |
 | 11 | SH1 | Med | `src/shared/region.ts` (796 lines, 61 exports) holds five concerns: types, normalizers, geometry parsing, framing/flat view, ids | `region.ts:627` framing, `:710` flat view, `:736` ids | Move 627-735 to `region-frame.ts`, 736-796 to `region-id.ts`, re-export from `region.ts` | M | Low | Later (after the hot-file splits) |
 | 12 | V1 | Med | `globe.ts` is one `start()` closure of ~950 lines | `src/viewer/globe.ts:137-1088`, sections at 179, 269, 543, 630, 676, 808, 873, 881, 911, 962 | Move the overlay painting (269-518) to `globe-overlay.ts` behind a small host object | M | Med (hot file, closure vars) | Later |
@@ -63,7 +63,7 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 | 34 | B5/B7 | Low | Repeated CI setup steps; `validate` runs twice per build; e2e helpers sit beside suites | `ci.yml:25-35`, `deploy.yml:103-131`, `select.mjs:94` | Composite action; `scripts/e2e/lib/` | S | Low | Later |
 | 35 | V9/SH4 | Low | No unit tests for the boot script's region planner (a top-level IIFE), `compact.ts`, `route-draw.ts`, or directly for `params`, `page`, `hct`, `region-paint` | `boot.ts:90-390`, `tests/` | Extract the planner as a pure function, then test; add small direct tests | M | Med | Later |
 | 36 | — | Low | Doc mismatches (listed under "Docs that disagree with code" below) | — | Fix in the docs PR or the PR that touches the area | S | None | Fix (docs) |
-| 37 | S4 | Low | `ft-select` and the "set year" message are one-sided: the timeline posts `ft-select`, nobody listens; "set year" is a README follow-up, built on neither side | timeline `main.ts:332`, `README.md:102` | Build or document as unsupported | M | Med | Later |
+| 37 | S4 | Low | `ft-select` and the "set year" message are one-sided: the timeline posts `ft-select`, nobody listens; "set year" is a README follow-up, built on neither side | timeline `main.ts:332`, `README.md:102` | Build or document as unsupported | M | Med | Decided: "set year" documented as unsupported (diagram 2) |
 | 38 | S6 | Low | The wiki theme script answers only `editor.garmeley.com`, so a timeline embedded on the wiki gets no theme | `docs/obsidian-theme.md` (`EMBED` check) | Allow a list of embed origins in `publish.js` | S | Low | Question for Marko |
 
 ### Leave (looked at, fine)
@@ -217,6 +217,7 @@ loads Mermaid 11.4.1 from jsdelivr in the viewer's browser, so the VPS serves on
    no longer lists a difference.
 3. **Overview page on the VPS.** Answered: approved and done; served tailnet-only (see "Overview page on the VPS"
    above).
-4. **Later items that change behaviour** (W5 always log Worker errors by name, B6 open an issue on a failed deploy,
-   S3 send month/day in `year`, SC9 fuller schema errors to admins): which, if any, do you want as follow-ups?
-5. **Dead code (A2, A8).** OK to delete `regions.ts` `card()` (~130 lines) and the unused exports in a cleanup PR?
+4. **Later items that change behaviour.** Answered: W5, B6 and SC9 are being built (Marko picked fixes for every
+   open finding); S3 stays as documented.
+5. **Dead code (A2, A8).** Answered: delete `card()` and its helpers; un-export or delete the unused exports after a
+   per-symbol check.
