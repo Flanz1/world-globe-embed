@@ -10,6 +10,9 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/boot.ts` | Tiny inline boot script, compiled to an IIFE and inlined into every slot page: poster, query params, starts loading the viewer. |
 | `src/viewer/common.ts` | What the globe and flat viewers both need: decoding a texture, releasing a bitmap, the phone check, the fullscreen button, the "hires" state, and the start and end of `start()`: `loadParts()` (the lazy region kit, pins and inset) and `showInteractive()`. |
 | `src/viewer/contract.ts` | The JSON inlined into each slot page (`#wge-data`): the shape the page generator writes and the boot script and viewers read. |
+| `src/viewer/flat-grid.ts` | The flat viewer's grid: the globe's 15° lines drawn where they fall on the map image, and the grid button that turns them (and the grid legend) on and off. |
+| `src/viewer/flat-input.ts` | The flat viewer's input: drag to pan, pinch and wheel to zoom about the pointer, while the view is unlocked; no inertia. |
+| `src/viewer/flat-textures.ts` | The flat viewer's map image: the first 1024 px texture, sharper textures as the view asks for them, and the tiles past 8192 under the view. |
 | `src/viewer/flat.ts` | The flat (2D) viewer for view=flat. |
 | `src/viewer/globe-overlay.ts` | The globe's region overlay: the region painted into the map's UV space on a sphere band with the same padding and shift (by `overlay-worker.ts`, or on the main thread without workers), and the region's labels, legend and visibility switches. |
 | `src/viewer/globe-tiles.ts` | The globe's tile layers above 8192 (see shared/tiles.ts). |
