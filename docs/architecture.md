@@ -2,6 +2,8 @@
 
 World globe embed is a static site plus one small API. Everything readers see is static files on GitHub Pages; everything people edit is a commit to this repository, made through the API.
 
+**Diagrams:** [docs/architecture/](architecture/README.md) has one Mermaid diagram per part (system context, embed contract, runtimes and deploys, folder dependencies, content data flow, sign-in, save, embed page load, map editor), each linking to the files it names, plus an interactive overview page and the architecture review.
+
 ```
  Obsidian Publish note
    └─ <iframe src="editor.garmeley.com/v/<slot>/">            reader (no sign-in)

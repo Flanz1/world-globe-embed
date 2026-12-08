@@ -1,0 +1,30 @@
+# Architecture diagrams
+
+Find the diagram for the part you care about, then follow its links into the files. Each diagram is a Mermaid block
+in its own Markdown file (GitHub draws it), with a short "how to read it" and a table of the files it names. They
+draw the code as it is; a PR that moves a boundary updates its diagram in the same change.
+
+| # | Diagram | Answers |
+|---|---|---|
+| 1 | [System context](01-system-context.md) | What runs where, who writes to the repositories, how the wiki and fantasy-timeline fit in. *Shared with fantasy-timeline.* |
+| 2 | [Embed contract](02-embed-contract.md) | Everything that crosses between the globe, the timeline and the wiki: URL params, `year`, messages, copied files. *Shared with fantasy-timeline.* |
+| 3 | [Runtimes and deploys](03-runtimes-and-deploys.md) | The four runtimes, which `src/shared` files each uses, and the GitHub Actions workflows. |
+| 4 | [Folder dependencies](04-folder-dependencies.md) | Which folder may import which, and the allowed exceptions. |
+| 5 | [Content data flow](05-content-data-flow.md) | From `content/` to the reader, and from an admin save back to `content/`. |
+| 6 | [Sign-in](06-sign-in.md) | GitHub OAuth through the Admin API to a session token. |
+| 7 | [Save](07-save.md) | Building a commit in the browser, the Worker's checks, and conflicts. |
+| 8 | [Embed page load](08-embed-page-load.md) | Boot script, viewer, textures, region, pins; and the embed's URL parameters. |
+| 9 | [Map editor internals](09-map-editor.md) | `openEditor`'s state, tools, canvas, preview frame and live editing. |
+
+**Overview page.** [`overview/index.html`](overview/index.html) draws diagram 1 so that each box opens its detailed
+diagram. It reads the `.md` files next to it, so serve the `docs/architecture/` folder over HTTP (for example
+`npx vite docs/architecture` or `python -m http.server -d docs/architecture`) and open `/overview/`.
+
+**Review.** [review.md](review.md) is the architecture review these diagrams came from: ranked findings, the split
+plans, and open questions.
+
+**Shared diagrams 1 and 2.** This repository holds the source copy; fantasy-timeline keeps an identical copy in its
+own `docs/architecture/`. A change to either is a paired PR in both repositories.
+
+Related: [architecture.md](../architecture.md) (prose overview), [modules.md](../modules.md) (one line per file),
+[worker-api.md](../worker-api.md), [admin-access.md](../admin-access.md), [content-model.md](../content-model.md).

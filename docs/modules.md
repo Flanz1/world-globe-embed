@@ -1,6 +1,6 @@
 # Module map
 
-One line per source file: what it is for. The first comment in each file says more. Files are grouped by where they run; see [architecture.md](architecture.md) for how the parts fit together. Test files are not listed (`tests/` mirrors `src/` by name); each `scripts/e2e/*.mjs` starts with a header describing its suite.
+One line per source file: what it is for. The first comment in each file says more. Files are grouped by where they run; see [architecture.md](architecture.md) for how the parts fit together, and the [diagrams in architecture/](architecture/README.md) for how they depend on and talk to each other. Test files are not listed (`tests/` mirrors `src/` by name); each `scripts/e2e/*.mjs` starts with a header describing its suite.
 
 
 ## Viewer (`src/viewer/`)

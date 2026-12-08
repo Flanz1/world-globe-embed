@@ -33,7 +33,7 @@ sequenceDiagram
     A->>KV: noteWaiting (once)
     A-->>P: 403 notListed
   end
-  P->>A: POST /session/refresh (before expiry; src/admin/github.ts)
+  P->>A: POST /session/refresh (before expiry, from src/admin/github.ts)
   A-->>P: new token
 ```
 

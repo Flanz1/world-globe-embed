@@ -19,7 +19,7 @@ sequenceDiagram
   P-->>B: inline CSS, LQIP poster, #wge-data config,<br/>preload of the first texture, inline boot
   B->>Boot: run (synchronous)
   Boot->>Boot: read #wge-data + URL params (params.ts),<br/>theme (embed-theme.ts), ?year (timeline.ts)
-  Boot->>S: fetch regions/{id}.json (if a region is asked for; era / stacked variants)
+  Boot->>S: fetch regions/{id}.json (if a region is asked for, plus era / stacked variants)
   Boot->>S: fetch pins/{slot}.json (if wanted)
   Boot->>S: fetch first texture (reuses the preload)
   Boot->>Boot: add modulepreload links
