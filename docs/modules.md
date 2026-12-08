@@ -65,6 +65,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/route-draw.ts` | Drawing routes on a canvas (a kind's stroke, its dark casing, march arrowheads) and the small SVG line samples for legends and lists; shared by the embed and the admin page. |
 | `src/shared/routes.ts` | Routes: lines on a slot's map (roads, trade routes, rivers, sea lanes, army marches, pilgrim paths). Kinds and their line styles, the checks the schema can't express, the embed file, great-circle paths, length, midpoint and wrapping maths. |
 | `src/shared/raster.ts` | Draws a region onto a 2D canvas. |
+| `src/shared/region-frame.ts` | Framing a region: where the globe faces and how far in for a region or some pins, the inline index entry, and the flat view's fit. Re-exported from region.ts. |
+| `src/shared/region-id.ts` | Region ids: slugs from names, free ids (unique, random, copies) and the name shown for an id. Re-exported from region.ts. |
 | `src/shared/region-paint.ts` | Turns a region into what raster.ts paints: a colour per part, which parts overlap which, and the contested land where parts of different colours overlap. |
 | `src/shared/region.ts` | Region types and helpers shared by the build, the viewer and the admin page. |
 | `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it), rewriting the references to it, its pins' `region` included. |
