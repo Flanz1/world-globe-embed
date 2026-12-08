@@ -614,11 +614,20 @@ describe("schema errors in a refusal", () => {
 
   it(`lists at most ${MAX_SCHEMA_ERRORS} and counts them all in the message`, async () => {
     const file = "content/regions/ann-land.json";
-    const extra = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`x${i}`, 1]));
-    const { body } = await moveTo({ [file]: region("ann-land", ANN, ANN, extra) });
+    // 150 part labels that aren't text (150 unknown fields would be over sizeProblem's 100 fields an object).
+    const { body } = await moveTo({ [file]: region("ann-land", ANN, ANN, { partLabels: Array.from({ length: 150 }, (_, i) => i) }) });
     expect(body.schemaErrors).toHaveLength(MAX_SCHEMA_ERRORS);
-    expect(body.schemaErrors![0]).toBe(`${file}: properties has an unknown field "x0"`);
-    expect(body.message).toBe(`${file} doesn't match its schema: properties has an unknown field "x0", and 149 more problems.`);
+    expect(body.schemaErrors![0]).toBe(`${file}: properties.partLabels.0 must be string`);
+    expect(body.message).toBe(`${file} doesn't match its schema: properties.partLabels.0 must be string, and 149 more problems.`);
+  });
+
+  it("refuses a file too big to check as a schema failure of one line, before the schema looks at it", async () => {
+    const file = "content/regions/ann-land.json";
+    const extra = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`x${i}`, 1]));
+    const { status, body } = await moveTo({ [file]: region("ann-land", ANN, ANN, extra) });
+    expect(status).toBe(403);
+    expect(body.schemaErrors).toEqual([`${file}: properties has more than 100 fields`]);
+    expect(body.errors).toEqual([`${file} doesn't match its schema: properties has more than 100 fields.`]);
   });
 
   it(`cuts a line that quotes a long field name to ${MAX_SCHEMA_LINE} characters`, async () => {
