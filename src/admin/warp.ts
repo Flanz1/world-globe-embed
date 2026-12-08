@@ -26,6 +26,7 @@ import { round, type Position, type RegionGeometry } from "../shared/geo.ts";
 import { MIN_PAIRS, fitWarp, type WarpFit, type WarpPair } from "../shared/warp.ts";
 import { colourOf, createWarpPreview, styled } from "./warp-preview.ts";
 import { createWarpApply, heldText } from "./warp-apply.ts";
+import { tryStorage } from "../shared/storage.ts";
 
 export interface WarpDeps {
   gh: () => GitHub;
@@ -65,22 +66,17 @@ interface Draft {
 }
 
 function loadDraft(key: string): Draft | null {
-  try {
+  // Anything odd in what was stored (or no storage) reads as no draft.
+  return tryStorage(() => {
     const j = JSON.parse(localStorage.getItem(key) ?? "null") as { spots?: Spot[]; straight?: boolean; smooth?: number } | null;
     if (!j || !Array.isArray(j.spots)) return null;
     const ok = (p: unknown): p is Position => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === "number" && Number.isFinite(v));
     return { spots: j.spots.map((s) => ({ ...(ok(s.from) ? { from: s.from } : {}), ...(ok(s.to) ? { to: s.to } : {}) })), straight: !!j.straight, smooth: Number(j.smooth) || 0 };
-  } catch {
-    return null;
-  }
+  }, null);
 }
 function saveDraft(key: string, d: Draft | null): void {
-  try {
-    if (!d || !d.spots.length) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(d));
-  } catch {
-    /* No storage: points just aren't kept. */
-  }
+  // No storage: points just aren't kept.
+  tryStorage(() => (!d || !d.spots.length ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(d))), undefined);
 }
 
 /* ── The dialog ── */

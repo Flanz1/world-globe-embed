@@ -156,6 +156,7 @@ import { eraGroup, eraCopy, type Era } from "../../shared/eras.ts";
 import { dateText, formatDate, isYear, type Dated } from "../../shared/timeline.ts";
 import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
 import { createSpotBar, drawSpotRing } from "./spot-ui.ts";
+import { tryStorage } from "../../shared/storage.ts";
 
 export interface EditorOptions {
   gh: GitHub;
@@ -1346,30 +1347,15 @@ export function openEditor(o: EditorOptions): void {
   let extendTarget = -1;
   let spaceHeld = false;
   /** Snapping to other parts' and regions' vertices and lines (S, or the Snap button); remembered per browser. */
-  let snapOn = true;
-  try {
-    snapOn = localStorage.getItem(SNAP_PREF) !== "off";
-  } catch {
-    /* storage blocked: default on */
-  }
+  let snapOn = tryStorage(() => localStorage.getItem(SNAP_PREF) !== "off", true);
   /** Freehand keeps the line open between strokes until it is closed (K, or the Keep open button); remembered per browser. */
-  let keepOpen = false;
-  try {
-    keepOpen = localStorage.getItem(KEEP_OPEN_PREF) === "on";
-  } catch {
-    /* storage blocked: default off */
-  }
+  let keepOpen = tryStorage(() => localStorage.getItem(KEEP_OPEN_PREF) === "on", false);
   /** Where each freehand stroke of the open line starts in `drawing` (Backspace takes back one stroke). */
   let strokeAt: number[] = [];
   /** The map's coastline (loaded after the editor opens; null when the map has none). */
   let coast: Coast | null = null;
   /** Snapping to the coastline too (O, or the Coast button); remembered per browser. Only with snapping on. */
-  let coastOn = true;
-  try {
-    coastOn = localStorage.getItem(COAST_PREF) !== "off";
-  } catch {
-    /* storage blocked: default on */
-  }
+  let coastOn = tryStorage(() => localStorage.getItem(COAST_PREF) !== "off", true);
   /** Where the pointer would snap right now (drawn as a ring), with the rings it refers to. */
   let snapHint: { snap: Snap; rings: readonly SnapRing[] } | null = null;
   /** Per point of `drawing`: where it snapped (null for a free point), for tracing along a border. */
@@ -3023,11 +3009,7 @@ export function openEditor(o: EditorOptions): void {
   function toggleSnap(): void {
     snapOn = !snapOn;
     if (!snapOn) snapHint = null;
-    try {
-      localStorage.setItem(SNAP_PREF, snapOn ? "on" : "off");
-    } catch {
-      /* not remembered: fine */
-    }
+    tryStorage(() => localStorage.setItem(SNAP_PREF, snapOn ? "on" : "off"), undefined);
     setMsg(snapOn ? "Snapping on: points snap to other parts' and maps' vertices and lines. Hold Ctrl to place one freely." : "Snapping off.");
     draw();
   }
@@ -3035,11 +3017,7 @@ export function openEditor(o: EditorOptions): void {
     keepOpen = !keepOpen;
     // Shown at once: the status refresh waits for the next animation frame, which lags on a busy machine.
     keepOpenBtn.checked = keepOpen;
-    try {
-      localStorage.setItem(KEEP_OPEN_PREF, keepOpen ? "on" : "off");
-    } catch {
-      /* not remembered: fine */
-    }
+    tryStorage(() => localStorage.setItem(KEEP_OPEN_PREF, keepOpen ? "on" : "off"), undefined);
     changed();
   }
   /** Vertices of the region's own rings that sit on the same spot as another (attached), per state. */
@@ -3247,11 +3225,7 @@ export function openEditor(o: EditorOptions): void {
   function toggleCoast(): void {
     if (!coast) return;
     coastOn = !coastOn;
-    try {
-      localStorage.setItem(COAST_PREF, coastOn ? "on" : "off");
-    } catch {
-      /* not remembered: fine */
-    }
+    tryStorage(() => localStorage.setItem(COAST_PREF, coastOn ? "on" : "off"), undefined);
     ringCache.version = -1;
     snapHint = null;
     if (coastOn && !snapOn) toggleSnap();

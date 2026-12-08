@@ -5,27 +5,20 @@ import { can } from "./session.ts";
 import { moveTargets, placements, withDescendants, type Category } from "../shared/categories.ts";
 import { dragging, setDragging } from "./regions-state.ts";
 import type { RegionEntry } from "./regions-store.ts";
+import { tryStorage } from "../shared/storage.ts";
 
 export const COLLAPSED_KEY = "globe-admin-collapsed-folders";
 export const collapsed = new Set<string>(
   (() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]") as unknown;
-      return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-    } catch {
-      return [];
-    }
+    const v: unknown = tryStorage(() => JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]"), []);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   })(),
 );
 export const UNCATEGORIZED = "~uncategorized";
 
 
 export function saveCollapsed(): void {
-  try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
-  } catch {
-    /* remembering is a convenience */
-  }
+  tryStorage(() => localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed])), undefined);
 }
 
 export function toggleFolder(id: string, el: HTMLElement): void {
