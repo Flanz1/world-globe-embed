@@ -47,7 +47,7 @@ sequenceDiagram
 | Step | Where |
 |---|---|
 | Nonce, redirect to `/auth/login`, reading the fragment | [`src/admin/main.ts`](../../src/admin/main.ts); token storage in [`session-token.ts`](../../src/admin/session-token.ts), [`session.ts`](../../src/admin/session.ts) |
-| `authLogin`, `authCallback`, `refreshSession` | [`worker/src/auth.ts`](../../worker/src/auth.ts) |
+| `authLogin`, `authCallback`, `refreshSession` | [`worker/src/auth.ts`](../../worker/src/auth.ts) (`authCallback`, `refreshSession` and `returnAllowed` in [`http.ts`](../../worker/src/http.ts) are copied by hand into fantasy-timeline's Worker, [diagram 2](02-embed-contract.md#hand-kept-copies)) |
 | Signing and verifying state and session tokens (HMAC) | [`worker/src/crypto.ts`](../../worker/src/crypto.ts) (hand-kept copy shared with fantasy-timeline, [diagram 2](02-embed-contract.md)) |
 | `/session`, waiting list, `listedActor`, `loadAccess` | `sessionInfo` in [`account.ts`](../../worker/src/account.ts); `listedActor`, `loadAccess`, `noteWaiting` in [`session.ts`](../../worker/src/session.ts); roles in [`src/shared/access.ts`](../../src/shared/access.ts) |
 | Rate limits (`/auth/*` 20/min across instances; general limit) | [`worker/src/ratelimit.ts`](../../worker/src/ratelimit.ts), [`worker/wrangler.toml`](../../worker/wrangler.toml) |
