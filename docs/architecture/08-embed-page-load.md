@@ -74,5 +74,5 @@ sequenceDiagram
 | `pins` | `features.ts`, `pins.ts`, `region-card.ts` |
 | `map`, `radius`, `travel` | preview page only (admin) |
 
-Messages the embed sends and accepts: [diagram 2](02-embed-contract.md). The README's
-["How a page loads"](../../README.md#how-a-page-loads) has the timings.
+Messages the embed sends and accepts: [diagram 2](02-embed-contract.md). The developer guide's
+["How a page loads"](../development.md#how-a-page-loads) has the timings.
