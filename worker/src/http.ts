@@ -152,5 +152,6 @@ export function schemaError(v: ValidateFn, data: unknown, file: string): SchemaF
   const shown = schemaProblems(raw.slice(0, MAX_SCHEMA_ERRORS));
   const more = raw.length - 1;
   const first = shown[0] ? `: ${clip(`${shown[0].at} ${shown[0].msg}`)}${more > 0 ? `, and ${more} more problem${more === 1 ? "" : "s"}` : ""}` : "";
-  return { message: `${file} doesn't match its schema${first}.`, errors: shown.map((p) => clip(`${file}: ${p.at} ${p.msg}`)) };
+  // A file's path is bounded by the access patterns except a map file's, so it is cut too.
+  return { message: `${clip(file)} doesn't match its schema${first}.`, errors: shown.map((p) => clip(`${file}: ${p.at} ${p.msg}`)) };
 }
