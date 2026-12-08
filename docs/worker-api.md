@@ -12,9 +12,9 @@ Rate limit, per caller IP: 20 requests a minute on `/auth/*` and 900 a minute on
 |---|---|---|
 | `GET /` | anyone | Plain-text hello. |
 | `GET /auth/login` | anyone | Starts GitHub sign-in (redirects to GitHub; pass `remember=1` for a rolling 30-day "Keep me signed in" session instead of 12 hours). |
-| `GET /auth/callback` | anyone | Finishes sign-in and redirects back to the admin page with a session token. |
+| `GET /auth/callback` | anyone | Finishes sign-in and redirects back to the admin page with `#session=<token>&nonce=…`. A sign-in that fails goes back with `#signin-error=<reason>&nonce=…` instead: cancelled, GitHub not confirming the code or the account, GitHub unreachable (logged by error name only), or a state this API signed that is past its 10 minutes. A state that wasn't signed here, or names another address, gets a plain-text 400 and is never redirected. |
 | `GET /session` | signed in | Who you are: `{ id, login, owner, permissions, repo, branch, prefs }`. Signing in as someone not on the list adds them to the waiting list (`noteWaiting`). |
-| `POST /session/refresh` | signed in | Renews a "Keep me signed in" session for another 30 days and returns `{ session, exp }` (stateless, no KV use). Regular 12-hour sessions are returned unchanged. |
+| `POST /session/refresh` | signed in | Renews a still-valid session from now and returns `{ session, exp }` (stateless, no KV use): a "Keep me signed in" one for another 30 days, a tab-only one for another 12 hours, still tab-only. Only the signed token decides which; an expired or forged one gets 401. The admin page asks only for remembered sessions (`keepFresh` in `src/admin/main.ts`). |
 | `GET /users/<login>` | signed in | Looks a GitHub username up: `{ id, login }`. People only, not orgs or bots. |
 | `PUT /prefs` | signed in | Saves the account's colour theme `{ seed, mode }` (KV). |
 | `GET /history` | signed in | The save log (commits touching `content/`), for the activity feed, version history and trash. Query: `path`, `since` (ISO time), `limit`, `files`. |

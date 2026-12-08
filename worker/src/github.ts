@@ -6,6 +6,22 @@ import { HttpError, type Env, type Upstream } from "./types.ts";
 
 export const API = "https://api.github.com";
 export const WEB = "https://github.com";
+export const AGENT = "world-globe-admin";
+
+/**
+ * The headers every GitHub API request sends, authenticated as `token` (the App's JWT, an installation token or, at
+ * sign-in, the person's own token); `json` adds the body's Content-Type. The same as fantasy-timeline's ghHeaders
+ * (worker/src/github.ts), which the hand-kept copy of authCallback uses for /user; only the User-Agent differs.
+ */
+export function ghHeaders(token: string, json = false): Record<string, string> {
+  return {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": AGENT,
+    Authorization: `Bearer ${token}`,
+    ...(json ? { "Content-Type": "application/json" } : {}),
+  };
+}
 
 let installToken: { key: string; token: string; until: number } | null = null;
 /** Forget the cached installation token (tests, through resetCaches in session.ts). */
@@ -18,13 +34,12 @@ async function appToken(env: Env, up: Upstream): Promise<string> {
   const key = `${env.APP_ID}:${env.REPO}`;
   if (installToken && installToken.key === key && installToken.until > Date.now()) return installToken.token;
   const jwt = await appJwt(env.APP_ID, env.APP_PRIVATE_KEY);
-  const h = { Authorization: `Bearer ${jwt}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "world-globe-admin" };
-  const inst = await up(`${API}${repoPath(env)}/installation`, { headers: h });
+  const inst = await up(`${API}${repoPath(env)}/installation`, { headers: ghHeaders(jwt) });
   if (!inst.ok) throw new HttpError(502, `The admin API's GitHub App isn't installed on ${env.REPO} (GitHub said ${inst.status}).`);
   const { id } = await readJson<{ id: number }>(inst);
   const r = await up(`${API}/app/installations/${id}/access_tokens`, {
     method: "POST",
-    headers: { ...h, "Content-Type": "application/json" },
+    headers: ghHeaders(jwt, true),
     body: JSON.stringify({ repositories: [env.REPO.split("/")[1]], permissions: { contents: "write", actions: "read", metadata: "read" } }),
   });
   if (!r.ok) throw new HttpError(502, `GitHub refused the admin API a token (${r.status}).`);
@@ -37,16 +52,7 @@ async function appToken(env: Env, up: Upstream): Promise<string> {
 /** Calls the GitHub API as the App. */
 export async function gh(env: Env, up: Upstream, path: string, init: RequestInit = {}): Promise<Response> {
   const token = await appToken(env, up);
-  return up(`${API}${path}`, {
-    ...init,
-    headers: {
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "world-globe-admin",
-      Authorization: `Bearer ${token}`,
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-    },
-  });
+  return up(`${API}${path}`, { ...init, headers: ghHeaders(token, !!init.body) });
 }
 
 export async function ghJson<T>(env: Env, up: Upstream, path: string, init: RequestInit = {}): Promise<T> {
