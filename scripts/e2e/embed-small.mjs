@@ -15,9 +15,9 @@ import { mkdir } from "node:fs/promises";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { MAP, SLOT, makeFixture } from "./fixture.mjs";
-import { port } from "./ports.mjs";
-import { box, launchBrowser, ready, recorder, serveDir } from "./harness.mjs";
+import { MAP, SLOT, makeFixture } from "./lib/fixture.mjs";
+import { port } from "./lib/ports.mjs";
+import { box, launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
 
 const OUT = path.resolve(".e2e/embed-small");
 const SITE = `http://localhost:${port(4173)}`;

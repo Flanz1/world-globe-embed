@@ -1,6 +1,6 @@
 /**
  * What the admin API tests (tests/worker-*.test.ts) share: the real Worker handler in front of an in-memory GitHub
- * (scripts/e2e/mock-github.mjs), driven by the admin page's own GitHub client. The people on the admin list, the
+ * (scripts/e2e/lib/mock-github.mjs), driven by the admin page's own GitHub client. The people on the admin list, the
  * fixture repository and its regions, and helpers that call the API and make commits as the admin page does.
  *
  * A test file calls `useAdminApi()` once at its top. Before each test that resets the Worker's caches and rate limits,
@@ -17,7 +17,7 @@ import type { AccessFile } from "../src/shared/access.ts";
 import { handle, resetCaches, type Env, type KV } from "../worker/src/handler.ts";
 import { sign } from "../worker/src/crypto.ts";
 import { resetRateLimits } from "../worker/src/ratelimit.ts";
-import { MockGitHub, mockFetch } from "../scripts/e2e/mock-github.mjs";
+import { MockGitHub, mockFetch } from "../scripts/e2e/lib/mock-github.mjs";
 import { tempDir } from "./temp.ts";
 
 export const REPO = "Flanz1/world-globe-embed";

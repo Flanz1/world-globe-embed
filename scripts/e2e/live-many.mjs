@@ -13,12 +13,12 @@ import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { SLOT, MAP, makeFixture } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
+import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { port } from "./ports.mjs";
-import { pickRegion, selectionAct } from "./regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { port } from "./lib/ports.mjs";
+import { pickRegion, selectionAct } from "./lib/regions-ui.mjs";
+import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 
 const OUT = path.resolve(".e2e/live-many");
 const BRANCH = "test/live-many";

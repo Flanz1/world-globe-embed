@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GitHub } from "../src/admin/github.ts";
 import { handle, returnAllowed } from "../worker/src/handler.ts";
 import { sign, verify } from "../worker/src/crypto.ts";
-import { mockFetch } from "../scripts/e2e/mock-github.mjs";
+import { mockFetch } from "../scripts/e2e/lib/mock-github.mjs";
 import { ADMIN, ANN, API, KEY, OWNER, REPO, STRANGER, call, env, mock, session, useAdminApi } from "./worker-harness.ts";
 
 useAdminApi();

@@ -4,7 +4,7 @@
  *
  *   npm run e2e -- layers
  *
- * 1. Builds the e2e fixture (scripts/e2e/fixture.mjs) plus a few overlapping regions, with the admin
+ * 1. Builds the e2e fixture (scripts/e2e/lib/fixture.mjs) plus a few overlapping regions, with the admin
  *    page pointed at the branch test/layers.
  * 2. Embeds (globe and flat, cross-origin iframe, padded and shifted slot): where parts overlap the
  *    later part covers the earlier one, and where their colours differ the overlap is contested (the
@@ -22,21 +22,21 @@
  */
 import { createServer } from "node:http";
 import { mkdir, writeFile } from "node:fs/promises";
-import { lstatSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { SLOT, MAP, TEMPLATE_ENV } from "./fixture.mjs";
+import { SLOT, MAP, TEMPLATE_ENV } from "./lib/fixture.mjs";
 import { tempDir } from "./temp.mjs";
-import { MockGitHub } from "./mock-github.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { geometryBounds } from "../../src/shared/geo.ts";
 import { flatFit } from "../../src/shared/region.ts";
 
-import { port } from "./ports.mjs";
-import { pickRegion, partAct, openFolderMore, openPartRow, selectPartRow } from "./regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { port } from "./lib/ports.mjs";
+import { pickRegion, partAct, openFolderMore, openPartRow, selectPartRow } from "./lib/regions-ui.mjs";
+import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 
@@ -112,7 +112,7 @@ async function build(fixtureModule, regions, branch, { own = false } = {}) {
   execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: branch }, stdio: "pipe" });
   return dir;
 }
-const dir = await build(path.resolve("scripts/e2e/fixture.mjs"), extra, BRANCH);
+const dir = await build(path.resolve("scripts/e2e/lib/fixture.mjs"), extra, BRANCH);
 console.log(`Fixture: ${dir}`);
 let mainDir = null;
 let mainNote = "";
@@ -129,7 +129,10 @@ if (want("identity")) {
       const f = path.join(wt, file);
       writeFileSync(f, readFileSync(f, "utf8").replace(from, to));
     }
-    mainDir = await build(path.join(wt, "scripts/e2e/fixture.mjs"), [], BRANCH, { own: true });
+    // origin/main may still have the fixture at its old place, beside the suites.
+    const mainFixture = ["scripts/e2e/lib/fixture.mjs", "scripts/e2e/fixture.mjs"].map((f) => path.join(wt, f)).find((f) => existsSync(f));
+    if (!mainFixture) throw new Error("origin/main has no scripts/e2e/lib/fixture.mjs or scripts/e2e/fixture.mjs");
+    mainDir = await build(mainFixture, [], BRANCH, { own: true });
     console.log(`origin/main fixture: ${mainDir}`);
   } catch (e) {
     mainNote = `couldn't build origin/main: ${(e && e.message) || e}`.slice(0, 300);

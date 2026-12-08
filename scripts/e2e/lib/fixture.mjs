@@ -3,16 +3,16 @@
  * a map with known landmarks, a padded + shifted slot, and regions drawn exactly on those landmarks
  * (one crossing the antimeridian, one with a hostile name). Nothing here touches the real content/.
  *
- *   node scripts/e2e/fixture.mjs   → prints the temp dir (this one is kept; a suite's copy is removed when the suite exits)
+ *   node scripts/e2e/lib/fixture.mjs   → prints the temp dir (this one is kept; a suite's copy is removed when the suite exits)
  */
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { tempDir } from "./temp.mjs";
+import { tempDir } from "../temp.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 // libvips keeps the files it has read open in its cache, and on Windows an open file can't be removed with the
