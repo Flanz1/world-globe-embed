@@ -278,7 +278,11 @@ describe("the schemas and the TypeScript types say the same thing", { timeout: 6
     const stale = Object.keys(KNOWN_DIFF).filter((k) => {
       const [ref, key] = k.split(" ");
       const alias = OBJECTS.find(([r]) => r === ref)?.[1];
-      return !alias || schemaKeys(ref).keys.includes(key) === tsKeys(alias).keys.includes(key);
+      if (!alias) return true;
+      const s = schemaKeys(ref);
+      const t = tsKeys(alias);
+      // Stale only when the two agree on both: whether the key exists and whether it is required.
+      return s.keys.includes(key) === t.keys.includes(key) && s.required.includes(key) === t.required.includes(key);
     });
     expect(stale).toEqual([]);
   });
