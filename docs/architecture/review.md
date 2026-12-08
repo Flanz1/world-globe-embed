@@ -64,7 +64,7 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 | 35 | V9/SH4 | Low | No unit tests for the boot script's region planner (a top-level IIFE), `compact.ts`, `route-draw.ts`, or directly for `params`, `page`, `hct`, `region-paint` | `boot.ts:90-390`, `tests/` | Extract the planner as a pure function, then test; add small direct tests | M | Med | Later |
 | 36 | — | Low | Doc mismatches (listed under "Docs that disagree with code" below) | — | Fix in the docs PR or the PR that touches the area | S | None | Fix (docs) |
 | 37 | S4 | Low | `ft-select` and the "set year" message are one-sided: the timeline posts `ft-select`, nobody listens; "set year" is a README follow-up, built on neither side | timeline `main.ts:332`, `README.md:102` | Build or document as unsupported | M | Med | Later |
-| 38 | S6 | Low | The wiki theme script answers only `editor.garmeley.com`, so a timeline embedded on the wiki gets no theme | `docs/obsidian-theme.md` (`EMBED` check) | Allow a list of embed origins in `publish.js` | S | Low | Question for Marko |
+| 38 | S6 | Low | The wiki theme script answers only `editor.garmeley.com`, so a timeline embedded on the wiki gets no theme | `docs/obsidian-theme.md` (`EMBED` check) | Allow a list of embed origins in `publish.js` | S | Low | Decided: done in the wiki-theme PR; paste into the wiki pending |
 
 ### Leave (looked at, fine)
 
@@ -240,9 +240,9 @@ jsdelivr in the viewer's browser, so the VPS serves only static files.
 
 ## Questions for Marko
 
-1. **Wiki theme for the timeline (S6).** The wiki's `publish.js` (from `docs/obsidian-theme.md`) only answers
-   `editor.garmeley.com`. Should the snippet take a list of embed origins (`https://editor.garmeley.com`,
-   `https://timeline.garmeley.com`) and post to each frame's own origin? It is a change on the wiki, not in either repo.
+1. **Wiki theme for the timeline (S6).** Decided: yes. The `publish.js` snippet in `docs/obsidian-theme.md` lists
+   `https://editor.garmeley.com` and `https://timeline.garmeley.com` (fantasy-timeline's Pages domain) and posts to
+   each frame's own origin. Marko pastes it into the wiki's Obsidian Publish `publish.js`; no repository deploys it.
 2. **Rate limit asymmetry.** Decided: drift, timeline matched to 900. The globe's 900/min has been right since
    fd13066; the timeline raises its copy to 900 in a paired fantasy-timeline PR, and the `ratelimit.ts` header (#298)
    no longer lists a difference.
