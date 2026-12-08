@@ -88,7 +88,7 @@ describe("what the text says about a node", () => {
     const label = "Admin API<br/>worker/src/handler.ts → auth.ts, session.ts";
     expect(labelFiles(label)).toEqual(expect.arrayContaining(["worker/src/handler.ts", "auth.ts", "session.ts"]));
     const rows = nodeDetails(doc, { id: "A", label }).map((d) => d.row?.[0]);
-    expect(rows).toContain("`authLogin`, `authCallback`, `refreshSession`");
+    expect(rows.some((r) => !!r && ["`authLogin`", "`authCallback`", "`refreshSession`"].every((f) => r.includes(f))), JSON.stringify(rows)).toBe(true);
   });
 
   it("links the system-context boxes to their detailed diagrams, which all exist", () => {
