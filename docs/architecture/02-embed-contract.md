@@ -86,7 +86,7 @@ gets a header comment naming its counterpart (the "S1 headers" change from the a
 |---|---|---|
 | [`worker/src/crypto.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/crypto.ts) | [`worker/src/crypto.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/crypto.ts) | header wording only |
 | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/ratelimit.ts) | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/ratelimit.ts) | `GENERAL` limit: 900/min globe, 300/min timeline |
-| [`src/shared/embed-theme.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) | [`src/ui/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts) | the globe copy adds `DARK`/`LIGHT` defaults and the base-token function (used by its page template) |
+| [`src/shared/embed-theme.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) | [`src/ui/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts) | the globe copy adds the `DARK`/`LIGHT` defaults and `THEME_CSS` (the base-token CSS its page template inlines) |
 
 The four theme tokens are shared by name: `--wge-bg`, `--wge-on`, `--wge-accent`, `--wge-on-accent`.
 
