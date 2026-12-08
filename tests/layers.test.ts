@@ -2,7 +2,7 @@
  * Folder layering (docs/architecture/04-folder-dependencies.md): which folder may import which. It reads every import
  * statement in src/, worker/src/ and scripts/ (relative specifiers, `import type` included, `export … from` and
  * dynamic `import()` too) and fails when one crosses a boundary the diagram forbids. A PR that changes a rule here
- * changes that diagram in the same PR.
+ * changes that diagram in the same PR. It also forbids value-import cycles inside src/shared.
  */
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -98,6 +98,32 @@ for (let grew = true; grew; ) {
   }
 }
 
+/**
+ * Import cycles among the given edges, each as its files in order ("a -> b -> a"). A depth-first walk that reports
+ * a cycle whenever it reaches a file still on its path, so every cyclic group yields at least one.
+ */
+function cyclesOf(edges: Edge[]): string[] {
+  const out = new Map<string, string[]>();
+  for (const e of edges) out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
+  const done = new Set<string>();
+  const stack: string[] = [];
+  const found: string[] = [];
+  const walk = (f: string) => {
+    const at = stack.indexOf(f);
+    if (at >= 0) {
+      found.push([...stack.slice(at), f].join(" -> "));
+      return;
+    }
+    if (done.has(f)) return;
+    stack.push(f);
+    for (const t of out.get(f) ?? []) walk(t);
+    stack.pop();
+    done.add(f);
+  };
+  for (const f of [...out.keys()].sort()) walk(f);
+  return found;
+}
+
 /** Why an edge breaks the layering, or null when it is allowed. */
 function broken(e: Edge): string | null {
   const a = layerOf(e.from);
@@ -165,6 +191,15 @@ describe("folder layering (docs/architecture/04-folder-dependencies.md)", () => 
     walk("worker/src/index.ts");
     expect(seen.has("worker/src/handler.ts")).toBe(true);
     expect(DOM_FILES.filter((f) => seen.has(f))).toEqual([]);
+  });
+
+  it("src/shared has no value-import cycle", () => {
+    // A cycle of value imports makes module start-up order matter (a constant read before its module ran). Type-only
+    // imports are erased when bundled, so a cycle through one is allowed: put the shared value in a leaf module instead.
+    expect(cyclesOf([{ from: "a", to: "b", typeOnly: false }, { from: "b", to: "a", typeOnly: false }])).toEqual(["a -> b -> a"]);
+    const shared = EDGES.filter((e) => !e.typeOnly && layerOf(e.from) === "shared" && layerOf(e.to) === "shared");
+    expect(shared.length).toBeGreaterThan(0);
+    expect(cyclesOf(shared)).toEqual([]);
   });
 
   it("every known exception still exists (remove it from KNOWN when its fix lands)", () => {
