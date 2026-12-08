@@ -62,5 +62,5 @@ rule above and is finding G4 in [review.md](review.md).
   `import type` from [`src/viewer/contract.ts`](../../src/viewer/contract.ts).
 - `worker → shared`: `access` (3), `categories`, `geo`, `history`, `pins`, `region`, `routes`, `timeline`.
 
-A unit test that enforces these rules is planned in the architecture review (stage 4); when it lands it is the
-authority, and this diagram must change in the same PR as any rule.
+[`tests/layers.test.ts`](../../tests/layers.test.ts) enforces these rules (it lists the one known exception, G4, and fails
+once that edge is gone). The test is the authority; a PR that changes a rule changes this diagram in the same PR.
