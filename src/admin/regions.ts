@@ -46,7 +46,6 @@ import type { AccessFile, Account } from "../shared/access.ts";
 import { newIdProblem, renameInCategories, renameInPin, renameInRegion } from "../shared/rename.ts";
 import { CATEGORIES_PATH, childrenOf, moveTargets, pathName, pinFirst, placements, regionsPerCommit, serializeCategories, withDescendants, type Category, type CategoriesFile } from "../shared/categories.ts";
 import { moreMenu, type MoreItem } from "./more-menu.ts";
-import type { HealthIssue } from "../shared/health.ts";
 import { mapThumb } from "./map-thumb.ts";
 import { addLooks, healthByMap, lookBadges, lookOf, needsLook, noLook } from "./map-badges.ts";
 import { recentSaves } from "./map-saves.ts";
@@ -56,6 +55,7 @@ import { addressLoaded, followAddress, pickedChanged } from "./maps-address.ts";
 import { endsLongPress, holdFocus, listKeys, pageKeys } from "./maps-keys.ts";
 import { openShortcuts } from "./shortcuts-help.ts";
 import { currentRoute, navigate, routeHash } from "./router.ts";
+import { bar, deps, dragging, entries, healthNow, loadedOnce, picked, setBar, setDeps, setDragging, setEntries, setHealthNow, setLoadedOnce, setPicked, setShownNow, shownNow } from "./regions-state.ts";
 
 export interface RegionEntry {
   id: string;
@@ -82,9 +82,6 @@ export interface RegionsDeps {
 export const regionPath = (id: string) => `content/regions/${id}.json`;
 /** Other screens (the editor, the warp tool) import these two from here. */
 export { stamp, serialize };
-
-let deps: RegionsDeps;
-let entries: RegionEntry[] = [];
 
 /** The regions as loaded (the Health tab and the warp tool read them). */
 export const regionEntries = (): RegionEntry[] => entries;
@@ -121,7 +118,7 @@ export async function loadRegions(): Promise<void> {
     if (r.feature) e.feature = r.feature;
   }
   if (!hasPendingSaves()) {
-    entries = loaded;
+    setEntries(loaded);
     // The list has loaded with the new ids: a renamed region no longer needs holding on to.
     for (const id of keepPicked) if (byId.has(id)) keepPicked.delete(id);
   }
@@ -134,7 +131,7 @@ export async function loadRegions(): Promise<void> {
   await categoriesDone;
   // A change is still being saved: this read may predate it. The save reloads when it's done.
   if (hasPendingSaves() || mine !== loadSeq) return;
-  loadedOnce = true;
+  setLoadedOnce(true);
   renderRegions();
   // An address that names a map (#regions/<id>) picks it now that it's loaded.
   addressLoaded();
@@ -437,9 +434,6 @@ function setFolderOpen(el: HTMLElement, open: boolean): void {
  */
 const finePointer = (): boolean => window.matchMedia("(pointer: fine)").matches;
 
-/** What is being dragged: a region card or a folder header. (dataTransfer can't be read while dragging over, so it's kept here.) */
-let dragging: { kind: "region" | "folder"; id: string } | null = null;
-
 /** Whether the thing being dragged may be dropped on folder `target` (null = out to the top level / Uncategorized). */
 function canDrop(target: string | null): boolean {
   if (!dragging) return false;
@@ -455,7 +449,7 @@ const moveTargetIds = (id: string): Set<string> => new Set(moveTargets(categorie
 function dropOn(target: string | null): void {
   const d = dragging;
   const ok = canDrop(target);
-  dragging = null;
+  setDragging(null);
   if (!d || !ok) return;
   if (d.kind === "region") void moveRegions([d.id], target);
   else {
@@ -537,7 +531,7 @@ function pinnable(el: HTMLElement, e: RegionEntry, k: Category, ordered: readonl
       ev.stopPropagation();
       el.classList.remove("drop");
       const d = dragging!;
-      dragging = null;
+      setDragging(null);
       void reorderPin(k, d.id, e.id);
     });
   }
@@ -546,14 +540,8 @@ function pinnable(el: HTMLElement, e: RegionEntry, k: Category, ordered: readonl
 
 /* ── The list (a tree of folders and map rows, or the Grid view's tiles) and the detail pane beside it ── */
 
-/** What the detail pane shows: a region, a folder (UNCATEGORIZED for regions in no folder), or nothing (the overview). */
-let picked: { kind: "region" | "folder"; id: string } | null = null;
 /** Per folder on screen: what its pane needs (rebuilt with the list). */
 const folderInfo = new Map<string, { k: Category | null; title: string; members: RegionEntry[]; subs: number; total: number; pos: { first: boolean; last: boolean } }>();
-/** The health findings per map, worked out once per draw of the list (map-badges.ts caches them). */
-let healthNow = new Map<string, HealthIssue[]>();
-/** The maps the list shows now (after search and filters), for the folders' roll-up badges. */
-let shownNow: RegionEntry[] = [];
 
 /**
  * Shows a region or folder in the detail pane (null: the overview; on phones that closes the sheet). Only the pane and
@@ -561,7 +549,7 @@ let shownNow: RegionEntry[] = [];
  * tablets (where it is a sheet over the list).
  */
 export function pick(next: typeof picked, focus = false): void {
-  picked = next;
+  setPicked(next);
   markPicked();
   renderInspector();
   pickedChanged(picked?.kind === "region" ? picked.id : null);
@@ -762,10 +750,10 @@ function folder(id: string, title: string, members: RegionEntry[], k: Category |
   if (k) {
     head.addEventListener("dragstart", (ev) => {
       ev.stopPropagation();
-      dragging = { kind: "folder", id: k.id };
+      setDragging({ kind: "folder", id: k.id });
       ev.dataTransfer?.setData("text/plain", `folder:${k.id}`);
     });
-    head.addEventListener("dragend", () => void (dragging = null));
+    head.addEventListener("dragend", () => void setDragging(null));
   }
   dropTarget(head, k ? id : null);
   const empty = !members.length && !inner.length;
@@ -849,7 +837,7 @@ function renderInspector(): void {
   // first and redraw before the regions do). That hold ends as soon as the region is shown, loaded or deleted.
   if (picked?.kind === "region" && body) keepPicked.delete(picked.id);
   if (picked && !body && !(picked.kind === "region" && keepPicked.has(picked.id))) {
-    picked = null;
+    setPicked(null);
     pickedChanged(null);
   }
   const keepScroll = body && box.firstElementChild?.getAttribute("data-insp-region") === picked?.id ? box.scrollTop : 0;
@@ -999,9 +987,6 @@ function gridGroups(shown: RegionEntry[]): HTMLElement[] {
   return out;
 }
 
-/** Whether the maps have been read at least once (until then the pane says Loading…). */
-let loadedOnce = false;
-
 /** The slug and title of every slot, for New map and the Slot filter. */
 const slotChoices = (): [string, string][] => Object.entries(deps.slots().slots).map(([slug, s]) => [slug, s.title ?? slug]);
 
@@ -1027,14 +1012,14 @@ export function renderRegions(): void {
   const who = ui.creator().value;
   const whoId = creatorId(who, currentUser()?.id);
   const notices = noticesOnly();
-  healthNow = healthByMap(entries, categories(), deps.slots());
+  setHealthNow(healthByMap(entries, categories(), deps.slots()));
   const shown = entries
     .filter((e) => !slot || e.feature?.properties.slot === slot)
     .filter((e) => whoId == null || (!!e.feature && ownerOf(e.feature) === whoId))
     .filter((e) => matchesQuery(q, filterable(e)))
     .filter((e) => !notices || needsLook(lookFor(e)))
     .sort((a, b) => compareBy(sort, filterable(a), filterable(b)));
-  shownNow = shown;
+  setShownNow(shown);
   showFilterCount((whoId != null ? 1 : 0) + (notices ? 1 : 0));
   $("#regions-empty").hidden = !loadedOnce || entries.length > 0;
   sel.keepOnly(new Set(entries.map((e) => e.id)));
@@ -1422,7 +1407,7 @@ function changeId(e: RegionEntry): void {
       renamedNotes.set(id, `Renamed from ${oldId}: update embeds that use the old id (v/${f.properties.slot}/?region=${oldId}).`);
       // The inspector follows the region to its new id.
       if (picked?.kind === "region" && picked.id === oldId) {
-        picked = { kind: "region", id };
+        setPicked({ kind: "region", id });
         // And so does the address (#regions/<id>), or a reload or Back would look for the old id.
         pickedChanged(id);
       }
@@ -1728,10 +1713,10 @@ function undoDelete(e: RegionEntry, pins: { path: string; feature: Held }[] = []
     check: () => refusal({ path: e.path, before: null, after: text }) ?? pinFiles.map((x) => refusal({ path: x.path, before: null, after: x.content })).find(Boolean) ?? null,
     apply: () => {
       const before = entries;
-      if (!entries.some((x) => x.id === e.id)) entries = [...entries, e];
+      if (!entries.some((x) => x.id === e.id)) setEntries([...entries, e]);
       return before;
     },
-    undo: (before) => void (entries = before),
+    undo: (before) => void setEntries(before),
     render: renderRegions,
     commit: () => deps.gh().commit(`Restore map ${e.id}${pinFiles.length ? ` and ${heldCount(pinFiles)}` : ""}`, async () => [{ path: e.path, content: text }, ...pinFiles]),
   });
@@ -1764,12 +1749,12 @@ function del(e: RegionEntry): void {
         check: () => refusal({ path: e.path, before: e.feature ? serialize(e.feature) : "", after: null }) ?? (pinsDeleteProblem(e.id, pins, perCommit() - 1) || null),
         apply: () => {
           const before = entries;
-          entries = entries.filter((x) => x.id !== e.id);
+          setEntries(entries.filter((x) => x.id !== e.id));
           keepPicked.delete(e.id);
           if (e.feature) showSnackbar(`Deleted map ${e.id}${pins.length ? ` and ${heldCount(pins)}` : ""}`, { label: "Undo", run: () => undoDelete(e, pins) });
           return before;
         },
-        undo: (before) => void (entries = before),
+        undo: (before) => void setEntries(before),
         render: renderRegions,
         commit: () =>
           deps.gh().commit(`Delete map ${e.id}${pins.length ? ` and its ${heldCount(pins)}` : ""}`, async () => [
@@ -1795,7 +1780,6 @@ export const regionFeatures = (): RegionFeature[] => entries.flatMap((e) => (e.f
  * ticks it too, and the folders get a box that ticks everything in them.
  */
 const sel = new Selection();
-let bar: ReturnType<typeof selectionBar> | undefined;
 /** After a tick: the boxes and the bar follow. Starting or ending a selection draws the list again (folder boxes, row clicks). */
 const selChanged = (): void => {
   const was = sel.on;
@@ -1856,10 +1840,10 @@ async function saveName(e: RegionEntry, name: string): Promise<void> {
     check: () => refusal({ path: e.path, before: serialize(e.feature!), after: serialize(withName(e.feature!, name)) }),
     apply: () => {
       const before = entries;
-      entries = entries.map((x) => (x.id === e.id && x.feature ? { ...x, feature: withName(x.feature, name) } : x));
+      setEntries(entries.map((x) => (x.id === e.id && x.feature ? { ...x, feature: withName(x.feature, name) } : x)));
       return before;
     },
-    undo: (before) => void (entries = before),
+    undo: (before) => void setEntries(before),
     render: renderRegions,
     commit: () =>
       deps.gh().commit(message, async () => [{ path: e.path, content: serialize(withName(JSON.parse((await deps.gh().readFile(e.path)).text) as RegionFeature, name)) }]),
@@ -1901,7 +1885,7 @@ function bulkColour(ids: string[]): void {
 }
 
 const batches = {
-  entries: { get: () => entries, set: (next: RegionEntry[]) => void (entries = next) },
+  entries: { get: () => entries, set: (next: RegionEntry[]) => void setEntries(next) },
   gh: () => deps.gh(),
   render: renderRegions,
 };
@@ -1955,7 +1939,7 @@ const removeMany = (ids: string[]): Promise<void> => {
 }
 
 export function initRegions(d: RegionsDeps): void {
-  deps = d;
+  setDeps(d);
   initComments(() => d.gh());
   onCommentsChange(() => renderRegions());
   // The rows and cards count each region's own pins, and its thumbnail draws them: redraw (once a frame) when pins change.
@@ -1974,7 +1958,7 @@ export function initRegions(d: RegionsDeps): void {
         renderRegions();
       });
   });
-  bar = selectionBar(
+  setBar(selectionBar(
     sel,
     "map",
     [
@@ -1988,8 +1972,8 @@ export function initRegions(d: RegionsDeps): void {
     domOrder,
     selChanged,
     clearSelection,
-  );
-  document.body.append(bar.el);
+  ));
+  document.body.append(bar!.el);
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && sel.on && !document.querySelector("dialog[open], [popover]:popover-open") && !ev.defaultPrevented) {
       clearSelection();
@@ -2047,10 +2031,10 @@ export function initRegions(d: RegionsDeps): void {
   list.addEventListener("dragstart", (ev) => {
     const card = (ev.target as HTMLElement).closest<HTMLElement>(".rrow[draggable='true']");
     if (!card || !card.dataset.region) return;
-    dragging = { kind: "region", id: card.dataset.region };
+    setDragging({ kind: "region", id: card.dataset.region });
     ev.dataTransfer?.setData("text/plain", `region:${card.dataset.region}`);
   });
-  list.addEventListener("dragend", () => void (dragging = null));
+  list.addEventListener("dragend", () => void setDragging(null));
   followAddress({ pick: pickFromAddress, picked: () => (picked?.kind === "region" ? picked.id : null) });
   initCategories({ gh: d.gh, render: renderRegions, regionOwner: (id) => { const e = entries.find((x) => x.id === id); return e ? (e.feature ? ownerOf(e.feature) : OWNER_ID) : null; }, regionIds: () => new Set(entries.map((e) => e.id)) });
 }
