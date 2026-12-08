@@ -4,15 +4,15 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { MapMeta, SlotsFile } from "../../src/shared/types.ts";
-import { checkGeometry } from "../../src/shared/geo.ts";
-import { checkLegend, checkParts, type RegionFeature } from "../../src/shared/region.ts";
-import { MAX_PINS_PER_SLOT, checkPin, type PinFeature } from "../../src/shared/pins.ts";
-import { MAX_ROUTES_PER_SLOT, checkRoute, type RouteFeature } from "../../src/shared/routes.ts";
+import type { RegionFeature } from "../../src/shared/region.ts";
+import { MAX_PINS_PER_SLOT, type PinFeature } from "../../src/shared/pins.ts";
+import { MAX_ROUTES_PER_SLOT, type RouteFeature } from "../../src/shared/routes.ts";
 import { checkAccess } from "../../src/shared/access.ts";
 import { checkCategories, type CategoriesFile } from "../../src/shared/categories.ts";
 import { regionGroups } from "../../src/shared/groups.ts";
 import { inheritLinkedUnder, resolveLinked } from "../../src/shared/combine.ts";
-import { checkDates, checkTimeline } from "../../src/shared/timeline.ts";
+import { checkTimeline } from "../../src/shared/timeline.ts";
+import { fileProblems } from "../../src/shared/content-rules.ts";
 import { checkEras } from "../../src/shared/eras.ts";
 import { describeSchemaErrors } from "../../src/shared/schema-errors.ts";
 import { ROOT, contentPaths, type ContentPaths } from "./paths.ts";
@@ -155,14 +155,9 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       errors.push(`${rel}: "id" is "${region.id}" but the file is named "${stem}.json". The id is permanent (embeds use it), so rename the file, not the id`);
       ok = false;
     }
-    const geo = checkGeometry(region.geometry, `${rel}: geometry`);
-    if (geo.length) {
-      errors.push(...geo);
-      ok = false;
-    }
-    const lg = [...checkLegend(region.properties, region.geometry, rel), ...checkParts(region.properties, region.geometry, rel), ...checkDates(region.properties, rel)];
-    if (lg.length) {
-      errors.push(...lg);
+    const bad = fileProblems("region", rel, region);
+    if (bad.length) {
+      errors.push(...bad);
       ok = false;
     }
     const { slot: slotName, map } = region.properties;
@@ -234,7 +229,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       errors.push(`${rel}: "id" is "${pin.id}" but the file is named "${stem}.json". The id is permanent, so rename the file, not the id`);
       ok = false;
     }
-    const bad = checkPin(pin, rel);
+    const bad = fileProblems("pin", rel, pin);
     if (bad.length) {
       errors.push(...bad);
       ok = false;
@@ -277,7 +272,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
       errors.push(`${rel}: "id" is "${route.id}" but the file is named "${stem}.json". The id is permanent, so rename the file, not the id`);
       ok = false;
     }
-    const bad = checkRoute(route, rel);
+    const bad = fileProblems("route", rel, route);
     if (bad.length) {
       errors.push(...bad);
       ok = false;
