@@ -26,6 +26,7 @@ on:
       - "src/shared/region-id.ts"
       - "src/shared/region.ts"
       - "src/shared/routes.ts"
+      - "src/shared/schema-errors.ts"
       - "src/shared/timeline.ts"
       - "schema/*.schema.json"
       - ".github/workflows/admin-api.yml"
