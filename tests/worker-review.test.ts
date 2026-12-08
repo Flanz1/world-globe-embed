@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { GitHubError, mapLimit, retrying } from "../src/admin/github.ts";
 import type { AccessFile } from "../src/shared/access.ts";
 import { MAX_MOVED_PER_COMMIT, type CategoriesFile } from "../src/shared/categories.ts";
+import { fileProblems } from "../src/shared/content-rules.ts";
 import { describeSchemaErrors } from "../src/shared/schema-errors.ts";
 import { handle, resetCaches } from "../worker/src/handler.ts";
 import { MAX_SCHEMA_ERRORS, MAX_SCHEMA_LINE } from "../worker/src/http.ts";
@@ -655,5 +656,16 @@ describe("schema errors in a refusal", () => {
     const body = (await r.json()) as { message: string; schemaErrors: string[] };
     expect(body.schemaErrors).toEqual(buildSays("the map", feature));
     expect(body.message).toBe(`The suggestion doesn't match the map schema: the map doesn't match its schema: ${body.schemaErrors[0].slice("the map: ".length)}, and 1 more problem.`);
+  });
+});
+
+describe("per-file content rules", () => {
+  it("refuses a file with the very message npm run validate gives it (src/shared/content-rules.ts)", async () => {
+    const file = "content/regions/ann-land.json";
+    const text = JSON.stringify({ ...JSON.parse(region("ann-land", ANN)), geometry: { type: "Polygon", coordinates: [[[0, 0], [10, 10], [10, 0], [0, 10], [0, 0]]] } }) + "\n";
+    const build = fileProblems("region", file, JSON.parse(text));
+    expect(build).toHaveLength(1);
+    expect(await tryCommit(await client(ANN), [put(file, text)])).toBe(build[0]);
+    expect(fileProblems("access", file, {})).toEqual([]);
   });
 });
