@@ -38,6 +38,7 @@ flowchart LR
   note -- "iframe /v/{slot}/?…" --> gsite
   note -- "iframe ?embed" --> tsite
   note <-. "wge-theme / wge-theme-request<br/>(postMessage)" .-> gsite
+  note <-. "wge-theme / wge-theme-request" .-> tsite
   tsite -- "info box iframe:<br/>baseUrl + globe params + year" --> gsite
   tsite -. "ft-select (postMessage to parent)" .-> note
 
@@ -69,8 +70,8 @@ flowchart LR
   [`src/view/links.ts` `globeUrl`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/view/links.ts#L69) and
   frames it sandboxed in [`src/view/infobox.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/view/infobox.ts#L156).
   The globe never calls the timeline. Details: [diagram 2](02-embed-contract.md).
-- **Theme** flows from the wiki into both embeds by `postMessage`. Today the wiki script only answers frames from
-  `editor.garmeley.com` (see the open question in diagram 2).
+- **Theme** flows from the wiki into both embeds by `postMessage`: the wiki script lists both origins and addresses
+  each frame at its own (diagram 2, "Wiki theme"). It is live once the snippet is pasted into the wiki's `publish.js`.
 - **`ft-select`** is posted by the embedded timeline to whatever page holds it; nothing in either repository listens.
 - **Writers.** Each Worker commits as its GitHub App; people's GitHub tokens never reach the browser. The push then
   runs the repository's `deploy.yml`. The globe also has `process-maps.yml` (commits processed map images) and

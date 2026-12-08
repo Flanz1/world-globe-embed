@@ -20,7 +20,7 @@ sequenceDiagram
 
   Note over W,T: The wiki frames the timeline (?embed)
   T->>W: wge-theme-request (to "*")
-  W-->>T: wge-theme {theme, panel, text, accent}<br/>(today: NOT sent, see open question)
+  W-->>T: wge-theme {theme, panel, text, accent}<br/>(targetOrigin timeline.garmeley.com)
   Note over T,G: The reader selects an event with a globe link
   T->>G: iframe src = baseUrl + g.params + event.globe params + year
   G->>T: wge-theme-request (to "*", parent = timeline)
@@ -71,7 +71,7 @@ The timeline builds the address in
 | `wge-theme` | parent → timeline embed | `type` checked, fields parsed, any origin | same as the globe's | [`fantasy-timeline/src/ui/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts) |
 | `wge-theme` | timeline embed → its info-box globe | answers the globe's `wge-theme-request`, and forwards each `wge-theme` it gets from the wiki; posted to the globe frame's own origin | same as the globe's | fantasy-timeline (being built in the timeline repository) |
 | `ft-select` | timeline embed → parent | posted to `"*"` | `{type, event: id \| null}` | [`fantasy-timeline/src/main.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/main.ts#L332) — no listener in either repo or the wiki script |
-| wiki theme script | wiki → embeds | sends only to frames whose `src` starts with `https://editor.garmeley.com/`, answers only requests from that origin | `wge-theme` | [`docs/obsidian-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/obsidian-theme.md) |
+| wiki theme script | wiki → embeds | `EMBEDS` lists `https://editor.garmeley.com` and `https://timeline.garmeley.com`: sends to a frame only if its `src` starts with a listed origin, addressed to that origin; answers `wge-theme-request` only from a listed origin, to that origin | `wge-theme` | [`docs/obsidian-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/obsidian-theme.md) |
 
 **Globe-internal (same origin, never crosses the seam):** `wge-preview`, `wge-region`, `wge-pins` (admin page →
 preview iframe) and `wge-pins-wanted` (preview → admin page); both sides check `e.origin === location.origin` and
@@ -92,9 +92,11 @@ gets a header comment naming its counterpart (the "S1 headers" change from the a
 
 The four theme tokens are shared by name: `--wge-bg`, `--wge-on`, `--wge-accent`, `--wge-on-accent`.
 
-## Open question
+## Wiki theme (decided)
 
-The wiki theme script answers only `editor.garmeley.com`. A timeline embedded straight in a wiki note sends
-`wge-theme-request` from `https://timeline.garmeley.com`, which the script ignores, so the timeline stays on the
-reader's system theme on the wiki. The fix would be in the wiki's `publish.js` (a list of embed origins, posting to
-each frame's own origin); it is recorded as a question, not changed.
+The wiki theme script used to answer only `editor.garmeley.com`, so a timeline embedded straight in a wiki note stayed on
+the reader's system theme. Marko decided the wiki themes the timeline too: the `publish.js` snippet in
+[`docs/obsidian-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/obsidian-theme.md) takes a list of
+embed origins and posts to each frame's own origin. No repository deploys that file; it is live once the snippet is
+pasted into the wiki's Obsidian Publish `publish.js`. A globe inside a timeline's info box still asks the timeline,
+which does not answer, so it keeps its URL colours or the system theme.
