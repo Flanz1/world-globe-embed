@@ -232,7 +232,8 @@ function pollRuns(): void {
       await loadAll().catch(() => {});
       return;
     }
-    if (Date.now() < until) pollTimer = window.setTimeout(tick, 10_000);
+    // Not after the session ended (signedOut): someone who stayed on the page has nothing left to poll with.
+    if (!sessionEnded && Date.now() < until) pollTimer = window.setTimeout(tick, 10_000);
   };
   pollTimer = window.setTimeout(tick, 5_000);
 }
@@ -482,6 +483,8 @@ function keepFresh(client: GitHub, token: string): void {
 function signOut(): void {
   renewer.stop();
   store.clear();
+  // Signing out on purpose: the sign-in screen needn't say the session expired.
+  tryStorage(() => sessionStorage.removeItem(SIGNED_OUT_KEY), undefined);
   connectAccount(null);
   forgetTheme();
   gh = null;
