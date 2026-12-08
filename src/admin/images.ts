@@ -4,7 +4,7 @@ import { SITE } from "./dom.ts";
 
 const cache = new Map<string, Promise<HTMLImageElement>>();
 
-export function loadImage(url: string): Promise<HTMLImageElement> {
+function loadImage(url: string): Promise<HTMLImageElement> {
   let p = cache.get(url);
   if (!p) {
     p = new Promise((resolve, reject) => {

@@ -8,6 +8,7 @@ import { TEXTURE_WIDTHS, type MapMeta, type TextureWidth } from "../../src/share
 import { COAST_WIDTH, buildCoast, coastFile, type Raster } from "./coast-build.ts";
 import { TILE_LEVELS, tileGrid, tileRect, tileUrl, type TileLevel } from "../../src/shared/tiles.ts";
 import { contentPaths, type ContentPaths } from "./paths.ts";
+import { ID_PATTERN } from "../../src/shared/ids.ts";
 
 export type ImageKind = "png" | "jpeg" | "webp";
 
@@ -145,7 +146,7 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
   const paths = opts.paths ?? contentPaths();
   const info = await inspect(file);
   if (opts.id) {
-    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(opts.id)) throw new Error(`"${opts.id}" isn't a valid map id: lowercase letters, digits and dashes only`);
+    if (!ID_PATTERN.test(opts.id)) throw new Error(`"${opts.id}" isn't a valid map id: lowercase letters, digits and dashes only`);
     info.id = opts.id;
     info.errors = info.errors.filter((e) => !e.includes("the file name needs"));
   }
