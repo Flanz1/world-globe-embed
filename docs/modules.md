@@ -9,7 +9,7 @@ One line per source file: what it is for. The first comment in each file says mo
 |---|---|
 | `src/viewer/boot.ts` | Tiny inline boot script, compiled to an IIFE and inlined into every slot page: poster, query params, starts loading the viewer. |
 | `src/viewer/common.ts` | What the globe and flat viewers both need: decoding a texture, releasing a bitmap, the phone check, the fullscreen button and the region legend's layer switches. |
-| `src/viewer/contract.ts` | The JSON inlined into each slot page (`#wge-data`): the shape the page generator writes and the boot script and viewers read. |
+| `src/viewer/contract.ts` | The JSON inlined into each slot page (`#wge-data`): the shape the page generator writes and the boot script and viewers read; and the `wge-` postMessage types (preview, region, pins, theme). Types only: the admin page imports it with `import type`. |
 | `src/viewer/flat.ts` | The flat (2D) viewer for view=flat. |
 | `src/viewer/globe-tiles.ts` | The globe's tile layers above 8192 (see shared/tiles.ts). |
 | `src/viewer/globe.ts` | The 3D globe, ported from GlobePanel in Fantasy-World-Visualizer (src/App.jsx) as plain TypeScript with no React. |

@@ -4,6 +4,7 @@ import { SITE } from "./dom.ts";
 import { mapNameOf, pinEntries } from "./pins.ts";
 import { routeEntries } from "./routes.ts";
 import { routesJson, type RouteFeature } from "../shared/routes.ts";
+import type { PinsMessage, PinsWantedMessage, Unchecked } from "../viewer/contract.ts";
 
 /**
  * What a region's embed shows by default, as ?pins= would say it: the own pins and routes of the region (`own`: its id,
@@ -33,12 +34,12 @@ export function sendPins(frame: HTMLIFrameElement, slot: string, show: string, l
     .map((e) => e.feature)
     .filter((f): f is RouteFeature => !!f && f.properties.slot === slot);
   const routes = routeList.length ? JSON.parse(routesJson(routeList.slice(0, 500), mapNameOf)) : null;
-  frame.contentWindow?.postMessage({ type: "wge-pins", file, show, ...(routes ? { routes } : {}), ...(legends ? { legends } : {}) }, SITE.origin);
+  frame.contentWindow?.postMessage({ type: "wge-pins", file, show, ...(routes ? { routes } : {}), ...(legends ? { legends } : {}) } satisfies PinsMessage, SITE.origin);
 }
 
 /** Sends the pins again whenever the preview says its viewer has started listening (it does, once it's up). Returns a cleanup to stop listening. */
 export function keepPinsSent(frame: HTMLIFrameElement, slot: string, show: () => string, legends?: () => LegendsByMap | undefined): () => void {
-  const onMessage = (e: MessageEvent) => {
+  const onMessage = (e: MessageEvent<Unchecked<PinsWantedMessage> | null>) => {
     if (e.origin === location.origin && e.source === frame.contentWindow && e.data?.type === "wge-pins-wanted") sendPins(frame, slot, show(), legends?.());
   };
   window.addEventListener("message", onMessage);
