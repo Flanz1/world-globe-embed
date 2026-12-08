@@ -76,7 +76,8 @@ jobs:
 
       - name: Worker tests
         if: steps.ready.outputs.ready == 'true'
-        run: npx vitest run tests/admin-api.test.ts tests/presence.test.ts tests/editing-room.test.ts tests/session-token.test.ts
+        # "tests/worker-" is a file filter: every tests/worker-*.test.ts (the admin API, split by Worker module).
+        run: npx vitest run tests/worker- tests/presence.test.ts tests/editing-room.test.ts tests/session-token.test.ts
 
       - name: Deploy
         if: steps.ready.outputs.ready == 'true'
