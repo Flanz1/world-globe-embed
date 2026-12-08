@@ -20,7 +20,7 @@
  * Old records are dropped on write.
  */
 import type { Actor, Permission } from "../../src/shared/access.ts";
-import type { KV } from "./handler.ts";
+import type { KV } from "./types.ts";
 import { StoreError, mayReview, seen } from "./proposals.ts";
 
 export interface CommentKV extends KV {

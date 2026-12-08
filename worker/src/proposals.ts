@@ -15,7 +15,7 @@
  * The value is the proposal (JSON); the key's metadata is a short summary for lists.
  */
 import { canEditRegion, type Actor } from "../../src/shared/access.ts";
-import type { KV } from "./handler.ts";
+import type { KV } from "./types.ts";
 
 export interface ProposalKV extends KV {
   get(key: string): Promise<string | null>;
