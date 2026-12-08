@@ -52,7 +52,7 @@ export const initLive = (d: LiveDeps): void => {
 const enabled = (): boolean => !!deps && deps.gh().branch === deps.gh().defaultBranch;
 
 /** The commit the live site was built from (version.txt), or null when it can't be read. */
-export async function readLiveCommit(): Promise<string | null> {
+async function readLiveCommit(): Promise<string | null> {
   try {
     const r = await fetch(new URL(`version.txt?nocache=${Date.now()}`, SITE), { cache: "no-store" });
     return r.ok ? parseVersion(await r.text()) : null;
@@ -187,13 +187,13 @@ async function tick(): Promise<void> {
 export type LiveKind = "region" | "pin" | "slot";
 
 /** Was this saved, but isn't on the live site yet? */
-export function notLive(kind: LiveKind, id: string): boolean {
+function notLive(kind: LiveKind, id: string): boolean {
   const w = state.waiting;
   if (!w?.saves) return false;
   return kind === "region" ? w.regions.has(id) : kind === "pin" ? w.pins.has(id) : state.slots.has(id);
 }
 
-export const NOT_LIVE_HINT = "Saved, but the live site doesn't have it yet: embeds show the earlier version until the deploy finishes.";
+const NOT_LIVE_HINT = "Saved, but the live site doesn't have it yet: embeds show the earlier version until the deploy finishes.";
 
 /** The "Not live yet" badge, or null when it's live (or nothing is known). */
 export function notLiveBadge(kind: LiveKind, id: string): HTMLElement | null {
