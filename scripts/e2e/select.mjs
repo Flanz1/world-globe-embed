@@ -98,6 +98,8 @@ const RULES = [
   [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m, f, ctx) => (!ALL.includes(m[1]) || weightOnly(f, ctx) ? [] : [m[1]])],
   // Lint config only affects `npm run lint` (in check).
   [/^eslint\.config\.js$/, []],
+  // The hand-kept copies check only compares source text with the other repository (its own workflow, copies.yml).
+  [/^scripts\/(check-copies\.mjs|hand-kept-copies\.json)$|^\.github\/workflows\/copies\.yml$/, []],
   // Dependencies: only changes to packages the build, the pages or the suites use (see dependencySuites).
   [/^package(-lock)?\.json$/, (m, f, ctx) => dependencySuites(f, ctx)],
   [/^(vite\.config\.ts|tsconfig\.json)$/, ALL],

@@ -81,15 +81,22 @@ preview iframe) and `wge-pins-wanted` (preview → admin page); both sides check
 
 ## Hand-kept copies
 
-These files, and four functions of the two Workers, exist in both repositories and are kept in step by hand. There is no
-automatic drift check. Each whole-file copy gets a header comment naming its counterpart (the "S1 headers" change from
-the architecture review); each function-level copy is marked where it starts, in both repositories, with the commit it
-was last compared at and its intended differences. The globe's Worker is where these functions came from; the
-timeline's are the copies.
+These files, and four functions of the two Workers, exist in both repositories and are kept in step by hand. Each copy
+has a header comment naming its counterpart and its intended differences; the function-level copies also name the
+other repository's commit they were "last compared at". The globe's Worker is where these functions came from; the timeline's are the copies.
+
+**Drift check.** [`scripts/check-copies.mjs`](../../scripts/check-copies.mjs) compares each copy listed in
+[`scripts/hand-kept-copies.json`](../../scripts/hand-kept-copies.json) with its twin on the other repository's default
+branch, fetched from its public files. Comments and blank lines are left out, so only code counts. Identical is fine; a
+difference that the twin already had at the "last compared at" commit is a notice (the known differences); a twin that
+changed since then, or a copy without that commit in its header, is a warning annotation. It never fails: paired PRs
+land one after the other. The `copies.yml` workflow runs it on pull requests that touch a copy and weekly. The script is
+itself a hand-kept copy, identical in both repositories; the list is each repository's own.
 
 | Globe | Timeline | Known difference |
 |---|---|---|
 | [`worker/src/crypto.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/crypto.ts) | [`worker/src/crypto.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/crypto.ts) | header wording only |
+| [`scripts/check-copies.mjs`](https://github.com/Flanz1/world-globe-embed/blob/main/scripts/check-copies.mjs) | [`scripts/check-copies.mjs`](https://github.com/Flanz1/fantasy-timeline/blob/master/scripts/check-copies.mjs) | none (the list, `scripts/hand-kept-copies.json`, is each repository's own) |
 | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/ratelimit.ts) | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/ratelimit.ts) | header wording only; `GENERAL` is 900/min in both (the timeline's 300 was drift, raised to 900 in its paired PR) |
 | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts) | the globe copy adds the `DARK`/`LIGHT` defaults and `THEME_CSS` (the base-token CSS its page template inlines) |
 | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the doc comment's wording; the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
