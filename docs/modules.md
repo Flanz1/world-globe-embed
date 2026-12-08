@@ -166,7 +166,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/spot.ts` | Gaps and slivers in the editor, the maths: where to look when the Health tab opens the editor on a spot, and Snap to neighbour (vertices near the spot onto the neighbour's border, the border's own vertices added along it). Pure. |
 | `src/admin/editor/spot-ui.ts` | The marker (a dashed ring or box on the canvas) and the bar (what it is, Snap to neighbour, Hide marker) for a spot. |
 | `src/admin/editor/snap.ts` | Snapping, border tracing and attached (glued) vertices for the region editor. |
-| `src/admin/editor/test-hook.ts` | `dlg.wgeEditor`, the editor's hook for the browser tests (tests/e2e): reads the editor's state, and sets the view. Exposes nothing the page doesn't already have. |
+| `src/admin/editor/test-hook.ts` | `dlg.wgeEditor`, the editor's hook for the browser tests (scripts/e2e): reads the editor's state, and sets the view. Exposes nothing the page doesn't already have. |
 | `src/admin/editor/tool-groups.ts` | The palette's logic, pure: the 15 tools and their four groups, the tool that is current, why a tool can't be used now (`toolWhy`: the conditions the tools already check, in the words they use), and the arrow-key target. |
 | `src/admin/editor/topbar.ts` | The editor's top bar: Back, the map's name (click to rename) over slot · base map, the Saved / Unsaved changes chip, who else has it open, Undo, Redo, Preview, Save and ⋮ (Embed code…, History, Help, Discard changes). |
 
