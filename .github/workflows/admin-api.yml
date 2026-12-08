@@ -11,6 +11,11 @@ on:
       # Every src/shared file the Worker bundle imports, directly or not (tests/admin-api-paths.test.ts checks this).
       - "src/shared/access.ts"
       - "src/shared/categories.ts"
+      - "src/shared/geo-caps.ts"
+      - "src/shared/geo-lon.ts"
+      - "src/shared/geo-planar.ts"
+      - "src/shared/geo-simplify.ts"
+      - "src/shared/geo-sphere.ts"
       - "src/shared/geo.ts"
       - "src/shared/history.ts"
       - "src/shared/label-place.ts"
