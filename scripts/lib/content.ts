@@ -16,6 +16,7 @@ import { checkDates, checkTimeline } from "../../src/shared/timeline.ts";
 import { checkEras } from "../../src/shared/eras.ts";
 import { describeSchemaErrors } from "../../src/shared/schema-errors.ts";
 import { ROOT, contentPaths, type ContentPaths } from "./paths.ts";
+import { SCHEMAS } from "./schemas.ts";
 
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8"));
 
@@ -23,13 +24,13 @@ function compile(file: string) {
   const ajv = new Ajv2020({ allErrors: true, strict: true, validateFormats: false });
   return ajv.compile(readJson(path.join(ROOT, "schema", file)) as object);
 }
-const validateSlots = compile("slots.schema.json");
-const validateMap = compile("map.schema.json");
-const validateRegion = compile("region.schema.json");
-const validateAccess = compile("access.schema.json");
-const validateCategories = compile("categories.schema.json");
-const validatePin = compile("pin.schema.json");
-const validateRoute = compile("route.schema.json");
+const validateSlots = compile(SCHEMAS.slots);
+const validateMap = compile(SCHEMAS.map);
+const validateRegion = compile(SCHEMAS.region);
+const validateAccess = compile(SCHEMAS.access);
+const validateCategories = compile(SCHEMAS.categories);
+const validatePin = compile(SCHEMAS.pin);
+const validateRoute = compile(SCHEMAS.route);
 
 /** Small edit distance, for "did you mean" hints. */
 function distance(a: string, b: string): number {

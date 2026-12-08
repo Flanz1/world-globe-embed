@@ -21,6 +21,7 @@ import { notLiveBadge } from "./live.ts";
 import { usageLine } from "./usage.ts";
 import { currentRoute, navigate, onRoute, routeHash, type Route } from "./router.ts";
 import { dateText } from "../shared/timeline.ts";
+import { ID_PATTERN } from "../shared/ids.ts";
 
 export interface BaseMapsDeps {
   gh: () => GitHub;
@@ -35,7 +36,7 @@ export interface BaseMapsDeps {
   afterCommit: (sha: string) => Promise<void>;
 }
 
-const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const SLUG = ID_PATTERN;
 
 /** The address of a slot's settings page. */
 export const slotHash = (slug: string): string => routeHash("maps", "slot", slug);

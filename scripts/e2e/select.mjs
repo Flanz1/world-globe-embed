@@ -105,7 +105,7 @@ const RULES = [
   [/^src\/admin\/routes\.css$/, () => [...new Set([...EDITOR_SUITES, "routes"])]],
   [/^(src\/admin\/.*\.css|admin\/.*)$/, ["regions", "roles"]],
   [/^src\/(viewer|shared)\/.*\.css$/, ["view", "regions"]],
-  [/^(schema\/|scripts\/build-worker-validators)/, ["regions", "roles"]],
+  [/^(schema\/|scripts\/build-worker-validators|scripts\/lib\/schemas\.ts$)/, ["regions", "roles"]],
   // Worker code (including the generated validators.js) goes through the import graph; the rest (wrangler.toml…) runs roles.
   [/^worker\/(?!src\/.*\.(ts|js)$)/, ["roles"]],
   [/^scripts\/(process-maps|import-map|coast)\.ts$|^scripts\/lib\/(process|coast)/, ["tiers", "tiles", "upload", "coast"]],

@@ -6,9 +6,10 @@
  * Folders have no owner: anyone who may create regions can manage folders and sort regions into them, and the
  * admin API uses `diffCategories` to check that any region placed in a folder exists.
  */
+import { ID_PATTERN } from "./ids.ts";
 
 export const CATEGORIES_PATH = "content/categories.json";
-export const CATEGORY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const CATEGORY_ID = ID_PATTERN;
 export const CATEGORY_NAME_MAX = 60;
 /** How many levels of folders may sit inside each other. */
 export const MAX_DEPTH = 5;
