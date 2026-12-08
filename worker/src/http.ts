@@ -13,8 +13,8 @@ export const text = (status: number, body: string) => new Response(body, { statu
  * Logs an error the API didn't expect (Workers Logs): a fixed "admin API: <where>:" prefix and the error's name only (or
  * the type of something thrown that isn't an Error). Never its message or stack, the request, its headers or body: any
  * of them can hold a token or someone's content. ADMIN_API_DEBUG (local runs only) prints the whole error.
- * The hand-kept copy of authCallback (auth.ts) calls it as fantasy-timeline's calls its logError (worker/src/http.ts);
- * that one also logs the message and stack, this one doesn't.
+ * The hand-kept copy of authCallback (auth.ts) calls it as fantasy-timeline's calls its logError (worker/src/http.ts),
+ * which logs the same way since fantasy-timeline#50 ("timeline API" and TIMELINE_API_DEBUG).
  */
 export function logError(where: string, e: unknown): void {
   console.error(`admin API: ${where}:`, e instanceof Error ? e.name : typeof e);
@@ -26,7 +26,7 @@ const allowedUrls = (env: Env) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-// Copied as returnAllowed in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Copied as returnAllowed in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 9c9eafa.
 // Intended differences: the doc comment's wording ("the admin page" / "the site") and the list allowedUrls reads
 // (ADMIN_URLS here, SITE_URLS there).
 /** Whether the sign-in may send its session to `url`: only the admin page itself, never anywhere else. */
@@ -54,7 +54,7 @@ export function returnAllowed(url: string, env: Env): boolean {
   });
 }
 
-// Copied as corsHeaders in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Copied as corsHeaders in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 9c9eafa.
 // Intended differences: the list allowedUrls reads (ADMIN_URLS here, SITE_URLS there).
 export function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get("Origin");
