@@ -83,10 +83,10 @@ export async function authLogin(req: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 302, headers: { Location: to.href, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 }
 
-// Copied as authCallback in fantasy-timeline worker/src/auth.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Copied as authCallback in fantasy-timeline worker/src/auth.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts), kept by hand; last compared at 9c9eafa.
 // Intended differences: the User-Agent (AGENT) and the copy text ("the admin page" / "the timeline"). The helpers it
-// calls are kept in step too (text(), backTo(), signedState()); only logError() differs: here it logs the error's name
-// only (the timeline's also logs its message and stack).
+// calls are kept in step too (text(), backTo(), signedState(), and logError(), which logs the error's name only in both
+// since fantasy-timeline#50, the whole error only with ADMIN_API_DEBUG / TIMELINE_API_DEBUG in local runs).
 export async function authCallback(req: Request, env: Env, up: Upstream): Promise<Response> {
   const url = new URL(req.url);
   const raw = url.searchParams.get("state") ?? "";
@@ -120,7 +120,7 @@ export async function authCallback(req: Request, env: Env, up: Upstream): Promis
   return back(`session=${await sign(s, env.SESSION_KEY)}`);
 }
 
-// Copied as refreshSession in fantasy-timeline worker/src/auth.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Copied as refreshSession in fantasy-timeline worker/src/auth.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts), kept by hand; last compared at 9c9eafa.
 // Intended differences: the doc comment's wording ("so no KV use").
 /**
  * Renews a session from now: a "Keep me signed in" one for another 30 days, a tab-only one for another 12 hours (and
