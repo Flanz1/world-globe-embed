@@ -5,6 +5,11 @@ Admin API, the API swaps it for the person's identity, throws the GitHub token a
 session token in the URL fragment (which is never sent to a server). Every later call carries that session token.
 The routes are in [`worker/src/handler.ts`](../../worker/src/handler.ts); the functions are in the modules named in the table below.
 
+**When sign-in fails.** Once the state checks out (signed here, for the admin page's address), every failure goes back to
+the page as `#signin-error=<reason>&nonce=…`, and the page shows the reason only when the nonce is its own: cancelled at
+GitHub, a code GitHub doesn't confirm, an account it can't read, GitHub unreachable (logged by the error's name only), or a
+state past its 10 minutes. Only a state that wasn't signed here, or names another address, gets the plain-text 400.
+
 ```mermaid
 sequenceDiagram
   autonumber
@@ -19,7 +24,7 @@ sequenceDiagram
   A-->>P: 302 to github.com/login/oauth/authorize?state=…
   P->>GH: person approves the GitHub App
   GH-->>A: GET /auth/callback?code=…&state=…
-  A->>A: authCallback: verify state (crypto.ts)
+  A->>A: authCallback: verify state (crypto.ts)<br/>(expired but signed here → #signin-error=)
   A->>GH: POST login/oauth/access_token (code)
   A->>GH: GET /user (with that token)
   A->>A: drop the GitHub token,<br/>sign Session {id, login, m?, exp}<br/>12 h, or 30 days with "remember"
