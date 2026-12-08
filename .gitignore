@@ -1,5 +1,6 @@
 node_modules
 dist/
 .e2e/
+.diagram-shots/
 *.log
 .DS_Store

@@ -269,6 +269,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/preflight.mjs` | Pre-merge checks for a feature branch: run it before saying a PR is ready, and again after a rebase. |
 | `scripts/process-maps.ts` | CLI used by process-maps.yml: joins split uploads, validates every file in content/incoming/, removes any rejected upload (reporting why), and converts each valid image to WebP textures + metadata before deleting the original. |
 | `scripts/readme-shots.mjs` | Retakes the user manual's screenshots (`docs/img/`) against a throwaway copy of the site; run by hand, never by CI. |
+| `scripts/check-diagrams.mjs` | Draws every architecture diagram through `docs/architecture/overview/` in a headless browser and fails on a Mermaid error; `--shots <dir>` saves screenshots. Run by `diagrams.yml`. |
 | `scripts/validate-content.ts` | CLI: validate content/ and exit non-zero with readable errors. |
 
 ## Other
@@ -280,5 +281,5 @@ One line per source file: what it is for. The first comment in each file says mo
 | `schema/*.schema.json` | JSON schemas for every content file; compiled to `worker/src/generated/validators.js`. |
 | `worker/src/generated/validators.js`, `validators.d.ts` | Generated; never edit or merge by hand (`npm run worker:validators`). |
 | `vite.config.ts` | Build config plus the dev-server middleware that serves slot pages and regions from `content/`. |
-| `.github/workflows/` | `ci.yml` (PR checks), `e2e.yml` (browser suites), `deploy.yml` (build and publish), `process-maps.yml` (image processing), `admin-api.yml` (Worker tests on pull requests and pushes; Worker deploy from `main` only), `health.yml` (weekly content health check). |
+| `.github/workflows/` | `ci.yml` (PR checks), `e2e.yml` (browser suites), `deploy.yml` (build and publish), `process-maps.yml` (image processing), `admin-api.yml` (Worker tests on pull requests and pushes; Worker deploy from `main` only), `health.yml` (weekly content health check), `diagrams.yml` (draws the architecture diagrams), `copies.yml` (compares the hand-kept copies with fantasy-timeline). |
 | `.github/actions/setup/` | Composite action every workflow job uses after its checkout: Node 22 with the npm cache, then `npm ci` (extra flags through `install-args`). |

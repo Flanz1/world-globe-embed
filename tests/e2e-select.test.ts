@@ -166,6 +166,9 @@ describe("e2e selection that looks inside the change", () => {
   it("lint config needs no e2e", () => {
     expect(select(["eslint.config.js"])).toEqual([]);
   });
+  it("the diagram check and its workflow need no e2e", () => {
+    expect(select(["scripts/check-diagrams.mjs", ".github/workflows/diagrams.yml", "docs/architecture/overview/app.js"])).toEqual([]);
+  });
   it("explain names the file that picked each suite", () => {
     const why = explain(["src/admin/editor/snap.ts"]);
     expect(why.get("snap")).toEqual(["src/admin/editor/snap.ts (imported by its page)"]);

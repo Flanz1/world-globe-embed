@@ -29,6 +29,7 @@ flowchart TB
     pm["process-maps.yml<br/>push content/incoming/**:<br/>process → push → deploy<br/>→ report (on failure)"]
     api["admin-api.yml<br/>PRs + push worker/**, schema, some src/shared:<br/>test (validators --check, worker tests)<br/>→ deploy (main only: secrets gate → wrangler deploy)"]
     health["health.yml<br/>weekly: content-health → issue"]
+    diagrams["diagrams.yml<br/>PRs touching docs/architecture:<br/>check-diagrams.mjs (Playwright)"]
   end
   pages[("GitHub Pages<br/>editor.garmeley.com")]
   cf[("Cloudflare<br/>admin-api.garmeley.com")]
@@ -82,6 +83,7 @@ imports none of them, directly or indirectly.
 | [`process-maps.yml`](../../.github/workflows/process-maps.yml) | push to `main` under `content/incoming/**`, dispatch | `process` (sharp) → `push` (commit as the App, 5 retries) → `deploy` (calls deploy.yml when the push used the workflow token; grants it `issues: write`) → `report` ("Process maps failed" issue, for `process` or `push` on `main`; a failed Deploy reports itself) | `main`, then Pages; issues |
 | [`admin-api.yml`](../../.github/workflows/admin-api.yml) | push to `main` and pull request under `worker/**`, `schema/*.schema.json`, the `src/shared/` files the Worker bundle imports (named one by one), `scripts/build-worker-validators.ts`, itself; dispatch | `test` (no secrets: validators `--check`, four worker test files) → `deploy` (`main` only, not on pull requests: checks the four secrets and three variables, then `wrangler deploy` with wrangler 4.171.1; with any missing it skips with a notice, or fails once the variable `API_DEPLOY_REQUIRED` is `true`) | Cloudflare |
 | [`health.yml`](../../.github/workflows/health.yml) | Mondays 06:00, dispatch, PRs touching it | [`content-health.ts`](../../scripts/content-health.ts) → open/update/close the "Content health" issue | issues |
+| [`diagrams.yml`](../../.github/workflows/diagrams.yml) "Diagrams" | pull request under `docs/architecture/**` or touching the check, dispatch | [`check-diagrams.mjs`](../../scripts/check-diagrams.mjs) (Playwright) draws every diagram through the overview page | screenshots as an artifact |
 
 Concurrency: pushes to `main` share one Deploy group (one running, one waiting; a newer push replaces the waiting
 one), and the `deploy` job uses group `pages`. `admin-api` deploys share one group and are never cancelled; its

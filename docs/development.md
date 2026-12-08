@@ -90,7 +90,7 @@ worker/                 the admin API (Cloudflare Worker): sign-in, permission c
 scripts/                processing, validation, page generation, sample, measurement; scripts/e2e/ are the browser suites, scripts/e2e/lib/ their shared helpers
 tests/                  unit tests (vitest)
 docs/                   see below
-.github/workflows/      ci.yml (PR checks), e2e.yml, deploy.yml, process-maps.yml, admin-api.yml (Worker tests on PRs, deploy on main), health.yml
+.github/workflows/      ci.yml (PR checks), e2e.yml, deploy.yml, process-maps.yml, admin-api.yml (Worker tests on PRs, deploy on main), health.yml, diagrams.yml, copies.yml
 .github/actions/setup/  the Node + npm ci setup every workflow job runs after its checkout
 ```
 
