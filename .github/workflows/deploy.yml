@@ -100,14 +100,8 @@ jobs:
             echo "pending=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         if: steps.pending.outputs.pending != 'true'
-        with:
-          node-version: 22
-          cache: npm
-
-      - if: steps.pending.outputs.pending != 'true'
-        run: npm ci
 
       - name: Validate slots and maps
         if: steps.pending.outputs.pending != 'true'
@@ -121,6 +115,7 @@ jobs:
         id: pages
         if: steps.pending.outputs.pending != 'true'
 
+      # build:site is the build without its validate step, which ran above.
       - name: Build
         if: steps.pending.outputs.pending != 'true'
         env:
@@ -128,7 +123,7 @@ jobs:
           BASE_PATH: ./
           # The admin API (worker/) the admin page signs in and saves through; see docs/admin-access.md.
           VITE_ADMIN_API: ${{ vars.ADMIN_API_URL }}
-        run: npm run build
+        run: npm run build:site
 
       # Which Obsidian notes embed what: usage.json, read by the admin page. Fetch-only and never fatal: if Obsidian Publish can't be
       # read it warns and publishes the previous live usage.json (or none). Reading ~1,250 notes takes about 3 minutes, so an ordinary
@@ -198,3 +193,48 @@ jobs:
       - id: deployment
         if: steps.latest.outputs.go == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # A failed e2e, build or deploy otherwise only skips the deploy, and nobody hears of it. Open an issue
+  # (or comment on the open one) so it is seen. failure() is false when the run was cancelled (a newer push
+  # replaced it) and when a job was skipped on purpose (uploads waiting for Process maps, a non-main run).
+  # No checkout and no npm, so no third-party code runs next to a token that can write issues.
+  report:
+    needs: [target, e2e, build, deploy]
+    # A job that hits its timeout-minutes ends "cancelled", not "failure", so count those too; !cancelled() still
+    # keeps quiet when the whole run was cancelled (a newer push replacing a waiting run).
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && (failure() || needs.target.result == 'cancelled' ||
+      needs.e2e.result == 'cancelled' || needs.build.result == 'cancelled' || needs.deploy.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or comment on the deploy failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.target.outputs.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+          TARGET: ${{ needs.target.result }}
+          E2E: ${{ needs.e2e.result }}
+          BUILD: ${{ needs.build.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Deploy failed"
+          {
+            echo "The [Deploy run]($RUN_URL) ($EVENT) for \`$SHA\` failed, so the site was not published."
+            echo
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| target | $TARGET |"
+            echo "| e2e | $E2E |"
+            echo "| build | $BUILD |"
+            echo "| deploy | $DEPLOY |"
+            echo
+            echo "Fix it and push, or re-run the failed jobs. Close this issue once a deploy has gone through."
+          } > body.md
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
+          if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file body.md; echo "Commented on #$NUM"
+          else gh issue create --title "$TITLE" --body-file body.md; fi
