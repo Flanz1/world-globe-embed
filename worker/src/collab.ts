@@ -7,7 +7,7 @@ import { validateRegion } from "./generated/validators.js";
 import { regionInfo } from "./github.ts";
 import { corsHeaders, decodeParam, json, ownerId, readCapped, readJson, readObject, schemaError } from "./http.ts";
 import * as proposals from "./proposals.ts";
-import { actorOf, cachedAccess, canWriteAnything, listedActor, session } from "./session.ts";
+import { actorOf, cachedAccess, canWriteAnything, listedActor, requireSession } from "./session.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
 
 /** How long a live-editing socket stays open before it must reconnect, so access is checked again (the admin page reconnects on its own). */
@@ -23,7 +23,7 @@ export async function editingLive(req: Request, env: Env, up: Upstream): Promise
   if (!env.EDITING_ROOM) throw new HttpError(501, "Live editing notices aren't set up.");
   const [proto, token] = (req.headers.get("Sec-WebSocket-Protocol") ?? "").split(",").map((s) => s.trim());
   if (proto !== "presence" || !token) throw new HttpError(401, "You're signed out (the session expired). Sign in again.");
-  const s = await session(new Request(req.url, { headers: { Authorization: `Bearer ${token}` } }), env);
+  const s = await requireSession(new Request(req.url, { headers: { Authorization: `Bearer ${token}` } }), env);
   const actor = actorOf(s, await cachedAccess(env, up), env);
   if (!actor) throw new HttpError(403, `${s.login} isn't on the admin list yet. Ask the site's owner to add you in the Users tab.`, { notListed: true, login: s.login });
   const room = env.EDITING_ROOM.get(env.EDITING_ROOM.idFromName("editing"));
