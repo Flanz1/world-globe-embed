@@ -81,14 +81,21 @@ preview iframe) and `wge-pins-wanted` (preview → admin page); both sides check
 
 ## Hand-kept copies
 
-These files exist in both repositories and are kept in step by hand. There is no automatic drift check; each copy
-gets a header comment naming its counterpart (the "S1 headers" change from the architecture review).
+These files, and four functions of the two Workers, exist in both repositories and are kept in step by hand. There is no
+automatic drift check. Each whole-file copy gets a header comment naming its counterpart (the "S1 headers" change from
+the architecture review); each function-level copy is marked where it starts, in both repositories, with the commit it
+was last compared at and its intended differences. The globe's Worker is where these functions came from; the
+timeline's are the copies.
 
 | Globe | Timeline | Known difference |
 |---|---|---|
 | [`worker/src/crypto.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/crypto.ts) | [`worker/src/crypto.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/crypto.ts) | header wording only |
 | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/ratelimit.ts) | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/ratelimit.ts) | header wording only; `GENERAL` is 900/min in both (the timeline's 300 was drift, raised to 900 in its paired PR) |
 | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts) | the globe copy adds the `DARK`/`LIGHT` defaults and `THEME_CSS` (the base-token CSS its page template inlines) |
+| `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the doc comment's wording; the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
+| `corsHeaders` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `corsHeaders` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
+| `authCallback` in [`worker/src/auth.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/auth.ts) | `authCallback` in [`worker/src/auth.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts) | the User-Agent, the copy text, the timeline's `text()` helper for the 400; its helpers `backTo` (no extra headers in the globe) and `logError` (the globe logs the error's name only) |
+| `refreshSession` in [`worker/src/auth.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/auth.ts) | `refreshSession` in [`worker/src/auth.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts) | `session()` is named `requireSession()` in the timeline; doc comment wording |
 
 The four theme tokens are shared by name: `--wge-bg`, `--wge-on`, `--wge-accent`, `--wge-on-accent`.
 
