@@ -23,6 +23,7 @@ flowchart TB
 
   subgraph wf[".github/workflows/"]
     ci["ci.yml (Checks)<br/>PRs: validators --check, validate,<br/>typecheck + lint + vitest, build:site"]
+    copies["copies.yml (Hand-kept copies)<br/>PRs touching a copy, weekly:<br/>compare with fantasy-timeline → annotations"]
     e2e["e2e.yml (E2E)<br/>PRs (paths), nightly, or called:<br/>pick → shards → result"]
     deploy["deploy.yml<br/>push main, daily, dispatch, called:<br/>target → e2e → build → deploy<br/>→ report (on failure)"]
     pm["process-maps.yml<br/>push content/incoming/**:<br/>process → push → deploy<br/>→ report (on failure)"]
@@ -75,6 +76,7 @@ imports none of them, directly or indirectly.
 | Workflow | Triggers | Does | Writes to |
 |---|---|---|---|
 | [`ci.yml`](../../.github/workflows/ci.yml) "Checks" | pull request, dispatch | `node_modules` guard, setup action (`npm ci`), validators `--check`, `validate`, `check`, `build:site` | nothing |
+| [`copies.yml`](../../.github/workflows/copies.yml) "Hand-kept copies" | pull request touching a copy (path filter), Mondays 06:17, dispatch | [`check-copies.mjs`](../../scripts/check-copies.mjs): compares the copies in `scripts/hand-kept-copies.json` with fantasy-timeline's public files; warning annotations, never a failure ([diagram 2](02-embed-contract.md#hand-kept-copies)) | nothing |
 | [`e2e.yml`](../../.github/workflows/e2e.yml) "E2E" | pull request (path filter), nightly 03:00, dispatch, `workflow_call` | `pick` ([`select.mjs`](../../scripts/e2e/select.mjs) + [`shards.mjs`](../../scripts/e2e/shards.mjs)) → `shard` (Playwright) → `result` | logs as artifacts |
 | [`deploy.yml`](../../.github/workflows/deploy.yml) | push to `main`, daily 04:23, dispatch, `workflow_call` | `target` (finds base) → `e2e` (calls e2e.yml with that base) → `build` (validate, check, `build:site`, `embed-usage.ts`, `version.txt`) → `deploy`; `report` opens or comments on a "Deploy failed" issue when a job on `main` failed or timed out | GitHub Pages, issues |
 | [`process-maps.yml`](../../.github/workflows/process-maps.yml) | push to `main` under `content/incoming/**`, dispatch | `process` (sharp) → `push` (commit as the App, 5 retries) → `deploy` (calls deploy.yml when the push used the workflow token; grants it `issues: write`) → `report` ("Process maps failed" issue, for `process` or `push` on `main`; a failed Deploy reports itself) | `main`, then Pages; issues |
