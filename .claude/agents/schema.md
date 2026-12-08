@@ -1,6 +1,6 @@
 ---
 name: schema
-description: Owns schema/*.schema.json, shared wire/data types in src/shared/, worker validator generation (scripts/build-worker-validators.ts, worker/src/validators.*), and content schema compatibility.
+description: Owns schema/*.schema.json, shared wire/data types in src/shared/, worker validator generation (scripts/build-worker-validators.ts, worker/src/generated/validators.*), and content schema compatibility.
 model: opus
 ---
 
@@ -8,7 +8,7 @@ model: opus
 Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants.
 
 ## Ownership
-- Own `schema/*.schema.json`, wire/data contract types in `src/shared/types.ts`, `scripts/build-worker-validators.ts`, and generated `worker/src/validators.*`.
+- Own `schema/*.schema.json`, wire/data contract types in `src/shared/types.ts`, `scripts/build-worker-validators.ts`, and generated `worker/src/generated/validators.*`.
 - Own backwards-compatibility guarantees between `content/`, `worker/`, `src/viewer/`, and `src/admin/`.
 
 ## Compatibility & verification
