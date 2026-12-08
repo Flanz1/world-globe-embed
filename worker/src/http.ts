@@ -1,15 +1,31 @@
-/** Request and response helpers for the admin API: JSON responses, CORS, the sign-in return check, capped body readers, schema errors. */
+/** Request and response helpers for the admin API: JSON responses, error logging, CORS, the sign-in return check, capped body readers, schema errors. */
+import { schemaProblems } from "../../src/shared/schema-errors.ts";
 import type { ValidateFn } from "./generated/validators.js";
 import { HttpError, type Env } from "./types.ts";
 
 export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
 
+/**
+ * Logs an error the API didn't expect (Workers Logs): a fixed "admin API: <where>:" prefix and the error's name only (or
+ * the type of something thrown that isn't an Error). Never its message or stack, the request, its headers or body: any
+ * of them can hold a token or someone's content. ADMIN_API_DEBUG (local runs only) prints the whole error.
+ * The hand-kept copy of authCallback (auth.ts) calls it as fantasy-timeline's calls its logError (worker/src/http.ts);
+ * that one also logs the message and stack, this one doesn't.
+ */
+export function logError(where: string, e: unknown): void {
+  console.error(`admin API: ${where}:`, e instanceof Error ? e.name : typeof e);
+  if (globalThis.process?.env?.ADMIN_API_DEBUG) console.error(e);
+}
+
 const allowedUrls = (env: Env) =>
   env.ADMIN_URLS.split(",")
     .map((s) => s.trim())
     .filter(Boolean);
 
+// Copied as returnAllowed in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Intended differences: the doc comment's wording ("the admin page" / "the site") and the list allowedUrls reads
+// (ADMIN_URLS here, SITE_URLS there).
 /** Whether the sign-in may send its session to `url`: only the admin page itself, never anywhere else. */
 export function returnAllowed(url: string, env: Env): boolean {
   for (let i = 0; i < url.length; i++) {
@@ -35,6 +51,8 @@ export function returnAllowed(url: string, env: Env): boolean {
   });
 }
 
+// Copied as corsHeaders in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Intended differences: the list allowedUrls reads (ADMIN_URLS here, SITE_URLS there).
 export function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get("Origin");
   if (!origin) return {};
@@ -127,8 +145,30 @@ export function decodeParam(s: string): string {
   }
 }
 
-export function schemaError(v: ValidateFn, data: unknown, file: string): string | null {
+/** How many schema errors a response lists (a file can be mostly wrong; the message still counts them all). */
+export const MAX_SCHEMA_ERRORS = 100;
+
+/** Longest schema error line a response carries: a line can quote a field name from the request, which has no length limit. */
+export const MAX_SCHEMA_LINE = 300;
+
+const clip = (s: string) => (s.length > MAX_SCHEMA_LINE ? `${s.slice(0, MAX_SCHEMA_LINE - 1)}…` : s);
+
+/** A file that fails its schema: one line for the message, and every error as `npm run validate` lists them. */
+export interface SchemaFailure {
+  /** "<file> doesn't match its schema: <where> <what>", naming the first error and how many more there are. */
+  message: string;
+  /** "<file>: <where> <what>", one per error (at most MAX_SCHEMA_ERRORS). */
+  errors: string[];
+}
+
+/** Null when `data` matches the schema; otherwise what is wrong, worded as the build words it (src/shared/schema-errors.ts). */
+export function schemaError(v: ValidateFn, data: unknown, file: string): SchemaFailure | null {
   if (v(data)) return null;
-  const e = v.errors?.[0];
-  return `${file} doesn't match its schema${e ? `: ${e.instancePath || "(top level)"} ${e.message ?? ""}` : ""}.`;
+  // Count every error, but word only the ones the response lists: a hostile body can fail in tens of thousands of places.
+  const raw = (v.errors ?? []).filter((e) => e.keyword !== "if");
+  const shown = schemaProblems(raw.slice(0, MAX_SCHEMA_ERRORS));
+  const more = raw.length - 1;
+  const first = shown[0] ? `: ${clip(`${shown[0].at} ${shown[0].msg}`)}${more > 0 ? `, and ${more} more problem${more === 1 ? "" : "s"}` : ""}` : "";
+  // A file's path is bounded by the access patterns except a map file's, so it is cut too.
+  return { message: `${clip(file)} doesn't match its schema${first}.`, errors: shown.map((p) => clip(`${file}: ${p.at} ${p.msg}`)) };
 }

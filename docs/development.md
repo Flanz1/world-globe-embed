@@ -16,7 +16,7 @@ npm ci
 npm run dev                  # http://localhost:5173/v/inara/ and /admin/
 npm run check                # typecheck + lint + tests
 npm run validate             # check content/slots.json and content/maps
-npm run build                # production build into dist/
+npm run build                # production build into dist/ (validate, then build:site; CI runs the two apart)
 npm run preview              # serve dist/ at http://localhost:4173/v/inara/
 
 # Process images sitting in content/incoming/ locally (CI normally does this)
@@ -87,10 +87,11 @@ src/viewer/             the embed: boot.ts (tiny inline script), globe.ts (Three
 src/shared/             code used by the viewer, admin page, Worker and build: geometry, region painting, access rules, page template
 src/admin/              the admin page (admin/index.html is the page); editor/ is the map editor
 worker/                 the admin API (Cloudflare Worker): sign-in, permission checks, the only writer to the repo
-scripts/                processing, validation, page generation, sample, measurement; scripts/e2e/ are the browser suites
+scripts/                processing, validation, page generation, sample, measurement; scripts/e2e/ are the browser suites, scripts/e2e/lib/ their shared helpers
 tests/                  unit tests (vitest)
 docs/                   see below
 .github/workflows/      ci.yml (PR checks), e2e.yml, deploy.yml, process-maps.yml, admin-api.yml, health.yml
+.github/actions/setup/  the Node + npm ci setup every workflow job runs after its checkout
 ```
 
 ### More documentation

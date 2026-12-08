@@ -1,7 +1,7 @@
 /** Sign-in with GitHub (the App's user authorization) and session renewal. Diagram: docs/architecture/06-sign-in.md. */
 import { nonce, sign, verify } from "./crypto.ts";
-import { API, WEB } from "./github.ts";
-import { json, readJson, returnAllowed } from "./http.ts";
+import { AGENT, API, WEB, ghHeaders } from "./github.ts";
+import { json, logError, readJson, returnAllowed } from "./http.ts";
 import { session } from "./session.ts";
 import type { Env, Session, Upstream } from "./types.ts";
 
@@ -27,38 +27,83 @@ export async function authLogin(req: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 302, headers: { Location: to.href, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 }
 
+/** What the sign-in state token carries: the return address, a random value, the tab's value and the remember tick. */
+type State = { r: string; n?: string; c?: string; m?: 1; exp: number };
+
+/**
+ * Back to the admin page at `ret` (an address returnAllowed passed) with `#<fragment>&nonce=<tab value>`. The page only
+ * takes a fragment that carries its own tab value. The same as fantasy-timeline's backTo (worker/src/auth.ts), which
+ * the copy of authCallback there uses; here only authCallback calls it, so it takes no extra headers.
+ */
+function backTo(ret: string, fragment: string, tab: string): Response {
+  const u = new URL(ret);
+  u.hash = "";
+  return new Response(null, { status: 302, headers: { Location: `${u.href}#${fragment}&nonce=${encodeURIComponent(tab)}`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+}
+
+const failed = (reason: string) => `signin-error=${encodeURIComponent(reason)}`;
+
+/**
+ * A state token this API signed, even one past its time, so a sign-in that took too long can still go back to the
+ * admin page. Null when it wasn't signed here or names an address that isn't the admin page's. As fantasy-timeline's
+ * signedState (worker/src/auth.ts).
+ */
+async function signedState(raw: string, env: Env): Promise<State | null> {
+  if (!env.SESSION_KEY || env.SESSION_KEY.length < 32) return null;
+  const st = await verify<State>(raw, env.SESSION_KEY, 0);
+  return st && typeof st.r === "string" && returnAllowed(st.r, env) ? st : null;
+}
+
+// Copied as authCallback in fantasy-timeline worker/src/auth.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Intended differences: the User-Agent (AGENT), the copy text ("the admin page" / "the timeline"), and the plain-text
+// 400 built inline here (the timeline's text() helper also sends no-store and nosniff). The helpers it calls are kept
+// in step too: backTo() here takes no extra headers (the timeline's rate-limit answer passes Retry-After), and
+// logError() here logs the error's name only (the timeline's also logs its message and stack).
 export async function authCallback(req: Request, env: Env, up: Upstream): Promise<Response> {
   const url = new URL(req.url);
-  const st = await verify<{ r: string; c?: string; m?: 1; exp: number }>(url.searchParams.get("state") ?? "", env.SESSION_KEY);
-  if (!st || typeof st.r !== "string" || !returnAllowed(st.r, env)) return new Response("This sign-in link has expired. Go back to the admin page and sign in again.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-  const retUrl = new URL(st.r);
-  retUrl.hash = "";
-  const back = (fragment: string) => new Response(null, { status: 302, headers: { Location: `${retUrl.href}#${fragment}&nonce=${encodeURIComponent(st.c ?? "")}`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  const raw = url.searchParams.get("state") ?? "";
+  const st = await verify<State>(raw, env.SESSION_KEY);
+  if (!st || typeof st.r !== "string" || !returnAllowed(st.r, env)) {
+    const old = await signedState(raw, env);
+    if (old) return backTo(old.r, failed("The sign-in took too long. Sign in again."), old.c ?? "");
+    return new Response("This sign-in link has expired. Go back to the admin page and sign in again.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  const back = (fragment: string) => backTo(st.r, fragment, st.c ?? "");
   const code = url.searchParams.get("code");
-  if (!code) return back(`signin-error=${encodeURIComponent("GitHub sign-in was cancelled.")}`);
-  const tok = await up(`${WEB}/login/oauth/access_token`, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "world-globe-admin" },
-    body: JSON.stringify({ client_id: env.APP_CLIENT_ID, client_secret: env.APP_CLIENT_SECRET, code, redirect_uri: new URL("/auth/callback", url).href }),
-  });
-  const t = await readJson<{ access_token?: string }>(tok);
-  if (!tok.ok || !t.access_token) return back(`signin-error=${encodeURIComponent("GitHub didn't confirm the sign-in. Try again.")}`);
-  const me = await up(`${API}/user`, { headers: { Authorization: `Bearer ${t.access_token}`, Accept: "application/vnd.github+json", "User-Agent": "world-globe-admin" } });
-  const u = await readJson<{ id?: number; login?: string }>(me);
-  if (!me.ok || !Number.isSafeInteger(u.id) || typeof u.login !== "string") return back(`signin-error=${encodeURIComponent("Couldn't read your GitHub account. Try again.")}`);
-  // The user's GitHub token isn't kept: the API only needed to learn who they are.
-  const s: Session = { id: u.id!, login: u.login, ...(st.m ? { m: 1 as const } : {}), exp: Math.floor(Date.now() / 1000) + sessionSeconds(!!st.m) };
+  if (!code) return back(failed("GitHub sign-in was cancelled."));
+  let u: { id?: number; login?: string };
+  try {
+    const tok = await up(`${WEB}/login/oauth/access_token`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": AGENT },
+      body: JSON.stringify({ client_id: env.APP_CLIENT_ID, client_secret: env.APP_CLIENT_SECRET, code, redirect_uri: new URL("/auth/callback", url).href }),
+    });
+    const t = await readJson<{ access_token?: string }>(tok);
+    if (!tok.ok || !t.access_token) return back(failed("GitHub didn't confirm the sign-in. Try again."));
+    const me = await up(`${API}/user`, { headers: ghHeaders(t.access_token) });
+    u = await readJson<{ id?: number; login?: string }>(me);
+    if (!me.ok || !Number.isSafeInteger(u.id) || typeof u.login !== "string") return back(failed("Couldn't read your GitHub account. Try again."));
+  } catch (e) {
+    logError("sign-in couldn't reach GitHub", e);
+    return back(failed("Couldn't reach GitHub to finish the sign-in. Try again."));
+  }
+  // The person's GitHub token isn't kept: the API only needed to learn who they are.
+  const s: Session = { id: u.id!, login: u.login!, ...(st.m ? { m: 1 as const } : {}), exp: Math.floor(Date.now() / 1000) + sessionSeconds(!!st.m) };
   return back(`session=${await sign(s, env.SESSION_KEY)}`);
 }
 
+// Copied as refreshSession in fantasy-timeline worker/src/auth.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Intended differences: it reads the session with session() (named requireSession() there), and the doc comment's
+// wording ("so no KV use").
 /**
- * Renews a "Keep me signed in" session for another 30 days. It is stateless (nothing stored, so no KV use) and only
- * works while the old session is still valid; sessions without the tick are returned unchanged and never grow.
- * Access is still checked on every real request, so someone removed from the list loses access at once.
+ * Renews a session from now: a "Keep me signed in" one for another 30 days, a tab-only one for another 12 hours (and
+ * it stays tab-only). It is stateless (nothing stored, so no KV use) and only works while the old session is still
+ * valid, so a session left unused for its whole length ends. Access is still checked on every real request, so someone
+ * removed from the list loses access at once.
  */
 export async function refreshSession(req: Request, env: Env): Promise<Response> {
   const s = await session(req, env);
-  if (!s.m) return json(200, { session: req.headers.get("Authorization")!.slice(7), exp: s.exp });
-  const exp = Math.floor(Date.now() / 1000) + sessionSeconds(true);
-  return json(200, { session: await sign({ id: s.id, login: s.login, m: 1, exp }, env.SESSION_KEY), exp });
+  const remember = !!s.m;
+  const exp = Math.floor(Date.now() / 1000) + sessionSeconds(remember);
+  return json(200, { session: await sign({ id: s.id, login: s.login, ...(remember ? { m: 1 as const } : {}), exp }, env.SESSION_KEY), exp });
 }

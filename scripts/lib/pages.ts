@@ -33,7 +33,7 @@ export interface ViewerModules {
   features?: Partial<Record<ViewerFeature, string[]>>;
 }
 
-/** The viewers' optional parts and their source modules (dynamic imports in globe.ts / flat.ts / route-load.ts). */
+/** The viewers' optional parts and their source modules (dynamic imports in common.ts's loadParts() and route-load.ts). */
 export const FEATURE_MODULES = {
   region: "src/viewer/region-kit.ts",
   pins: "src/viewer/pins.ts",

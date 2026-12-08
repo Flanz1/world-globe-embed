@@ -17,12 +17,12 @@ import { execFileSync } from "node:child_process";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { copyRepo } from "./e2e/fixture.mjs";
+import { copyRepo } from "./e2e/lib/fixture.mjs";
 import { tempDir } from "./e2e/temp.mjs";
-import { MockGitHub } from "./e2e/mock-github.mjs";
-import { port } from "./e2e/ports.mjs";
-import { pickRegion, selectPartRow, tickRegion } from "./e2e/regions-ui.mjs";
-import { adminPages, launchBrowser, ready, serveDir } from "./e2e/harness.mjs";
+import { MockGitHub } from "./e2e/lib/mock-github.mjs";
+import { port } from "./e2e/lib/ports.mjs";
+import { pickRegion, selectPartRow, tickRegion } from "./e2e/lib/regions-ui.mjs";
+import { adminPages, launchBrowser, ready, serveDir } from "./e2e/lib/harness.mjs";
 import { useAdminApi } from "./e2e/admin-api.mjs";
 
 const OUT = path.resolve("docs/img");

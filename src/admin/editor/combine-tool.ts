@@ -102,7 +102,7 @@ export function createCombineTool(o: CombineToolOptions): CombineTool {
     return out;
   }
   /** "Combine…": opens the panel with the selected part and the parts touching it picked. */
-  function openCombine(): void {
+  function openCombineParts(): void {
     if (parts().length < 2) return setMsg("Combine needs at least two parts.", "error");
     if (o.drawing()) return;
     const pk = pickedNow();
@@ -212,7 +212,7 @@ export function createCombineTool(o: CombineToolOptions): CombineTool {
     get state() {
       return combine;
     },
-    open: openCombine,
+    open: openCombineParts,
     close: closeCombine,
     apply: applyCombine,
     togglePart: toggleCombinePart,
