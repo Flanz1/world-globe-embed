@@ -16,7 +16,7 @@
  *
  * Hand-kept copy, shared with fantasy-timeline (https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts).
  * The two copies are kept in step by hand (there is no drift check): change both in paired PRs.
- * Known difference: this copy adds the DARK and LIGHT defaults and the base-token function the page template uses. See docs/architecture/02-embed-contract.md ("Hand-kept copies").
+ * Known difference: this copy adds the DARK and LIGHT defaults and THEME_CSS (the base-token CSS that page.ts inlines). See docs/architecture/02-embed-contract.md, "Hand-kept copies".
  */
 
 export type EmbedTheme = "auto" | "dark" | "light";

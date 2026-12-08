@@ -3,7 +3,7 @@
  *
  * Hand-kept copy, shared with fantasy-timeline (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/crypto.ts).
  * The two copies are kept in step by hand (there is no drift check): change both in paired PRs.
- * Known difference: the header comment only. See docs/architecture/02-embed-contract.md ("Hand-kept copies").
+ * Known difference: the header comment only. See docs/architecture/02-embed-contract.md, "Hand-kept copies".
  */
 
 const enc = new TextEncoder();
