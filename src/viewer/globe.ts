@@ -38,11 +38,11 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, parseHex, parseInset } from "../shared/params.ts";
+import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, parseHex } from "../shared/params.ts";
 import { globeToImage, imageToGlobe, polygonsOf, type Position } from "../shared/geo.ts";
 import type { RegionData } from "../shared/region.ts";
 import { deviceLimit, deviceMemory, nextTier } from "../shared/tiers.ts";
-import { RELOCK_MS, closeImage, decode, isMobileDevice, markHires, setupFullscreen, type Decoded } from "./common.ts";
+import { RELOCK_MS, closeImage, decode, isMobileDevice, loadParts, markHires, setupFullscreen, showInteractive, type Decoded } from "./common.ts";
 import { createGlobeOverlay, OVERLAY_R, spawnOverlayWorker } from "./globe-overlay.ts";
 import { createGlobeTiles } from "./globe-tiles.ts";
 import type { PreviewMessage, StartContext } from "./contract.ts";
@@ -121,12 +121,8 @@ export async function start(ctx: StartContext): Promise<void> {
   const stage = document.getElementById("stage")!;
   // Decodes while the scene is built below; nothing is put on the page until it has worked (see the await further down).
   const firstDecoded = ctx.firstTexture.then((b) => decode(b, true));
-  // The optional parts this embed shows load alongside the first texture (the boot script has preloaded them):
-  // region UI and the overlay worker with a region, pin code when it shows pins (or in the admin preview), the inset when it's wanted.
-  const kitP = R ? import("./region-kit.ts") : null;
-  const pinsP = ctx.firstPins || cfg.slug === "preview" ? import("./pins.ts") : null;
-  const insetP = cfg.slug !== "preview" && (parseInset(location.search) ?? !!R) ? import("./inset.ts") : null;
-  for (const p of [pinsP, insetP]) p?.catch(() => {});
+  // The optional parts this embed shows load alongside the first texture (see loadParts), and the overlay worker with a region.
+  const { kitP, pinsP, insetP } = loadParts(ctx);
   let earlyWorker = R ? spawnOverlayWorker() : null;
   const device = detectDevice();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -746,16 +742,15 @@ export async function start(ctx: StartContext): Promise<void> {
   dirty = true;
   frame(performance.now());
   // Show the canvas on the frame after the first real render, so the poster crossfade has pixels to reveal.
-  requestAnimationFrame(() => {
-    if (!contextLost) root.classList.add("ready"); // otherwise webglcontextrestored shows it
-    if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
-    performance.mark("wge-interactive");
-    void insetP
-      ?.then((m) => {
-        inset = m.setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame: mapFrame, view: () => ({ kind: "globe", yaw: view.yaw, pitch: view.pitch, distance: view.distance, w: stageW, h: stageH }) });
-        invalidate();
-      })
-      .catch(() => {});
+  showInteractive({
+    root,
+    contextLost: () => contextLost,
+    insetP,
+    inset: { stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame: mapFrame, view: () => ({ kind: "globe", yaw: view.yaw, pitch: view.pitch, distance: view.distance, w: stageW, h: stageH }) },
+    onInset: (i) => {
+      inset = i;
+      invalidate();
+    },
   });
 
   /* Then a sharper texture to match what's on screen: 2048, or 4096 when zoomed in or on a large, dense
