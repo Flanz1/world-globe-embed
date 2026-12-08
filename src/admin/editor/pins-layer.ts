@@ -8,26 +8,15 @@
 import { h, switchRow } from "../dom.ts";
 import { PIN_ICON_PATHS, inkFor } from "../../shared/pin-icons.ts";
 import { kindInfo, pinColor, type PinFeature } from "../../shared/pins.ts";
+import { tryStorage } from "../../shared/storage.ts";
 
 export const PINS_PREF = "wge.editor.pins";
 const R = 11;
 /** How strongly other maps' pins are drawn: a backdrop, still readable and clickable. */
 const OTHER_ALPHA = 0.45;
 
-const load = (): boolean => {
-  try {
-    return localStorage.getItem(PINS_PREF) === "1";
-  } catch {
-    return false;
-  }
-};
-const save = (on: boolean): void => {
-  try {
-    localStorage.setItem(PINS_PREF, on ? "1" : "0");
-  } catch {
-    /* not remembered: fine */
-  }
-};
+const load = (): boolean => tryStorage(() => localStorage.getItem(PINS_PREF) === "1", false);
+const save = (on: boolean): void => tryStorage(() => localStorage.setItem(PINS_PREF, on ? "1" : "0"), undefined);
 
 const paths = new Map<string, Path2D[]>();
 const iconPaths = (kind: PinFeature["properties"]["kind"]): Path2D[] => {

@@ -6,6 +6,7 @@
  */
 import { $, h, svg } from "./dom.ts";
 import { moreMenu, type MoreItem } from "./more-menu.ts";
+import { tryStorage } from "../shared/storage.ts";
 
 export type ViewMode = "list" | "grid";
 const VIEW_KEY = "globe-admin-maps-view";
@@ -16,13 +17,7 @@ const VIEW_KEY = "globe-admin-maps-view";
 const COMPACT_BELOW = 760;
 let compact = false;
 
-let view: ViewMode = (() => {
-  try {
-    return localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list";
-  } catch {
-    return "list";
-  }
-})();
+let view: ViewMode = tryStorage(() => (localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list"), "list");
 
 export const viewMode = (): ViewMode => view;
 export const noticesOnly = (): boolean => $<HTMLInputElement>("#r-notices").checked;
@@ -39,11 +34,7 @@ const icon = (k: keyof typeof ICONS, cls = "r-ico") => svg(ICONS[k], { "aria-hid
 
 function setView(next: ViewMode, onChange: () => void): void {
   view = next;
-  try {
-    localStorage.setItem(VIEW_KEY, next);
-  } catch {
-    /* remembering is a convenience */
-  }
+  tryStorage(() => localStorage.setItem(VIEW_KEY, next), undefined);
   $("#r-view-list").setAttribute("aria-pressed", String(next === "list"));
   $("#r-view-grid").setAttribute("aria-pressed", String(next === "grid"));
   onChange();

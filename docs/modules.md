@@ -88,6 +88,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it), rewriting the references to it, its pins' `region` included. |
 | `src/shared/schema-errors.ts` | Schema errors in words: where in a file and what is wrong, as `npm run validate` lists them and the admin API returns them with a refused save or suggestion. Typed by shape, so it imports no Ajv (the Worker bundles it). |
 | `src/shared/timeline.ts` | Dates on regions, pins and routes (`from` inclusive, `to` exclusive) and a slot's timeline. Date numbers (year, month and day in one number), typed dates and `?year=`, the slot's calendar (months, formats) and the names its timeline gives dates, `activeAt`, overlap, the scrubber's stops, and the checks. Pure, generic over anything with `from`/`to`. |
+| `src/shared/storage.ts` | `tryStorage(fn, fallback)`: every localStorage and sessionStorage use goes through it, so blocked storage (a private window, blocked site data, a sandboxed frame), which throws even when `localStorage` is only read, falls back instead. No DOM of its own. |
 | `src/shared/theme-prefs.ts` | The colour theme of an account (accent seed + light/dark/system), as the admin page and the admin API both see it. |
 | `src/shared/tiers.ts` | Which texture to load next. |
 | `src/shared/tiles.ts` | Tile levels above 8192: the map at 16384 (and 32768) px wide, cut into square tiles, so a zoomed-in view loads only the few tiles it shows instead of a whole texture of half a gigabyte or more. |
@@ -279,5 +280,5 @@ One line per source file: what it is for. The first comment in each file says mo
 | `schema/*.schema.json` | JSON schemas for every content file; compiled to `worker/src/generated/validators.js`. |
 | `worker/src/generated/validators.js`, `validators.d.ts` | Generated; never edit or merge by hand (`npm run worker:validators`). |
 | `vite.config.ts` | Build config plus the dev-server middleware that serves slot pages and regions from `content/`. |
-| `.github/workflows/` | `ci.yml` (PR checks), `e2e.yml` (browser suites), `deploy.yml` (build and publish), `process-maps.yml` (image processing), `admin-api.yml` (Worker deploy), `health.yml` (weekly content health check). |
+| `.github/workflows/` | `ci.yml` (PR checks), `e2e.yml` (browser suites), `deploy.yml` (build and publish), `process-maps.yml` (image processing), `admin-api.yml` (Worker tests on pull requests and pushes; Worker deploy from `main` only), `health.yml` (weekly content health check). |
 | `.github/actions/setup/` | Composite action every workflow job uses after its checkout: Node 22 with the npm cache, then `npm ci` (extra flags through `install-args`). |
