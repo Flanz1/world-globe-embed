@@ -30,8 +30,6 @@ export type { Env, KV, Session, Upstream } from "./types.ts";
 export { returnAllowed } from "./http.ts";
 export { resetCaches } from "./session.ts";
 export { commentsKV } from "./collab.ts";
-export { diffTrees, reviewCommit } from "./review.ts";
-export type { Editing } from "./presence.ts";
 
 /** The fixed start of the log line for an unexpected error (followed by the error's name only). */
 const UNEXPECTED_LOG = "admin API: unexpected error:";
