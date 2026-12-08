@@ -5,16 +5,19 @@
  *
  * Motion model, same as the globe: no inertia or drift, nothing persists, pageshow.persisted resets.
  * Region embeds start locked on the region; unlocked, drag pans and wheel/pinch zoom.
+ *
+ * start() wires the parts: the grid (flat-grid.ts), the input (flat-input.ts) and the map image and tiles
+ * (flat-textures.ts) are factories it hands its state to as getters and callbacks.
  */
-import { clamp, clampPadding } from "../shared/params.ts";
+import { clamp } from "../shared/params.ts";
 import { geometryBounds, globeToImage, imageToGlobe, polygonsOf, wrapLonHalfOpen, type Position } from "../shared/geo.ts";
 import { FLAT_K_MAX, flatFit, flatMinK, type FlatView, type LabelPoint, type RegionData } from "../shared/region.ts";
 import type { PaintLayer } from "../shared/raster.ts";
-import { deviceLimit, nextTier } from "../shared/tiers.ts";
-import { flatTiles } from "../shared/flat-tiles.ts";
-import { levelFor } from "../shared/tiles.ts";
-import { RELOCK_MS, closeImage, decode, isMobileDevice, loadParts, markHires, setupFullscreen, showInteractive } from "./common.ts";
+import { RELOCK_MS, isMobileDevice, loadParts, setupFullscreen, showInteractive } from "./common.ts";
 import type { FlatStartContext, PreviewMessage } from "./contract.ts";
+import { createFlatGrid } from "./flat-grid.ts";
+import { createFlatInput } from "./flat-input.ts";
+import { createFlatTextures, decodeImg } from "./flat-textures.ts";
 import type { PinLayer } from "./pins.ts";
 import type { Inset } from "./inset.ts";
 import type { Lock } from "./region-kit.ts";
@@ -22,10 +25,6 @@ import { makeRegionLayer } from "./region-cache.ts";
 import { lazyRuler } from "./ruler-lazy.ts";
 import { loadRoutes, type RouteLayer } from "./route-load.ts";
 import { initTimeline } from "./timeline.ts";
-
-type Img = ImageBitmap | HTMLImageElement;
-
-const decodeImg = async (blob: Blob): Promise<Img> => (await decode(blob, false)).src;
 
 export async function start(ctx: FlatStartContext): Promise<void> {
   const { cfg, canvas } = ctx;
@@ -46,8 +45,6 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const size = () => ({ w: Math.max(1, stage.clientWidth), h: Math.max(1, stage.clientHeight) });
 
-  let img: Img | null = null;
-  let imgW = 0;
   let reg: RegionData | null = null;
   /** How to paint the region (colours, overlapping layers, borders), worked out once per region rather than per frame. */
   let spec: PaintLayer[] | null = null;
@@ -57,7 +54,6 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   /** Which stacked regions are shown; the pins of a region that is switched off hide with it. */
   const visible = kit?.makeVisibility() ?? null;
   const regionOff = (id: string) => !!visible?.hidden.has(id);
-  let gridOn = cfg.grid;
   let lock: Lock | null = null;
   /** The locator inset (region embeds), made once the view is up. */
   let inset: Inset | null = null;
@@ -132,7 +128,6 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   let raf = 0;
   /** The canvas lost its backing store (see the contextlost listener below): nothing renders until it's back. */
   let contextLost = false;
-  let panning = false;
   let panSettled = false;
   let panTimer = 0;
   let panSnap: HTMLCanvasElement | null = null;
@@ -172,7 +167,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     }
     // Dragging a view with a region on it: repainting every part each move is the slow part, so the last frame is
     // slid across the canvas and the real repaint happens when the pointer rests for a moment or is let go.
-    const slide = panning && pointers.size === 1 && !panSettled && !ease && drawnView && drawnView.k === view.k && drawnView.w === canvas.width && drawnView.h === canvas.height && !!reg && Math.abs(drawnView.cx - view.cx) <= 360;
+    const slide = panning() && pointers.size === 1 && !panSettled && !ease && drawnView && drawnView.k === view.k && drawnView.w === canvas.width && drawnView.h === canvas.height && !!reg && Math.abs(drawnView.cx - view.cx) <= 360;
     if (slide) {
       if (!panSnap) {
         panSnap = document.createElement("canvas");
@@ -211,13 +206,14 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     const first = Math.floor((0 - sx(-180, w)) / span);
     const last = Math.floor((w - sx(-180, w)) / span);
     for (let n = first; n <= last; n++) offsets.push(n * 360);
+    const img = textures.img();
     if (img) {
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = "high";
       for (const off of offsets) g.drawImage(img, sx(-180 + off, w), top, span, height);
       tiles.draw(g, sx, w, h, offsets, span, top, height);
     }
-    if (gridOn) drawGrid(w, h, offsets);
+    if (grid.on()) grid.draw(w, h, offsets);
     if (reg && spec && kit) {
       const s = spec;
       const dim = !!R?.dim;
@@ -281,196 +277,29 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     });
   });
 
-  /** The globe's grid (15°, after padding and shift), drawn where it falls on the map image. */
-  function drawGrid(w: number, h: number, offsets: number[]): void {
-    const { north, south } = clampPadding(cfg.north, cfg.south);
-    const f = { north, south, shift: cfg.shift };
-    g.save();
-    g.lineWidth = 1;
-    for (let lat = -75; lat <= 75; lat += 15) {
-      const il = globeToImage([0, lat], f)[1];
-      if (il < -90 || il > 90) continue;
-      g.strokeStyle = lat === 0 ? "rgba(232,196,74,.7)" : lat % 30 === 0 ? "rgba(201,169,78,.35)" : "rgba(201,169,78,.18)";
-      g.beginPath();
-      g.moveTo(0, sy(il, h));
-      g.lineTo(w, sy(il, h));
-      g.stroke();
-    }
-    for (let lon = -180; lon < 180; lon += 15) {
-      const x0 = globeToImage([lon, 0], f)[0];
-      g.strokeStyle = lon === 0 ? "rgba(232,80,80,.6)" : lon % 30 === 0 ? "rgba(201,169,78,.35)" : "rgba(201,169,78,.18)";
-      for (const off of [...offsets, offsets[offsets.length - 1] + 360]) {
-        const x = sx(x0 + off, w);
-        g.beginPath();
-        g.moveTo(x, sy(90, h));
-        g.lineTo(x, sy(-90, h));
-        g.stroke();
-      }
-    }
-    g.restore();
-  }
+  /* ── Textures and tiles: flat-textures.ts ── */
+  const textures = createFlatTextures({ cfg, root, mobile, dpr, view, schedule });
+  const { tiles, maybeUpgrade } = textures;
 
-  /* ── Textures: the 1024 the boot script already fetched, then 2048, or 4096 when the crop is small on a
-   * big screen, and 8192 when zoomed in further on a desktop, always after the 4096 has shown (see nextTier). ── */
-  let loading = false;
-  const failedTiers = new Set<number>();
-  let texLimit = deviceLimit(mobile);
-  function maybeUpgrade(): void {
-    if (loading || !img) return;
-    const needPx = 360 * view.k * dpr();
-    const want = needPx > 5200 ? 8192 : needPx > 2600 && !mobile ? 4096 : 2048;
-    const pick = nextTier(cfg.textures, imgW, want, texLimit);
-    if (!pick) return;
-    loading = true;
-    void fetch(pick.url)
-      .then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.blob();
-      })
-      .then(decodeImg)
-      .then((next) => {
-        const old = img;
-        img = next;
-        imgW = pick.w;
-        closeImage(old);
-        loading = false;
-        markHires(root);
-        root.dataset.tex = String(pick.w);
-        schedule(); // the render calls maybeUpgrade again: the next stage (8192 after 4096), if this view wants it
-      })
-      .catch((e) => {
-        console.warn("[wge] texture upgrade failed", pick.w, e);
-        root.dataset.texError = String(pick.w);
-        loading = false;
-        if (failedTiers.has(pick.w)) {
-          texLimit = Math.min(texLimit, pick.w - 1); // failed twice: cap below this size
-          markHires(root);
-          schedule(); // the render tries a smaller tier between the current image and the cap, if the view wants one
-        } else {
-          failedTiers.add(pick.w); // a transient failure (network, memory under load) gets one retry
-          setTimeout(schedule, 1500);
-        }
-      });
-  }
-
-  /* ── Tiles past 8192 (16384, then 32768), only those under the view; see shared/tiles.ts ── */
-  const tileLevels = cfg.tiles ?? [];
-  const tiles = flatTiles<Img>({
-    levels: tileLevels,
-    load: (url) =>
-      fetch(url)
-        .then((res) => {
-          if (!res.ok) throw new Error(String(res.status));
-          return res.blob();
-        })
-        .then(decodeImg),
-    want: () => (tileLevels.length && imgW >= 8192 && texLimit >= 8192 ? levelFor(tileLevels, 360 * view.k * dpr()) : undefined),
-    stateEl: root,
-    repaint: schedule,
-    dispose: closeImage,
-  });
-
-  /* ── Input: direct manipulation only, while unlocked ── */
-  const pointers = new Map<number, { x: number; y: number }>();
-  let pinchDist = 0;
-  const pinchDistance = () => {
-    const [a, b] = [...pointers.values()];
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  };
-  const zoomAt = (factor: number, x: number, y: number) => {
-    const { w, h } = size();
-    const lon = view.cx + (x - w / 2) / view.k;
-    const lat = view.cy - (y - h / 2) / (view.k * ky);
-    view.k *= factor;
-    limit();
-    view.cx = lon - (x - w / 2) / view.k;
-    view.cy = lat + (y - h / 2) / (view.k * ky);
-    limit();
-  };
-  const local = (e: { clientX: number; clientY: number }) => {
-    const r = canvas.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-  canvas.addEventListener("pointerdown", (e) => {
-    // Primary button only: a right-click's context menu eats its pointerup, which would leave the drag stuck.
-    if (e.button !== 0) return;
-    if (lock?.locked) return;
-    canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 2) pinchDist = pinchDistance();
-    canvas.style.cursor = "grabbing";
-    ease = null;
-    touched = true;
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    const p = pointers.get(e.pointerId);
-    if (!p) return;
-    if (pointers.size === 1) {
-      panning = true;
-      view.cx -= (e.clientX - p.x) / view.k;
-      view.cy += (e.clientY - p.y) / (view.k * ky);
-      limit();
-    }
-    p.x = e.clientX;
-    p.y = e.clientY;
-    if (pointers.size === 2) {
-      const d = pinchDistance();
-      if (pinchDist > 0 && d > 0) {
-        const [a, b] = [...pointers.values()];
-        const m = local({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
-        zoomAt(d / pinchDist, m.x, m.y);
-        zoomed();
-      }
-      pinchDist = d;
-    }
-    schedule();
-  });
-  const up = (e: PointerEvent) => {
-    pointers.delete(e.pointerId);
-    pinchDist = pointers.size === 2 ? pinchDistance() : 0;
-    if (!pointers.size) {
-      canvas.style.cursor = "";
-      if (panning) {
-        panning = false;
-        schedule();
-      }
-    }
-  };
-  canvas.addEventListener("pointerup", up);
-  canvas.addEventListener("pointercancel", up);
-  // Capture lost without a pointerup (e.g. a system gesture or the window losing focus): end that pointer's drag too.
-  canvas.addEventListener("lostpointercapture", up);
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      // Locked: no preventDefault, so the page around the embed scrolls.
-      if (lock?.locked) return;
-      e.preventDefault();
+  /* ── Input: direct manipulation only, while unlocked (flat-input.ts) ── */
+  const { pointers, panning } = createFlatInput({
+    canvas,
+    view,
+    ky,
+    size,
+    limit,
+    locked: () => !!lock?.locked,
+    takeOver: () => {
       ease = null;
       touched = true;
-      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      const m = local(e);
-      zoomAt(Math.exp(-dy * 0.0015), m.x, m.y);
-      zoomed();
-      schedule();
     },
-    { passive: false },
-  );
-
-  /* ── Controls ── */
-  const btnGrid = document.getElementById("btn-grid");
-  const btnFs = document.getElementById("btn-fs") as HTMLButtonElement | null;
-  const legend = document.getElementById("legend");
-  const applyGrid = () => {
-    btnGrid?.setAttribute("aria-pressed", String(gridOn));
-    if (legend) legend.hidden = !(gridOn && cfg.legend);
-  };
-  applyGrid();
-  btnGrid?.addEventListener("click", () => {
-    gridOn = !gridOn;
-    applyGrid();
-    schedule();
+    zoomed,
+    schedule,
   });
+
+  /* ── Controls: the grid button and its drawing in flat-grid.ts ── */
+  const grid = createFlatGrid({ g, cfg, sx, sy, schedule });
+  const btnFs = document.getElementById("btn-fs") as HTMLButtonElement | null;
   setupFullscreen(btnFs);
 
   const goHome = (animate: boolean) => {
@@ -580,8 +409,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     lock?.set(R!.lock);
     pointers.clear();
     touched = false;
-    gridOn = cfg.grid;
-    applyGrid();
+    grid.set(cfg.grid);
     goHome(false);
   });
 
@@ -594,15 +422,13 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     cfg.south = num(d.south, 0, 49, cfg.south);
     cfg.shift = num(d.shift, -180, 180, cfg.shift);
     if (typeof d.grid === "boolean") {
-      gridOn = d.grid;
-      applyGrid();
+      grid.set(d.grid);
     }
     schedule();
   });
 
-  img = firstImg;
-  imgW = cfg.textures[0].w;
-  root.dataset.tex = String(imgW);
+  textures.setFirst(firstImg, cfg.textures[0].w);
+  root.dataset.tex = String(textures.imgW());
   render();
   showInteractive({
     root,
