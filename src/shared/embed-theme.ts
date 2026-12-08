@@ -109,8 +109,10 @@ export function parseThemeMessage(d: unknown): { theme?: "dark" | "light"; colou
   return { ...(t === "dark" || t === "light" ? { theme: t } : {}), colours };
 }
 
-const DARK = "--wge-bg:#14120e;--wge-on:#f3ead8;--wge-accent:#c9a94e;--wge-on-accent:#1b1812";
-const LIGHT = "--wge-bg:#fcf9f3;--wge-on:#1f1b14;--wge-accent:#8a6a1f;--wge-on-accent:#ffffff";
+/* Defaults: the Rosé Pine colours the Obsidian publish theme sends (docs/obsidian-theme.md): panel --background-primary,
+   text --text-normal, accent --interactive-accent; on-accent is the dark base, which reads better than white on both. */
+const DARK = "--wge-bg:#1f1d2e;--wge-on:#e0def4;--wge-accent:#e6aaa8;--wge-on-accent:#191724";
+const LIGHT = "--wge-bg:#fffaf3;--wge-on:#575279;--wge-accent:#d06c67;--wge-on-accent:#191724";
 
 /**
  * Base tokens for each mode and the colours mixed from them. html[data-wge-theme] is "dark", "light" or "auto";

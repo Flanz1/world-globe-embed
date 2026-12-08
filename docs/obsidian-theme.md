@@ -51,7 +51,7 @@ Add this to it (create the file if there isn't one) and publish it:
 })();
 ```
 
-To keep Obsidian's mode but not its colours, send only `type` and `theme`. To keep the embed's gold accent, leave out
+To keep Obsidian's mode but not its colours, send only `type` and `theme`. To keep the embed's own (Rosé Pine) accent, leave out
 `accent`.
 
 ## The message
