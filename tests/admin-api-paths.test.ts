@@ -6,10 +6,15 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/admin-api.yml");
 
-/** The `on.push.paths` globs of admin-api.yml (a plain list of quoted strings, so no YAML parser needed). */
+const workflowText = () => readFileSync(WORKFLOW, "utf8").replace(/\r\n/g, "\n");
+
+/**
+ * The `on.push.paths` globs of admin-api.yml (a plain list of quoted strings, so no YAML parser needed). The list
+ * carries the anchor `&paths`, which `on.pull_request.paths` reuses.
+ */
 function pushPaths(): string[] {
-  const text = readFileSync(WORKFLOW, "utf8").replace(/\r\n/g, "\n");
-  const block = /^ {4}paths:\n((?: {6}(?:- .*|#.*)\n)+)/m.exec(text);
+  const text = workflowText();
+  const block = /^ {4}paths: &paths\n((?: {6}(?:- .*|#.*)\n)+)/m.exec(text);
   if (!block) throw new Error("admin-api.yml: no on.push.paths list");
   return [...block[1].matchAll(/^ {6}- "([^"]+)"/gm)].map((m) => m[1]);
 }
@@ -42,5 +47,9 @@ describe("admin-api.yml deploys the Worker when anything it is built from change
     expect(inputs.some((f) => f.startsWith("src/shared/"))).toBe(true);
     const missed = inputs.filter((f) => !globs.some((g) => g.test(f)));
     expect(missed, "add these to on.push.paths in .github/workflows/admin-api.yml").toEqual([]);
+  });
+
+  it("pull requests touching the same paths run its tests", () => {
+    expect(workflowText()).toMatch(/^ {2}pull_request:\n {4}paths: \*paths\n/m);
   });
 });
