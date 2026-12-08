@@ -12,12 +12,14 @@ never change). They come from, strongest first:
 ## The publish.js snippet
 
 Obsidian Publish runs a `publish.js` file from the vault root on every page, **only on sites with a custom domain**.
-Add this to it (create the file if there isn't one) and publish it:
+Add this to it (create the file if there isn't one) and publish it. **No repository deploys this file**: after a
+change here, paste the new snippet into the vault's `publish.js` by hand and publish again.
 
 ```js
-// World globe embeds: send the Obsidian theme's colours to every embed on the page.
+// Globe and timeline embeds: send the Obsidian theme's colours to every embed on the page.
 (() => {
-  const EMBED = "https://editor.garmeley.com"; // where the embeds are hosted, no trailing slash
+  // Where the embeds are hosted: origins only, no trailing slash. A frame from any other origin gets nothing.
+  const EMBEDS = ["https://editor.garmeley.com", "https://timeline.garmeley.com"];
   const probe = document.createElement("span");
   probe.style.display = "none";
   const colour = (name) => {
@@ -36,20 +38,28 @@ Add this to it (create the file if there isn't one) and publish it:
     probe.remove();
     return msg;
   };
+  /** A listed origin the frame's address starts with, or null. */
+  const embedOf = (src) => EMBEDS.find((o) => src.startsWith(o + "/")) ?? null;
   const sendAll = () => {
     for (const f of document.querySelectorAll("iframe")) {
-      if (f.src.startsWith(EMBED + "/")) f.contentWindow?.postMessage(theme(), EMBED);
+      const origin = embedOf(f.src);
+      if (origin) f.contentWindow?.postMessage(theme(), origin); // only that origin may read it
     }
   };
   // Light/dark toggle: Obsidian swaps theme-light / theme-dark on <body>.
   new MutationObserver(sendAll).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   // Each embed asks once when it loads (notes open without a full page load, and embeds load lazily).
   addEventListener("message", (e) => {
-    if (e.origin === EMBED && e.data?.type === "wge-theme-request") e.source?.postMessage(theme(), EMBED);
+    if (EMBEDS.includes(e.origin) && e.data?.type === "wge-theme-request") e.source?.postMessage(theme(), e.origin);
   });
   sendAll();
 })();
 ```
+
+`EMBEDS` lists the globe (`editor.garmeley.com`) and the timeline (`timeline.garmeley.com`, fantasy-timeline's Pages
+address). Each frame gets the message addressed to its own origin, and a request is answered only from a listed origin
+(to that origin). A globe inside a timeline's info box asks the timeline, not the wiki, so it follows the reader's
+light/dark setting or its URL colours instead.
 
 To keep Obsidian's mode but not its colours, send only `type` and `theme`. To keep the embed's own (Rosé Pine) accent, leave out
 `accent`.
@@ -59,10 +69,13 @@ To keep Obsidian's mode but not its colours, send only `type` and `theme`. To ke
 `{ type: "wge-theme", theme?: "dark" | "light", panel?, text?, accent? }`, colours as `#rrggbb` or `rgb()`. The embed
 accepts it from any page that frames it (it only changes colours), checks every field, and ignores anything the URL
 already pins (with `theme=` pinned it takes only `accent`). On load the embed posts `{ type: "wge-theme-request" }` to
-its parent. Code: `src/shared/embed-theme.ts` (parsing, tokens) and `src/viewer/boot.ts` (applying them).
+its parent. Code: `src/shared/embed-theme.ts` (parsing, tokens) and `src/viewer/boot.ts` (applying them). The timeline
+embed (`?embed`) sends the same request and takes the same message
+([`fantasy-timeline/src/ui/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/ui/embed-theme.ts));
+the four tokens are shared by name ([diagram 2](architecture/02-embed-contract.md)).
 
 ## Transparent background
 
 Browsers keep an iframe transparent only when its colour scheme matches the page's. The embed allows both, so this
 normally just works; if a white or black box shows around the globe, set `bg` to the theme's background colour (see the
-README).
+[user manual](manual.md#embedding-in-obsidian-publish)).

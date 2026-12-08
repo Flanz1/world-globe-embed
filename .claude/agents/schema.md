@@ -10,6 +10,7 @@ Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook win
 ## Ownership
 - Own `schema/*.schema.json`, wire/data contract types in `src/shared/types.ts`, `scripts/build-worker-validators.ts`, and generated `worker/src/generated/validators.*`.
 - Own backwards-compatibility guarantees between `content/`, `worker/`, `src/viewer/`, and `src/admin/`.
+- Diagram 5 (content data flow) and, for anything that crosses to fantasy-timeline, diagram 2 (embed contract) in `docs/architecture/` describe this area: update them in the same PR (diagram 2 changes need a paired fantasy-timeline PR).
 
 ## Compatibility & verification
 - Prefer additive, backwards-compatible schema changes so existing `content/` files and older clients deserialize cleanly.
