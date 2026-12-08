@@ -12,7 +12,7 @@ import type { AccessFile } from "../src/shared/access.ts";
 import { MAX_MOVED_PER_COMMIT, type CategoriesFile } from "../src/shared/categories.ts";
 import { describeSchemaErrors } from "../src/shared/schema-errors.ts";
 import { handle, resetCaches } from "../worker/src/handler.ts";
-import { MAX_SCHEMA_ERRORS } from "../worker/src/http.ts";
+import { MAX_SCHEMA_ERRORS, MAX_SCHEMA_LINE } from "../worker/src/http.ts";
 import { mockFetch } from "../scripts/e2e/mock-github.mjs";
 import { VALIDATORS_FILE, generateValidators } from "../scripts/build-worker-validators.ts";
 import { ACCESS, ADMIN, ANN, API, BO, CURATOR, MANAGER, NAMER, OWNER, REPO, SIMON, bearer, call, client, del, env, head, kv, mock, put, region, session, tryCommit, useAdminApi } from "./worker-harness.ts";
@@ -612,6 +612,17 @@ describe("schema errors in a refusal", () => {
     expect(body.schemaErrors).toHaveLength(MAX_SCHEMA_ERRORS);
     expect(body.schemaErrors![0]).toBe(`${file}: properties has an unknown field "x0"`);
     expect(body.message).toBe(`${file} doesn't match its schema: properties has an unknown field "x0", and 149 more problems.`);
+  });
+
+  it(`cuts a line that quotes a long field name to ${MAX_SCHEMA_LINE} characters`, async () => {
+    const file = "content/regions/ann-land.json";
+    const key = "k".repeat(5000);
+    const { body } = await moveTo({ [file]: region("ann-land", ANN, ANN, { [key]: 1 }) });
+    expect(body.schemaErrors).toHaveLength(1);
+    expect(body.schemaErrors![0]).toHaveLength(MAX_SCHEMA_LINE);
+    expect(body.schemaErrors![0].startsWith(`${file}: properties has an unknown field "kkk`)).toBe(true);
+    expect(body.schemaErrors![0].endsWith("…")).toBe(true);
+    expect(body.message.length).toBeLessThan(MAX_SCHEMA_LINE + file.length + 40);
   });
 
   it("lists the schema errors of every file, next to the other refusals", async () => {
