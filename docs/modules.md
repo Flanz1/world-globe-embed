@@ -147,6 +147,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/fill.ts` | The fill tool: click inside an area and get its outline, traced out to the coast and to the borders of other parts and regions. |
 | `src/admin/editor/hint.ts` | The hint bar at the bottom centre of the editor's map: the tool's name, the next step with its keys (`{Key}` in `TOOL_HINTS`), then the selected part's vertex count; `note()` shows a dimmed tool's reason in its place for a few seconds. |
 | `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |
+| `src/admin/editor/lists-panel.ts` | The inspector's Pins and Routes tabs: this map's own pins and routes listed (search, Select to tick several, Move to another map…, Delete…), with their badges and empty states. |
 | `src/admin/editor/live.ts` | Editing several saved regions together ("Edit together" in the Combine regions dialog): their parts load into one editor state, each part tagged with the region it belongs to (`owners`), and saving splits the state back into one… |
 | `src/admin/editor/map-controls.ts` | Controls floating on the editor's map: the view switches (top right, one View button on phones) and the zoom controls (bottom right: −, percent, +, Fit). |
 | `src/admin/editor/merge.ts` | Combining parts and extending a part with a drawn shape: polygon unions that also close small gaps between the shapes. |
