@@ -39,7 +39,11 @@ export async function savePrefs(req: Request, env: Env, up: Upstream): Promise<R
     if (e instanceof HttpError) throw e;
   }
   // Sized first, as schemaError does: a body of thousands of unknown fields is refused without listing each.
-  if (sizeProblem(body) !== null || !validatePrefs(body)) throw new HttpError(400, "That isn't a valid colour theme (a #rrggbb colour and light, dark or system).");
+  if (sizeProblem(body) !== null || !validatePrefs(body)) {
+    // The validator keeps its last errors until it runs again; let them go now, as schemaError does.
+    validatePrefs.errors = null;
+    throw new HttpError(400, "That isn't a valid colour theme (a #rrggbb colour and light, dark or system).");
+  }
   const next = body as Prefs;
   // KV's free plan allows 1,000 writes a day: skip the write when nothing changed.
   const cur = await readPrefs(env, a.id);
