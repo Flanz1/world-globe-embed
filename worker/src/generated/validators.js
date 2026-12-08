@@ -9,6 +9,13 @@ const ucs2length = (s) => {
   }
   return n;
 };
+// Adds a referenced schema's errors to the list in place (Ajv's own code copies the whole list each time). The list is
+// always a new array, never the referenced validator's own, which would otherwise hold on to every error.
+const appendErrors = (into, more) => {
+  const list = into ?? [];
+  for (const e of more) list.push(e);
+  return list;
+};
 const deepEqual = (a, b) => {
   if (a === b) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return a !== a && b !== b;
@@ -209,7 +216,7 @@ errors++;
 const len0 = data.length;
 for(let i0=0; i0<len0; i0++){
 if(!(validate22(data[i0], {instancePath:instancePath+"/" + i0,parentData:data,parentDataProperty:i0,rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+vErrors = appendErrors(vErrors, validate22.errors);
 errors = vErrors.length;
 }
 }
@@ -2947,7 +2954,7 @@ const _errs200 = errors;
 if(data90 && typeof data90 == "object" && !Array.isArray(data90)){
 if(data90.coordinates !== undefined){
 if(!(validate21(data90.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data90,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
+vErrors = appendErrors(vErrors, validate21.errors);
 errors = vErrors.length;
 }
 }
@@ -2970,7 +2977,7 @@ if(Array.isArray(data93)){
 const len15 = data93.length;
 for(let i15=0; i15<len15; i15++){
 if(!(validate21(data93[i15], {instancePath:instancePath+"/geometry/coordinates/" + i15,parentData:data93,parentDataProperty:i15,rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
+vErrors = appendErrors(vErrors, validate21.errors);
 errors = vErrors.length;
 }
 }
@@ -8099,7 +8106,7 @@ errors++;
 }
 if(data22.coordinates !== undefined){
 if(!(validate32(data22.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data22,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate32.errors : vErrors.concat(validate32.errors);
+vErrors = appendErrors(vErrors, validate32.errors);
 errors = vErrors.length;
 }
 }
@@ -8192,7 +8199,7 @@ errors++;
 const len0 = data26.length;
 for(let i0=0; i0<len0; i0++){
 if(!(validate32(data26[i0], {instancePath:instancePath+"/geometry/coordinates/" + i0,parentData:data26,parentDataProperty:i0,rootData,dynamicAnchors}))){
-vErrors = vErrors === null ? validate32.errors : vErrors.concat(validate32.errors);
+vErrors = appendErrors(vErrors, validate32.errors);
 errors = vErrors.length;
 }
 }

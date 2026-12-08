@@ -3,7 +3,7 @@ import { PERMISSIONS } from "../../src/shared/access.ts";
 import type { Prefs } from "../../src/shared/theme-prefs.ts";
 import { validatePrefs } from "./generated/validators.js";
 import { gh } from "./github.ts";
-import { branchOf, json, MAX_SMALL_BODY, readBodyText, readJson } from "./http.ts";
+import { branchOf, json, MAX_SMALL_BODY, readBodyText, readJson, sizeProblem } from "./http.ts";
 import { listedActor } from "./session.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
 
@@ -38,7 +38,12 @@ export async function savePrefs(req: Request, env: Env, up: Upstream): Promise<R
   } catch (e) {
     if (e instanceof HttpError) throw e;
   }
-  if (!validatePrefs(body)) throw new HttpError(400, "That isn't a valid colour theme (a #rrggbb colour and light, dark or system).");
+  // Sized first, as schemaError does: a body of thousands of unknown fields is refused without listing each.
+  if (sizeProblem(body) !== null || !validatePrefs(body)) {
+    // The validator keeps its last errors until it runs again; let them go now, as schemaError does.
+    validatePrefs.errors = null;
+    throw new HttpError(400, "That isn't a valid colour theme (a #rrggbb colour and light, dark or system).");
+  }
   const next = body as Prefs;
   // KV's free plan allows 1,000 writes a day: skip the write when nothing changed.
   const cur = await readPrefs(env, a.id);

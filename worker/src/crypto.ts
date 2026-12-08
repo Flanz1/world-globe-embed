@@ -2,7 +2,8 @@
  * Signing helpers for the admin API: HMAC-signed session and state tokens, and the GitHub App's RS256 JWT.
  *
  * Hand-kept copy, shared with fantasy-timeline (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/crypto.ts).
- * The two copies are kept in step by hand (there is no drift check): change both in paired PRs.
+ * The two copies are kept in step by hand: change both in paired PRs. scripts/check-copies.mjs compares them (comments
+ * left out); last compared at 9c9eafa (fantasy-timeline).
  * Known difference: the header comment only. See docs/architecture/02-embed-contract.md, "Hand-kept copies".
  */
 
