@@ -17,6 +17,8 @@ on:
       - "src/shared/measure.ts"
       - "src/shared/params.ts"
       - "src/shared/pins.ts"
+      - "src/shared/region-frame.ts"
+      - "src/shared/region-id.ts"
       - "src/shared/region.ts"
       - "src/shared/routes.ts"
       - "src/shared/timeline.ts"
