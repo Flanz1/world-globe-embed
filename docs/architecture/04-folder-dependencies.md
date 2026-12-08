@@ -38,7 +38,7 @@ flowchart TB
 | `src/shared/` | only `src/shared/` and npm packages | Runs in every runtime ([diagram 3](03-runtimes-and-deploys.md)). |
 | `src/viewer/` | `src/shared/` | The embed must stay small and must not pull in admin code. |
 | `src/admin/` | `src/shared/`, `src/admin/editor/`, and **types only** from `src/viewer/contract.ts` | The admin page drives the preview iframe with the viewer's message types; it never runs viewer code. |
-| `src/admin/editor/` | `src/shared/`, **types only** from `src/viewer/contract.ts`, and `src/admin/` utility modules — but **not** a `src/admin/` file that itself imports `src/admin/editor/` | The editor reuses the admin page's DOM helpers, dialogs, session and GitHub client. It must not reach back into the screens that open it, or the two form a cycle. |
+| `src/admin/editor/` | `src/shared/`, **types only** from `src/viewer/contract.ts`, and `src/admin/` utility modules — but **not** a `src/admin/` file that imports `src/admin/editor/`, directly or through other `src/admin/` files | The editor reuses the admin page's DOM helpers, dialogs, session and GitHub client. It must not reach back into the screens that open it, or the two form a cycle. |
 | `worker/src/` | `src/shared/`, but none of the files that use the DOM or a canvas (`pin-icons.ts`, `route-draw.ts`, `raster.ts`, `flat-tiles.ts`) | Cloudflare Workers have no DOM. |
 | `scripts/` | `src/shared/`; `scripts/e2e/` only from `preflight.mjs` (suite registry) and `readme-shots.mjs` (reuses the e2e fixture) | Build tools never import browser app code. |
 | `scripts/e2e/` | `src/shared/`, `scripts/`, and `worker/src/` only from `admin-api.mjs` (serves the real handler against a fake GitHub) | Suites drive pages in a browser; they do not import app code. |
