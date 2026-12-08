@@ -40,7 +40,7 @@ describe("account colour theme (/prefs)", () => {
   });
 
   it("refuses anything that isn't a #rrggbb colour and light, dark or system", async () => {
-    for (const bad of [{}, { seed: "red", mode: "dark" }, { seed: "#8A6A1F", mode: "dark" }, { seed: "#8a6a1f", mode: "auto" }, { seed: "#8a6a1f", mode: "dark", extra: 1 }, null, "x"])
+    for (const bad of [{}, { seed: "red", mode: "dark" }, { seed: "#8A6A1F", mode: "dark" }, { seed: "#8a6a1f", mode: "auto" }, { seed: "#8a6a1f", mode: "dark", extra: 1 }, Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`k${i}`, 1])), null, "x"])
       expect((await putPrefs(ANN, bad)).status, JSON.stringify(bad)).toBe(400);
     expect(await prefsOf(ANN)).toBeNull();
   });
