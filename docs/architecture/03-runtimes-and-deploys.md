@@ -28,6 +28,7 @@ flowchart TB
     pm["process-maps.yml<br/>push content/incoming/**:<br/>process → push → deploy<br/>→ report (on failure)"]
     api["admin-api.yml<br/>push worker/**, schema, some src/shared:<br/>4 worker tests → wrangler deploy"]
     health["health.yml<br/>weekly: content-health → issue"]
+    diagrams["diagrams.yml<br/>PRs touching docs/architecture:<br/>check-diagrams.mjs (Playwright)"]
   end
   pages[("GitHub Pages<br/>editor.garmeley.com")]
   cf[("Cloudflare<br/>admin-api.garmeley.com")]
@@ -80,6 +81,7 @@ imports none of them, directly or indirectly.
 | [`process-maps.yml`](../../.github/workflows/process-maps.yml) | push to `main` under `content/incoming/**`, dispatch | `process` (sharp) → `push` (commit as the App, 5 retries) → `deploy` (calls deploy.yml when the push used the workflow token; grants it `issues: write`) → `report` ("Process maps failed" issue, for `process` or `push` on `main`; a failed Deploy reports itself) | `main`, then Pages; issues |
 | [`admin-api.yml`](../../.github/workflows/admin-api.yml) | push to `main` under `worker/**`, `schema/*.schema.json`, ten named `src/shared/` files, itself; dispatch | validators `--check`, four worker test files, `wrangler deploy` | Cloudflare |
 | [`health.yml`](../../.github/workflows/health.yml) | Mondays 06:00, dispatch, PRs touching it | [`content-health.ts`](../../scripts/content-health.ts) → open/update/close the "Content health" issue | issues |
+| [`diagrams.yml`](../../.github/workflows/diagrams.yml) "Diagrams" | pull request under `docs/architecture/**` or touching the check, dispatch | [`check-diagrams.mjs`](../../scripts/check-diagrams.mjs) (Playwright) draws every diagram through the overview page | screenshots as an artifact |
 
 Concurrency: pushes to `main` share one Deploy group (one running, one waiting; a newer push replaces the waiting
 one), and the `deploy` job uses group `pages`. `admin-api`, `process-maps` and `content-health` each have one group.

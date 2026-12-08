@@ -1,0 +1,48 @@
+name: Diagrams
+
+# Draws every architecture diagram (docs/architecture/NN-*.md) the way the overview page does, in a headless browser,
+# and fails on a Mermaid syntax error, a page or console error, or a box or arrow the page can't make interactive
+# (scripts/check-diagrams.mjs). Pull requests that touch the diagrams, the page or the check; or by hand.
+# The screenshots it takes (light and dark, desktop and phone) are kept as the run's "diagram-screenshots" artifact.
+on:
+  pull_request:
+    paths:
+      - "docs/architecture/**"
+      - "scripts/check-diagrams.mjs"
+      - ".github/workflows/diagrams.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagrams-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  draw:
+    name: Diagrams draw
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Chromium and its system libraries come with the image. Keep the tag on the same version as the install below.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          install-args: --ignore-scripts --no-audit --no-fund
+      - name: Install Playwright
+        run: npm install --no-save --no-audit --no-fund playwright@1.63.0
+      - name: Draw every diagram
+        run: node scripts/check-diagrams.mjs --shots .diagram-shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: diagram-screenshots
+          path: .diagram-shots/
+          include-hidden-files: true
+          if-no-files-found: ignore

@@ -16,10 +16,18 @@ draw the code as it is; a PR that moves a boundary updates its diagram in the sa
 | 8 | [Embed page load](08-embed-page-load.md) | Boot script, viewer, textures, region, pins; and the embed's URL parameters. |
 | 9 | [Map editor internals](09-map-editor.md) | `openEditor`'s state, tools, canvas, preview frame and live editing. |
 
-**Overview page.** [`overview/index.html`](overview/index.html) draws diagram 1 so that each box opens its detailed
-diagram. It reads the `.md` files next to it, so serve the `docs/architecture/` folder over HTTP (for example
-`npx vite docs/architecture` or `python -m http.server -d docs/architecture`) and open `/overview/`.
-A tailnet-only copy exists ([review.md, "Overview page on the VPS"](review.md#overview-page-on-the-vps)).
+**Overview page.** [`overview/index.html`](overview/index.html) shows every diagram, zoomable (drag, wheel or pinch,
+keys, full screen), in the Material You colours of the globe pages, light or dark. Pointing at a box lights up its
+arrows and neighbours; clicking it opens its details: what this diagram's text says about it, its files on GitHub,
+and the diagrams it opens (diagram 1's boxes open their detailed diagrams). It has no copy of any diagram: it reads
+this table for the list and each file's `mermaid` block, prose and tables, so a diagram is changed only in its `.md`
+file. Serve the `docs/architecture/` folder over HTTP (for example `npx vite docs/architecture` or
+`python -m http.server -d docs/architecture`) and open `/overview/`. A private copy is also served
+([review.md, "Overview page on the VPS"](review.md#overview-page-on-the-vps)).
+
+**Diagram check.** [`scripts/check-diagrams.mjs`](../../scripts/check-diagrams.mjs) draws every diagram through that
+page in a headless browser and fails on a Mermaid syntax error, a page error or a box it can't make interactive;
+[`diagrams.yml`](../../.github/workflows/diagrams.yml) runs it on pull requests that touch this folder.
 
 **Review.** [review.md](review.md) is the architecture review these diagrams came from: ranked findings, the split
 plans, and open questions.
