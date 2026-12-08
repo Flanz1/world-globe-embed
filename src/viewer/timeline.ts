@@ -43,12 +43,6 @@ export function onYear(cb: Listener): () => void {
   return () => void listeners.delete(cb);
 }
 
-/** Whether `items` (or any member) have dates. */
-export const anyDated = (items: Iterable<Dated>): boolean => {
-  for (const p of items) if (hasDates(p)) return true;
-  return false;
-};
-
 /** Tells the timeline what a source shows (its dated items), so the scrubber appears when needed with a stop at each change. */
 export function register(key: string, items: Iterable<Dated>): void {
   const dated = [...items].filter(hasDates);
