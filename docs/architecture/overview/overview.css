@@ -183,6 +183,7 @@ main { min-width: 0; padding: 0 24px 48px 0; }
 .viewport:active { cursor: grabbing; }
 .viewport.full, .viewport:fullscreen { height: 100dvh; max-height: none; border-radius: 0; }
 .viewport.full { position: fixed; inset: 0; z-index: 50; }
+body.has-full { overflow: hidden; }
 .stage { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; }
 .stage svg { display: block; max-width: none !important; }
 .status { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--md-sys-color-on-surface-variant); font: 400 16px/24px var(--font); }
@@ -208,7 +209,7 @@ main { min-width: 0; padding: 0 24px 48px 0; }
 .viewport [data-node]:focus-visible :is(rect, polygon, path, circle, ellipse):first-of-type,
 .viewport [data-node].selected :is(rect, polygon, path, circle, ellipse):first-of-type { stroke: var(--md-sys-color-primary) !important; stroke-width: 3px !important; }
 .viewport svg :is(.node, .cluster, .edgePath, .flowchart-link, .edgeLabel, .actor, [class^="messageLine"], .messageText, .note, .noteText, .sequenceNumber) { transition: opacity var(--dur) var(--ease); }
-.viewport svg.hl :is(.node, .edgeLabel, .flowchart-link, [class^="messageLine"], .messageText, .sequenceNumber, .note, .noteText):not(.on),
+.viewport svg.hl :is(.node, g.edgeLabel, .flowchart-link, [class^="messageLine"], .messageText, .sequenceNumber, line[marker-start*="sequencenumber"], .note, .noteText):not(.on),
 .viewport svg.hl g:has(> rect.actor):not(.on) { opacity: 0.18; }
 .viewport svg.hl .on.node :is(rect, polygon, path, circle, ellipse):first-of-type,
 .viewport svg.hl .on.cluster > rect,
@@ -237,7 +238,8 @@ main { min-width: 0; padding: 0 24px 48px 0; }
 
 /* ── Side sheet (node details) ── */
 .sheet {
-  position: fixed; z-index: 40; top: 0; right: 0; bottom: 0;
+  /* Layers: full-screen viewport 50, scrim 55, phone drawer 58, details sheet 60. */
+  position: fixed; z-index: 60; top: 0; right: 0; bottom: 0;
   width: min(var(--sheet-w), 100vw);
   display: flex; flex-direction: column;
   background: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface);
@@ -271,7 +273,7 @@ main { min-width: 0; padding: 0 24px 48px 0; }
 .detail dt { font: 500 12px/16px var(--font); letter-spacing: 0.5px; color: var(--md-sys-color-on-surface-variant); }
 .detail dd { margin: 0 0 4px; }
 .detail .where { font: 400 12px/16px var(--font); color: var(--md-sys-color-on-surface-variant); margin: 0 0 4px; }
-.scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.32); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
+.scrim { position: fixed; inset: 0; z-index: 55; background: rgb(0 0 0 / 0.32); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur); }
 .scrim.open { opacity: 1; visibility: visible; transition: opacity var(--dur) var(--ease); }
 
 /* ── Phones and tablets: modal drawer, bottom sheet ── */
@@ -280,7 +282,7 @@ main { min-width: 0; padding: 0 24px 48px 0; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   main { padding: 0 16px 32px; }
   .drawer {
-    position: fixed; z-index: 45; top: 0; bottom: 0; left: 0; max-height: none;
+    position: fixed; z-index: 58; top: 0; bottom: 0; left: 0; max-height: none;
     width: min(var(--drawer-w), 86vw); padding-top: 12px;
     background: var(--md-sys-color-surface-container-low);
     border-radius: 0 var(--shape-l) var(--shape-l) 0;
@@ -305,4 +307,6 @@ main { min-width: 0; padding: 0 24px 48px 0; }
 }
 @media (pointer: coarse) {
   .zoombar .icon-btn { width: 44px; height: 44px; }
+  .chip-link, .tonal-btn { min-height: 44px; }
+  .conn button { display: inline-flex; align-items: center; min-height: 44px; }
 }

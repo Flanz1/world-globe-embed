@@ -46,7 +46,12 @@ export function resolveLink(url, file) {
   // Any other scheme (javascript:, data:, …) is never a link.
   if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith("//")) return { href: null };
   if (url.startsWith("#")) return { href: `${BLOB}docs/architecture/${file}${url}` };
-  const u = new URL(url, `https://repo.invalid/docs/architecture/${file}`);
+  let u;
+  try {
+    u = new URL(url, `https://repo.invalid/docs/architecture/${file}`);
+  } catch {
+    return { href: null }; // not a URL at all: shown as text
+  }
   if (u.host !== "repo.invalid") return { href: null };
   const path = u.pathname.replace(/^\//, "");
   return { href: (path.endsWith("/") || path === "" ? TREE : BLOB) + path + u.hash };

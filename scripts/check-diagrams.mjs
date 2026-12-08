@@ -1,11 +1,12 @@
 /**
  * Draws every architecture diagram the way the overview page does (docs/architecture/overview/) in a headless browser,
  * and fails if any can't be drawn: a Mermaid syntax error, a page error, a console error or a file that didn't load.
- * It also checks that each diagram's boxes and arrows became interactive. Run by .github/workflows/diagrams.yml.
+ * It also checks that each diagram's boxes and arrows became interactive, and a few interactions (full screen with the
+ * details sheet on top, Esc, the modal phone drawer). Run by .github/workflows/diagrams.yml.
  *
  *   node scripts/check-diagrams.mjs                  check docs/architecture
  *   node scripts/check-diagrams.mjs --root <dir>     check another copy of docs/architecture (its overview/ included)
- *   node scripts/check-diagrams.mjs --shots <dir>    also save screenshots (light and dark, desktop and phone width)
+ *   node scripts/check-diagrams.mjs --shots <dir>    also save screenshots (light and dark; desktop, tablet and phone width)
  *
  * Needs Playwright (not a dependency of this repo): `npm install --no-save playwright@1.63.0`, and
  * `npx playwright install chromium` if the browser isn't there. Mermaid and Panzoom load from cdn.jsdelivr.net.
@@ -81,8 +82,32 @@ try {
   await page.evaluate(() => window.overview.setTheme("dark"));
   await page.evaluate(() => window.overview.show(document.querySelector("#nav a")?.dataset.diagram));
   if ((await page.locator("#viewport").getAttribute("data-state")) !== "ready") problems.push("the first diagram didn't draw in the dark theme");
-  // No page scrolls sideways at phone width.
+  // Full screen keeps the details sheet on top; Esc closes the sheet first, then leaves full screen.
+  await page.evaluate(() => window.overview.setTheme("system"));
+  await page.evaluate(() => window.overview.show(document.querySelector("#nav a")?.dataset.diagram));
+  await page.locator("#viewport").focus();
+  await page.keyboard.press("f");
+  if (!(await page.locator("#viewport.full").count())) problems.push("F didn't put the diagram in full screen");
+  const first = await page.evaluate(() => document.querySelector("#stage [data-node]")?.dataset.node);
+  await page.evaluate((id) => window.overview.openSheet(id), first);
+  await page.waitForTimeout(400);
+  const onTop = await page.evaluate(() => {
+    const r = document.getElementById("sheet").getBoundingClientRect();
+    return document.getElementById("sheet").contains(document.elementFromPoint(r.left + r.width / 2, r.top + 40));
+  });
+  if (!onTop) problems.push("in full screen the details sheet is hidden behind the diagram");
+  await page.keyboard.press("Escape");
+  if (await page.locator("#sheet.open").count()) problems.push("Esc didn't close the details sheet");
+  await page.locator("#viewport").focus();
+  await page.keyboard.press("f");
+  if (await page.locator("#viewport.full").count()) problems.push("F didn't leave full screen");
+  // On a phone the drawer is modal: the page behind it can't be reached.
   await page.setViewportSize({ width: 375, height: 800 });
+  await page.locator("#menu-btn").click();
+  if (!(await page.evaluate(() => document.getElementById("main").inert))) problems.push("the open phone drawer leaves the page behind it reachable");
+  await page.keyboard.press("Escape");
+  if (await page.evaluate(() => document.getElementById("main").inert || document.getElementById("drawer").classList.contains("open"))) problems.push("Esc didn't close the phone drawer");
+  // No page scrolls sideways at phone width.
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (wide > 0) problems.push(`at 375 px the page scrolls ${wide} px sideways`);
   await context.close();
@@ -96,6 +121,7 @@ try {
       { name: "desktop-dark", w: 1440, h: 900, scheme: "dark", id: first },
       { name: "desktop-dark-details", w: 1440, h: 900, scheme: "dark", id: first, sheet: "gapi" },
       { name: "desktop-light-sequence", w: 1440, h: 900, scheme: "light", id: seq, hover: true },
+      { name: "tablet-dark", w: 768, h: 1024, scheme: "dark", id: first, scroll: true },
       { name: "phone-light", w: 375, h: 812, scheme: "light", id: first, scroll: true },
       { name: "phone-dark", w: 375, h: 812, scheme: "dark", id: first, scroll: true },
       { name: "phone-light-details", w: 375, h: 812, scheme: "light", id: first, sheet: "gapi" },

@@ -42,6 +42,7 @@ let current = null; // { doc, model, svg, size: { w, h } }
 let selected = null; // the node whose details are open
 let renderSeq = 0;
 let pz = null;
+let wanted = null; // the diagram asked for last (shown, or still being drawn)
 
 /* ── Theme ── */
 const themeSetting = () => (html.dataset.theme === "light" || html.dataset.theme === "dark" ? html.dataset.theme : "system");
@@ -66,7 +67,11 @@ function setTheme(t) {
     /* storage blocked: the choice lasts until reload */
   }
   paintThemeButton();
-  if (current) void show(current.doc.id, { keepView: true });
+  redrawForTheme();
+}
+/** Draws the diagram asked for last again in the new colours (also one still loading, so it isn't left in the old ones). */
+function redrawForTheme() {
+  if (wanted) void show(wanted, { keepView: true });
 }
 
 /** A colour role of the page, as Mermaid needs it (a hex value, not a var()). */
@@ -214,6 +219,7 @@ let showing = Promise.resolve();
  * pan; `opts.keepView` keeps the current one (a theme switch).
  */
 function show(id, opts = {}) {
+  wanted = id;
   showing = showing.then(() => showNow(id, opts)).catch((e) => console.error(e));
   return showing;
 }
@@ -254,7 +260,7 @@ async function showNow(id, { view = null, keepView = false, focusTitle = false }
     svg.removeAttribute("style");
     svg.setAttribute("width", String(size.w));
     svg.setAttribute("height", String(size.h));
-    svg.setAttribute("role", "img");
+    svg.setAttribute("role", "group"); // not "img": that would hide the boxes (buttons) inside from screen readers
     svg.setAttribute("aria-label", `${plain(doc.title)}: ${model.nodes.length} ${model.kind === "sequence" ? "participants" : "boxes"}. Tab to a box for its connections; Enter opens its details.`);
     stage.style.width = `${size.w}px`;
     stage.style.height = `${size.h}px`;
@@ -306,7 +312,8 @@ function bindNodes(svg, model) {
   const tops = model.edges.map((e) => (e.els.length ? Math.min(...e.els.map((el) => el.getBBox().y)) : NaN));
   const below = (y) => tops.findIndex((t) => t >= y - 2); // messages run downwards: the first arrow under the text
   for (const t of svg.querySelectorAll(".messageText")) model.edges[below(t.getBBox().y)]?.els.push(t);
-  for (const t of svg.querySelectorAll(".sequenceNumber")) {
+  // The number's disc is a marker on a separate zero-width line at the arrow's start.
+  for (const t of svg.querySelectorAll('.sequenceNumber, line[marker-start*="sequencenumber"]')) {
     const y = t.getBBox().y + t.getBBox().height / 2;
     let k = -1;
     tops.forEach((top, i) => Math.abs(top - y) < 16 && (k < 0 || Math.abs(top - y) < Math.abs(tops[k] - y)) && (k = i));
@@ -347,6 +354,7 @@ function place(s, x, y, animate = false) {
 }
 /** Shows content point (px, py) at viewport point (vx, vy), at scale `s`. */
 function placeAt(px, py, vx, vy, s, animate = true) {
+  s = clampScale(s); // the pan is worked out for the scale that is actually used
   const { w, h } = current.size;
   // screen = c + s·(p − c + t), c the stage centre: for p on (vx, vy), t = (v − c)/s + c − p.
   place(s, (vx - w / 2) / s + w / 2 - px, (vy - h / 2) / s + h / 2 - py, animate);
@@ -436,7 +444,7 @@ function saveViewSoon() {
 function fileLink(f, doc) {
   if (f.includes("/")) {
     const to = resolveLink(`../../${f}`, doc.file);
-    return `<a href="${esc(to.href)}" target="_blank" rel="noopener"><code>${esc(f)}</code></a>`;
+    return to.href ? `<a href="${esc(to.href)}" target="_blank" rel="noopener"><code>${esc(f)}</code></a>` : `<code>${esc(f)}</code>`;
   }
   // A bare file name: the link the diagram's text gives for it, if any.
   const all = [doc.intro, ...doc.blocks.flatMap((b) => (b.kind === "table" ? b.rows.flat() : b.kind === "list" ? b.items : [b.md ?? ""]))].join(" ");
@@ -502,6 +510,7 @@ function openSheet(id, opener) {
   sheet.setAttribute("aria-modal", String(phone.matches));
   sheet.classList.add("open");
   if (phone.matches) $("scrim").classList.add("open");
+  paintInert();
   reveal(n.els[0]);
   $("sheet-title").focus({ preventScroll: true });
 }
@@ -515,6 +524,7 @@ function closeSheet(restoreFocus = true) {
   if (current?.svg) for (const el of current.svg.querySelectorAll(".selected")) el.classList.remove("selected");
   selected = null;
   highlight(null);
+  paintInert();
   if (restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
 }
 
@@ -564,24 +574,49 @@ function setDrawer(open) {
   d.classList.toggle("open", open);
   $("menu-btn").setAttribute("aria-expanded", String(open));
   $("scrim").classList.toggle("open", open);
+  paintInert();
   if (open) d.querySelector('[aria-current="page"]')?.focus();
 }
 
+/**
+ * While a modal layer is open on a phone (the drawer, or the details as a bottom sheet), the page behind it can't be
+ * reached with Tab or a screen reader. On a desktop the details sheet sits beside the diagram and nothing is inert.
+ */
+function paintInert() {
+  const drawer = $("drawer").classList.contains("open");
+  const sheet = phone.matches && $("sheet").classList.contains("open");
+  $("topbar").inert = drawer || sheet;
+  $("main").inert = drawer || sheet;
+  $("drawer").inert = sheet;
+}
+
+/**
+ * Full screen: the viewport covers the window (class "full") and, where the browser allows it, the whole document goes
+ * full screen too. The document, not the viewport, so the details sheet (outside the viewport) still shows above it.
+ */
+let nativeFull = false;
 function fullscreen(on) {
   const vp = $("viewport");
-  const was = !!document.fullscreenElement || vp.classList.contains("full");
+  const was = vp.classList.contains("full");
   const want = on ?? !was;
   if (want === was) return;
-  if (document.fullscreenEnabled) {
-    if (want) void vp.requestFullscreen().catch(() => vp.classList.add("full"));
-    else if (document.fullscreenElement) void document.exitFullscreen();
-    else vp.classList.remove("full");
-  } else vp.classList.toggle("full", want);
-  if (!document.fullscreenEnabled) afterFullscreen();
+  vp.classList.toggle("full", want);
+  document.body.classList.toggle("has-full", want);
+  if (want && document.fullscreenEnabled && !document.fullscreenElement) {
+    nativeFull = true;
+    document.documentElement.requestFullscreen().catch(() => (nativeFull = false));
+  } else if (!want && document.fullscreenElement) void document.exitFullscreen();
+  afterFullscreen();
+}
+/** The browser left full screen by itself (Esc, or its own control): the viewport follows. */
+function onFullscreenChange() {
+  if (document.fullscreenElement || !nativeFull) return requestAnimationFrame(() => fit());
+  nativeFull = false;
+  if ($("viewport").classList.contains("full")) fullscreen(false);
 }
 function afterFullscreen() {
   const vp = $("viewport");
-  const on = document.fullscreenElement === vp || vp.classList.contains("full");
+  const on = vp.classList.contains("full");
   const b = vp.querySelector('[data-act="full"]');
   b.innerHTML = icon(on ? "fullExit" : "full");
   b.setAttribute("aria-pressed", String(on));
@@ -602,7 +637,14 @@ function wire() {
   $("scrim").hidden = false;
 
   $("theme-btn").addEventListener("click", () => setTheme(NEXT[themeSetting()]));
-  systemDark.addEventListener("change", () => themeSetting() === "system" && current && void show(current.doc.id, { keepView: true }));
+  systemDark.addEventListener("change", () => themeSetting() === "system" && redrawForTheme());
+  // Crossing the phone width: the drawer is no longer modal on a desktop, and the sheet changes from bottom to side.
+  phone.addEventListener("change", () => {
+    if (!phone.matches) setDrawer(false);
+    $("sheet").setAttribute("aria-modal", String(phone.matches));
+    $("scrim").classList.toggle("open", phone.matches && $("sheet").classList.contains("open"));
+    paintInert();
+  });
   $("menu-btn").addEventListener("click", () => setDrawer(!$("drawer").classList.contains("open")));
   $("scrim").addEventListener("click", () => {
     setDrawer(false);
@@ -665,7 +707,7 @@ function wire() {
       centreOn(p.x, p.y, 1);
     } else if (act === "full") fullscreen();
   });
-  document.addEventListener("fullscreenchange", afterFullscreen);
+  document.addEventListener("fullscreenchange", onFullscreenChange);
 
   // A click (not a drag) on a node opens its details.
   let down = null;
@@ -746,7 +788,10 @@ function wire() {
   });
   let lastW = innerWidth;
   addEventListener("resize", () => {
-    if (Math.abs(innerWidth - lastW) > 40) initialView();
+    if (Math.abs(innerWidth - lastW) > 40) {
+      if ($("viewport").classList.contains("full")) fit();
+      else initialView();
+    }
     lastW = innerWidth;
   });
 }

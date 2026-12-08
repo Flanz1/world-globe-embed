@@ -65,6 +65,7 @@ describe("inline Markdown", () => {
   it("escapes text and keeps only safe links", () => {
     expect(inline("a <script>x</script> & `<b>`", {})).toBe("a &lt;script&gt;x&lt;/script&gt; &amp; <code>&lt;b&gt;</code>");
     expect(inline("[x](javascript:alert(1)) [y](data:text/html,1) [z](//evil.example/a)", {})).toBe("x y z");
+    expect(resolveLink(String.raw`/\[::1`, "01-system-context.md")).toEqual({ href: null }); // not parseable as a URL
     expect(inline('[y]("onclick=1)', {})).not.toMatch(/"onclick/);
     expect(inline("**bold** and *it* line<br/>two", {})).toBe("<strong>bold</strong> and <em>it</em> line<br>two");
     expect(inline("[`src/view/links.ts` `globeUrl`](https://example.com/a)", {})).toBe(
