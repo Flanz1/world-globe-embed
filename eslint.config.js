@@ -15,7 +15,7 @@ export default tseslint.config(
   // Each runtime gets only its own globals, so a browser-only or Node-only name used in the wrong place is caught (in .js/.mjs
   // files: for TypeScript, typescript-eslint leaves undefined names to tsc). Tests and scripts span both (Node, plus
   // page.evaluate callbacks that run in the browser).
-  { files: ["src/**", "admin/**", "public/**"], languageOptions: { globals: globals.browser } },
+  { files: ["src/**", "admin/**", "public/**", "docs/**"], languageOptions: { globals: globals.browser } },
   { files: ["worker/**"], languageOptions: { globals: globals.serviceworker } },
   { files: ["tests/**", "scripts/**"], languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   { files: ["*.js", "*.ts"], languageOptions: { globals: globals.node } },
