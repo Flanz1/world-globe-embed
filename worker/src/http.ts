@@ -1,10 +1,22 @@
-/** Request and response helpers for the admin API: JSON responses, CORS, the sign-in return check, capped body readers, schema errors. */
+/** Request and response helpers for the admin API: JSON responses, error logging, CORS, the sign-in return check, capped body readers, schema errors. */
 import { schemaProblems } from "../../src/shared/schema-errors.ts";
 import type { ValidateFn } from "./generated/validators.js";
 import { HttpError, type Env } from "./types.ts";
 
 export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
+
+/**
+ * Logs an error the API didn't expect (Workers Logs): a fixed "admin API: <where>:" prefix and the error's name only (or
+ * the type of something thrown that isn't an Error). Never its message or stack, the request, its headers or body: any
+ * of them can hold a token or someone's content. ADMIN_API_DEBUG (local runs only) prints the whole error.
+ * The hand-kept copy of authCallback (auth.ts) calls it as fantasy-timeline's calls its logError (worker/src/http.ts);
+ * that one also logs the message and stack, this one doesn't.
+ */
+export function logError(where: string, e: unknown): void {
+  console.error(`admin API: ${where}:`, e instanceof Error ? e.name : typeof e);
+  if (globalThis.process?.env?.ADMIN_API_DEBUG) console.error(e);
+}
 
 const allowedUrls = (env: Env) =>
   env.ADMIN_URLS.split(",")
