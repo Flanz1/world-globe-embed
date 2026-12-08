@@ -274,7 +274,7 @@ and 15 files are over 600 lines.
 
 A copy of `docs/architecture/` (with the overview page) is served tailnet-only on Marko's VPS via `tailscale serve`.
 The address and the refresh and rollback commands are in Marko's private notes, not in this public repo. The page
-loads Mermaid 11.4.1 from jsdelivr in the viewer's browser, so the VPS serves only static files.
+loads Mermaid and Panzoom (pinned versions) from jsdelivr in the viewer's browser, so the VPS serves only static files.
 
 ## Questions for Marko
 

@@ -111,3 +111,12 @@ describe("account theme", () => {
     expect(roleProperty("app-warn")).toBe("--app-warn");
   });
 });
+
+describe("the architecture overview page (docs/architecture/overview/overview.css)", () => {
+  it("declares the same role block as tokens.css, byte for byte", () => {
+    const page = readFileSync(new URL("../docs/architecture/overview/overview.css", import.meta.url), "utf8");
+    const block = (text: string) => text.slice(text.indexOf("/* theme:light */"), text.indexOf("/* theme:end */"));
+    expect(block(css).length).toBeGreaterThan(500);
+    expect(block(page)).toBe(block(css));
+  });
+});

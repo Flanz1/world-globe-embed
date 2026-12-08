@@ -89,6 +89,7 @@ const RULES = [
   [/^(docs|tests|content)\//, []],
   [/\.md$/, []],
   [/^scripts\/(e2e\/select|lib\/import-graph)\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts and tests/layers.test.ts
+  [/^scripts\/check-diagrams\.mjs$/, []], // checks docs/architecture only (its own workflow, diagrams.yml)
   [/^scripts\/e2e\/run\.mjs$/, ["view", "ring-select"]], // a quick smoke of the runner
   [/^scripts\/e2e\/shards\.mjs$/, ["view", "ring-select"]], // e2e.yml builds its job matrix with it: a quick smoke of that
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
