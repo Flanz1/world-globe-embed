@@ -198,3 +198,44 @@ jobs:
       - id: deployment
         if: steps.latest.outputs.go == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # A failed e2e, build or deploy otherwise only skips the deploy, and nobody hears of it. Open an issue
+  # (or comment on the open one) so it is seen. failure() is false when the run was cancelled (a newer push
+  # replaced it) and when a job was skipped on purpose (uploads waiting for Process maps, a non-main run).
+  # No checkout and no npm, so no third-party code runs next to a token that can write issues.
+  report:
+    needs: [target, e2e, build, deploy]
+    if: failure() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or comment on the deploy failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.target.outputs.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+          TARGET: ${{ needs.target.result }}
+          E2E: ${{ needs.e2e.result }}
+          BUILD: ${{ needs.build.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Deploy failed"
+          {
+            echo "The [Deploy run]($RUN_URL) ($EVENT) for \`$SHA\` failed, so the site was not published."
+            echo
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| target | $TARGET |"
+            echo "| e2e | $E2E |"
+            echo "| build | $BUILD |"
+            echo "| deploy | $DEPLOY |"
+            echo
+            echo "Fix it and push, or re-run the failed jobs. Close this issue once a deploy has gone through."
+          } > body.md
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
+          if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file body.md; echo "Commented on #$NUM"
+          else gh issue create --title "$TITLE" --body-file body.md; fi
