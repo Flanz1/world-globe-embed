@@ -54,6 +54,11 @@ async function signedState(raw: string, env: Env): Promise<State | null> {
   return st && typeof st.r === "string" && returnAllowed(st.r, env) ? st : null;
 }
 
+// Copied as authCallback in fantasy-timeline worker/src/auth.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Intended differences: the User-Agent (AGENT), the copy text ("the admin page" / "the timeline"), and the plain-text
+// 400 built inline here (the timeline's text() helper also sends no-store and nosniff). The helpers it calls are kept
+// in step too: backTo() here takes no extra headers (the timeline's rate-limit answer passes Retry-After), and
+// logError() here logs the error's name only (the timeline's also logs its message and stack).
 export async function authCallback(req: Request, env: Env, up: Upstream): Promise<Response> {
   const url = new URL(req.url);
   const raw = url.searchParams.get("state") ?? "";
@@ -87,6 +92,9 @@ export async function authCallback(req: Request, env: Env, up: Upstream): Promis
   return back(`session=${await sign(s, env.SESSION_KEY)}`);
 }
 
+// Copied as refreshSession in fantasy-timeline worker/src/auth.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/auth.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Intended differences: it reads the session with session() (named requireSession() there), and the doc comment's
+// wording ("so no KV use").
 /**
  * Renews a session from now: a "Keep me signed in" one for another 30 days, a tab-only one for another 12 hours (and
  * it stays tab-only). It is stateless (nothing stored, so no KV use) and only works while the old session is still

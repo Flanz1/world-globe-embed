@@ -23,6 +23,9 @@ const allowedUrls = (env: Env) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+// Copied as returnAllowed in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Intended differences: the doc comment's wording ("the admin page" / "the site") and the list allowedUrls reads
+// (ADMIN_URLS here, SITE_URLS there).
 /** Whether the sign-in may send its session to `url`: only the admin page itself, never anywhere else. */
 export function returnAllowed(url: string, env: Env): boolean {
   for (let i = 0; i < url.length; i++) {
@@ -48,6 +51,8 @@ export function returnAllowed(url: string, env: Env): boolean {
   });
 }
 
+// Copied as corsHeaders in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Intended differences: the list allowedUrls reads (ADMIN_URLS here, SITE_URLS there).
 export function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get("Origin");
   if (!origin) return {};
