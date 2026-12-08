@@ -24,14 +24,18 @@ const HEADER = /hand-kept copy|kept by hand/i;
 const COMPARED = /last compared at ([0-9a-f]{7,40})\b/i;
 const BLOCK_START = /^\s*\/\*/;
 const LINE_COMMENT = /^\s*\/\//;
+const CI = !!process.env.GITHUB_ACTIONS;
 
 /** Lines of `text` without trailing spaces, so editors' whitespace never counts as a difference. */
 const lines = (text) => text.replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/\s+$/, ""));
 
+/** Where on line `j` the block opened on line `i` closes; on line `i` itself only after its `/*` (so `/*\/` doesn't). */
+const closeIn = (all, i, j) => all[j].indexOf("*/", j === i ? all[i].indexOf("/*") + 2 : 0);
+
 /** Where the comment starting at line `i` ends: a `/* … *\/` block or a run of `//` lines. -1 when none starts there. */
 function commentEnd(all, i) {
   let j = i;
-  if (BLOCK_START.test(all[i])) while (j < all.length - 1 && !all[j].includes("*/")) j++;
+  if (BLOCK_START.test(all[i])) while (j < all.length - 1 && closeIn(all, i, j) < 0) j++;
   else if (LINE_COMMENT.test(all[i])) while (j < all.length - 1 && LINE_COMMENT.test(all[j + 1])) j++;
   else return -1;
   return j;
@@ -48,8 +52,8 @@ export function codeOnly(all) {
     const end = commentEnd(all, i);
     let l = all[i];
     if (end >= 0) {
-      const close = all[end].indexOf("*/");
-      l = BLOCK_START.test(all[i]) && close >= 0 ? all[end].slice(close + 2) : "";
+      const close = BLOCK_START.test(all[i]) ? closeIn(all, i, end) : -1;
+      l = close >= 0 ? all[end].slice(close + 2) : "";
       i = end;
     }
     if (l.trim() !== "") out.push(l);
@@ -65,7 +69,9 @@ export function codeOnly(all) {
 export function region(text, name) {
   const all = lines(text);
   if (name) {
-    const start = all.findIndex((l) => new RegExp(`^(?:export\\s+)?(?:async\\s+)?(?:function\\*?\\s+|const\\s+|let\\s+)${name}\\b`).test(l));
+    const id = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const declares = new RegExp(`^(?:export\\s+)?(?:async\\s+)?(?:function\\*?\\s+|const\\s+|let\\s+)${id}(?![\\w$])`);
+    const start = all.findIndex((l) => declares.test(l));
     if (start < 0) return null;
     const end = all.findIndex((l, i) => i > start && /^};?$/.test(l));
     if (end < 0) return null;
@@ -97,8 +103,16 @@ export function verdict(copy, here, thereNow, thereThen) {
   if (here.code === thereNow.code) return { level: "ok", text: `${what}: identical to ${twin}.` };
   if (!here.compared) return { level: "warning", text: `${what}: differs from ${twin}, and its header names no "last compared at <commit>".` };
   if (!thereThen) return { level: "warning", text: `${what}: differs from ${twin}, and ${copy.repo}@${here.compared} (its "last compared at") couldn't be read.` };
-  if (thereThen.code === thereNow.code) return { level: "notice", text: `${what}: differs from ${twin} only as at ${here.compared} (the known differences in its header).` };
+  if (thereThen.code === thereNow.code) return { level: "notice", text: `${what}: differs from ${twin}, which hasn't changed since ${here.compared} (the known differences in its header; if this change edited the copy, check whether the twin needs the same).` };
   return { level: "warning", text: `${what}: ${twin} changed since ${here.compared}, when this copy was last compared. Compare them, then update this copy or its header.` };
+}
+
+/** A GitHub Actions annotation, its message and properties escaped so that neither can end the command or start one. */
+const escData = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+const escProp = (s) => escData(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+export function annotation(level, file, line, text) {
+  const where = file ? `file=${escProp(file)},line=${line},` : "";
+  return `::${level} ${where}title=Hand-kept copies::${escData(text)}`;
 }
 
 async function fetchText(repo, ref, file) {
@@ -113,7 +127,7 @@ async function fetchText(repo, ref, file) {
 
 async function main() {
   const list = JSON.parse(readFileSync(path.join(ROOT, "scripts/hand-kept-copies.json"), "utf8"));
-  const ci = !!process.env.GITHUB_ACTIONS;
+  if (!list?.repo || !list.branch || !Array.isArray(list.copies)) throw new Error("scripts/hand-kept-copies.json needs repo, branch and copies");
   const cache = new Map();
   const get = (ref, file) => {
     const key = `${ref}:${file}`;
@@ -140,13 +154,19 @@ async function main() {
       }
       v = verdict(copy, here, thereNow, thereThen);
     } catch (e) {
-      v = { level: "warning", text: `${copy.name ?? copy.path}: couldn't compare with ${list.repo} (${e.message}).` };
+      v = { level: "warning", text: `${copy.name ?? copy.path}: couldn't compare with ${list.repo} (${e?.message ?? String(e)}).` };
     }
     if (v.level === "warning") warnings++;
-    if (ci && v.level !== "ok") console.log(`::${v.level} file=${copy.path},line=${here?.line ?? 1},title=Hand-kept copy::${v.text}`);
+    if (CI && v.level !== "ok") console.log(annotation(v.level, copy.path, here?.line ?? 1, v.text));
     else console.log(`${v.level.padEnd(7)} ${v.text}`);
   }
   console.log(`\n${list.copies.length} hand-kept copies compared with ${list.repo}; ${warnings} to look at.`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+// Never a failure, even when the check itself can't run (a broken list, no network): say so and exit 0.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main().catch((e) => {
+    const text = `the check couldn't run: ${e?.message ?? String(e)}`;
+    console.log(CI ? annotation("warning", null, 0, text) : `warning ${text}`);
+  });
+}
