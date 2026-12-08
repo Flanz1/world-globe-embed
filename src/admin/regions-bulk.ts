@@ -1,4 +1,5 @@
 /** The Maps tab's selection: ticking several maps and the selection bar's move, recolour and delete; renaming a map. */
+import { hex6 } from "../shared/combine.ts";
 import { serialize } from "../shared/json.ts";
 import { polygonsOf } from "../shared/geo.ts";
 import { NAME_MAX, nameFromId, REGION_COLOR, type RegionFeature } from "../shared/region.ts";
@@ -50,7 +51,6 @@ export const byIds = (ids: string[]): RegionEntry[] => entriesFor(ids, (id) => e
 export const perCommit = (): number => regionsPerCommit(!!currentUser()?.owner);
 const nameOf = (part: RegionEntry[]) => nameOfMany(part, "map", (e) => e.id);
 
-const hex6 = (c: string) => (/^#[0-9a-f]{3}$/i.test(c) ? `#${[...c.slice(1)].map((x) => x + x).join("")}` : c).toLowerCase();
 /** `f` saved now by the person (updatedBy, updated). `fillCreator`: the repository owner saving a region from before owners existed becomes its creator. */
 export const stampedBy = (f: RegionFeature, properties: RegionFeature["properties"], fillCreator: boolean): RegionFeature => {
   const stamped = { ...properties, updatedBy: account(), updated: stamp() };
