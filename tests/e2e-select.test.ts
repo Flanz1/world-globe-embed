@@ -52,6 +52,10 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select(["worker/src/generated/validators.js"])).toEqual(select(["worker/src/handler.ts"]));
     expect(select(["worker/wrangler.toml"])).toEqual(["roles"]);
   });
+  it("the schema table selects what a change to the validator generator does", () => {
+    expect(select(["scripts/lib/schemas.ts"])).toEqual(select(["scripts/build-worker-validators.ts"]));
+    expect(select(["scripts/lib/schemas.ts"]).sort()).toEqual(["regions", "roles"]);
+  });
   it("worker/src/index.ts changes select all WORKER-rooted suites", () => {
     const s = select(["worker/src/index.ts"]);
     expect(s).toEqual(select(["worker/src/handler.ts"]));

@@ -20,6 +20,7 @@
  * Old records are dropped on write.
  */
 import type { Actor, Permission } from "../../src/shared/access.ts";
+import { ID_PATTERN } from "../../src/shared/ids.ts";
 import type { KV } from "./types.ts";
 import { StoreError, mayReview, seen } from "./proposals.ts";
 
@@ -52,7 +53,7 @@ export const MAX_TOTAL = 800;
 const OPEN_DAYS = 180;
 const RESOLVED_DAYS = 14;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}~[0-9a-f]{8}$/;
-const REGION = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const REGION = ID_PATTERN;
 /** The key of the whole list, in the Durable Object's storage and (before the move, or as the fallback) in KV. */
 export const INDEX = "comments";
 

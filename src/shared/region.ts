@@ -22,8 +22,9 @@ import {
 } from "./geo.ts";
 import type { Account } from "./access.ts";
 import { isYear } from "./timeline.ts";
+import { ID_PATTERN } from "./ids.ts";
 
-export const REGION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const REGION_ID = ID_PATTERN;
 /** #rgb or #rrggbb, nothing else (so it can never break out of a CSS or style context). */
 export const REGION_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 export const DEFAULT_FILL_OPACITY = 0.35;
