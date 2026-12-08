@@ -31,10 +31,10 @@ export const GROUPS = {
   WORKER: ["worker/src/handler.ts", "worker/src/index.ts"],
 };
 /**
- * Files the editor imports but that the editor suites don't test (the Regions tab, sign-in session,
+ * Files the editor imports but that the editor suites don't test (the Maps tab and its store, sign-in session,
  * categories): changes there don't select them. Roots keep the path from the entry; these are cut.
  */
-const EDITOR_CUT = ["src/admin/regions.ts", "src/admin/session.ts", "src/admin/categories.ts", "src/admin/github.ts", "src/shared/access.ts", "src/shared/categories.ts"];
+const EDITOR_CUT = ["src/admin/regions.ts", "src/admin/regions-store.ts", "src/admin/session.ts", "src/admin/categories.ts", "src/admin/github.ts", "src/shared/access.ts", "src/shared/categories.ts"];
 
 /**
  * The suite registry. A suite is any scripts/e2e/<name>.mjs whose first line is a header like
