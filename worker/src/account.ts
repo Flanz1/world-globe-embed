@@ -1,5 +1,5 @@
 /** The signed-in person's session info and colour theme, and the Users tab's routes (look up an account, the waiting list). */
-import { PERMISSIONS, type Actor } from "../../src/shared/access.ts";
+import { PERMISSIONS } from "../../src/shared/access.ts";
 import type { Prefs } from "../../src/shared/theme-prefs.ts";
 import { validatePrefs } from "./generated/validators.js";
 import { gh } from "./github.ts";
@@ -46,12 +46,8 @@ export async function savePrefs(req: Request, env: Env, up: Upstream): Promise<R
   return json(200, { seed: next.seed, mode: next.mode });
 }
 
-function needUsers(a: Actor): void {
-  if (!a.owner && !a.permissions.has("users")) throw new HttpError(403, "You don't have permission to manage users.");
-}
-
 export async function lookupUser(req: Request, env: Env, up: Upstream, login: string): Promise<Response> {
-  needUsers(await listedActor(req, env, up));
+  await listedActor(req, env, up, { need: "users" });
   if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) throw new HttpError(400, "That isn't a GitHub username.");
   const r = await gh(env, up, `/users/${encodeURIComponent(login)}`);
   if (r.status === 404) throw new HttpError(404, `There's no GitHub account called "${login}".`);
@@ -62,14 +58,14 @@ export async function lookupUser(req: Request, env: Env, up: Upstream, login: st
 }
 
 export async function waitingList(req: Request, env: Env, up: Upstream): Promise<Response> {
-  needUsers(await listedActor(req, env, up));
+  await listedActor(req, env, up, { need: "users" });
   if (!env.WAITING) return json(200, []);
   const { keys } = await env.WAITING.list({ prefix: "w:", limit: 100 });
   return json(200, keys.map((k) => k.metadata).filter(Boolean));
 }
 
 export async function dismissWaiting(req: Request, env: Env, up: Upstream, id: string): Promise<Response> {
-  needUsers(await listedActor(req, env, up));
+  await listedActor(req, env, up, { need: "users" });
   if (!/^\d{1,15}$/.test(id)) throw new HttpError(400, "Bad account id.");
   await env.WAITING?.delete(`w:${id}`);
   return new Response(null, { status: 204 });

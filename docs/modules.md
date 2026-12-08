@@ -88,6 +88,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it), rewriting the references to it, its pins' `region` included. |
 | `src/shared/schema-errors.ts` | Schema errors in words: where in a file and what is wrong, as `npm run validate` lists them and the admin API returns them with a refused save or suggestion. Typed by shape, so it imports no Ajv (the Worker bundles it). |
 | `src/shared/timeline.ts` | Dates on regions, pins and routes (`from` inclusive, `to` exclusive) and a slot's timeline. Date numbers (year, month and day in one number), typed dates and `?year=`, the slot's calendar (months, formats) and the names its timeline gives dates, `activeAt`, overlap, the scrubber's stops, and the checks. Pure, generic over anything with `from`/`to`. |
+| `src/shared/storage.ts` | `tryStorage(fn, fallback)`: every localStorage and sessionStorage use goes through it, so blocked storage (a private window, blocked site data, a sandboxed frame), which throws even when `localStorage` is only read, falls back instead. No DOM of its own. |
 | `src/shared/theme-prefs.ts` | The colour theme of an account (accent seed + light/dark/system), as the admin page and the admin API both see it. |
 | `src/shared/tiers.ts` | Which texture to load next. |
 | `src/shared/tiles.ts` | Tile levels above 8192: the map at 16384 (and 32768) px wide, cut into square tiles, so a zoomed-in view loads only the few tiles it shows instead of a whole texture of half a gigabyte or more. |
@@ -240,6 +241,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | File | Purpose |
 |---|---|
 | `scripts/build-worker-validators.ts` | Generates worker/src/generated/validators.js: the region, pin, route, access, categories, slots, map and prefs JSON schemas compiled to plain functions, because Cloudflare Workers can't compile schemas at run time (no eval); and validators.d.ts, their types. |
+| `scripts/check-copies.mjs` | Compares the hand-kept copies listed in `scripts/hand-kept-copies.json` with their twins in fantasy-timeline (fetched from its public files), comments left out; differences are warnings, never a failure. Run by `copies.yml` on pull requests that touch a copy and weekly. Itself a hand-kept copy; types in `check-copies.d.mts`. |
 | `scripts/coast.ts` | Builds (or rebuilds) the coast file of maps that are already processed, from their textures: npm run coast                 every map npm run coast -- my-map    one map npm run coast -- my-map --mask out/mask.png   also write the… |
 | `scripts/content-health.ts` | CLI: the content health check over content/, with gaps and slivers, as a Markdown report (also to the Actions job summary): npm run health, add --fail to exit 3 when a problem is found (any other non-zero exit is a crash) (notices, such as gaps and slivers, never fail it). |
 | `scripts/embed-usage.ts` | CLI: finds every embed of this site in the published Obsidian notes and writes usage.json; fetch-only, never fatal (keeps the previous live file when Publish can't be read). |
@@ -279,5 +281,5 @@ One line per source file: what it is for. The first comment in each file says mo
 | `schema/*.schema.json` | JSON schemas for every content file; compiled to `worker/src/generated/validators.js`. |
 | `worker/src/generated/validators.js`, `validators.d.ts` | Generated; never edit or merge by hand (`npm run worker:validators`). |
 | `vite.config.ts` | Build config plus the dev-server middleware that serves slot pages and regions from `content/`. |
-| `.github/workflows/` | `ci.yml` (PR checks), `e2e.yml` (browser suites), `deploy.yml` (build and publish), `process-maps.yml` (image processing), `admin-api.yml` (Worker deploy), `health.yml` (weekly content health check), `diagrams.yml` (draws the architecture diagrams). |
+| `.github/workflows/` | `ci.yml` (PR checks), `e2e.yml` (browser suites), `deploy.yml` (build and publish), `process-maps.yml` (image processing), `admin-api.yml` (Worker tests on pull requests and pushes; Worker deploy from `main` only), `health.yml` (weekly content health check), `diagrams.yml` (draws the architecture diagrams), `copies.yml` (compares the hand-kept copies with fantasy-timeline). |
 | `.github/actions/setup/` | Composite action every workflow job uses after its checkout: Node 22 with the npm cache, then `npm ci` (extra flags through `install-args`). |

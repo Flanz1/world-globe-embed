@@ -4,16 +4,17 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_KEYS, rateLimited, rateLimitSize } from "../worker/src/ratelimit.ts";
-import { ADMIN, API, call, env, useAdminApi } from "./worker-harness.ts";
+import { sign } from "../worker/src/crypto.ts";
+import { ADMIN, API, KEY, call, env, useAdminApi } from "./worker-harness.ts";
 
 useAdminApi();
 
 describe("admin API hardening", () => {
-  it("answers 429 when one address asks too much, and counts sign-in apart", async () => {
+  it("refuses one address that asks too much, and counts sign-in apart", async () => {
     const ip = { "CF-Connecting-IP": "203.0.113.9" };
-    for (let i = 0; i < 20; i++) expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip })).status).toBe(302);
+    for (let i = 0; i < 20; i++) expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip })).headers.get("Location")).toMatch(/^https:\/\/github\.com\//);
     const r = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip });
-    expect(r.status).toBe(429);
+    expect(r.headers.get("Location")).toMatch(/#signin-error=/);
     expect(r.headers.get("Retry-After")).toBe("60");
     // Other addresses and the rest of the API are unaffected.
     expect((await call(`${API}/`, { headers: ip })).status).toBe(200);
@@ -73,7 +74,7 @@ describe("admin API rate-limit windows and the Cloudflare limiter", () => {
     const ip = { "CF-Connecting-IP": "203.0.113.51" };
     expect((await call(`${API}/`, { headers: ip })).status).toBe(200);
     for (let i = 0; i < 20; i++) expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip })).status).toBe(302);
-    expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip })).status).toBe(429);
+    expect((await call(`${API}/auth/login?return=https://evil.example/&nonce=${"n".repeat(24)}`, { headers: ip })).status).toBe(429);
     expect(keys[0]).toBe("api:203.0.113.51");
     expect(keys[1]).toBe("auth:203.0.113.51");
   });
@@ -195,9 +196,72 @@ describe("rate-limit buckets, the fixed window and the limiter bindings", () => 
     env.AUTH_RATE_LIMITER = { limit: async () => ({ success: false }) };
     const ip = { "CF-Connecting-IP": "198.18.5.1" };
     expect((await call(`${API}/`, { headers: ip })).status).toBe(200);
-    const r = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${"n".repeat(24)}`, { headers: ip });
+    // A sign-in with no safe address to go back to (here no `return` at all) gets the JSON 429 every other route gets.
+    const r = await call(`${API}/auth/login?nonce=${"n".repeat(24)}`, { headers: ip });
     expect(r.status).toBe(429);
     expect(r.headers.get("Retry-After")).toBe("60");
     expect(await r.json()).toEqual({ message: "Too many requests. Wait a minute and try again." });
+  });
+});
+
+describe("a sign-in over the rate limit", () => {
+  const NONCE = "r".repeat(24);
+  const ip = { "CF-Connecting-IP": "198.18.6.1" };
+  const over = () => {
+    env.AUTH_RATE_LIMITER = { limit: async () => ({ success: false }) };
+  };
+  /** The response's redirect back to the admin page, as its fragment; null when it isn't one. */
+  const back = (r: Response): URLSearchParams | null => {
+    const loc = r.headers.get("Location");
+    return r.status === 302 && loc?.startsWith(`${ADMIN}#`) ? new URLSearchParams(loc.slice(ADMIN.length + 1)) : null;
+  };
+
+  it("goes back to the admin page with #signin-error= and Retry-After from /auth/login, with the tab's value when it has a good one", async () => {
+    over();
+    const r = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}`, { headers: ip });
+    expect(r.headers.get("Retry-After")).toBe("60");
+    expect(r.headers.get("Cache-Control")).toBe("no-store");
+    const f = back(r)!;
+    expect(f.get("signin-error")).toMatch(/Too many sign-in attempts/);
+    expect(f.get("nonce")).toBe(NONCE);
+    // A bad tab value isn't echoed back: the page then ignores the error.
+    const bad = back(await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=short`, { headers: ip }))!;
+    expect(bad.get("signin-error")).toMatch(/Too many/);
+    expect(bad.get("nonce")).toBe("");
+  });
+
+  it("goes back from /auth/callback only with a state this API signed for the admin page, even an expired one", async () => {
+    over();
+    const past = Math.floor(Date.now() / 1000) - 5;
+    for (const exp of [past + 600, past]) {
+      const state = await sign({ r: ADMIN, c: NONCE, exp }, KEY);
+      const r = await call(`${API}/auth/callback?code=x&state=${encodeURIComponent(state)}`, { headers: ip });
+      expect(r.headers.get("Retry-After")).toBe("60");
+      const f = back(r)!;
+      expect(f.get("signin-error")).toMatch(/Too many sign-in attempts/);
+      expect(f.get("nonce")).toBe(NONCE);
+      expect(f.has("session")).toBe(false);
+    }
+    // No state, one signed elsewhere, or one for another address: the JSON 429, never a redirect.
+    for (const q of ["code=x", `code=x&state=${encodeURIComponent(await sign({ r: ADMIN, c: NONCE, exp: past + 600 }, "x".repeat(40)))}`, `code=x&state=${encodeURIComponent(await sign({ r: "https://evil.example/", c: NONCE, exp: past + 600 }, KEY))}`]) {
+      const r = await call(`${API}/auth/callback?${q}`, { headers: ip });
+      expect(r.status).toBe(429);
+      expect(r.headers.get("Location")).toBeNull();
+      expect(r.headers.get("Retry-After")).toBe("60");
+    }
+  });
+
+  it("answers 429 for a login whose return address isn't the admin page's, and for anything that isn't a GET", async () => {
+    over();
+    for (const [method, url] of [
+      ["GET", `${API}/auth/login?return=${encodeURIComponent("https://evil.example/")}&nonce=${NONCE}`],
+      ["GET", `${API}/auth/login?nonce=${NONCE}`],
+      ["POST", `${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}`],
+      ["GET", `${API}/auth/other?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}`],
+    ] as const) {
+      const r = await call(url, { method, headers: ip });
+      expect(r.status, `${method} ${url}`).toBe(429);
+      expect(r.headers.get("Location")).toBeNull();
+    }
   });
 });
