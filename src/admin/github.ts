@@ -37,6 +37,11 @@ export async function retrying<T>(fn: () => Promise<T>, tries = 3, pause = 1000)
   }
 }
 
+/** What every 401 from the admin API means: the session ended. One wording, shown once (see GitHub.onSignedOut). */
+export const SIGNED_OUT_MESSAGE = "You're signed out (the session expired). Sign in again; the editor's unsaved work is kept in this browser.";
+
+export const isSignedOut = (e: unknown): boolean => e instanceof GitHubError && e.status === 401;
+
 export class GitHubError extends Error {
   constructor(
     public status: number,
@@ -183,10 +188,26 @@ export class GitHub {
     this.root = api.replace(/\/+$/, "");
   }
 
-  /** Asks for a fresh "Keep me signed in" token (30 more days) and uses it from now on. Returns it so the page can store it. */
+  /**
+   * Called once, at the first 401 from any request (a load, a save, an upload, a renewal): the session ended under the
+   * page. One rule for every caller, so a 401 on a save signs out just like one at start-up.
+   */
+  onSignedOut: (() => void) | null = null;
+
+  private signedOut(): void {
+    const f = this.onSignedOut;
+    this.onSignedOut = null;
+    f?.();
+  }
+
+  /** Asks for a fresh token (30 more days when remembered, else 12 hours for this tab) and uses it from now on. Returns it so the page can store it. */
   async refreshSession(): Promise<string> {
     const r = await fetch(`${this.root}/session/refresh`, { method: "POST", headers: { Authorization: `Bearer ${this.token}` }, cache: "no-store" });
     const body = (await r.json().catch(() => ({}))) as { session?: string };
+    if (r.status === 401) {
+      this.signedOut();
+      throw new GitHubError(401, SIGNED_OUT_MESSAGE);
+    }
     if (!r.ok || typeof body.session !== "string") throw new Error(`Couldn't renew the session (${r.status})`);
     this.token = body.session;
     return body.session;
@@ -219,7 +240,10 @@ export class GitHub {
         }
         if (x.status >= 200 && x.status < 300 && body.sha) return resolve(body.sha);
         let msg = body.message ?? x.statusText;
-        if (x.status === 401) msg = "You're signed out (the session expired). Sign in again.";
+        if (x.status === 401) {
+          msg = SIGNED_OUT_MESSAGE;
+          this.signedOut();
+        }
         reject(new GitHubError(x.status, msg));
       };
       x.send(JSON.stringify({ content: base64, encoding: "base64" }));
@@ -245,7 +269,8 @@ export class GitHub {
       } catch {
         /* no JSON body */
       }
-      const msg = r.status === 401 ? "You're signed out (the session expired). Sign in again." : (body.message ?? r.statusText);
+      const msg = r.status === 401 ? SIGNED_OUT_MESSAGE : (body.message ?? r.statusText);
+      if (r.status === 401) this.signedOut();
       if (r.status === 403 && body.notListed) throw new NotListed(msg, body.login ?? "");
       throw new GitHubError(r.status, msg);
     }
