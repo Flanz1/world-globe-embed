@@ -1,4 +1,4 @@
-/** Request and response helpers for the admin API: JSON responses, error logging, CORS, the sign-in return check, capped body readers, schema errors (and the size check before the schema). */
+/** Request and response helpers for the admin API: JSON and plain-text responses, error logging, CORS, the sign-in return check, capped body readers, schema errors (and the size check before the schema). */
 import { MAX_VERTICES } from "../../src/shared/geo.ts";
 import { PROVINCE_BORDER_MAX } from "../../src/shared/region.ts";
 import { schemaProblems, type SchemaErrorLike } from "../../src/shared/schema-errors.ts";
@@ -8,12 +8,15 @@ import { HttpError, type Env } from "./types.ts";
 export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers } });
 
+/** Every plain-text response the API gives (the sign-in refusals, the hello at /, the Durable Object's refusals). As fantasy-timeline's text() (worker/src/http.ts). */
+export const text = (status: number, body: string) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+
 /**
  * Logs an error the API didn't expect (Workers Logs): a fixed "admin API: <where>:" prefix and the error's name only (or
  * the type of something thrown that isn't an Error). Never its message or stack, the request, its headers or body: any
  * of them can hold a token or someone's content. ADMIN_API_DEBUG (local runs only) prints the whole error.
- * The hand-kept copy of authCallback (auth.ts) calls it as fantasy-timeline's calls its logError (worker/src/http.ts);
- * that one also logs the message and stack, this one doesn't.
+ * The hand-kept copy of authCallback (auth.ts) calls it as fantasy-timeline's calls its logError (worker/src/http.ts),
+ * which logs the same way since fantasy-timeline#50 ("timeline API" and TIMELINE_API_DEBUG).
  */
 export function logError(where: string, e: unknown): void {
   console.error(`admin API: ${where}:`, e instanceof Error ? e.name : typeof e);
@@ -25,7 +28,7 @@ const allowedUrls = (env: Env) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-// Copied as returnAllowed in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Copied as returnAllowed in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 9c9eafa.
 // Intended differences: the doc comment's wording ("the admin page" / "the site") and the list allowedUrls reads
 // (ADMIN_URLS here, SITE_URLS there).
 /** Whether the sign-in may send its session to `url`: only the admin page itself, never anywhere else. */
@@ -53,7 +56,7 @@ export function returnAllowed(url: string, env: Env): boolean {
   });
 }
 
-// Copied as corsHeaders in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 22c4fce (fantasy-timeline#44).
+// Copied as corsHeaders in fantasy-timeline worker/src/http.ts (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts), kept by hand; last compared at 9c9eafa.
 // Intended differences: the list allowedUrls reads (ADMIN_URLS here, SITE_URLS there).
 export function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get("Origin");
@@ -116,15 +119,17 @@ export async function readBodyText(req: Request, maxBytes: number, tooBig: strin
   return new TextDecoder().decode(buf);
 }
 
-/** A JSON body of at most `maxBytes` (413 over it); anything that isn't a JSON object reads as {}. */
+/** A JSON body of at most `maxBytes` (413 over it); anything that isn't a JSON object is refused with 400. As fantasy-timeline's readObject (worker/src/http.ts). */
 export async function readObject(r: Request, maxBytes = MAX_SMALL_BODY): Promise<Record<string, unknown>> {
-  const text = await readBodyText(r, maxBytes, "That request is too big.");
+  const raw = await readBodyText(r, maxBytes, "That request is too big.");
+  let v: unknown;
   try {
-    const v: unknown = JSON.parse(text);
-    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    v = JSON.parse(raw);
   } catch {
-    return {};
+    throw new HttpError(400, "That request isn't JSON.");
   }
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new HttpError(400, "That request isn't a JSON object.");
+  return v as Record<string, unknown>;
 }
 
 /**

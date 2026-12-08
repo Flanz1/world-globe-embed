@@ -324,6 +324,8 @@ describe("EditingRoom.fetch", () => {
   it("refuses requests that aren't a WebSocket upgrade", async () => {
     const res = await new EditingRoom(new CfState(), {} as never).fetch(new Request("https://room/editing", { headers: { "X-Editing-Actor": JSON.stringify({ id: 1, login: "ann", write: true }) } }));
     expect(res.status).toBe(426);
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(pairs).toEqual([]);
   });
 
@@ -339,6 +341,7 @@ describe("EditingRoom.fetch", () => {
     const state = new CfState();
     const res = await new EditingRoom(state, {} as never).fetch(upgrade(actor));
     expect(res.status).toBe(400);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(pairs).toEqual([]);
     expect(state.socks).toEqual([]);
   });

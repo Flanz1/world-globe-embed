@@ -17,10 +17,10 @@
  * Shared pieces: types.ts, http.ts, github.ts (the App), session.ts (who is calling). Diagram: docs/architecture/.
  */
 import { dismissWaiting, lookupUser, savePrefs, sessionInfo, waitingList } from "./account.ts";
-import { authCallback, authLogin, refreshSession } from "./auth.ts";
+import { authCallback, authLogin, authRateLimited, refreshSession } from "./auth.ts";
 import { commentRoutes, editingLive, suggestions } from "./collab.ts";
 import { proxy } from "./gh-proxy.ts";
-import { corsHeaders, decodeParam, json, logError } from "./http.ts";
+import { corsHeaders, decodeParam, json, logError, text } from "./http.ts";
 import { rateLimited } from "./ratelimit.ts";
 import { history } from "./save-log.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
@@ -47,8 +47,9 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     });
   const url = new URL(req.url);
   const p = url.pathname;
+  // A sign-in over the limit goes back to the admin page with #signin-error= when its address can be told safely (authRateLimited).
   if (await rateLimited(req.headers.get("CF-Connecting-IP"), p, env.RATE_LIMITER, env.AUTH_RATE_LIMITER))
-    return withCors(json(429, { message: "Too many requests. Wait a minute and try again." }, { "Retry-After": "60" }));
+    return (p.startsWith("/auth/") && (await authRateLimited(req, env))) || withCors(json(429, { message: "Too many requests. Wait a minute and try again." }, { "Retry-After": "60" }));
   try {
     if (!env.SESSION_KEY || env.SESSION_KEY.length < 32) throw new HttpError(500, "The admin API isn't set up yet (SESSION_KEY is missing or too short).");
     if (req.method === "GET" && p === "/auth/login") return await authLogin(req, env);
@@ -66,7 +67,7 @@ export async function handle(req: Request, env: Env, up: Upstream): Promise<Resp
     if (p === "/proposals" || p.startsWith("/proposals/")) return withCors(await suggestions(req, env, up, p));
     if (p === "/comments" || p.startsWith("/comments/")) return withCors(await commentRoutes(req, env, up, p));
     if (p.startsWith("/gh/")) return withCors(await proxy(req, env, up, p.slice(3), url));
-    if (p === "/") return new Response("World globe admin API. Sign in from the admin page.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    if (p === "/") return text(200, "World globe admin API. Sign in from the admin page.");
     throw new HttpError(404, "Not found.");
   } catch (e) {
     if (e instanceof HttpError) return withCors(json(e.status, { ...e.extra, message: e.message }));
