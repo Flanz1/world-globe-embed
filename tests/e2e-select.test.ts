@@ -12,7 +12,7 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select(["README.md", "docs/x.md", "tests/a.test.ts", "content/regions/a.json"])).toEqual([]);
   });
   it("the hand-kept copies check and its workflow need no e2e", () => {
-    expect(select(["scripts/check-copies.mjs", "scripts/hand-kept-copies.json", ".github/workflows/copies.yml"])).toEqual([]);
+    expect(select(["scripts/check-copies.mjs", "scripts/check-copies.d.mts", "scripts/hand-kept-copies.json", ".github/workflows/copies.yml"])).toEqual([]);
   });
   it("a Regions tab / categories change runs only the admin-page suites", () => {
     expect(select(["src/admin/regions.ts", "src/admin/regions-store.ts", "src/admin/categories.ts", "src/shared/categories.ts", "src/admin/admin.css", "admin/index.html", "schema/categories.schema.json", "worker/src/handler.ts", "scripts/lib/content.ts"])).toEqual(ALL.filter((x) => ["regions", "maps-list", "maps-keys", "comments", "rename", "roles", "theme", "live", "live-many", "trash", "health", "health-gaps", "bulk", "bulk-pins", "warp", "snackbar", "header", "usage-live"].includes(x)));
