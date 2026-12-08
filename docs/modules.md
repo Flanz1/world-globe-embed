@@ -41,6 +41,11 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/facts.ts` | Region facts, worked out at build time: each part's share of the world, the regions it borders (shared edges) and the pins inside it; also parses the file the embed fetches. |
 | `src/shared/flat-tiles.ts` | The close-up tile layer of a flat map on a 2D canvas (tile levels above 8192, see tiles.ts), for the flat embed and the admin region editor. |
 | `src/shared/gaps.ts` | Gaps and slivers between neighbouring regions of one group: unclaimed strips and small pockets, thin overlaps. Draws only the blocks of the map where two borders nearly meet, at half a map pixel, and measures how thick each unclaimed or overlapping stretch is. Pure; also runs in small steps for the page. |
+| `src/shared/geo-caps.ts` | Polar caps for geo.ts: rings that wind around a pole (cap edges, closing over the pole), hole shifts and longitude bounds. Re-exported from geo.ts. |
+| `src/shared/geo-lon.ts` | Longitude wrapping for geo.ts: wrapping, unwrapped rings, rounding to the stored decimals. Re-exported from geo.ts. |
+| `src/shared/geo-planar.ts` | Planar helpers for geo.ts (on unwrapped rings: area, crossings, point in ring) and winding. Re-exported from geo.ts. |
+| `src/shared/geo-simplify.ts` | Simplification and smoothing for geo.ts (Douglas-Peucker, Chaikin), keeping polar cap edges. Re-exported from geo.ts. |
+| `src/shared/geo-sphere.ts` | Spherical helpers for geo.ts: unit vectors, angles, areas, centroid and bounding cap on the sphere. Re-exported from geo.ts. |
 | `src/shared/geo.ts` | Small geometry toolkit for regions, shared by the validator, the page generator, the viewer and the admin editor. |
 | `src/shared/compact.ts` | The two size thresholds of a small embed, as media queries, read by the embed's CSS and scripts. |
 | `src/shared/groups.ts` | Layer groups: hand-picked sets of underlay regions shown as one legend section with one switch, each bringing its own pins (replacing the older flat `under` list while still loading it). |
