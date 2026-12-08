@@ -40,7 +40,7 @@ async function treeEntries(env: Env, up: Upstream, sha: string | null): Promise<
  * Every file that differs between two trees, descending only into folders that changed. Anything that
  * changes outside content/ is reported as the folder itself (it's refused anyway).
  */
-export async function diffTrees(env: Env, up: Upstream, a: string | null, b: string | null, prefix = "", out: Changed[] = []): Promise<Changed[]> {
+async function diffTrees(env: Env, up: Upstream, a: string | null, b: string | null, prefix = "", out: Changed[] = []): Promise<Changed[]> {
   const [ea, eb] = await Promise.all([treeEntries(env, up, a), treeEntries(env, up, b)]);
   for (const name of new Set([...ea.keys(), ...eb.keys()])) {
     const x = ea.get(name);
