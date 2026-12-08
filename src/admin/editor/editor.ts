@@ -9,34 +9,22 @@
 import {
   MAX_VERTICES,
   WARN_VERTICES,
-  areaPercent,
   closeOverPole,
-  closeRing,
   douglasPeucker,
   geometryBounds,
-  globeToImage,
-  imageToGlobe,
-  mapGeometry,
-  normalizeWinding,
   openRing,
   polygonsOf,
   round,
   wrapLon,
-  wrapLonHalfOpen,
   simplifyRing,
   unwrapRing,
   type Position,
-  type RegionGeometry,
 } from "../../shared/geo.ts";
-import { findClashes, prepare, type Prepared } from "../../shared/clash.ts";
-import { formatArea, sphereAreaKm2, validRadius } from "../../shared/measure.ts";
-import { paintLayerStack, paintSpec, traceGeometry, traceOutline, traceRingOutline, type PaintLayer } from "../../shared/raster.ts";
-import { fillUnderLayers, paintSpecOf, partColours, regionPaintLayers, type Clashes, type LayersShown } from "../../shared/region-paint.ts";
+import { validRadius } from "../../shared/measure.ts";
 import {
   LEGEND_LABEL_MAX,
   LEGEND_MAX,
   LEGEND_TITLE_MAX,
-  underFill,
   OWN_COLOUR,
   REGION_ID,
   flatFit,
@@ -49,21 +37,18 @@ import {
   normalizePartLocked,
   PART_LABEL_MAX,
   PROVINCE_BORDER_MAX,
-  regionData,
   NAME_MAX,
   randomId,
   slugify,
   uniqueId,
   type RegionData,
   type RegionFeature,
-  type UnderEntry,
 } from "../../shared/region.ts";
 import { clampPadding } from "../../shared/params.ts";
 import { TEXTURE_WIDTHS, type MapMeta, type SlotsFile, type TextureWidth } from "../../shared/types.ts";
 import { deviceLimit, nextTier } from "../../shared/tiers.ts";
 import { h, switchRow } from "../dom.ts";
 import { showHelp as showShortcutHelp } from "./shortcuts.ts";
-import { plural } from "../helpers.ts";
 import { icon, iconify, withIcon, type IconName } from "./icons.ts";
 import { SHEET_QUERY, sidePanel } from "./sheet.ts";
 import { type GitHub } from "../github.ts";
@@ -77,14 +62,19 @@ import { openHistory } from "../region-history.ts";
 import { NO_FILE, enterEditor, focusMapRow, type EditorAddress } from "../editor-route.ts";
 import { routeHash } from "../router.ts";
 import { topBar } from "./topbar.ts";
-import { TOOL_HINTS, hintBar, type Hint } from "./hint.ts";
+import { hintBar } from "./hint.ts";
 import { createPalette } from "./palette.ts";
-import { activeTool, type ToolFacts } from "./tool-groups.ts";
+import { type ToolFacts } from "./tool-groups.ts";
 import { shield, viewSwitches, zoomControls } from "./map-controls.ts";
 import { regionPath } from "../regions-store.ts";
 import { createDocState, ownIds } from "./doc-state.ts";
 import { createSave } from "./save.ts";
 import { createLiveSave } from "./live-save.ts";
+import { createViewState } from "./view-state.ts";
+import { createToolState, type DrawTarget, type Tool } from "./tool-state.ts";
+import { createGestureState } from "./gesture-state.ts";
+import { COAST_PREF, KEEP_OPEN_PREF, SNAP_PREF, createSnapPrefs } from "./snap-prefs.ts";
+import { CLOSE_R, createRender } from "./render.ts";
 import { account, currentUser } from "../session.ts";
 import { editingNote, startPresence } from "./presence.ts";
 import { extendPart, type MergeResult } from "./merge.ts";
@@ -101,7 +91,6 @@ import {
   deleteVertices,
   fullyChosenRings,
   insertVertex,
-  partAnchor,
   partAt,
   partsAt,
   planMove,
@@ -127,10 +116,9 @@ import {
   type CutResult,
   type EditorState,
   type Parts,
-  type RingProblem,
   type VRef,
 } from "./model.ts";
-import { flatUnder, groupRegionIds, regionGroups, type LayerGroup } from "../../shared/groups.ts";
+import { groupRegionIds, regionGroups, type LayerGroup } from "../../shared/groups.ts";
 import { legendDialog } from "../legend-names.ts";
 import { type PinFeature, type LegendsByMap } from "../../shared/pins.ts";
 import { onPinsChange, pinEntries } from "../pins.ts";
@@ -147,12 +135,12 @@ import { createGroupsPanel } from "./groups-panel.ts";
 import { editorTestHook } from "./test-hook.ts";
 import { keepPinsSent, regionPinShow } from "../preview-pins.ts";
 import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
-import { Coast, loadCoast, thinTrace, wrapsRound } from "./coast.ts";
+import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
 import { borderLoop, carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { eraPanel } from "./era.ts";
 import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
-import { createSpotBar, drawSpotRing } from "./spot-ui.ts";
+import { createSpotBar } from "./spot-ui.ts";
 import { tryStorage } from "../../shared/storage.ts";
 
 export interface EditorOptions {
@@ -218,26 +206,14 @@ export interface EditorOptions {
   };
 }
 
-type Tool = "select" | "polygon" | "freehand" | "fill";
-/** What the polygon and freehand tools draw: a part, a shape to cut away, a split line, land to add to a part or a province border. */
-type DrawTarget = "part" | "cut" | "split" | "extend" | "border";
 
-const HANDLE = 5;
 const HIT = 8;
-/** Screen-pixel radius around a polygon's first point inside which a click closes the outline (the point lights up). */
-const CLOSE_R = 14;
 /** A freehand stroke smaller than this on screen (px) is a slip, not an outline. */
 const MIN_STROKE = 12;
 const EDGE_HIT = 6;
 const SNAP_PX = 10;
-const SNAP_COLOUR = "#4dd0e1";
-const SNAP_PREF = "wge.editor.snap";
-const KEEP_OPEN_PREF = "wge.editor.keepopen";
 /** Gaps up to this many screen pixels between an Extend shape and its part are filled. */
 const EXTEND_GAP_PX = 12;
-const COAST_PREF = "wge.editor.coast";
-/** The map's coastline, drawn while coast snapping is on. */
-const COAST_COLOUR = "rgba(255,196,64,.8)";
 
 /** How long after the last change the local draft is written (a closed tab flushes it at once). */
 const DRAFT_DELAY_MS = 800;
@@ -260,8 +236,8 @@ export function openEditor(o: EditorOptions): void {
   // Other regions are hidden until switched on in the "Other regions" panel (top right of the map).
   /** The part the map selection is on: the selected part, else the one part the selected vertices belong to. */
   function layerBarPart(): number {
-    if (selPart >= 0 && selPart < parts().length) return selPart;
-    const ps = new Set([...selection.values()].map((v) => v.p));
+    if (tsel.selPart >= 0 && tsel.selPart < parts().length) return tsel.selPart;
+    const ps = new Set([...tsel.selection.values()].map((v) => v.p));
     return ps.size === 1 ? [...ps][0] : -1;
   }
   function layerBarMove(dir: 1 | -1): void {
@@ -380,7 +356,7 @@ export function openEditor(o: EditorOptions): void {
     meId: o.neighbourMeta?.meId,
     pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
     onChange: () => {
-      ringCache.version = -1;
+      prefs.ringCache.version = -1;
       draw();
     },
   });
@@ -459,8 +435,6 @@ export function openEditor(o: EditorOptions): void {
   /* ── DOM ── */
   const canvas = h("canvas", { className: "ed-canvas", tabIndex: 0, ariaLabel: "Flat map: draw and edit the map here" });
   const mainCtx = canvas.getContext("2d")!;
-  /** The context the draw helpers use: the canvas, or the cached background layer while that is being painted. */
-  let g = mainCtx;
   /** The hint bar at the bottom centre of the map (hint.ts): the tool, the next step and its keys. */
   const hint = hintBar();
   /** What the palette needs to dim tools, updated in updateStatus. */
@@ -691,7 +665,7 @@ export function openEditor(o: EditorOptions): void {
     clashChip.setAttribute("aria-expanded", String(!overlapsBox.hidden));
   });
   /* The dock: the selected part's colour (and region), Centre, Contested, Lock, Delete and its label switch, always in one place. */
-  const dockPart = (): number => (selPart >= 0 && selPart < parts().length ? selPart : -1);
+  const dockPart = (): number => (tsel.selPart >= 0 && tsel.selPart < parts().length ? tsel.selPart : -1);
   const onDock = (fn: (p: number) => void) => () => {
     const p = dockPart();
     if (p >= 0) fn(p);
@@ -770,16 +744,16 @@ export function openEditor(o: EditorOptions): void {
     vertexCap,
     btn,
     dlg: () => dlg,
-    view: () => view,
+    view: () => cam.view,
     parts: () => parts(),
-    drawing: () => drawing,
-    tool: () => tool,
+    drawing: () => gest.drawing,
+    tool: () => tsel.tool,
     setTool,
-    selPart: () => selPart,
-    setSelPart: (p) => (selPart = p),
+    selPart: () => tsel.selPart,
+    setSelPart: (p) => (tsel.selPart = p),
     pickedNow: () => pickedNow(),
-    setPicked: (p) => (picked = p),
-    selection: () => selection,
+    setPicked: (p) => (tsel.picked = p),
+    selection: () => tsel.selection,
     sx: (lon) => sx(lon),
     sy: (lat) => sy(lat),
     partLabel: (p) => partLabel(p),
@@ -787,7 +761,8 @@ export function openEditor(o: EditorOptions): void {
     toggleSimplify,
     selectPart,
     setMsg,
-    draw,
+    // Made by the renderer further down: called only once the editor is up.
+    draw: () => draw(),
     changed,
   });
   const combPanel = combineTool.panel;
@@ -870,9 +845,9 @@ export function openEditor(o: EditorOptions): void {
   });
   /** The Pin, Comment and Route tools' view.pan: moves the map by (dx, dy) screen pixels. */
   const panBy = (dx: number, dy: number): void => {
-    view.cx -= dx / view.k;
-    view.cy = Math.max(-90, Math.min(90, view.cy + dy / (view.k * ky)));
-    touched = true;
+    cam.view.cx -= dx / cam.view.k;
+    cam.view.cy = Math.max(-90, Math.min(90, cam.view.cy + dy / (cam.view.k * ky)));
+    cam.touched = true;
     draw();
   };
   /** Where a new pin or route goes: the open map (editing several: the region new parts go to), once it has been saved. */
@@ -898,17 +873,17 @@ export function openEditor(o: EditorOptions): void {
     size: () => size(),
     offsets: () => offsets(),
     view: {
-      get: () => view,
+      get: () => cam.view,
       zoom: (f, x, y) => zoomAt(f, x, y),
       pan: panBy,
     },
     beforeOn: async () => (!commentTool.active() || (await commentTool.toggle(false))) && (!routeTool.active() || (await routeTool.toggle(false))),
     onToggle: (on) => {
       if (on) {
-        drawing = null;
+        gest.drawing = null;
         closeCombine(true);
       }
-      canvas.style.cursor = on ? "crosshair" : tool === "select" ? "default" : "crosshair";
+      canvas.style.cursor = on ? "crosshair" : tsel.tool === "select" ? "default" : "crosshair";
       changed();
     },
   });
@@ -929,10 +904,10 @@ export function openEditor(o: EditorOptions): void {
     beforeOn: async () => (!pinTool.active() || (await pinTool.toggle(false))) && (!routeTool.active() || (await routeTool.toggle(false))),
     onToggle: (on) => {
       if (on) {
-        drawing = null;
+        gest.drawing = null;
         closeCombine(true);
       }
-      canvas.style.cursor = on ? "crosshair" : tool === "select" ? "default" : "crosshair";
+      canvas.style.cursor = on ? "crosshair" : tsel.tool === "select" ? "default" : "crosshair";
       changed();
     },
   });
@@ -958,7 +933,7 @@ export function openEditor(o: EditorOptions): void {
     sx: (lon) => sx(lon),
     sy: (lat) => sy(lat),
     centreLon: () => wx(size().vw / 2),
-    zoom: () => view.k,
+    zoom: () => cam.view.k,
     size: () => size(),
     view: {
       zoom: (f, x, y) => zoomAt(f, x, y),
@@ -967,10 +942,10 @@ export function openEditor(o: EditorOptions): void {
     beforeOn: async () => (!pinTool.active() || (await pinTool.toggle(false))) && (!commentTool.active() || (await commentTool.toggle(false))),
     onToggle: (on) => {
       if (on) {
-        drawing = null;
+        gest.drawing = null;
         closeCombine(true);
       }
-      canvas.style.cursor = on ? "crosshair" : tool === "select" ? "default" : "crosshair";
+      canvas.style.cursor = on ? "crosshair" : tsel.tool === "select" ? "default" : "crosshair";
       changed();
     },
     changed: () => draw(),
@@ -986,9 +961,9 @@ export function openEditor(o: EditorOptions): void {
   /** Centres the map on a pin and opens it in the Pin tool. */
   async function showPin(f: PinFeature): Promise<void> {
     const [lon, lat] = f.geometry.coordinates;
-    view.cx = nearest(lon, view.cx);
-    view.cy = lat;
-    touched = true;
+    cam.view.cx = nearest(lon, cam.view.cx);
+    cam.view.cy = lat;
+    cam.touched = true;
     draw();
     await pinTool.edit(f);
   }
@@ -1021,9 +996,9 @@ export function openEditor(o: EditorOptions): void {
     const pts = linesOf(f.geometry).flat();
     if (pts.length) {
       const [w, s_, e, n] = pinsBounds(pts);
-      view.cx = nearest((w + e) / 2, view.cx);
-      view.cy = (s_ + n) / 2;
-      touched = true;
+      cam.view.cx = nearest((w + e) / 2, cam.view.cx);
+      cam.view.cy = (s_ + n) / 2;
+      cam.touched = true;
       draw();
     }
     await routeTool.edit(f);
@@ -1050,7 +1025,7 @@ export function openEditor(o: EditorOptions): void {
       polygon: iconify(toolBtn("polygon", "Polygon", "P", ": click points to draw a part; double-click or click the first point to close it"), "polygon", true),
       freehand: iconify(toolBtn("freehand", "Freehand", "F", ": drag to draw a part freehand"), "freehand", true),
       fill: iconify(toolBtn("fill", "Fill", "B", ": click inside an area (an island, a province between borders) to trace it out to the coast and to the borders of other parts and maps"), "fill", true),
-      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => startDraw("part", () => ((newPartStyle = OWN_COLOUR), (newPartOccupied = false), (doc.newPartOwner = null))), "add-part"), "add-part", false),
+      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => startDraw("part", () => ((tsel.newPartStyle = OWN_COLOUR), (tsel.newPartOccupied = false), (doc.newPartOwner = null))), "add-part"), "add-part", false),
       cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => startDraw("cut"), "cut-hole"), "cut", false),
       split: iconify(btn("Split", "Draw a line right across a part to split it into separate parts", () => startDraw("split"), "split"), "split", false),
       combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => openCombineParts(), "combine"), "combine", false),
@@ -1175,24 +1150,20 @@ export function openEditor(o: EditorOptions): void {
   }
 
   /* ── View ── */
-  let view = { cx: 0, cy: 0, k: 1 };
-  let touched = false;
-  // The canvas's CSS size, cached: reading clientWidth in sx()/sy() forced a layout per vertex
-  // (seconds per frame at 2,000 vertices). Refreshed by the ResizeObserver below and when opened.
-  // vw: the width left visible beside the floating inspector (wide screens); the view centres in that.
-  let cssSize = { w: 1, h: 1, vw: 1 };
+  /** Where the map looks, the canvas size and the status line's measures (view-state.ts). */
+  const cam = createViewState();
   const measure = () => {
     const w = Math.max(1, canvas.clientWidth);
     // The inspector is docked beside the map (or a sheet under it), so the whole canvas is visible.
-    cssSize = { w, h: Math.max(1, canvas.clientHeight), vw: w };
+    cam.cssSize = { w, h: Math.max(1, canvas.clientHeight), vw: w };
   };
-  const size = () => cssSize;
-  const sx = (lon: number) => (lon - view.cx) * view.k + size().vw / 2;
-  const sy = (lat: number) => (view.cy - lat) * view.k * ky + size().h / 2;
+  const size = () => cam.cssSize;
+  const sx = (lon: number) => (lon - cam.view.cx) * cam.view.k + size().vw / 2;
+  const sy = (lat: number) => (cam.view.cy - lat) * cam.view.k * ky + size().h / 2;
   pinPos.sx = sx;
   pinPos.sy = sy;
-  const wx = (x: number) => view.cx + (x - size().vw / 2) / view.k;
-  const wy = (y: number) => view.cy - (y - size().h / 2) / (view.k * ky);
+  const wx = (x: number) => cam.view.cx + (x - size().vw / 2) / cam.view.k;
+  const wy = (y: number) => cam.view.cy - (y - size().h / 2) / (cam.view.k * ky);
   const nearest = (lon: number, near: number) => lon + 360 * Math.round((near - lon) / 360);
   const kLimits = () => {
     const { w, h: hh } = size();
@@ -1204,12 +1175,12 @@ export function openEditor(o: EditorOptions): void {
     const own = hist.state.parts.length ? [] : [...ownPinsNow().map((f) => f.geometry.coordinates), ...ownRoutesNow().flatMap((f) => linesOf(f.geometry).flat())];
     const b: [number, number, number, number] = hist.state.parts.length ? geometryBounds(toGeometry(hist.state.parts)) : own.length ? pinsBounds(own) : [-180, -90, 180, 90];
     const v = flatFit(b, aspect, vw, hh);
-    view = { cx: v.cx, cy: v.cy, k: v.k };
+    cam.view = { cx: v.cx, cy: v.cy, k: v.k };
   }
   /** Fit (the zoom controls' button, or 0): the map's parts in view. */
   function fitNow(): void {
     fitView();
-    touched = true;
+    cam.touched = true;
     maybeUpgrade();
     combineSoon();
     draw();
@@ -1218,11 +1189,11 @@ export function openEditor(o: EditorOptions): void {
     const lon = wx(x);
     const lat = wy(y);
     const [lo, hi] = kLimits();
-    view.k = Math.min(hi, Math.max(lo, view.k * f));
-    view.cx = lon - (x - size().vw / 2) / view.k;
-    view.cy = lat + (y - size().h / 2) / (view.k * ky);
-    view.cy = Math.max(-90, Math.min(90, view.cy));
-    touched = true;
+    cam.view.k = Math.min(hi, Math.max(lo, cam.view.k * f));
+    cam.view.cx = lon - (x - size().vw / 2) / cam.view.k;
+    cam.view.cy = lat + (y - size().h / 2) / (cam.view.k * ky);
+    cam.view.cy = Math.max(-90, Math.min(90, cam.view.cy));
+    cam.touched = true;
     maybeUpgrade();
     combineSoon();
     draw();
@@ -1235,9 +1206,9 @@ export function openEditor(o: EditorOptions): void {
   // The coastline, for coast snapping (the Coast button shows once it's here).
   void loadCoast(map?.coast ? new URL(map.coast, SITE).href : null).then((data) => {
     if (!data || !dlg.isConnected) return;
-    coast = new Coast(data, ky);
+    prefs.coast = new Coast(data, ky);
     coastBtn.hidden = false;
-    ringCache.version = -1;
+    prefs.ringCache.version = -1;
     draw();
   });
   if (map)
@@ -1255,7 +1226,7 @@ export function openEditor(o: EditorOptions): void {
     );
   function maybeUpgrade(): void {
     if (!map || upgrading || !dlg.isConnected) return;
-    const need = 360 * view.k * (window.devicePixelRatio || 1);
+    const need = 360 * cam.view.k * (window.devicePixelRatio || 1);
     const want = need >= 6000 ? 8192 : need >= 3000 ? 4096 : 2048;
     const pick = nextTier(TEXTURE_WIDTHS.filter((w) => map.sizes[`${w}`]).map((w) => ({ w, url: "" })), imgW, want, deviceLimit(false));
     if (!pick) return;
@@ -1292,7 +1263,7 @@ export function openEditor(o: EditorOptions): void {
     },
     // Once any tile level is wanted, go all the way to the finest one (16384 shows while 32768 loads),
     // whatever the screen: tracing borders wants the sharpest map, not the one that just fills the pixels.
-    want: () => (tileLevels.length && imgW >= 8192 && levelFor(tileLevels, 360 * view.k * Math.min(2, window.devicePixelRatio || 1)) ? tileLevels[tileLevels.length - 1] : undefined),
+    want: () => (tileLevels.length && imgW >= 8192 && levelFor(tileLevels, 360 * cam.view.k * Math.min(2, window.devicePixelRatio || 1)) ? tileLevels[tileLevels.length - 1] : undefined),
     stateEl: dlg,
     repaint: () => {
       tileVersion++;
@@ -1302,77 +1273,12 @@ export function openEditor(o: EditorOptions): void {
   });
 
   /* ── State ── */
-  let tool: Tool = "select";
-  let target: DrawTarget = "part";
-  /** The colour (legend index, or OWN_COLOUR) a part drawn with Add part goes into: set by a folder's "+ Part". */
-  let newPartStyle = OWN_COLOUR;
-  /** Whether the part being drawn becomes a contested (occupied) area ("Add contested area"). */
-  let newPartOccupied = false;
-  /** The selected part (-1 for none): click inside it, its badge or its row. Separate from the vertex selection. */
-  let selPart = -1;
-  /** Parts picked together with Shift+click (in the order picked; the first keeps its place when combined), and the history version they were picked at. */
-  let picked: number[] = [];
-  let pickedVersion = -1;
-  /** The selected province border (-1 for none): click its line. */
-  let selLine = -1;
-  /** Alt+click cycling through the parts under one spot. */
-  let cycle: { x: number; y: number; list: number[]; i: number } | null = null;
-  let pickHint = "";
-  let drawing: Position[] | null = null;
-  let cursor: Position | null = null;
-  let selection = new Map<string, VRef>();
-  let problem: RingProblem | null = null;
-  let gridOn = false;
+  /** The tool and the selection (tool-state.ts), the gesture in progress (gesture-state.ts), and snapping and the drawing aids (snap-prefs.ts). */
+  const tsel = createToolState();
+  const gest = createGestureState();
+  const prefs = createSnapPrefs();
   let simplifyPreview: Parts | null = null;
-  /** The part an Extend shape is added to (-1: the part the shape starts in). */
-  let extendTarget = -1;
-  let spaceHeld = false;
-  /** Snapping to other parts' and regions' vertices and lines (S, or the Snap button); remembered per browser. */
-  let snapOn = tryStorage(() => localStorage.getItem(SNAP_PREF) !== "off", true);
-  /** Freehand keeps the line open between strokes until it is closed (K, or the Keep open button); remembered per browser. */
-  let keepOpen = tryStorage(() => localStorage.getItem(KEEP_OPEN_PREF) === "on", false);
-  /** Where each freehand stroke of the open line starts in `drawing` (Backspace takes back one stroke). */
-  let strokeAt: number[] = [];
-  /** The map's coastline (loaded after the editor opens; null when the map has none). */
-  let coast: Coast | null = null;
-  /** Snapping to the coastline too (O, or the Coast button); remembered per browser. Only with snapping on. */
-  let coastOn = tryStorage(() => localStorage.getItem(COAST_PREF) !== "off", true);
-  /** Where the pointer would snap right now (drawn as a ring), with the rings it refers to. */
-  let snapHint: { snap: Snap; rings: readonly SnapRing[] } | null = null;
-  /** Per point of `drawing`: where it snapped (null for a free point), for tracing along a border. */
-  let drawSnaps: (Snap | null)[] = [];
-  /** Tab while drawing: trace the other way round the border. */
-  let traceFlip = false;
-  type Drag =
-    | {
-        kind: "vertex";
-        base: Parts;
-        refs: VRef[];
-        grab: VRef;
-        x0: number;
-        y0: number;
-        w0: Position;
-        moved: boolean;
-        label: string;
-        toggle: boolean;
-        /** Snap targets for this drag, leaving out the rings being reshaped. */
-        rings: SnapRing[];
-        skip: (ring: number) => boolean;
-        /** Province borders as they were, and which points sit on outlines (they follow the vertices). */
-        baseLines: Position[][];
-        carry: LineCarry;
-      }
-    | { kind: "lvertex"; l: number; k: number; base: Position[][]; x0: number; y0: number; moved: boolean; rings: SnapRing[]; skip: (ring: number) => boolean }
-    | { kind: "shape"; base: Parts; part: number[] | null; w0: Position; moved: boolean; baseLines: Position[][]; carry: LineCarry }
-    | { kind: "pan"; x0: number; y0: number; v0: typeof view }
-    | { kind: "box"; x0: number; y0: number; x1: number; y1: number; add: boolean; refused?: string }
-    | { kind: "free"; pts: Position[] }
-    | null;
-  let drag: Drag = null;
-  /** The ring whose line is under a press; a click (no drag) on it selects all that ring's vertices. */
-  let edgePick: { p: number; r: number } | null = null;
   const pointers = new Map<number, { x: number; y: number }>();
-  let pinch: { d: number; mx: number; my: number } | null = null;
 
   const parts = () => hist.state.parts;
   /** Geometry edits. `styles`, `labels`, `contested` and `locked` must be given whenever parts are removed (added parts start locked). */
@@ -1401,43 +1307,41 @@ export function openEditor(o: EditorOptions): void {
       },
       merge,
     );
-  /** Part under the pointer, on the map or in the side panel's Parts list, or -1. */
-  let hoverPart = -1;
   function setHoverPart(p: number): void {
-    if (p === hoverPart) return;
-    hoverPart = p;
+    if (p === tsel.hoverPart) return;
+    tsel.hoverPart = p;
     folders.querySelectorAll<HTMLElement>(".ed-part-row").forEach((row) => row.classList.toggle("hot", Number(row.dataset.row) === p));
     draw();
   }
   function selectPart(p: number, hint = ""): void {
-    const was = selPart;
-    selPart = p >= 0 && p < parts().length ? p : -1;
+    const was = tsel.selPart;
+    tsel.selPart = p >= 0 && p < parts().length ? p : -1;
     // Picking a part shows it in the inspector's Parts tab.
-    if (selPart >= 0 && selPart !== was) side.show("parts");
-    pickHint = selPart >= 0 ? hint : "";
+    if (tsel.selPart >= 0 && tsel.selPart !== was) side.show("parts");
+    tsel.pickHint = tsel.selPart >= 0 ? hint : "";
     folders.querySelectorAll<HTMLElement>(".ed-part-row").forEach((row) => {
-      const on = Number(row.dataset.row) === selPart;
+      const on = Number(row.dataset.row) === tsel.selPart;
       row.classList.toggle("sel", on);
-      row.classList.toggle("pick", picked.includes(Number(row.dataset.row)));
+      row.classList.toggle("pick", tsel.picked.includes(Number(row.dataset.row)));
     });
     syncDock();
     draw();
   }
   /** Shift+click: adds part p to the picked parts, or takes it out. The selected part counts as picked from the first Shift+click. */
   function togglePick(p: number): void {
-    if (pickedVersion !== hist.version) picked = [];
-    pickedVersion = hist.version;
-    if (!picked.length && selPart >= 0 && selPart !== p) picked = [selPart];
-    picked = picked.includes(p) ? picked.filter((q) => q !== p) : [...picked, p];
-    selectPart(p, picked.length > 1 ? `${picked.length} parts picked: press C to combine them, Esc to clear` : "");
-    if (picked.length > 1) setMsg(`${picked.length} parts picked (Shift+click adds or removes). Press C or Combine to merge them.`);
+    if (tsel.pickedVersion !== hist.version) tsel.picked = [];
+    tsel.pickedVersion = hist.version;
+    if (!tsel.picked.length && tsel.selPart >= 0 && tsel.selPart !== p) tsel.picked = [tsel.selPart];
+    tsel.picked = tsel.picked.includes(p) ? tsel.picked.filter((q) => q !== p) : [...tsel.picked, p];
+    selectPart(p, tsel.picked.length > 1 ? `${tsel.picked.length} parts picked: press C to combine them, Esc to clear` : "");
+    if (tsel.picked.length > 1) setMsg(`${tsel.picked.length} parts picked (Shift+click adds or removes). Press C or Combine to merge them.`);
   }
   /** The picked parts, or none if an edit made the picks stale. */
-  const pickedNow = (): number[] => (pickedVersion === hist.version ? picked.filter((q) => q < parts().length) : []);
+  const pickedNow = (): number[] => (tsel.pickedVersion === hist.version ? tsel.picked.filter((q) => q < parts().length) : []);
   function clearPicks(): void {
-    if (!picked.length) return;
-    picked = [];
-    selectPart(selPart);
+    if (!tsel.picked.length) return;
+    tsel.picked = [];
+    selectPart(tsel.selPart);
   }
   /**
    * The parts a move of part p (or the whole region, null) takes along, or why a lock refuses the move.
@@ -1455,749 +1359,70 @@ export function openEditor(o: EditorOptions): void {
   }
 
   /* ── Rendering ── */
-  let raf = 0;
-  function draw(): void {
-    if (!dlg.isConnected) return;
-    if (!raf) raf = requestAnimationFrame(render);
-  }
-  function offsets(): number[] {
-    const { w } = size();
-    const span = 360 * view.k;
-    const first = Math.floor((0 - sx(-180)) / span) - 1;
-    const last = Math.floor((w - sx(-180)) / span) + 1;
-    const out: number[] = [];
-    for (let n = first; n <= last; n++) out.push(n * 360);
-    return out;
-  }
-  const asGeometry = (p: Parts): RegionGeometry => ({ type: "MultiPolygon", coordinates: p.map((rings) => rings.map(closeRing)) });
-
-  /*
-   * ── Overlaps (clashes) between this region's own parts ──
-   * Neighbours (other regions on the slot) are separate maps: they're drawn as outlines to trace against
-   * and snap to, but never compared with this region, so they never cover or mark its parts.
-   */
-  type ClashState = { version: number; parts: Parts; preps: Prepared[]; clashes: Clashes; spec: ReturnType<typeof paintSpecOf> };
-  let clashCache: ClashState | null = null;
-  /** During a drag: the clashes where it began, and which parts the drag moves. */
-  let dragBase: { cs: ClashState; moving: Set<number> } | null = null;
-  /**
-   * Clashes and the paint spec for the current parts, recomputed only when they change (not on pan or
-   * zoom). While a drag moves some parts, only the pairs involving those parts are tested again.
-   */
-  const own0 = () => !!hist.state.owners;
-  function clashState(): ClashState {
-    if (clashCache && clashCache.version === hist.version) return clashCache;
-    const ps = parts();
-    let preps: Prepared[];
-    let clashes: Clashes;
-    const base = dragBase && hist.dragging && dragBase.cs.preps.length === ps.length ? dragBase : null;
-    if (clashCache && clashCache.parts === ps && !own0()) {
-      // Only a property changed (colour, label, opacity…): the geometry is the same objects, so the overlaps are too.
-      preps = clashCache.preps;
-      clashes = clashCache.clashes;
-    } else if (ps.length < 2) {
-      // One part can't overlap anything: nothing to prepare (a big ring would cost milliseconds per drag move).
-      preps = [];
-      clashes = { internal: [] };
-    } else if (base && base.moving.size < ps.length) {
-      const mv = base.moving;
-      preps = ps.map((r, i) => (mv.has(i) ? prepare(r) : base.cs.preps[i]));
-      clashes = {
-        internal: [...base.cs.clashes.internal.filter(([i, j]) => !mv.has(i) && !mv.has(j)), ...findClashes(preps, mv)],
-      };
-    } else {
-      preps = ps.map((r) => prepare(r));
-      clashes = { internal: findClashes(preps) };
-    }
-    const st = hist.state;
-    const occupied = ps.map((_, p) => isOccupied(st, p));
-    // Editing several regions together: each region is its own map, so only its own parts overlap (as in the embed).
-    const own = st.owners;
-    if (own) clashes = { internal: clashes.internal.filter(([i, j]) => own[i] === own[j]) };
-    const spec = paintSpecOf({ color: st.props.color, legend: st.props.legend, parts: st.styles, ...(occupied.some(Boolean) ? { occupied } : {}), geometry: asGeometry(ps), ...(st.lines?.length ? { provinceBorders: st.lines } : {}), ...(st.props.nationalBorders ? { nationalBorders: true } : {}) }, clashes);
-    clashCache = { version: hist.version, parts: ps, preps, clashes, spec };
-    return clashCache;
-  }
-  /** Call when a drag starts: later clashState() calls only re-test the moving parts. */
-  function beginClashDrag(moving: Iterable<number>): void {
-    dragBase = { cs: clashState(), moving: new Set(moving) };
-  }
-  const partName = (p: number): string => {
-    const t = hist.state.labels[p]?.trim();
-    return t ? `part ${p + 1} (${t})` : `part ${p + 1}`;
-  };
-  let clashListVersion = -1;
-  /** The side panel's list of overlaps (plain text only: labels and names are untrusted). */
-  function syncClashList(cs: ClashState): void {
-    if (clashListVersion === cs.version || hist.dragging) return;
-    clashListVersion = cs.version;
-    const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-    const rows: HTMLElement[] = [];
-    for (const [i, j] of cs.clashes.internal) {
-      const [lo, hi] = i < j ? [i, j] : [j, i];
-      const contested = partColour(hi) !== partColour(lo);
-      const [oh, ol] = [isOccupied(hist.state, hi), isOccupied(hist.state, lo)];
-      rows.push(
-        h(
-          "li",
-          { dataset: { clash: `${i}:${j}` } },
-          oh !== ol
-            ? `${cap(partName(oh ? hi : lo))} occupies part of ${partName(oh ? lo : hi)}`
-            : oh
-              ? `${cap(partName(lo))} and ${partName(hi)} overlap (both occupied areas)`
-              : !contested
-                ? `${cap(partName(lo))} and ${partName(hi)} overlap (same colour)`
-                : `${cap(partName(lo))} and ${partName(hi)}: contested, striped in both colours`,
-        ),
-      );
-    }
-    // No overlaps: no chip and no list (nothing is shown).
-    clashList.replaceChildren(...rows);
-    clashChip.textContent = plural(rows.length, "overlap");
-    clashChip.title = rows.length ? `Where parts overlap: ${plural(rows.length, "overlap")}` : "";
-    clashChip.hidden = !rows.length;
-    if (!rows.length) {
-      overlapsBox.hidden = true;
-      clashChip.setAttribute("aria-expanded", "false");
-    }
-  }
-
-  /* ── Underlays: the regions shown under this one, cut to its outline, painted under it (its own offscreen layer, repainted only when the view or the underlays change) ── */
-  const underLayerCache = new Map<string, PaintLayer>();
-  const underOn = (): UnderEntry[] => flatUnder(groupsNow()).filter((e) => e.on);
-  const underPaint = (id: string): PaintLayer | null => {
-    let l = underLayerCache.get(id);
-    if (!l) {
-      const n = neighbours.find((x) => x.id === id);
-      if (!n) return null;
-      l = regionPaintLayers(regionData(n))[0];
-      underLayerCache.set(id, l);
-    }
-    return l;
-  };
-  let underBg: { key: string; canvas: HTMLCanvasElement } | null = null;
-  function drawUnder(p: Parts, offs: number[], viewKey: string): LayersShown {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const layers = underOn().flatMap((e) => {
-      const l = underPaint(e.id);
-      return l ? [{ ...l, opacity: underFill(e.fill) ?? l.opacity }] : [];
-    });
-    if (!layers.length || !p.length) return "none";
-    const key = `${viewKey}|${underOn().map((e) => `${e.id}:${e.fill ?? ""}`).join(",")}`;
-    if (!underBg || underBg.key !== key) {
-      const c = underBg?.canvas ?? document.createElement("canvas");
-      c.width = canvas.width;
-      c.height = canvas.height;
-      const u = c.getContext("2d")!;
-      u.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paintLayerStack(u, layers, sx, sy, offs, { lineWidth: 2 }, { w: canvas.width / dpr, h: canvas.height / dpr });
-      underBg = { key, canvas: c };
-    }
-    g.save();
-    if (hist.state.props.underClip !== false) {
-      g.beginPath();
-      // Nonzero over consistently wound parts, as the viewer's layer stack clips: overlapping (contested) parts add up instead of cancelling.
-      if (underClipGeom?.parts !== p) underClipGeom = { parts: p, geometry: { type: "MultiPolygon", coordinates: p.map((rings) => normalizeWinding(rings.map(closeRing))) } };
-      traceGeometry(g, underClipGeom.geometry, sx, sy, offs);
-      g.clip("nonzero");
-    }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(underBg.canvas, 0, 0);
-    g.restore();
-    return layers.some((l) => l.spec.parts.length) ? "parts" : "pins";
-  }
-  /** The under-layer clip, rebuilt only when the parts array changes (it is replaced, never edited in place). */
-  let underClipGeom: { parts: Parts; geometry: RegionGeometry } | null = null;
-  let bg: { key: string; img: HTMLImageElement | null; canvas: HTMLCanvasElement } | null = null;
-  /*
-   * Panning: repainting the map, tiles and every part at each pointer move is the slow part (a region with
-   * many parts costs ~100 ms a frame). While the map is dragged the last full frame is just slid across
-   * the canvas, and the real repaint happens once the pointer rests for a moment and when it is let go.
-   */
-  let drawnView: { cx: number; cy: number; k: number } | null = null;
-  let panSnap: HTMLCanvasElement | null = null;
-  let panSettled = false;
-  let panTimer = 0;
-  function panFrame(dpr: number): void {
-    if (!panSnap) {
-      panSnap = document.createElement("canvas");
-      panSnap.width = canvas.width;
-      panSnap.height = canvas.height;
-      panSnap.getContext("2d")!.drawImage(canvas, 0, 0);
-    }
-    const dx = (drawnView!.cx - view.cx) * view.k * dpr;
-    const dy = (view.cy - drawnView!.cy) * view.k * ky * dpr;
-    mainCtx.setTransform(1, 0, 0, 1, 0, 0);
-    mainCtx.fillStyle = "#14120f";
-    mainCtx.fillRect(0, 0, canvas.width, canvas.height);
-    mainCtx.drawImage(panSnap, Math.round(dx), Math.round(dy));
-    tiles.update(view, ky, size); // load what the drag is about to reveal while it is still moving
-    pinTool.reposition();
-    commentTool.reposition();
-    updateStatus();
-    window.clearTimeout(panTimer);
-    panTimer = window.setTimeout(() => {
-      panSettled = true;
-      draw();
-    }, 140);
-  }
-  function render(): void {
-    raf = 0;
-    if (!dlg.isConnected) return;
-    syncLayerBar();
-    const { w, h: hh } = size();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hh * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(hh * dpr);
-      panSnap = null;
-      drawnView = null;
-    }
-    if (drag?.kind === "pan" && !panSettled && drawnView && drawnView.k === view.k) return panFrame(dpr);
-    window.clearTimeout(panTimer);
-    panSettled = false;
-    panSnap = null;
-    const offs = offsets();
-    // Everything under the region (map, tiles, grid, coast, neighbour outlines) only changes with the view, so it's
-    // painted once into an offscreen layer and copied each frame: dragging a vertex repaints just the region.
-    const shownNb = neighbours.filter((_, i) => overlays.visible(i));
-    const viewKey = `${canvas.width}x${canvas.height}|${view.cx},${view.cy},${view.k}`;
-    const bgKey = `${viewKey}|${tileVersion}|${imgW}|${gridOn}|${coastActive()}|${neighbours.map((_, i) => (overlays.visible(i) ? 1 : 0)).join("")}`;
-    if (!bg || bg.key !== bgKey || bg.img !== img) {
-      const layer = bg?.canvas ?? document.createElement("canvas");
-      if (layer.width !== canvas.width || layer.height !== canvas.height) {
-        layer.width = canvas.width;
-        layer.height = canvas.height;
-      }
-      g = layer.getContext("2d")!;
-      try {
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        g.fillStyle = "#14120f";
-        g.fillRect(0, 0, w, hh);
-        if (img) {
-          g.imageSmoothingQuality = "high";
-          for (const off of offs) g.drawImage(img, sx(-180 + off), sy(90), 360 * view.k, 180 * view.k * ky);
-          tiles.update(view, ky, size);
-          tiles.draw(g, sx, w, hh, offs, 360 * view.k, sy(90), 180 * view.k * ky);
-        }
-        if (gridOn) drawGrid(offs);
-        if (coastActive()) drawCoast(offs);
-        // Neighbours on the same slot: thin grey outlines to trace against.
-        if (shownNb.length) {
-          g.save();
-          g.lineWidth = 1;
-          g.strokeStyle = "rgba(220,220,220,.75)";
-          g.setLineDash([]);
-          g.beginPath();
-          for (const n of shownNb) traceOutline(g, n.geometry, sx, sy, offs);
-          g.stroke();
-          g.restore();
-        }
-      } finally {
-        g = mainCtx;
-      }
-      bg = { key: bgKey, img, canvas: layer };
-    }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(bg.canvas, 0, 0);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const p = simplifyPreview ?? parts();
-    const s = hist.state.props;
-    const cs = clashState();
-    syncClashList(cs);
-    // The layers are shown under the region (as in the embed): it keeps its borders, its fill follows fillUnderLayers.
-    // The underlays only change with the view (not with tiles loading or the grid): their layer is keyed on it alone.
-    const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, viewKey), s.underClip === false);
-    if (p.length) {
-      paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simplifyPreview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
-      const sl = (hist.state.lines ?? [])[selLine];
-      if (sl) {
-        g.save();
-        g.lineWidth = 4;
-        g.lineJoin = "round";
-        g.strokeStyle = "#ffd400";
-        g.globalAlpha = 0.7;
-        g.beginPath();
-        for (const off of offs) sl.forEach((pt, i) => (i ? g.lineTo(sx(pt[0] + off), sy(pt[1])) : g.moveTo(sx(pt[0] + off), sy(pt[1]))));
-        g.stroke();
-        g.restore();
-      }
-      const sp = parts()[selPart];
-      if (sp) {
-        g.save();
-        g.lineWidth = 3;
-        g.lineJoin = "round";
-        g.strokeStyle = "#ffd400";
-        g.beginPath();
-        for (const ring of sp) traceRingOutline(g, ring, sx, sy, offs);
-        g.stroke();
-        g.restore();
-      }
-      const pk = pickedNow();
-      if (pk.length) {
-        g.save();
-        g.lineWidth = 3;
-        g.lineJoin = "round";
-        g.setLineDash([8, 4]);
-        g.strokeStyle = "#ffd400";
-        g.beginPath();
-        for (const q of pk) for (const ring of parts()[q] ?? []) traceRingOutline(g, ring, sx, sy, offs);
-        g.stroke();
-        g.restore();
-      }
-      const hp = parts()[hoverPart];
-      if (hp) {
-        g.save();
-        g.setLineDash([6, 4]);
-        g.lineWidth = 2.5;
-        g.strokeStyle = "#ffffff";
-        g.beginPath();
-        for (const ring of hp) traceRingOutline(g, ring, sx, sy, offs);
-        g.stroke();
-        g.restore();
-      }
-      if (simplifyPreview) {
-        g.save();
-        g.setLineDash([5, 4]);
-        g.lineWidth = 1.5;
-        g.strokeStyle = "#ffffff";
-        g.beginPath();
-        traceOutline(g, asGeometry(simplifyPreview), sx, sy, offs);
-        g.stroke();
-        g.restore();
-      }
-    }
-    if (problem) {
-      const ring = parts()[problem.p]?.[problem.r];
-      if (ring) {
-        g.save();
-        g.strokeStyle = "#ff2d2d";
-        g.lineWidth = 3;
-        g.beginPath();
-        for (const e of problem.edges) {
-          const a = ring[e];
-          const b = ring[(e + 1) % ring.length];
-          for (const off of offs) {
-            g.moveTo(sx(a[0] + off), sy(a[1]));
-            g.lineTo(sx(b[0] + off), sy(b[1]));
-          }
-        }
-        if (!problem.edges.length) traceRingOutline(g, ring, sx, sy, offs);
-        g.stroke();
-        g.restore();
-      }
-    }
-    pinsLayer.draw(g, offs);
-    routeTool.draw(g);
-    if (spot && spotBar?.shown()) drawSpotRing(g, spot, sx, sy, offs, view.k, ky);
-    pinTool.reposition();
-    routeTool.reposition();
-    commentTool.reposition();
-    if (combineTool.state) drawCombine(offs);
-    if (tool === "select" && !simplifyPreview && !combineTool.state) {
-      drawHandles(offs);
-      drawLineHandles(offs);
-    }
-    if ((parts().length > 1 || hist.state.locked.some((l) => l !== false)) && !simplifyPreview) drawBadges(offs);
-    else badgeAt = [];
-    if (drawing || drag?.kind === "free") {
-      const pts = drawing ?? (drag as { pts: Position[] }).pts;
-      g.save();
-      g.strokeStyle = s.color;
-      g.lineWidth = 2;
-      g.beginPath();
-      // In every copy of the wrapped map, as the parts are.
-      for (const off of offs) pts.forEach((pt, i) => (i ? g.lineTo(sx(pt[0] + off), sy(pt[1])) : g.moveTo(sx(pt[0] + off), sy(pt[1]))));
-      g.stroke();
-      if (drawing && drag?.kind === "free") {
-        // The stroke being drawn, joined to the open line's end.
-        const last = drawing[drawing.length - 1];
-        g.beginPath();
-        for (const off of offs) {
-          g.moveTo(sx(last[0] + off), sy(last[1]));
-          for (const pt of drag.pts) g.lineTo(sx(pt[0] + off), sy(pt[1]));
-        }
-        g.stroke();
-      }
-      // From the last point to the pointer, along a border where the next click would trace one.
-      const tail = drawing ? pendingTail() : null;
-      if (tail && drawing) {
-        const last = drawing[drawing.length - 1];
-        g.beginPath();
-        g.moveTo(sx(last[0]), sy(last[1]));
-        for (const q of tail.pts) g.lineTo(sx(q[0]), sy(q[1]));
-        if (tail.traced) {
-          g.strokeStyle = SNAP_COLOUR;
-          g.lineWidth = 3;
-        }
-        g.stroke();
-        g.fillStyle = SNAP_COLOUR;
-        for (const q of tail.pts.slice(0, -1)) {
-          g.beginPath();
-          g.arc(sx(q[0]), sy(q[1]), 2.5, 0, Math.PI * 2);
-          g.fill();
-        }
-      }
-      g.fillStyle = "#fff";
-      if (drawing && cursor && (tool === "polygon" || tool === "freehand") && closesAt(sx(cursor[0]), sy(cursor[1]))) {
-        // The next click closes the outline: light the first point up.
-        g.save();
-        g.strokeStyle = SNAP_COLOUR;
-        g.fillStyle = SNAP_COLOUR;
-        g.lineWidth = 3;
-        g.beginPath();
-        g.arc(sx(nearest(pts[0][0], cursor[0])), sy(pts[0][1]), CLOSE_R, 0, Math.PI * 2);
-        g.globalAlpha = 0.25;
-        g.fill();
-        g.globalAlpha = 1;
-        g.stroke();
-        g.restore();
-      }
-      for (const [i, pt] of pts.entries()) {
-        g.beginPath();
-        g.arc(sx(pt[0]), sy(pt[1]), i === 0 ? 6 : 3.5, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.restore();
-    }
-    if (snapHint && snapOn && !simplifyPreview) {
-      const q = snapHint.snap.pos;
-      g.save();
-      g.strokeStyle = SNAP_COLOUR;
-      g.lineWidth = 2;
-      for (const off of offs) {
-        const x = sx(q[0] + off);
-        const y = sy(q[1]);
-        if (x < -20 || x > w + 20) continue;
-        g.beginPath();
-        if (snapHint.snap.kind === "vertex") g.arc(x, y, 7, 0, Math.PI * 2);
-        else {
-          g.moveTo(x - 6, y);
-          g.lineTo(x, y - 6);
-          g.lineTo(x + 6, y);
-          g.lineTo(x, y + 6);
-          g.closePath();
-        }
-        g.stroke();
-      }
-      g.restore();
-    }
-    if (drag?.kind === "box") {
-      g.save();
-      g.strokeStyle = "#fff";
-      g.setLineDash([4, 3]);
-      g.strokeRect(Math.min(drag.x0, drag.x1), Math.min(drag.y0, drag.y1), Math.abs(drag.x1 - drag.x0), Math.abs(drag.y1 - drag.y0));
-      g.restore();
-    }
-    drawnView = { cx: view.cx, cy: view.cy, k: view.k };
-    updateStatus();
-  }
-
-  /** Each part's colour, worked out once per change of the colours or the parts (badges ask for it per part per frame). */
-  let colours: { color: string; legend: unknown; styles: unknown; n: number; at: string[] } | null = null;
-  /** The colour part p is drawn in. */
-  const partColour = (p: number): string => {
-    const st = hist.state;
-    if (!colours || colours.color !== st.props.color || colours.legend !== st.props.legend || colours.styles !== st.styles || colours.n !== st.parts.length) {
-      colours = { color: st.props.color, legend: st.props.legend, styles: st.styles, n: st.parts.length, at: partColours({ color: st.props.color, legend: st.props.legend, parts: st.styles }, st.parts.length) };
-    }
-    return colours.at[p] ?? st.props.color;
-  };
-  // Badge positions, recomputed only when the parts change (not on every pan or hover).
-  let anchors: { version: number; at: (Position | null)[] } = { version: -1, at: [] };
-  /** Badge positions as last drawn (none when badges aren't shown), for clicking them. */
-  let badgeAt: (Position | null)[] = [];
-  function hitBadge(x: number, y: number): number {
-    // badgeAt is empty when no badges are drawn; a single part has one when it is locked.
-    if (simplifyPreview) return -1;
-    const cl = wx(x);
-    for (let p = badgeAt.length - 1; p >= 0; p--) {
-      const a = badgeAt[p];
-      if (a && Math.hypot(sx(nearest(a[0], cl)) - x, sy(a[1]) - y) <= 12) return p;
-    }
-    return -1;
-  }
-  /** A small padlock (locked part) centred at x, y, on the badge's top-right. */
-  function drawLock(x: number, y: number): void {
-    g.save();
-    g.beginPath();
-    g.arc(x, y, 7.5, 0, Math.PI * 2);
-    g.fillStyle = "#ffd400";
-    g.fill();
-    g.strokeStyle = "rgba(20,18,14,.9)";
-    g.lineWidth = 1.5;
-    g.stroke();
-    // Shackle and body.
-    g.beginPath();
-    g.arc(x, y - 1.5, 2.3, Math.PI, 0);
-    g.stroke();
-    g.fillStyle = "rgba(20,18,14,.9)";
-    g.fillRect(x - 3.5, y - 1.5, 7, 5);
-    g.restore();
-  }
-  /** Numbered badges ("1", "2", …) on each part, matching the Parts list in the side panel. */
-  function drawBadges(offs: number[]): void {
-    if (anchors.version !== hist.version) anchors = { version: hist.version, at: parts().map((rings) => partAnchor(rings)) };
-    badgeAt = anchors.at;
-    const { w, h: hh } = size();
-    g.save();
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    anchors.at.forEach((a, p) => {
-      if (!a) return;
-      const hot = p === hoverPart || p === selPart;
-      const r = hot ? 14 : 11;
-      const fill = partColour(p);
-      g.font = `600 ${hot ? 13 : 11}px system-ui, sans-serif`;
-      for (const off of offs) {
-        const x = sx(a[0] + off);
-        const y = sy(a[1]);
-        if (x < -r || x > w + r || y < -r || y > hh + r) continue;
-        // A dark chip with a ring in the part's colour reads on any fill and any map.
-        g.beginPath();
-        g.arc(x, y, r, 0, Math.PI * 2);
-        // The selected part's badge is filled with its colour.
-        g.fillStyle = p === selPart ? fill : "rgba(20,18,14,.85)";
-        g.fill();
-        g.lineWidth = hot ? 3.5 : 2.5;
-        g.strokeStyle = hot ? "#fff" : fill;
-        g.stroke();
-        g.fillStyle = "#fff";
-        if (p === selPart) {
-          g.lineWidth = 3;
-          g.strokeStyle = "rgba(0,0,0,.7)";
-          g.strokeText(String(p + 1), x, y + 0.5);
-        }
-        g.fillText(String(p + 1), x, y + 0.5);
-        if (hist.state.locked[p] !== false) drawLock(x + r * 0.8, y - r * 0.8);
-      }
-    });
-    g.restore();
-  }
-
-  function drawLineHandles(offs: number[]): void {
-    g.save();
-    g.fillStyle = "#fff";
-    g.strokeStyle = "#000";
-    (hist.state.lines ?? []).forEach((line, l) => {
-      if (l !== selLine) return;
-      for (let k = 0; k + 1 < line.length; k++) {
-        g.save();
-        g.fillStyle = "rgba(255,255,255,.55)";
-        for (const off of offs) {
-          g.beginPath();
-          g.arc(sx((line[k][0] + line[k + 1][0]) / 2 + off), sy((line[k][1] + line[k + 1][1]) / 2), 3, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
-        }
-        g.restore();
-      }
-      for (const pt of line)
-        for (const off of offs) {
-          g.fillRect(sx(pt[0] + off) - HANDLE / 2, sy(pt[1]) - HANDLE / 2, HANDLE, HANDLE);
-          g.strokeRect(sx(pt[0] + off) - HANDLE / 2, sy(pt[1]) - HANDLE / 2, HANDLE, HANDLE);
-        }
-    });
-    g.restore();
-  }
-  /** Rings with more vertices than this get thinned handles (see drawHandles). */
-  const DENSE_RING = 1500;
-  const MIN_HANDLE_GAP = 5;
-  const MIN_MIDPOINT_EDGE = 14;
-  /** Bounds of each ring [west, south, east, north], kept for as long as the ring object lives (rings are never mutated). */
-  const ringBoxes = new WeakMap<Position[], [number, number, number, number]>();
-  function ringBox(ring: Position[]): [number, number, number, number] {
-    let b = ringBoxes.get(ring);
-    if (!b) {
-      b = [Infinity, Infinity, -Infinity, -Infinity];
-      for (const [x, y] of ring) {
-        if (x < b[0]) b[0] = x;
-        if (x > b[2]) b[2] = x;
-        if (y < b[1]) b[1] = y;
-        if (y > b[3]) b[3] = y;
-      }
-      ringBoxes.set(ring, b);
-    }
-    return b;
-  }
-  function drawHandles(offs: number[]): void {
-    const { w, h: hh } = size();
-    const glued = glue().glued;
-    const vis = (x: number, y: number) => x > -10 && x < w + 10 && y > -10 && y < hh + 10;
-    g.save();
-    parts().forEach((rings, p) =>
-      rings.forEach((ring, r) => {
-        const n = ring.length;
-        // A ring that's entirely off screen (in every copy of the map) has no handle to draw: skip its whole loop
-        // (a part you aren't dragging, a long way off, costs nothing per frame).
-        const [bw, bs, be, bn] = ringBox(ring);
-        const top = sy(bn) - 10;
-        const bottom = sy(bs) + 10;
-        if (bottom < 0 || top > hh || !offs.some((off) => sx(be + off) + 10 >= 0 && sx(bw + off) - 10 <= w)) return;
-        // Midpoints first (under the vertices).
-        g.fillStyle = "rgba(255,255,255,.55)";
-        g.strokeStyle = "rgba(0,0,0,.6)";
-        g.lineWidth = 1;
-        // A big ring (a combined map's coastline) has more handles than pixels when zoomed out: draw
-        // one every few pixels, and no midpoints on edges too short to grab. Every vertex is still hit-testable.
-        const dense = n > DENSE_RING;
-        for (let i = 0; i < n; i++) {
-          const a = ring[i];
-          const b = ring[(i + 1) % n];
-          if (dense && Math.hypot(sx(b[0]) - sx(a[0]), sy(b[1]) - sy(a[1])) < MIN_MIDPOINT_EDGE) continue;
-          const mx = (a[0] + b[0]) / 2;
-          const my = (a[1] + b[1]) / 2;
-          for (const off of offs) {
-            const x = sx(mx + off);
-            const y = sy(my);
-            if (!vis(x, y)) continue;
-            g.beginPath();
-            g.arc(x, y, 3, 0, Math.PI * 2);
-            g.fill();
-            g.stroke();
-          }
-        }
-        let lastX = -Infinity;
-        let lastY = -Infinity;
-        for (let i = 0; i < n; i++) {
-          const key = selection.size > 0 || glued.size > 0 ? vkey({ p, r, i }) : "";
-          const sel = selection.size > 0 && selection.has(key);
-          if (dense && !sel && !(glued.size > 0 && glued.has(key))) {
-            const x0 = sx(ring[i][0]);
-            const y0 = sy(ring[i][1]);
-            if (Math.abs(x0 - lastX) < MIN_HANDLE_GAP && Math.abs(y0 - lastY) < MIN_HANDLE_GAP) continue;
-            lastX = x0;
-            lastY = y0;
-          }
-          g.fillStyle = sel ? "#ffd400" : "#ffffff";
-          g.strokeStyle = "#000";
-          const stuck = glued.size > 0 && glued.has(key);
-          for (const off of offs) {
-            const x = sx(ring[i][0] + off);
-            const y = sy(ring[i][1]);
-            if (!vis(x, y)) continue;
-            if (stuck) {
-              // Attached to another part's vertex: a diamond in the snap colour (moves with it).
-              const d = HANDLE / 2 + 1.5 + (sel ? 1 : 0);
-              g.save();
-              g.fillStyle = sel ? "#ffd400" : SNAP_COLOUR;
-              g.beginPath();
-              g.moveTo(x, y - d);
-              g.lineTo(x + d, y);
-              g.lineTo(x, y + d);
-              g.lineTo(x - d, y);
-              g.closePath();
-              g.fill();
-              g.stroke();
-              g.restore();
-              continue;
-            }
-            g.fillRect(x - HANDLE / 2 - (sel ? 1 : 0), y - HANDLE / 2 - (sel ? 1 : 0), HANDLE + (sel ? 2 : 0), HANDLE + (sel ? 2 : 0));
-            g.strokeRect(x - HANDLE / 2 - (sel ? 1 : 0), y - HANDLE / 2 - (sel ? 1 : 0), HANDLE + (sel ? 2 : 0), HANDLE + (sel ? 2 : 0));
-          }
-        }
-      }),
-    );
-    g.restore();
-  }
-
-  function drawGrid(offs: number[]): void {
-    const { w } = size();
-    g.save();
-    g.lineWidth = 1;
-    for (let lat = -75; lat <= 75; lat += 15) {
-      const il = globeToImage([0, lat], frame)[1];
-      if (il < -90 || il > 90) continue;
-      g.strokeStyle = lat === 0 ? "rgba(232,196,74,.7)" : "rgba(201,169,78,.3)";
-      g.beginPath();
-      g.moveTo(0, sy(il));
-      g.lineTo(w, sy(il));
-      g.stroke();
-    }
-    for (let lon = -180; lon < 180; lon += 15) {
-      const x0 = globeToImage([lon, 0], frame)[0];
-      g.strokeStyle = lon === 0 ? "rgba(232,80,80,.65)" : "rgba(201,169,78,.3)";
-      for (const off of offs) {
-        g.beginPath();
-        g.moveTo(sx(x0 + off), sy(90));
-        g.lineTo(sx(x0 + off), sy(-90));
-        g.stroke();
-      }
-    }
-    g.restore();
-  }
-
-  /** The hint bar's words (hint.ts): the tool, then the next step with its keys, then the selected part and its vertices. */
-  function hintNow(): Hint {
-    if (commentTool.active()) return { tool: "Comment", steps: TOOL_HINTS.comment };
-    if (pinTool.active()) return { tool: "Pin", steps: TOOL_HINTS.pin };
-    if (routeTool.active()) return { tool: "Route", steps: TOOL_HINTS.route };
-    const snapStep = snapHint && snapOn ? [`snaps to ${snapName(snapHint.snap, snapHint.rings)}`] : [];
-    if (tool === "select") {
-      if (selPart < 0) return { tool: "Select", steps: [...TOOL_HINTS.select, ...snapStep] };
-      const nv = countVertices([parts()[selPart]]);
-      return { tool: "Select", steps: [pickHint || `Part ${selPart + 1} selected`, `${nv.toLocaleString()} vertices`, "{Delete} removes it", "{[} {]} layer order", ...snapStep] };
-    }
-    if (tool === "fill") return { tool: "Fill", steps: TOOL_HINTS.fill };
-    const name = tool === "polygon" ? "Polygon" : "Freehand";
-    const what = target === "cut" ? "Cut" : target === "split" ? "Split" : target === "border" ? "Province border" : target === "extend" ? (extendTarget >= 0 ? `Extend part ${extendTarget + 1}` : "Extend") : "";
-    const label = what ? `${name} (${what})` : name;
-    if (tool === "freehand" && drawing && !lineTarget()) return { tool: "Open line", steps: [`${drawing.length} points`, "tap the first point or press {Enter} to close", "{Backspace} takes a stroke back", ...snapStep] };
-    if (drawing && tool === "polygon") {
-      const traced = pendingTail()?.traced ? [`follows the border${traceFlip ? " the other way" : ""} ({Tab}: ${traceFlip ? "back" : "other way"})`] : [];
-      const close = lineTarget() ? "double-click or {Enter} finishes" : "click the first point or {Enter} closes";
-      return { tool: label, steps: [`${drawing.length} points`, close, "{Backspace} takes one back", "{Esc} cancels", ...traced, ...snapStep] };
-    }
-    const resting = TOOL_HINTS[target === "part" ? tool : target] ?? TOOL_HINTS[tool];
-    return { tool: label, steps: [...resting, ...snapStep] };
-  }
-  /** The zoom as a percentage of the whole base map fitting the map's width and height. */
-  let fullFit = { w: 0, h: 0, k: 1 };
-  function zoomPercent(): number {
-    const { vw, h: hh } = size();
-    if (fullFit.w !== vw || fullFit.h !== hh) fullFit = { w: vw, h: hh, k: flatFit([-180, -90, 180, 90], aspect, vw, hh).k };
-    return (view.k / fullFit.k) * 100;
-  }
-
-  let lastArea = -1;
-  let areaOf: Parts | null = null;
-  function updateStatus(): void {
-    const n = countVertices(parts());
-    const parts_ = parts().length;
-    hint.set(hintNow());
-    hint.at(cursor ? `lon ${round(wrapLonHalfOpen(cursor[0]), 3)}, lat ${round(cursor[1], 3)}` : "");
-    zoomCtl.setPercent(zoomPercent());
-    undoBtn.disabled = !hist.canUndo;
-    redoBtn.disabled = !hist.canRedo;
-    histTitles();
-    for (const b of dlg.querySelectorAll<HTMLButtonElement>("button.tool")) b.setAttribute("aria-pressed", String(b.dataset.tool === tool && !pinTool.active() && !routeTool.active() && !commentTool.active()));
-    // Dim the tools that need something first, and bring the current tool's group forward on phones (palette.ts).
-    toolFacts.parts = parts_;
-    toolFacts.selected = selPart >= 0;
-    toolFacts.picked = pickedVersion === hist.version ? picked.length : 0;
-    toolFacts.saved = !!live || !doc.isNew;
-    palette.sync(toolFacts, activeTool({ pin: pinTool.active(), route: routeTool.active(), comment: commentTool.active(), tool, target }));
-    gridBtn.setAttribute("aria-pressed", String(gridOn));
-    snapBtn.setAttribute("aria-pressed", String(snapOn));
-    optBar.hidden = tool !== "freehand" || lineTarget();
-    keepOpenBtn.checked = keepOpen;
-    coastBtn.setAttribute("aria-pressed", String(coastActive()));
-    // The spherical area is skipped mid-drag (it costs a few ms at 2,000 vertices) and refreshed on release.
-    // Only when the parts changed (not on every pan or pointer move).
-    if ((!hist.dragging && areaOf !== parts()) || lastArea < 0) {
-      areaOf = parts();
-      lastArea = parts_ ? areaPercent(mapGeometry(toGeometry(parts()), (p) => imageToGlobe(p, frame))) : 0;
-    }
-    const area = lastArea;
-    const real = validRadius(slot.radius) ? ` (about ${formatArea((area / 100) * sphereAreaKm2(slot.radius), "km")} · ${formatArea((area / 100) * sphereAreaKm2(slot.radius), "mi")})` : "";
-    // One short line in the Parts footer; the full sentence (with the real area) is its tooltip.
-    const pct = area < 0.01 ? area.toFixed(4) : area.toFixed(2);
-    stats.textContent = `${n.toLocaleString()} vertices · ${pct}% of the globe`;
-    stats.title = `${n.toLocaleString()} vertices in ${parts_} part${parts_ === 1 ? "" : "s"} · about ${pct}% of the globe's surface${real}`;
-    stats.classList.toggle("error", !live && n >= WARN_VERTICES);
-    side.badge("parts", parts_ > 1 ? String(parts_) : "");
-    if (!live && n >= WARN_VERTICES) stats.textContent += ` · close to the ${MAX_VERTICES.toLocaleString()}-vertex limit`;
-  }
+  const renderer = createRender({
+    doc,
+    hist,
+    cam,
+    tsel,
+    gest,
+    prefs,
+    live,
+    neighbours,
+    slot,
+    aspect,
+    ky,
+    frame,
+    spot,
+    dlg,
+    canvas,
+    mainCtx,
+    size,
+    sx,
+    sy,
+    wx,
+    nearest,
+    img: () => img,
+    imgW: () => imgW,
+    tileVersion: () => tileVersion,
+    tiles,
+    parts,
+    pickedNow,
+    simplifyPreview: () => simplifyPreview,
+    // Declared further down (const): read only while painting.
+    groupsNow: () => groupsNow(),
+    glue,
+    lineTarget: () => lineTarget(),
+    closesAt: (x, y) => closesAt(x, y),
+    pendingTail,
+    snapName,
+    coastActive: () => coastActive(),
+    combineTool,
+    commentTool,
+    pinTool,
+    routeTool,
+    pinsLayer,
+    overlays,
+    palette,
+    spotBar,
+    side,
+    hint,
+    zoomCtl,
+    toolFacts,
+    syncLayerBar,
+    histTitles,
+    undoBtn,
+    redoBtn,
+    gridBtn,
+    snapBtn,
+    coastBtn,
+    keepOpenBtn,
+    optBar,
+    stats,
+    clashChip,
+    clashList,
+    overlapsBox,
+  });
+  const { draw, offsets, clashState, beginClashDrag, endClashDrag, hitBadge, partColour, partName, updateStatus, stop: stopRender } = renderer;
 
   /* ── Live globe preview ── */
   const previewId = () => (REGION_ID.test(doc.id) ? doc.id : "new-region");
@@ -2354,12 +1579,12 @@ export function openEditor(o: EditorOptions): void {
     dockDel,
     dockLabelIn,
     id: () => doc.id,
-    selPart: () => selPart,
-    hoverPart: () => hoverPart,
-    setPicked: (p) => (picked = p),
-    setNewPartStyle: (k) => (newPartStyle = k),
+    selPart: () => tsel.selPart,
+    hoverPart: () => tsel.hoverPart,
+    setPicked: (p) => (tsel.picked = p),
+    setNewPartStyle: (k) => (tsel.newPartStyle = k),
     setNewPartOwner: (owner) => (doc.newPartOwner = owner),
-    setNewPartOccupied: (on) => (newPartOccupied = on),
+    setNewPartOccupied: (on) => (tsel.newPartOccupied = on),
     pickedNow,
     dockPart,
     partColour,
@@ -2401,10 +1626,10 @@ export function openEditor(o: EditorOptions): void {
     const other = dir > 0 ? to - 1 : to + 1;
     const wasOver = clashState().clashes.internal.some(([i, j]) => (i === p && j === to) || (j === p && i === to));
     hist.apply(dir > 0 ? "Bring forward" : "Send backward", reorderPart(hist.state, p, to));
-    selection.clear();
-    picked = [];
-    hoverPart = -1;
-    selPart = to;
+    tsel.selection.clear();
+    tsel.picked = [];
+    tsel.hoverPart = -1;
+    tsel.selPart = to;
     const where = wasOver ? `, ${dir > 0 ? "on top of" : "under"} ${partName(other)}` : "";
     setMsg(`Part ${p + 1} is now part ${to + 1}${where}.`, "ok");
     changed();
@@ -2457,8 +1682,8 @@ export function openEditor(o: EditorOptions): void {
     if (!rings) return;
     const { vw, h: hh } = size();
     const v = flatFit(geometryBounds(toGeometry([rings])), aspect, vw, hh);
-    view = { cx: v.cx, cy: v.cy, k: v.k };
-    touched = true;
+    cam.view = { cx: v.cx, cy: v.cy, k: v.k };
+    cam.touched = true;
     setTool("select");
     selectPart(p);
     // The preview's part indices are after storing, which drops degenerate parts; they match here.
@@ -2509,10 +1734,10 @@ export function openEditor(o: EditorOptions): void {
       return;
     }
     // Drop selections that no longer exist.
-    for (const [k, v] of selection) if (!parts()[v.p]?.[v.r]?.[v.i]) selection.delete(k);
-    if (selPart >= parts().length) selPart = -1;
-    if (selLine >= (hist.state.lines ?? []).length) selLine = -1;
-    if (target !== "extend" || extendTarget >= parts().length) extendTarget = -1;
+    for (const [k, v] of tsel.selection) if (!parts()[v.p]?.[v.r]?.[v.i]) tsel.selection.delete(k);
+    if (tsel.selPart >= parts().length) tsel.selPart = -1;
+    if (tsel.selLine >= (hist.state.lines ?? []).length) tsel.selLine = -1;
+    if (tsel.target !== "extend" || gest.extendTarget >= parts().length) gest.extendTarget = -1;
     // Any other edit while combining (undo, a delete in the Parts list…) makes the picked parts stale.
     if (combineTool.state && combineTool.state.version !== hist.version) closeCombine(true);
     // Mid-drag only the map and the globe change; the side panel (colour folders, part rows, buttons) is
@@ -2527,9 +1752,7 @@ export function openEditor(o: EditorOptions): void {
 
   /* ── Tools ── */
   /** Whether the drawing tools draw an open line (a split line or a province border) rather than an outline. */
-  const lineTarget = () => target === "split" || target === "border";
-  /** The drawing tool Add part, Cut and Split use: freehand until the polygon tool is picked. */
-  let drawTool: "polygon" | "freehand" = "freehand";
+  const lineTarget = () => tsel.target === "split" || tsel.target === "border";
   const afterPlaceTools = (fn: () => void): void => {
     if (!pinTool.active() && !routeTool.active() && !commentTool.active()) return fn();
     void (async () => {
@@ -2541,10 +1764,10 @@ export function openEditor(o: EditorOptions): void {
   };
   function setTool(t: Tool): void {
     afterPlaceTools(() => {
-      if (drawing && t !== "polygon" && !(t === "freehand" && keepOpen)) drawing = null;
-      tool = t;
-      if (t === "polygon" || t === "freehand") drawTool = t;
-      if (t !== "polygon" && t !== "freehand") target = "part";
+      if (gest.drawing && t !== "polygon" && !(t === "freehand" && prefs.keepOpen)) gest.drawing = null;
+      tsel.tool = t;
+      if (t === "polygon" || t === "freehand") tsel.drawTool = t;
+      if (t !== "polygon" && t !== "freehand") tsel.target = "part";
       canvas.style.cursor = t === "select" ? "default" : "crosshair";
       toggleSimplify(false);
       closeCombine(true);
@@ -2556,10 +1779,10 @@ export function openEditor(o: EditorOptions): void {
     afterPlaceTools(() => {
       closeCombine(true);
       if ((t === "cut" || t === "split" || t === "border") && !parts().length) return setMsg(`Draw a part first, then ${t === "border" ? "draw province borders in it" : `${t} it`}.`, "error");
-      selLine = -1;
-      target = t;
-      drawing = null;
-      tool = drawTool;
+      tsel.selLine = -1;
+      tsel.target = t;
+      gest.drawing = null;
+      tsel.tool = tsel.drawTool;
       canvas.style.cursor = "crosshair";
       setMsg("");
       setup?.();
@@ -2578,16 +1801,16 @@ export function openEditor(o: EditorOptions): void {
     return x === x0 ? ring : [...ring, [x, y0]];
   }
   /** Closes the open freehand line into an outline where it was closed (`lon`); a stroke overshooting the start is trimmed back to the loop. */
-  function closeOpenLine(lon = drawing?.[0]?.[0] ?? 0): void {
-    if (!drawing) return;
-    const ring = drawing.length > 1 ? trimStrokeOvershoot(drawing.map((q) => [...q] as Position), ky) : drawing;
+  function closeOpenLine(lon = gest.drawing?.[0]?.[0] ?? 0): void {
+    if (!gest.drawing) return;
+    const ring = gest.drawing.length > 1 ? trimStrokeOvershoot(gest.drawing.map((q) => [...q] as Position), ky) : gest.drawing;
     if (!finishRing(closedAt(ring, lon))) draw();
   }
 
   /** Validates and adds a closed outline from the polygon or freehand tool. */
   function finishRing(ring: Position[]): boolean {
     // An outline drawn once round the globe (along the polar coast, say) closes over the nearer pole.
-    if (target !== "cut") ring = closeOverPole(ring);
+    if (tsel.target !== "cut") ring = closeOverPole(ring);
     if (ring.length < 3) {
       setMsg("An outline needs at least 3 points.", "error");
       return false;
@@ -2601,14 +1824,14 @@ export function openEditor(o: EditorOptions): void {
       setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
       return false;
     }
-    if (target === "cut") return applyCut(cutParts(hist.state, [ring]), "Cut");
-    if (target === "extend") return finishExtend(ring);
+    if (tsel.target === "cut") return applyCut(cutParts(hist.state, [ring]), "Cut");
+    if (tsel.target === "extend") return finishExtend(ring);
     const owner = doc.newPartOwner ?? doc.newOwner;
-    let style = newPartStyle >= 0 && newPartStyle < hist.state.props.legend.length ? newPartStyle : OWN_COLOUR;
+    let style = tsel.newPartStyle >= 0 && tsel.newPartStyle < hist.state.props.legend.length ? tsel.newPartStyle : OWN_COLOUR;
     // Editing together: the default colour of a new part is its own region's colour.
     if (live && style === OWN_COLOUR && ownEntry(hist.state, owner) >= 0) style = ownEntry(hist.state, owner);
     const s0 = hist.state;
-    const occ = newPartOccupied;
+    const occ = tsel.newPartOccupied;
     setParts(
       occ ? "Add contested area" : parts().length ? "Add part" : "Draw outline",
       addPart(parts(), ring),
@@ -2621,18 +1844,18 @@ export function openEditor(o: EditorOptions): void {
       s0.owners && [...s0.owners, owner],
     );
     setMsg(`${occ ? "Contested area" : "Part"} ${parts().length} added to ${entryName(style)}${live ? ` in ${owner}` : ""}. Drag vertices to refine it.`, "ok");
-    selPart = parts().length - 1;
+    tsel.selPart = parts().length - 1;
     endDraw();
     return true;
   }
   function endDraw(): void {
-    target = "part";
-    newPartStyle = OWN_COLOUR;
-    newPartOccupied = false;
+    tsel.target = "part";
+    tsel.newPartStyle = OWN_COLOUR;
+    tsel.newPartOccupied = false;
     doc.newPartOwner = null;
-    extendTarget = -1;
-    drawing = null;
-    tool = "select";
+    gest.extendTarget = -1;
+    gest.drawing = null;
+    tsel.tool = "select";
     canvas.style.cursor = "default";
     changed();
   }
@@ -2656,8 +1879,8 @@ export function openEditor(o: EditorOptions): void {
       return false;
     }
     hist.apply(label, res.state);
-    selection.clear();
-    if (selPart >= 0) selPart = res.index[selPart] ?? -1;
+    tsel.selection.clear();
+    if (tsel.selPart >= 0) tsel.selPart = res.index[tsel.selPart] ?? -1;
     const total = res.state.parts.length;
     const first = total - res.added + 1;
     const bits: string[] = [];
@@ -2676,9 +1899,9 @@ export function openEditor(o: EditorOptions): void {
   function fillAt(w0: Position): void {
     const inside = partAt(parts(), w0, hist.state.contested);
     if (inside >= 0) return setMsg(`That spot is already inside part ${inside + 1}. Fill an area outside the parts, or use Extend to add to a part.`, "error");
-    const tol = 1 / view.k;
+    const tol = 1 / cam.view.k;
     const rings = [...partRings(parts()), ...shownNbRings()];
-    const coastR = coast && coastOn ? coastRings(tol) : [];
+    const coastR = prefs.coast && prefs.coastOn ? coastRings(tol) : [];
     const barriers: Barrier[] = [
       ...rings.map((r) => ({ pts: r.pts, closed: true })),
       ...coastR.map((r) => ({ pts: r.pts, closed: !r.open })),
@@ -2689,7 +1912,7 @@ export function openEditor(o: EditorOptions): void {
         res.reason === "line"
           ? "Click a little to one side: that spot is on a line."
           : res.reason === "none"
-            ? `There's nothing to fill against here${coast ? " (turn the coast on with O)" : ""}: draw the area's outline instead.`
+            ? `There's nothing to fill against here${prefs.coast ? " (turn the coast on with O)" : ""}: draw the area's outline instead.`
             : "That area isn't closed in: its edge has a gap or is open sea. Click inside land or a province between borders, or draw the outline.";
       return setMsg(why, "error");
     }
@@ -2710,10 +1933,10 @@ export function openEditor(o: EditorOptions): void {
   /** Finishes a split line or a province border from the polygon or freehand tool. */
   function finishLine(line: Position[]): boolean {
     if (line.length < 2) {
-      setMsg(`A ${target === "border" ? "province border" : "split line"} needs at least 2 points.`, "error");
+      setMsg(`A ${tsel.target === "border" ? "province border" : "split line"} needs at least 2 points.`, "error");
       return false;
     }
-    if (target === "border") return addBorder(line);
+    if (tsel.target === "border") return addBorder(line);
     return applyCut(splitParts(hist.state, line, undefined, ky), "Split");
   }
   /** Adds a province border (one undo step). */
@@ -2742,14 +1965,14 @@ export function openEditor(o: EditorOptions): void {
       } else copy.push(nl);
     } else copy.push(nl);
     hist.apply(sel < lines.length ? "Extend province border" : "Add province border", { ...hist.state, lines: copy });
-    selLine = sel;
+    tsel.selLine = sel;
     setMsg(sel < lines.length ? "Province border extended." : "Province border added. Click it to select it, drag its points, drag a midpoint to add one, Alt+click a point to remove it. Delete removes the border.", "ok");
     endDraw();
     return true;
   }
   /** A point or midpoint of the selected province border under the pointer: {k, pos, mid}. Points win over midpoints. */
   function hitLinePoint(x: number, y: number): { k: number; pos: Position; mid: boolean } | null {
-    const line = (hist.state.lines ?? [])[selLine];
+    const line = (hist.state.lines ?? [])[tsel.selLine];
     if (!line) return null;
     const cl = wx(x);
     for (let k = line.length - 1; k >= 0; k--) {
@@ -2781,7 +2004,7 @@ export function openEditor(o: EditorOptions): void {
     const lines = hist.state.lines ?? [];
     if (l < 0 || l >= lines.length) return;
     hist.apply("Delete province border", { ...hist.state, lines: lines.filter((_, i) => i !== l) });
-    selLine = -1;
+    tsel.selLine = -1;
     setMsg("Province border deleted (undo brings it back).");
     changed();
   }
@@ -2831,24 +2054,21 @@ export function openEditor(o: EditorOptions): void {
   function applyCombine(): void {
     combineTool.apply();
   }
-  function drawCombine(offs: number[]): void {
-    combineTool.draw(g, offs);
-  }
 
   /** "Extend": draw land onto the selected part (or, with none selected, the part the shape starts in). */
   function startExtend(): void {
     if (!parts().length) return setMsg("Draw a part first, then extend it.", "error");
-    const into = selPart >= 0 ? selPart : parts().length === 1 ? 0 : -1;
-    startDraw("extend", () => (extendTarget = into));
+    const into = tsel.selPart >= 0 ? tsel.selPart : parts().length === 1 ? 0 : -1;
+    startDraw("extend", () => (gest.extendTarget = into));
   }
   function finishExtend(ring: Position[]): boolean {
-    let p = extendTarget;
+    let p = gest.extendTarget;
     if (p < 0) p = partAt(parts(), ring[0], hist.state.contested);
     if (p < 0) {
       setMsg("Start the shape inside the part you want to extend, or select the part first.", "error");
       return false;
     }
-    const res = tryMerge(() => extendPart(hist.state, p, ring, EXTEND_GAP_PX / view.k, ky));
+    const res = tryMerge(() => extendPart(hist.state, p, ring, EXTEND_GAP_PX / cam.view.k, ky));
     if (typeof res === "string") {
       setMsg(res, "error");
       return false;
@@ -2863,7 +2083,7 @@ export function openEditor(o: EditorOptions): void {
       return false;
     }
     hist.apply(`Extend part ${p + 1}`, res.state);
-    selection.clear();
+    tsel.selection.clear();
     setMsg(`Extended ${partLabel(p)}. Drag vertices to refine it; Ctrl+Z undoes it.`, "ok");
     endDraw();
     selectPart(res.into);
@@ -2932,8 +2152,8 @@ export function openEditor(o: EditorOptions): void {
   }
   /** Selects every vertex of a ring (Shift adds to the selection). */
   function pickRing(ring: { p: number; r: number }, add: boolean): void {
-    if (!add) selection.clear();
-    for (const v of ringRefs(parts(), ring.p, ring.r)) selection.set(vkey(v), v);
+    if (!add) tsel.selection.clear();
+    for (const v of ringRefs(parts(), ring.p, ring.r)) tsel.selection.set(vkey(v), v);
     setMsg(ring.r === 0 ? `Outline of part ${ring.p + 1} selected: Delete removes the whole part (asks first).` : `Hole in part ${ring.p + 1} selected: Delete removes it.`);
   }
   /* ── Snapping, tracing along borders, attached vertices (see snap.ts) ── */
@@ -2948,14 +2168,13 @@ export function openEditor(o: EditorOptions): void {
     const f = neighbours[n];
     return f ? f.properties.name?.trim() || f.id : "another map";
   };
-  let ringCache: { version: number; rings: SnapRing[] } = { version: -1, rings: [] };
   /** Every snap target for the current parts: the region's own rings, then the neighbours'. */
   function snapRings(): SnapRing[] {
-    if (ringCache.version !== hist.version) ringCache = { version: hist.version, rings: [...partRings(parts()), ...lineRings(), ...shownNbRings(), ...coastRings()] };
-    return ringCache.rings;
+    if (prefs.ringCache.version !== hist.version) prefs.ringCache = { version: hist.version, rings: [...partRings(parts()), ...lineRings(), ...shownNbRings(), ...coastRings()] };
+    return prefs.ringCache.rings;
   }
   /** The coastline as snap targets, when coast snapping is on (at full detail, or simplified to `tol` degrees). */
-  const coastRings = (tol = 0): SnapRing[] => (coast && coastOn ? (tol ? coast.ringsAt(tol) : coast.rings()) : []);
+  const coastRings = (tol = 0): SnapRing[] => (prefs.coast && prefs.coastOn ? (tol ? prefs.coast.ringsAt(tol) : prefs.coast.rings()) : []);
   /**
    * The nearest snap within reach: a vertex or line of a part, province border or region first;
    * only when there's none, the coast. Rings that `skip` returns true for are left out.
@@ -2969,14 +2188,14 @@ export function openEditor(o: EditorOptions): void {
   }
   /** The province borders as snap targets (open lines). */
   const lineRings = (): SnapRing[] => (hist.state.lines ?? []).map((l, i) => snapRing(l, { kind: "line", l: i }));
-  const scale = () => ({ k: view.k, ky });
+  const scale = () => ({ k: cam.view.k, ky });
   /** Where a point would snap (null when snapping is off or nothing is near). */
   const snapAt = (pos: Position, rings: readonly SnapRing[] = snapRings(), skip: (ring: number) => boolean = extendSkip): Snap | null =>
-    snapOn ? snapIn(rings, pos, skip) : null;
+    prefs.snapOn ? snapIn(rings, pos, skip) : null;
   /** Extending a part: its own outline isn't a snap target (the tool already joins a shape that touches or nearly touches it). */
   const extendSkip = (ri: number): boolean => {
     const src = snapRings()[ri]?.src;
-    return target === "extend" && extendTarget >= 0 && src?.kind === "part" && src.p === extendTarget;
+    return tsel.target === "extend" && gest.extendTarget >= 0 && src?.kind === "part" && src.p === gest.extendTarget;
   };
   function snapName(sn: Snap, rings: readonly SnapRing[]): string {
     const src = rings[sn.ring]?.src;
@@ -2988,46 +2207,44 @@ export function openEditor(o: EditorOptions): void {
     return `${what} of map ${neighbourName(src.n)}`;
   }
   function toggleSnap(): void {
-    snapOn = !snapOn;
-    if (!snapOn) snapHint = null;
-    tryStorage(() => localStorage.setItem(SNAP_PREF, snapOn ? "on" : "off"), undefined);
-    setMsg(snapOn ? "Snapping on: points snap to other parts' and maps' vertices and lines. Hold Ctrl to place one freely." : "Snapping off.");
+    prefs.snapOn = !prefs.snapOn;
+    if (!prefs.snapOn) gest.snapHint = null;
+    tryStorage(() => localStorage.setItem(SNAP_PREF, prefs.snapOn ? "on" : "off"), undefined);
+    setMsg(prefs.snapOn ? "Snapping on: points snap to other parts' and maps' vertices and lines. Hold Ctrl to place one freely." : "Snapping off.");
     draw();
   }
   function toggleKeepOpen(): void {
-    keepOpen = !keepOpen;
+    prefs.keepOpen = !prefs.keepOpen;
     // Shown at once: the status refresh waits for the next animation frame, which lags on a busy machine.
-    keepOpenBtn.checked = keepOpen;
-    tryStorage(() => localStorage.setItem(KEEP_OPEN_PREF, keepOpen ? "on" : "off"), undefined);
+    keepOpenBtn.checked = prefs.keepOpen;
+    tryStorage(() => localStorage.setItem(KEEP_OPEN_PREF, prefs.keepOpen ? "on" : "off"), undefined);
     changed();
   }
-  /** Vertices of the region's own rings that sit on the same spot as another (attached), per state. */
-  let glueCache: { version: number; index: ReturnType<typeof vertexIndex>; glued: Set<string> } = { version: -1, index: new Map(), glued: new Set() };
-  function glue(): typeof glueCache {
+  function glue(): typeof prefs.glueCache {
     // While a drag moves vertices, the attached ones move together, so who is attached doesn't change.
-    if (glueCache.version === hist.version || (hist.dragging && glueCache.version >= 0)) return glueCache;
+    if (prefs.glueCache.version === hist.version || (hist.dragging && prefs.glueCache.version >= 0)) return prefs.glueCache;
     const index = vertexIndex(parts());
     const glued = new Set<string>();
     for (const list of index.values()) if (list.length > 1) for (const v of list) glued.add(vkey(v));
-    glueCache = { version: hist.version, index, glued };
-    return glueCache;
+    prefs.glueCache = { version: hist.version, index, glued };
+    return prefs.glueCache;
   }
   /** `refs` with the vertices attached to them. */
   const glued = (refs: VRef[]): VRef[] => withGlued(parts(), refs, glue().index);
   /** The border vertices to add between the last drawn point and `next`, when both snapped to the same ring. */
-  function traceTo(next: Snap | null, from = drawSnaps[drawSnaps.length - 1]): Snap[] {
-    if (!next || !from || from.ring !== next.ring || target === "split") return [];
+  function traceTo(next: Snap | null, from = gest.drawSnaps[gest.drawSnaps.length - 1]): Snap[] {
+    if (!next || !from || from.ring !== next.ring || tsel.target === "split") return [];
     const rings = snapRings();
     const ring = rings[next.ring];
     if (!ring) return [];
-    let tr = traceBetween(ring.pts, from, next, ky, traceFlip, ring.open);
+    let tr = traceBetween(ring.pts, from, next, ky, gest.traceFlip, ring.open);
     // The coast is traced finely: add only as many of its points as the screen shows.
     if (ring.src.kind === "coast" && tr.length > 2) {
       // (`next` in the copy the trace gets to: closing once round the globe, that's the start's next copy.)
       const reach = tr[tr.length - 1].pos[0];
       const all: Position[] = [from.pos, ...tr.map((t) => t.pos), [nearest(next.pos[0], reach), next.pos[1]]];
       // (Never finer than a pixel of the raster the coast was traced on: finer is just its stair-steps.)
-      const tol = Math.max(0.75 / view.k, coast ? 360 / coast.data.width : 0);
+      const tol = Math.max(0.75 / cam.view.k, prefs.coast ? 360 / prefs.coast.data.width : 0);
       tr = thinTrace(all, tol, ky)
         .filter((i) => i > 0 && i < all.length - 1)
         .map((i) => tr[i - 1]);
@@ -3036,18 +2253,18 @@ export function openEditor(o: EditorOptions): void {
   }
   /** Whether a click at screen (x, y) would close the outline on its first point. */
   // (In the copy of the first point nearest the pointer: an outline drawn once round the globe closes on the start's next copy.)
-  const closesAt = (x: number, y: number) => !!drawing && !lineTarget() && drawing.length >= 3 && Math.hypot(sx(nearest(drawing[0][0], wx(x))) - x, sy(drawing[0][1]) - y) <= CLOSE_R;
+  const closesAt = (x: number, y: number) => !!gest.drawing && !lineTarget() && gest.drawing.length >= 3 && Math.hypot(sx(nearest(gest.drawing[0][0], wx(x))) - x, sy(gest.drawing[0][1]) - y) <= CLOSE_R;
   /** What the polygon tool would add on the next click (for the preview), and whether it follows a border. */
   function pendingTail(): { pts: Position[]; traced: boolean } | null {
-    if (!drawing || !cursor || tool !== "polygon") return null;
-    if (closesAt(sx(cursor[0]), sy(cursor[1]))) {
-      const tr = traceTo(drawSnaps[0]);
+    if (!gest.drawing || !gest.cursor || tsel.tool !== "polygon") return null;
+    if (closesAt(sx(gest.cursor[0]), sy(gest.cursor[1]))) {
+      const tr = traceTo(gest.drawSnaps[0]);
       // The first point in the copy being closed on (the next one, for an outline once round the globe).
-      return { pts: [...tr.map((t) => t.pos), [nearest(drawing[0][0], cursor[0]), drawing[0][1]]], traced: tr.length > 0 };
+      return { pts: [...tr.map((t) => t.pos), [nearest(gest.drawing[0][0], gest.cursor[0]), gest.drawing[0][1]]], traced: tr.length > 0 };
     }
-    const sn = snapHint?.snap ?? null;
+    const sn = gest.snapHint?.snap ?? null;
     const tr = traceTo(sn);
-    return { pts: [...tr.map((t) => t.pos), sn ? sn.pos : cursor], traced: tr.length > 0 };
+    return { pts: [...tr.map((t) => t.pos), sn ? sn.pos : gest.cursor], traced: tr.length > 0 };
   }
 
   /* ── Edits ── */
@@ -3070,8 +2287,8 @@ export function openEditor(o: EditorOptions): void {
       res.kept.map((p) => hist.state.labelHidden[p] === true),
       hist.state.owners && res.kept.map((p) => hist.state.owners![p]),
     );
-    selection.clear();
-    if (res.removedParts) selPart = selPart >= 0 ? res.kept.indexOf(selPart) : -1;
+    tsel.selection.clear();
+    if (res.removedParts) tsel.selPart = tsel.selPart >= 0 ? res.kept.indexOf(tsel.selPart) : -1;
     const orphans = zones.orphaned ? ` ${zones.orphaned === 1 ? "Its contested zone is" : `Its ${zones.orphaned} contested zones are`} now normal part${zones.orphaned === 1 ? "" : "s"}.` : "";
     setMsg(
       res.removedParts
@@ -3117,8 +2334,8 @@ export function openEditor(o: EditorOptions): void {
       s.owners && res.kept.map((k) => s.owners![k]),
     );
     if (keptLines.length !== (s.lines ?? []).length) hist.apply(`Delete part ${p + 1}`, { ...hist.state, lines: keptLines }, `del-lines:${p}`);
-    selection.clear();
-    selPart = -1;
+    tsel.selection.clear();
+    tsel.selPart = -1;
     setMsg(`${name} deleted (undo brings it back).`);
     changed();
   }
@@ -3137,10 +2354,10 @@ export function openEditor(o: EditorOptions): void {
     changed();
   }
   function nudge(dxPx: number, dyPx: number): void {
-    const dLon = dxPx / view.k;
-    const dLat = -dyPx / (view.k * ky);
-    if (selection.size) {
-      const refs = glued([...selection.values()]);
+    const dLon = dxPx / cam.view.k;
+    const dLat = -dyPx / (cam.view.k * ky);
+    if (tsel.selection.size) {
+      const refs = glued([...tsel.selection.values()]);
       const keys = new Set(refs.map(vkey));
       const next = parts().map((rings, p) => rings.map((ring, r) => ring.map((pt, i) => (keys.has(vkey({ p, r, i })) ? ([pt[0] + dLon, Math.max(-90, Math.min(90, pt[1] + dLat))] as Position) : pt))));
       const prob = ringProblem(next, refs);
@@ -3149,8 +2366,8 @@ export function openEditor(o: EditorOptions): void {
       const lb = lineBase(parts());
       hist.apply("Nudge", { ...hist.state, parts: next, lines: carryLines(lb.baseLines, lb.carry, parts(), next, []) }, "nudge");
     } else if (parts().length) {
-      const one = selPart >= 0 && !!parts()[selPart];
-      const plan = moveSet(one ? selPart : null);
+      const one = tsel.selPart >= 0 && !!parts()[tsel.selPart];
+      const plan = moveSet(one ? tsel.selPart : null);
       if ("refused" in plan) return setMsg(plan.refused, "error");
       const moved = translate(parts(), plan.parts, dLon, dLat);
       const lb = lineBase(parts());
@@ -3161,57 +2378,31 @@ export function openEditor(o: EditorOptions): void {
   /** Ctrl+Z / Ctrl+Y mid-drag (a vertex, border point or part still held): ignored, the drag ends first. */
   function undo(): void {
     if (hist.dragging) return;
-    if (drawing) {
-      drawing = null;
+    if (gest.drawing) {
+      gest.drawing = null;
       return changed();
     }
     if (hist.undo()) setMsg("Undone.");
-    selection.clear();
+    tsel.selection.clear();
     changed();
   }
   function redo(): void {
     if (hist.dragging) return;
     if (hist.redo()) setMsg("Redone.");
-    selection.clear();
+    tsel.selection.clear();
     changed();
   }
   /** Whether coast lines are snap targets right now. */
-  const coastActive = () => !!coast && coastOn && snapOn;
-  /** Coast lines on screen, simplified to about a pixel. */
-  function drawCoast(offs: number[]): void {
-    if (!coast) return;
-    const tol = 1 / view.k;
-    const { w, h: hgt } = size();
-    g.save();
-    g.lineWidth = 1;
-    g.strokeStyle = COAST_COLOUR;
-    g.setLineDash([]);
-    g.beginPath();
-    for (const r of coast.ringsAt(tol)) {
-      const [west, south, east, north] = r.box;
-      if (sy(north) > hgt || sy(south) < 0) continue;
-      for (const off of offs) {
-        if (sx(east + off) < 0 || sx(west + off) > w) continue;
-        r.pts.forEach(([x, y], i) => (i ? g.lineTo(sx(x + off), sy(y)) : g.moveTo(sx(x + off), sy(y))));
-        // An open coast line has no closing edge; one right round the globe closes on its start one turn on.
-        if (wrapsRound(r)) {
-          const [x0, y0] = r.pts[0];
-          g.lineTo(sx(nearest(x0, r.pts[r.pts.length - 1][0]) + off), sy(y0));
-        } else if (!r.open) g.closePath();
-      }
-    }
-    g.stroke();
-    g.restore();
-  }
+  const coastActive = () => !!prefs.coast && prefs.coastOn && prefs.snapOn;
   function toggleCoast(): void {
-    if (!coast) return;
-    coastOn = !coastOn;
-    tryStorage(() => localStorage.setItem(COAST_PREF, coastOn ? "on" : "off"), undefined);
-    ringCache.version = -1;
-    snapHint = null;
-    if (coastOn && !snapOn) toggleSnap();
+    if (!prefs.coast) return;
+    prefs.coastOn = !prefs.coastOn;
+    tryStorage(() => localStorage.setItem(COAST_PREF, prefs.coastOn ? "on" : "off"), undefined);
+    prefs.ringCache.version = -1;
+    gest.snapHint = null;
+    if (prefs.coastOn && !prefs.snapOn) toggleSnap();
     setMsg(
-      coastOn
+      prefs.coastOn
         ? "Coast snapping on: points also snap to the coastline (amber) where no part or map is in reach. Click two points on the coast to follow it; hold Ctrl to place a point freely."
         : "Coast snapping off: points snap to parts and maps only.",
     );
@@ -3220,7 +2411,7 @@ export function openEditor(o: EditorOptions): void {
   }
 
   function toggleGrid(): void {
-    gridOn = !gridOn;
+    prefs.gridOn = !prefs.gridOn;
     draw();
     updateStatus();
   }
@@ -3236,7 +2427,7 @@ export function openEditor(o: EditorOptions): void {
   function updateSimplify(): void {
     const res = simplifyParts(parts(), simplifyTol(), ky);
     simplifyPreview = res.parts;
-    simpInfo.textContent = `${countVertices(parts()).toLocaleString()} → ${countVertices(res.parts).toLocaleString()} vertices (tolerance ≈ ${(simplifyTol() * view.k).toFixed(1)} px at this zoom)${res.kept ? ` · ${res.kept} ring(s) kept as they were, simplifying them would make them cross` : ""}`;
+    simpInfo.textContent = `${countVertices(parts()).toLocaleString()} → ${countVertices(res.parts).toLocaleString()} vertices (tolerance ≈ ${(simplifyTol() * cam.view.k).toFixed(1)} px at this zoom)${res.kept ? ` · ${res.kept} ring(s) kept as they were, simplifying them would make them cross` : ""}`;
     draw();
   }
   simpRange.addEventListener("input", updateSimplify);
@@ -3291,20 +2482,20 @@ export function openEditor(o: EditorOptions): void {
     canvas.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
       // Pinch: abandon whatever the first finger started.
-      if (drag && drag.kind !== "pan" && hist.dragging) hist.cancel();
-      drag = null;
-      problem = null;
-      dragBase = null;
-      snapHint = null;
+      if (gest.drag && gest.drag.kind !== "pan" && hist.dragging) hist.cancel();
+      gest.drag = null;
+      tsel.problem = null;
+      endClashDrag();
+      gest.snapHint = null;
       const [a, b] = [...pointers.values()];
-      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+      gest.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
       draw();
       return;
     }
     if (e.button === 2) return;
-    if (e.button === 1 || spaceHeld) {
+    if (e.button === 1 || gest.spaceHeld) {
       e.preventDefault();
-      drag = { kind: "pan", x0: x, y0: y, v0: { ...view } };
+      gest.drag = { kind: "pan", x0: x, y0: y, v0: { ...cam.view } };
       canvas.style.cursor = "grabbing";
       return;
     }
@@ -3312,57 +2503,57 @@ export function openEditor(o: EditorOptions): void {
     if (simplifyPreview) return;
     if (combineTool.state) return void toggleCombinePart(partsAt(parts(), w0, hist.state.contested), hitBadge(x, y));
     const free = e.ctrlKey || e.metaKey;
-    if (tool === "polygon") {
+    if (tsel.tool === "polygon") {
       const sn = free ? null : snapAt(w0);
       const at = sn ? sn.pos : w0;
-      if (!drawing) {
-        drawing = [at];
-        drawSnaps = [sn];
-        strokeAt = [];
+      if (!gest.drawing) {
+        gest.drawing = [at];
+        gest.drawSnaps = [sn];
+        gest.strokeAt = [];
       } else if (closesAt(x, y)) {
         // Closing on the first point: follow the border back to it when both ends are on one.
-        const tr = free ? [] : traceTo(drawSnaps[0]);
-        traceFlip = false;
-        return void finishRing(closedAt([...drawing, ...tr.map((t) => t.pos)], w0[0]));
+        const tr = free ? [] : traceTo(gest.drawSnaps[0]);
+        gest.traceFlip = false;
+        return void finishRing(closedAt([...gest.drawing, ...tr.map((t) => t.pos)], w0[0]));
       } else {
-        const last = drawing[drawing.length - 1];
+        const last = gest.drawing[gest.drawing.length - 1];
         if (Math.hypot(sx(last[0]) - sx(at[0]), sy(last[1]) - sy(at[1])) > 2) {
           for (const t of traceTo(sn)) {
-            drawing.push(t.pos);
-            drawSnaps.push(t);
+            gest.drawing.push(t.pos);
+            gest.drawSnaps.push(t);
           }
-          drawing.push(at);
-          drawSnaps.push(sn);
+          gest.drawing.push(at);
+          gest.drawSnaps.push(sn);
         }
       }
-      traceFlip = false;
+      gest.traceFlip = false;
       return draw();
     }
-    if (tool === "freehand") {
+    if (tsel.tool === "freehand") {
       // An open line (Keep open): tapping its first point closes it.
-      if (drawing && !lineTarget() && closesAt(x, y)) return void closeOpenLine(w0[0]);
-      drag = { kind: "free", pts: [w0] };
+      if (gest.drawing && !lineTarget() && closesAt(x, y)) return void closeOpenLine(w0[0]);
+      gest.drag = { kind: "free", pts: [w0] };
       return draw();
     }
-    if (tool === "fill") return void fillAt(w0);
+    if (tsel.tool === "fill") return void fillAt(w0);
     // Select tool.
-    edgePick = null;
-    if (selLine >= 0 && !simplifyPreview) {
+    gest.edgePick = null;
+    if (tsel.selLine >= 0 && !simplifyPreview) {
       const lh = hitLinePoint(x, y);
       if (lh) {
         const lines = hist.state.lines ?? [];
         if (lh.mid) {
           // A midpoint of the selected border: insert a point there and drag it.
           const next = lines.map((l) => l.map(([qx, qy]) => [qx, qy] as Position));
-          next[selLine].splice(lh.k + 1, 0, [lh.pos[0], lh.pos[1]]);
+          next[tsel.selLine].splice(lh.k + 1, 0, [lh.pos[0], lh.pos[1]]);
           hist.begin();
           hist.preview({ ...hist.state, lines: next });
-          drag = { kind: "lvertex", l: selLine, k: lh.k + 1, base: next, x0: x, y0: y, moved: true, ...lineDragSnap(selLine) };
+          gest.drag = { kind: "lvertex", l: tsel.selLine, k: lh.k + 1, base: next, x0: x, y0: y, moved: true, ...lineDragSnap(tsel.selLine) };
           return changed();
         }
-        if (e.altKey) return deleteLinePoint(selLine, lh.k);
+        if (e.altKey) return deleteLinePoint(tsel.selLine, lh.k);
         hist.begin();
-        drag = { kind: "lvertex", l: selLine, k: lh.k, base: lines, x0: x, y0: y, moved: false, ...lineDragSnap(selLine) };
+        gest.drag = { kind: "lvertex", l: tsel.selLine, k: lh.k, base: lines, x0: x, y0: y, moved: false, ...lineDragSnap(tsel.selLine) };
         return draw();
       }
     }
@@ -3370,18 +2561,18 @@ export function openEditor(o: EditorOptions): void {
     if (v) {
       if (e.altKey) return deleteRefs([v]);
       const k = vkey(v);
-      const was = selection.has(k);
+      const was = tsel.selection.has(k);
       if (!was) {
-        if (!e.shiftKey) selection.clear();
-        selection.set(k, v);
+        if (!e.shiftKey) tsel.selection.clear();
+        tsel.selection.set(k, v);
       }
-      const chosen = [...selection.values()];
+      const chosen = [...tsel.selection.values()];
       // Attached vertices (other parts' vertices on the same spot) come along, unless Ctrl pulls this one free.
       const refs = free ? chosen : glued(chosen);
       const vp = parts()[v.p][v.r][v.i];
       beginClashDrag(refs.map((r) => r.p));
       hist.begin();
-      drag = {
+      gest.drag = {
         kind: "vertex",
         base: parts(),
         refs,
@@ -3407,8 +2598,8 @@ export function openEditor(o: EditorOptions): void {
       const ins = edges.length > 1 ? insertOnEdges(parts(), edges, m.pos) : (({ parts: ps, v: nv }) => ({ parts: ps, refs: [nv] }))(insertVertex(parts(), m.p, m.r, m.i, m.pos));
       const grab = ins.refs.find((q) => q.p === m.p && q.r === m.r) ?? ins.refs[0];
       hist.preview({ ...hist.state, parts: ins.parts });
-      selection = new Map([[vkey(grab), grab]]);
-      drag = {
+      tsel.selection = new Map([[vkey(grab), grab]]);
+      gest.drag = {
         kind: "vertex",
         base: ins.parts,
         refs: ins.refs,
@@ -3427,187 +2618,187 @@ export function openEditor(o: EditorOptions): void {
     }
     // On a province border (and not on an outline): a click selects it, a drag draws a selection box.
     if (!e.altKey && !hitEdge(x, y) && hitBorder(x, y) >= 0) {
-      drag = { kind: "box", x0: x, y0: y, x1: x, y1: y, add: e.shiftKey };
+      gest.drag = { kind: "box", x0: x, y0: y, x1: x, y1: y, add: e.shiftKey };
       return;
     }
     // On a line: a click selects its ring, a drag falls through to the usual part move / box select.
-    if (!e.altKey) edgePick = hitEdge(x, y);
+    if (!e.altKey) gest.edgePick = hitEdge(x, y);
     const here = partsAt(parts(), w0, hist.state.contested);
     const badge = hitBadge(x, y);
     if (e.altKey && here.length) {
       // Alt+click: the next part under the pointer (topmost first, wrapping round).
-      const same = cycle && Math.hypot(cycle.x - x, cycle.y - y) < 4 && cycle.list.join() === here.join();
-      const i = same ? (cycle!.i + 1) % here.length : (here.indexOf(selPart) + 1) % here.length;
-      cycle = { x, y, list: here, i };
+      const same = tsel.cycle && Math.hypot(tsel.cycle.x - x, tsel.cycle.y - y) < 4 && tsel.cycle.list.join() === here.join();
+      const i = same ? (tsel.cycle!.i + 1) % here.length : (here.indexOf(tsel.selPart) + 1) % here.length;
+      tsel.cycle = { x, y, list: here, i };
       selectPart(here[i], `Part ${here[i] + 1} (${i + 1} of ${here.length} here, Alt+click for the next)`);
       return;
     }
     // A click keeps the selected part when it's under the pointer (picked with Alt+click), else takes the topmost.
-    const p = badge >= 0 ? badge : here.includes(selPart) ? selPart : (here[0] ?? -1);
+    const p = badge >= 0 ? badge : here.includes(tsel.selPart) ? tsel.selPart : (here[0] ?? -1);
     if (p >= 0) {
-      cycle = null;
+      tsel.cycle = null;
       if (e.shiftKey && !e.ctrlKey && !e.metaKey) return togglePick(p);
       const i = here.indexOf(p);
-      if (picked.length && !pickedNow().includes(p)) picked = [];
+      if (tsel.picked.length && !pickedNow().includes(p)) tsel.picked = [];
       selectPart(p, here.length > 1 && i >= 0 ? `Part ${p + 1} (${i + 1} of ${here.length} here, Alt+click for the next)` : "");
       const whole = e.ctrlKey || e.metaKey;
       const plan = moveSet(whole ? null : p);
       // Locked: the drag draws a selection box instead (to pick the part's vertices), and says why.
       if ("refused" in plan) {
-        drag = { kind: "box", x0: x, y0: y, x1: x, y1: y, add: e.shiftKey, refused: plan.refused };
+        gest.drag = { kind: "box", x0: x, y0: y, x1: x, y1: y, add: e.shiftKey, refused: plan.refused };
         return;
       }
       const moving = plan.parts;
       beginClashDrag(moving ?? parts().map((_, k) => k));
       hist.begin();
       const baseLines = hist.state.lines ?? [];
-      drag = { kind: "shape", base: parts(), part: moving, w0, moved: false, baseLines, carry: lineCarry(parts(), baseLines, hist.state.contested) };
+      gest.drag = { kind: "shape", base: parts(), part: moving, w0, moved: false, baseLines, carry: lineCarry(parts(), baseLines, hist.state.contested) };
       canvas.style.cursor = "move";
       return;
     }
-    drag = { kind: "box", x0: x, y0: y, x1: x, y1: y, add: e.shiftKey };
+    gest.drag = { kind: "box", x0: x, y0: y, x1: x, y1: y, add: e.shiftKey };
   });
 
   canvas.addEventListener("pointermove", (e) => {
     const cr = canvas.getBoundingClientRect();
     pinsLayer.hover(e.clientX - cr.left, e.clientY - cr.top, offsets());
     const { x, y } = local(e);
-    cursor = [wx(x), wy(y)];
+    gest.cursor = [wx(x), wy(y)];
     const pt = pointers.get(e.pointerId);
     if (pt) {
       pt.x = x;
       pt.y = y;
     }
-    if (pinch && pointers.size === 2) {
+    if (gest.pinch && pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
-      view.cx -= (mx - pinch.mx) / view.k;
-      view.cy += (my - pinch.my) / (view.k * ky);
-      if (pinch.d > 0 && d > 0) zoomAt(d / pinch.d, mx, my);
-      pinch = { d, mx, my };
+      cam.view.cx -= (mx - gest.pinch.mx) / cam.view.k;
+      cam.view.cy += (my - gest.pinch.my) / (cam.view.k * ky);
+      if (gest.pinch.d > 0 && d > 0) zoomAt(d / gest.pinch.d, mx, my);
+      gest.pinch = { d, mx, my };
       return draw();
     }
     const free = e.ctrlKey || e.metaKey;
-    if (tool === "polygon" || tool === "freehand") {
-      const sn = free || simplifyPreview ? null : snapAt(cursor);
-      snapHint = sn ? { snap: sn, rings: snapRings() } : null;
+    if (tsel.tool === "polygon" || tsel.tool === "freehand") {
+      const sn = free || simplifyPreview ? null : snapAt(gest.cursor);
+      gest.snapHint = sn ? { snap: sn, rings: snapRings() } : null;
     }
-    if (!drag) {
-      if (tool === "select") {
+    if (!gest.drag) {
+      if (tsel.tool === "select") {
         const over = hitVertex(x, y) || hitMidpoint(x, y) || hitEdge(x, y);
-        const under = cursor ? partAt(parts(), cursor, hist.state.contested) : -1;
-        canvas.style.cursor = spaceHeld ? "grab" : over ? "pointer" : under >= 0 && hist.state.locked[under] === false ? "move" : "default";
+        const under = gest.cursor ? partAt(parts(), gest.cursor, hist.state.contested) : -1;
+        canvas.style.cursor = gest.spaceHeld ? "grab" : over ? "pointer" : under >= 0 && hist.state.locked[under] === false ? "move" : "default";
         setHoverPart(under);
       }
       return draw();
     }
-    if (drag.kind === "pan") {
-      view.cx = drag.v0.cx - (x - drag.x0) / view.k;
-      view.cy = Math.max(-90, Math.min(90, drag.v0.cy + (y - drag.y0) / (view.k * ky)));
-      touched = true;
+    if (gest.drag.kind === "pan") {
+      cam.view.cx = gest.drag.v0.cx - (x - gest.drag.x0) / cam.view.k;
+      cam.view.cy = Math.max(-90, Math.min(90, gest.drag.v0.cy + (y - gest.drag.y0) / (cam.view.k * ky)));
+      cam.touched = true;
       return draw();
     }
-    if (drag.kind === "box") {
-      drag.x1 = x;
-      drag.y1 = y;
-      if (drag.refused && Math.hypot(x - drag.x0, y - drag.y0) >= 3) {
-        setMsg(drag.refused, "error");
-        drag.refused = "";
+    if (gest.drag.kind === "box") {
+      gest.drag.x1 = x;
+      gest.drag.y1 = y;
+      if (gest.drag.refused && Math.hypot(x - gest.drag.x0, y - gest.drag.y0) >= 3) {
+        setMsg(gest.drag.refused, "error");
+        gest.drag.refused = "";
       }
       return draw();
     }
-    if (drag.kind === "free") {
-      const last = drag.pts[drag.pts.length - 1];
-      if (Math.hypot(sx(last[0]) - x, sy(last[1]) - y) >= 2) drag.pts.push([wx(x), wy(y)]);
+    if (gest.drag.kind === "free") {
+      const last = gest.drag.pts[gest.drag.pts.length - 1];
+      if (Math.hypot(sx(last[0]) - x, sy(last[1]) - y) >= 2) gest.drag.pts.push([wx(x), wy(y)]);
       return draw();
     }
-    if (drag.kind === "lvertex") {
-      if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) < 3) return;
-      drag.moved = true;
-      let at: Position = [cursor[0], cursor[1]];
-      snapHint = null;
-      if (snapOn && !free) {
-        const t = findSnap(drag.rings, at, scale(), SNAP_PX, drag.skip);
+    if (gest.drag.kind === "lvertex") {
+      if (!gest.drag.moved && Math.hypot(x - gest.drag.x0, y - gest.drag.y0) < 3) return;
+      gest.drag.moved = true;
+      let at: Position = [gest.cursor[0], gest.cursor[1]];
+      gest.snapHint = null;
+      if (prefs.snapOn && !free) {
+        const t = findSnap(gest.drag.rings, at, scale(), SNAP_PX, gest.drag.skip);
         if (t) {
           at = t.pos;
-          snapHint = { snap: t, rings: drag.rings };
+          gest.snapHint = { snap: t, rings: gest.drag.rings };
         }
       }
-      const old = drag.base[drag.l][drag.k];
+      const old = gest.drag.base[gest.drag.l][gest.drag.k];
       at = [nearest(at[0], old[0]), Math.max(-90, Math.min(90, at[1]))];
-      const { l: dl, k: dk, base: dbase } = drag;
+      const { l: dl, k: dk, base: dbase } = gest.drag;
       const moved = at;
       hist.preview({ ...hist.state, lines: dbase.map((q, i) => (i === dl ? q.map((pt, j) => (j === dk ? moved : pt)) : q)) });
       return changed();
     }
-    if (drag.kind === "shape") {
-      drag.moved = true;
-      const next = translate(drag.base, drag.part, cursor[0] - drag.w0[0], cursor[1] - drag.w0[1]);
-      hist.preview({ ...hist.state, parts: next, lines: carryLines(drag.baseLines, drag.carry, drag.base, next, drag.part) });
+    if (gest.drag.kind === "shape") {
+      gest.drag.moved = true;
+      const next = translate(gest.drag.base, gest.drag.part, gest.cursor[0] - gest.drag.w0[0], gest.cursor[1] - gest.drag.w0[1]);
+      hist.preview({ ...hist.state, parts: next, lines: carryLines(gest.drag.baseLines, gest.drag.carry, gest.drag.base, next, gest.drag.part) });
       return changed();
     }
     // Vertex drag.
-    if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) < 3) return;
-    drag.moved = true;
-    let dLon = cursor[0] - drag.w0[0];
-    let dLat = cursor[1] - drag.w0[1];
-    snapHint = null;
-    if (snapOn && !free) {
-      const g0 = drag.base[drag.grab.p][drag.grab.r][drag.grab.i];
+    if (!gest.drag.moved && Math.hypot(x - gest.drag.x0, y - gest.drag.y0) < 3) return;
+    gest.drag.moved = true;
+    let dLon = gest.cursor[0] - gest.drag.w0[0];
+    let dLat = gest.cursor[1] - gest.drag.w0[1];
+    gest.snapHint = null;
+    if (prefs.snapOn && !free) {
+      const g0 = gest.drag.base[gest.drag.grab.p][gest.drag.grab.r][gest.drag.grab.i];
       const want: Position = [g0[0] + dLon, g0[1] + dLat];
-      const t = snapIn(drag.rings, want, drag.skip);
+      const t = snapIn(gest.drag.rings, want, gest.drag.skip);
       if (t) {
         dLon = t.pos[0] - g0[0];
         dLat = t.pos[1] - g0[1];
-        snapHint = { snap: t, rings: drag.rings };
+        gest.snapHint = { snap: t, rings: gest.drag.rings };
       }
     }
-    const refs = drag.refs;
+    const refs = gest.drag.refs;
     // Only the rings holding a dragged vertex are rebuilt (indices per ring, no string keys: a 70,000-vertex ring would allocate 70,000 of them per move).
     const moved = new Map<string, Set<number>>();
     for (const v of refs) {
       const k = `${v.p}:${v.r}`;
       (moved.get(k) ?? moved.set(k, new Set()).get(k)!).add(v.i);
     }
-    const next = drag.base.map((rings, p) =>
+    const next = gest.drag.base.map((rings, p) =>
       rings.map((ring, r) => {
         const at = moved.get(`${p}:${r}`);
         return at ? ring.map((q, i) => (at.has(i) ? ([q[0] + dLon, Math.max(-90, Math.min(90, q[1] + dLat))] as Position) : q)) : ring;
       }),
     );
-    problem = ringProblem(next, refs);
-    hist.preview({ ...hist.state, parts: next, lines: carryLines(drag.baseLines, drag.carry, drag.base, next, []) });
+    tsel.problem = ringProblem(next, refs);
+    hist.preview({ ...hist.state, parts: next, lines: carryLines(gest.drag.baseLines, gest.drag.carry, gest.drag.base, next, []) });
     changed();
   });
 
   const endPointer = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
-    if (pinch) {
-      if (pointers.size < 2) pinch = null;
+    if (gest.pinch) {
+      if (pointers.size < 2) gest.pinch = null;
       return;
     }
-    const d = drag;
-    drag = null;
-    if (d?.kind === "vertex" || d?.kind === "lvertex") snapHint = null;
+    const d = gest.drag;
+    gest.drag = null;
+    if (d?.kind === "vertex" || d?.kind === "lvertex") gest.snapHint = null;
     if (!d) return;
-    if (d.kind === "pan") canvas.style.cursor = spaceHeld ? "grab" : "default";
+    if (d.kind === "pan") canvas.style.cursor = gest.spaceHeld ? "grab" : "default";
     if (d.kind === "box") {
       const [x0, x1] = [Math.min(d.x0, d.x1), Math.max(d.x0, d.x1)];
       const [y0, y1] = [Math.min(d.y0, d.y1), Math.max(d.y0, d.y1)];
-      if (!d.add) selection.clear();
+      if (!d.add) tsel.selection.clear();
       // A plain click on empty map clears the selected part too.
       // (Not a click on a locked part: that click selected it.)
       const click = x1 - x0 <= 2 && y1 - y0 <= 2;
-      if (click && !d.add && d.refused === undefined && !edgePick) selectPart(-1);
+      if (click && !d.add && d.refused === undefined && !gest.edgePick) selectPart(-1);
       if (click) {
         const bl = hitBorder(d.x0, d.y0);
-        if (bl >= 0 && !edgePick) selLine = bl;
-        else if (!edgePick && !d.add) selLine = -1;
+        if (bl >= 0 && !gest.edgePick) tsel.selLine = bl;
+        else if (!gest.edgePick && !d.add) tsel.selLine = -1;
       }
-      if (click && edgePick) pickRing(edgePick, d.add);
-      edgePick = null;
+      if (click && gest.edgePick) pickRing(gest.edgePick, d.add);
+      gest.edgePick = null;
       if (x1 - x0 > 2 || y1 - y0 > 2) {
         const cl = wx((x0 + x1) / 2);
         parts().forEach((rings, p) =>
@@ -3615,7 +2806,7 @@ export function openEditor(o: EditorOptions): void {
             ring.forEach((q, i) => {
               const X = sx(nearest(q[0], cl));
               const Y = sy(q[1]);
-              if (X >= x0 && X <= x1 && Y >= y0 && Y <= y1) selection.set(vkey({ p, r, i }), { p, r, i });
+              if (X >= x0 && X <= x1 && Y >= y0 && Y <= y1) tsel.selection.set(vkey({ p, r, i }), { p, r, i });
             }),
           ),
         );
@@ -3624,10 +2815,10 @@ export function openEditor(o: EditorOptions): void {
     }
     if (d.kind === "free") {
       // Simplify the sketch: Douglas–Peucker at about 2 screen pixels.
-      const tol = 2 / view.k;
+      const tol = 2 / cam.view.k;
       const simple = (pts: Position[]) => simplifyRing(pts.map(([px, py]) => [px, py * ky]), tol).map(([px, py]) => [px, py / ky] as Position);
       // Stretches drawn along a border follow that border's own vertices (unless snapping is off or Ctrl is held).
-      const follow = snapOn && !(e.ctrlKey || e.metaKey);
+      const follow = prefs.snapOn && !(e.ctrlKey || e.metaKey);
       // (The coast at about the sketch's own precision, so following it adds no more points than drawing would.)
       const rings = [...snapRings().filter((r) => r.src.kind !== "coast"), ...coastRings(tol / 2)];
       const traced = (closedRing: boolean) => followBorders(d.pts, (q) => snapIn(rings, q, extendSkip), rings, ky, tol, closedRing).pts;
@@ -3637,26 +2828,26 @@ export function openEditor(o: EditorOptions): void {
         if (!finishLine(line)) draw();
         return;
       }
-      if (!lineTarget() && (keepOpen || drawing)) {
+      if (!lineTarget() && (prefs.keepOpen || gest.drawing)) {
         // Keep open: the stroke joins the open line, and closes it when it ends at the first point.
         if (d.pts.length < 2) return draw();
         const part = follow ? traced(false) : simple(d.pts);
         if (part.length < 2) return draw();
         const sxs = part.map((q) => sx(q[0]));
         const sys = part.map((q) => sy(q[1]));
-        if (!drawing && Math.max(Math.max(...sxs) - Math.min(...sxs), Math.max(...sys) - Math.min(...sys)) < MIN_STROKE) {
+        if (!gest.drawing && Math.max(Math.max(...sxs) - Math.min(...sxs), Math.max(...sys) - Math.min(...sys)) < MIN_STROKE) {
           setMsg("That stroke was too short to be an outline, so nothing was drawn.", "error");
           return draw();
         }
-        if (!drawing) {
-          drawing = [];
-          strokeAt = [];
+        if (!gest.drawing) {
+          gest.drawing = [];
+          gest.strokeAt = [];
         }
-        strokeAt.push(drawing.length);
-        drawing.push(...part);
-        drawSnaps = drawing.map(() => null);
-        const end = drawing[drawing.length - 1];
-        if (drawing.length >= 4 && Math.hypot(sx(nearest(drawing[0][0], end[0])) - sx(end[0]), sy(drawing[0][1]) - sy(end[1])) <= CLOSE_R) return void closeOpenLine(end[0]);
+        gest.strokeAt.push(gest.drawing.length);
+        gest.drawing.push(...part);
+        gest.drawSnaps = gest.drawing.map(() => null);
+        const end = gest.drawing[gest.drawing.length - 1];
+        if (gest.drawing.length >= 4 && Math.hypot(sx(nearest(gest.drawing[0][0], end[0])) - sx(end[0]), sy(gest.drawing[0][1]) - sy(end[1])) <= CLOSE_R) return void closeOpenLine(end[0]);
         setMsg("");
         return changed();
       }
@@ -3681,42 +2872,42 @@ export function openEditor(o: EditorOptions): void {
       if (d.moved) hist.commit(d.part === null ? "Move map" : d.part.length > 1 ? "Move part and its zones" : "Move part");
       else {
         hist.cancel();
-        if (edgePick) pickRing(edgePick, e.shiftKey);
+        if (gest.edgePick) pickRing(gest.edgePick, e.shiftKey);
       }
-      edgePick = null;
-      dragBase = null;
+      gest.edgePick = null;
+      endClashDrag();
       return changed();
     }
     if (d.kind === "vertex") {
-      if (problem) {
+      if (tsel.problem) {
         // Refuse the drop: snap back.
         hist.cancel();
-        setMsg(problem.message + " The vertex went back.", "error");
-        problem = null;
+        setMsg(tsel.problem.message + " The vertex went back.", "error");
+        tsel.problem = null;
       } else if (d.moved) {
         hist.commit(d.label);
         setMsg("");
       } else {
         hist.cancel();
-        if (d.toggle) selection.delete(vkey(d.grab));
+        if (d.toggle) tsel.selection.delete(vkey(d.grab));
       }
-      dragBase = null;
+      endClashDrag();
       changed();
     }
   };
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
   canvas.addEventListener("pointerleave", () => {
-    cursor = null;
-    if (!drag) snapHint = null;
+    gest.cursor = null;
+    if (!gest.drag) gest.snapHint = null;
     setHoverPart(-1);
     draw();
   });
   canvas.addEventListener("dblclick", (e) => {
-    if (tool !== "polygon" || !drawing) return;
+    if (tsel.tool !== "polygon" || !gest.drawing) return;
     e.preventDefault();
     // The double-click's second click added a point on top of the previous one; drop only that trailing duplicate so traced border vertices stay intact.
-    const pts = drawing.slice();
+    const pts = gest.drawing.slice();
     while (pts.length >= 2) {
       const a = pts[pts.length - 2];
       const b = pts[pts.length - 1];
@@ -3744,27 +2935,27 @@ export function openEditor(o: EditorOptions): void {
   }
   /** Backspace or right-click while drawing: take back the last point (repeatable, back to nothing). */
   function undoDrawPoint(): void {
-    if (!drawing) return;
-    if (tool === "freehand" && strokeAt.length) drawing.length = Math.min(drawing.length, strokeAt.pop()!);
-    else drawing.pop();
-    drawSnaps.length = drawing.length;
-    if (!drawing.length) drawing = null;
+    if (!gest.drawing) return;
+    if (tsel.tool === "freehand" && gest.strokeAt.length) gest.drawing.length = Math.min(gest.drawing.length, gest.strokeAt.pop()!);
+    else gest.drawing.pop();
+    gest.drawSnaps.length = gest.drawing.length;
+    if (!gest.drawing.length) gest.drawing = null;
     draw();
   }
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault(); // the browser menu never opens on the map
-    if (drawing) {
+    if (gest.drawing) {
       hideMenu();
       return undoDrawPoint();
     }
-    if (tool !== "select") return;
+    if (tsel.tool !== "select") return;
     const { x, y } = local(e);
     const v = hitVertex(x, y);
     if (!v) {
       // Inside a part: offer to delete the whole part.
       const here = partsAt(parts(), [wx(x), wy(y)], hist.state.contested);
       const badge = hitBadge(x, y);
-      const p = badge >= 0 ? badge : here.includes(selPart) ? selPart : (here[0] ?? -1);
+      const p = badge >= 0 ? badge : here.includes(tsel.selPart) ? tsel.selPart : (here[0] ?? -1);
       if (p < 0) return hideMenu();
       selectPart(p);
       ctxMenu.replaceChildren(
@@ -3775,7 +2966,7 @@ export function openEditor(o: EditorOptions): void {
       (ctxMenu.firstElementChild as HTMLElement).focus();
       return;
     }
-    const refs = selection.has(vkey(v)) && selection.size > 1 ? [...selection.values()] : [v];
+    const refs = tsel.selection.has(vkey(v)) && tsel.selection.size > 1 ? [...tsel.selection.values()] : [v];
     ctxMenu.replaceChildren(
       h("button", { type: "button", role: "menuitem", textContent: refs.length > 1 ? `Delete ${refs.length} vertices` : "Delete", onclick: () => (hideMenu(), deleteRefs(refs)) }),
     );
@@ -3824,47 +3015,47 @@ export function openEditor(o: EditorOptions): void {
     if (e.key === " ") {
       if (t.tagName === "BUTTON") return;
       e.preventDefault();
-      spaceHeld = true;
+      gest.spaceHeld = true;
       canvas.style.cursor = "grab";
       return;
     }
     // Enter on a focused button (Combine's Cancel, a panel's own buttons) presses that button.
     const pressable = e.key === "Enter" && !!t.closest("button, a[href], summary, [role='button']");
-    if (e.key === "Enter" && combineTool.state && !drawing && !pressable) {
+    if (e.key === "Enter" && combineTool.state && !gest.drawing && !pressable) {
       e.preventDefault();
       return applyCombine();
     }
-    if (e.key === "Enter" && drawing && !pressable) {
+    if (e.key === "Enter" && gest.drawing && !pressable) {
       e.preventDefault();
-      return void (lineTarget() ? finishLine(drawing) : finishRing(drawing));
+      return void (lineTarget() ? finishLine(gest.drawing) : finishRing(gest.drawing));
     }
-    if (e.key === "Backspace" && drawing) {
+    if (e.key === "Backspace" && gest.drawing) {
       e.preventDefault();
       return undoDrawPoint();
     }
-    if (e.key === "Tab" && drawing && tool === "polygon" && !mod) {
+    if (e.key === "Tab" && gest.drawing && tsel.tool === "polygon" && !mod) {
       // Trace the other way round the border the next click follows.
       e.preventDefault();
-      traceFlip = !traceFlip;
+      gest.traceFlip = !gest.traceFlip;
       return draw();
     }
-    if ((e.key === "Delete" || e.key === "Backspace") && tool === "select" && selection.size) {
+    if ((e.key === "Delete" || e.key === "Backspace") && tsel.tool === "select" && tsel.selection.size) {
       e.preventDefault();
       // A fully selected outline is a whole part: that goes through the same warning as deleting the part.
-      const outlines = fullyChosenRings(parts(), [...selection.values()]).filter((q) => q.r === 0);
+      const outlines = fullyChosenRings(parts(), [...tsel.selection.values()]).filter((q) => q.r === 0);
       if (outlines.length === 1) return void askDeletePart(outlines[0].p);
       if (outlines.length > 1) return setMsg("Several whole outlines are selected. Select one outline at a time to delete a part.", "error");
-      return deleteRefs([...selection.values()]);
+      return deleteRefs([...tsel.selection.values()]);
     }
-    if ((e.key === "Delete" || e.key === "Backspace") && tool === "select" && selLine >= 0 && !selection.size && !drawing) {
+    if ((e.key === "Delete" || e.key === "Backspace") && tsel.tool === "select" && tsel.selLine >= 0 && !tsel.selection.size && !gest.drawing) {
       e.preventDefault();
-      return deleteBorder(selLine);
+      return deleteBorder(tsel.selLine);
     }
-    if ((e.key === "Delete" || e.key === "Backspace") && tool === "select" && selPart >= 0 && !drawing) {
+    if ((e.key === "Delete" || e.key === "Backspace") && tsel.tool === "select" && tsel.selPart >= 0 && !gest.drawing) {
       e.preventDefault();
-      return void askDeletePart(selPart);
+      return void askDeletePart(tsel.selPart);
     }
-    if (e.key.startsWith("Arrow") && tool === "select" && !mod) {
+    if (e.key.startsWith("Arrow") && tsel.tool === "select" && !mod) {
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
       return nudge(e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0, e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0);
@@ -3877,20 +3068,20 @@ export function openEditor(o: EditorOptions): void {
     else if (k === "b") setTool("fill");
     else if (k === "g") toggleGrid();
     else if (k === "s") toggleSnap();
-    else if (k === "k" && tool === "freehand" && !lineTarget()) toggleKeepOpen();
-    else if (k === "l" && selPart >= 0) togglePartLock(selPart);
-    else if ((e.key === "]" || e.key === "[") && selPart >= 0 && !drawing) moveLayer(selPart, e.key === "]" ? 1 : -1);
-    else if (k === "c" && !drawing) palette.run("combine", () => openCombineParts());
-    else if (k === "e" && !drawing) palette.run("extend", () => startExtend());
+    else if (k === "k" && tsel.tool === "freehand" && !lineTarget()) toggleKeepOpen();
+    else if (k === "l" && tsel.selPart >= 0) togglePartLock(tsel.selPart);
+    else if ((e.key === "]" || e.key === "[") && tsel.selPart >= 0 && !gest.drawing) moveLayer(tsel.selPart, e.key === "]" ? 1 : -1);
+    else if (k === "c" && !gest.drawing) palette.run("combine", () => openCombineParts());
+    else if (k === "e" && !gest.drawing) palette.run("extend", () => startExtend());
     else if (k === "o") toggleCoast();
     else if (e.key === "+" || e.key === "=") zoomAt(ZOOM_STEP, size().vw / 2, size().h / 2);
     else if (e.key === "-") zoomAt(1 / ZOOM_STEP, size().vw / 2, size().h / 2);
-    else if (e.key === "0" && !drawing) fitNow();
+    else if (e.key === "0" && !gest.drawing) fitNow();
     else if (e.key === "?") showHelp();
   });
   dlg.addEventListener("keyup", (e) => {
     if (e.key === " ") {
-      spaceHeld = false;
+      gest.spaceHeld = false;
       canvas.style.cursor = "default";
     }
   });
@@ -3898,14 +3089,14 @@ export function openEditor(o: EditorOptions): void {
   dlg.addEventListener("cancel", (e) => {
     e.preventDefault();
     // Mid-drag (a vertex, border point or part still held): Esc drops the move and puts it back, nothing else.
-    if (drag && drag.kind !== "pan" && hist.dragging) {
+    if (gest.drag && gest.drag.kind !== "pan" && hist.dragging) {
       hist.cancel();
-      if (drag.kind === "shape") canvas.style.cursor = "default";
-      drag = null;
-      problem = null;
-      dragBase = null;
-      snapHint = null;
-      edgePick = null;
+      if (gest.drag.kind === "shape") canvas.style.cursor = "default";
+      gest.drag = null;
+      tsel.problem = null;
+      endClashDrag();
+      gest.snapHint = null;
+      gest.edgePick = null;
       setMsg("Move cancelled.");
       return changed();
     }
@@ -3913,22 +3104,22 @@ export function openEditor(o: EditorOptions): void {
     if (!overlays.panel.hidden) return overlays.close();
     if (viewSw.close()) return;
     if (combineTool.state) return closeCombine();
-    if (drawing || drag?.kind === "free") {
-      drawing = null;
-      drag = null;
+    if (gest.drawing || gest.drag?.kind === "free") {
+      gest.drawing = null;
+      gest.drag = null;
       setMsg("Outline cancelled.");
       return draw();
     }
-    if (target === "extend" && (tool === "polygon" || tool === "freehand")) {
+    if (tsel.target === "extend" && (tsel.tool === "polygon" || tsel.tool === "freehand")) {
       setMsg("Extend cancelled.");
       return endDraw();
     }
-    if (selection.size) {
-      selection.clear();
+    if (tsel.selection.size) {
+      tsel.selection.clear();
       return draw();
     }
-    if (picked.length) return clearPicks();
-    if (selPart >= 0) return selectPart(-1);
+    if (tsel.picked.length) return clearPicks();
+    if (tsel.selPart >= 0) return selectPart(-1);
 
     void tryClose();
   });
@@ -4012,7 +3203,7 @@ export function openEditor(o: EditorOptions): void {
     saveBtn,
     // Made once the dialog is open (below): read only when saving.
     address: () => address,
-    view: () => view,
+    view: () => cam.view,
     splitNow,
     groupsNow,
     featureOf,
@@ -4071,11 +3262,8 @@ export function openEditor(o: EditorOptions): void {
     stopPinsSent();
     stopPinsWatch();
     stopRoutesWatch();
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
+    stopRender();
     globeSync.stop();
-    window.clearTimeout(panTimer);
-    panTimer = 0;
     window.clearTimeout(typingTimer);
     typingTimer = 0;
     window.clearTimeout(chipTimer);
@@ -4096,7 +3284,7 @@ export function openEditor(o: EditorOptions): void {
 
   const ro = new ResizeObserver(() => {
     measure();
-    if (!touched) fitView();
+    if (!cam.touched) fitView();
     draw();
   });
   ro.observe(canvas);
@@ -4109,12 +3297,12 @@ export function openEditor(o: EditorOptions): void {
   measure();
   fitView();
   if (o.live?.view) {
-    view = { ...o.live.view };
-    touched = true;
+    cam.view = { ...o.live.view };
+    cam.touched = true;
   }
   if (spot) {
-    view = spotView(spot, ky, size().vw, size().h);
-    touched = true;
+    cam.view = spotView(spot, ky, size().vw, size().h);
+    cam.touched = true;
   }
   // A new map starts drawing; a saved map without parts (it holds pins) starts on Select, so a click doesn't start an outline.
   setTool(parts().length || !doc.isNew ? "select" : "freehand");
@@ -4132,21 +3320,21 @@ export function openEditor(o: EditorOptions): void {
   // Test hook: lets the browser tests read the editor's state; exposes nothing the page doesn't already have.
   (dlg as HTMLDialogElement & { wgeEditor?: unknown }).wgeEditor = editorTestHook({
     hist,
-    view: () => view,
+    view: () => cam.view,
     setView: (cx, cy, k) => {
-      view = { cx, cy, k };
-      touched = true;
+      cam.view = { cx, cy, k };
+      cam.touched = true;
       draw();
     },
     sx,
     sy,
     id: () => doc.id,
-    selPart: () => selPart,
-    selection: () => selection,
+    selPart: () => tsel.selPart,
+    selection: () => tsel.selection,
     clashState,
-    snapOn: () => snapOn,
-    coast: () => coast,
+    snapOn: () => prefs.snapOn,
+    coast: () => prefs.coast,
     coastActive,
-    drawing: () => drawing,
+    drawing: () => gest.drawing,
   });
 }
