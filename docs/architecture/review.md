@@ -15,9 +15,9 @@ state ownership, duplicated logic, names that hide what a thing does, dead code,
 and docs that disagree with code. Import counts come from a whole-tree scan of relative imports (`import type`
 included).
 
-**Verdicts.** *Fix*: in scope, done in a PR from this review (see "Fix PRs"). *Later*: worth doing, but it changes
-behaviour or is outside tonight's structural plan; recorded, not done. *Leave*: looked at and fine as it is, with the
-reason.
+**Verdicts.** *Fix*: in scope, done in a PR from this review (see "Fix PRs"). *Fixed in #N*: done in that PR, mostly
+in the second round (see "Round 2"). *Leave*: looked at and fine as it is, with the reason. *Withdrawn*: the finding
+did not hold.
 
 ## Ranked findings
 
@@ -27,7 +27,7 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 
 | # | ID | Sev | Finding | Evidence | Proposed fix | Size | Risk | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| 1 | G1 | High | `openEditor` is one closure of ~5,240 lines: ~150 nested functions sharing 86 `let`s | `src/admin/editor/editor.ts:350-5589` | Move-only extraction PRs, one concern each, in the `pin-tool.ts` factory style; then named state objects (plan below) | L | Med | Fix |
+| 1 | G1 | High | `openEditor` is one closure of ~5,240 lines: ~150 nested functions sharing 86 `let`s | `src/admin/editor/editor.ts:350-5589` (after round 2: `openEditor` at `:262-4643`) | Move-only extraction PRs, one concern each, in the `pin-tool.ts` factory style; then named state objects (plan below) | L | Med | Steps 1–6 fixed in #303–#307 and #311; steps 7–9 open (waiting for Marko) |
 | 2 | G3 | Med | `handler.ts` (1,032 lines) mixes eleven concerns: types, HTTP helpers, GitHub App client, session, sign-in, prefs, save log, presence routing, proposals/comments routing, commit review, `/gh` proxy | `worker/src/handler.ts:1-1032` | Move-only split into `types`, `http`, `github`, `session`, `auth`, `account-routes`, `collab-routes`, `review`, `gh-proxy`; `handler.ts` keeps the router (plan below) | M | Low | Fix |
 | 3 | G2 | Med | `regions.ts` (2,056 lines, 74 top-level functions) mixes 8 concerns: store, rows, drag-drop, tree render, open, actions, bulk, wiring | `src/admin/regions.ts` | Move-only split (plan below) | M | Low | Fix |
 | 4 | G4 | Med | File-level cycle across the admin/editor line: the editor imports `regionPath`, `serialize`, `stamp` from the Regions tab, which imports `openEditor` | `editor.ts:90`, `regions.ts:26`, re-export at `regions.ts:82-84` | Import `stamp` from `helpers.ts`, `serialize` from `shared/json.ts`, and `regionPath` from a small module below both | S | Low | Fix |
@@ -36,45 +36,45 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 | 7 | S1 | Med | `worker/src/crypto.ts`, `worker/src/ratelimit.ts` and `src/shared/embed-theme.ts` are hand-kept copies shared with fantasy-timeline; none names its counterpart | `crypto.ts:1`, `ratelimit.ts:1-2`, `embed-theme.ts:1-15`; diffs in [diagram 2](02-embed-contract.md#hand-kept-copies) | A header comment on each copy naming the other (Marko's decision 2: they stay copies) | S | None | Fix |
 | 8 | S2 | Med | The cross-site contract (URL params, `year`, `wge-theme`, `wge-theme-request`, `ft-select`) existed only as prose in two READMEs | `boot.ts:41-57`, timeline `src/view/links.ts:69`, `src/main.ts:332,702` | [Diagram 2](02-embed-contract.md), mirrored in both repos | S | None | Fix (done) |
 | 9 | S3 | Med | Two date models: the timeline resolves to absolute days, the globe uses `year + month/100 + day/10000`; only the year number crosses, month/day are lost and calendars are not reconciled | timeline `src/core/calendar.ts` `yearOf`, `links.ts:80-87`; globe `src/shared/timeline.ts:78,82-85,204` | Document (done in diagram 2). Sending `year-month-day` and mapping calendars is a behaviour change | M | Med | Decided: leave as documented (diagram 2) |
-| 10 | SC1 | Med | The build and the Worker each keep their own copy of the per-file content rules | `scripts/lib/content.ts:167-180,246-254,289-297` vs `handler.ts:806-818` (comment says it copies them) | One `fileProblems(kind, rel, data)` in `src/shared/content-rules.ts`, called by both | S | Low (keep messages) | Later |
-| 11 | SH1 | Med | `src/shared/region.ts` (796 lines, 61 exports) holds five concerns: types, normalizers, geometry parsing, framing/flat view, ids | `region.ts:627` framing, `:710` flat view, `:736` ids | Move 627-735 to `region-frame.ts`, 736-796 to `region-id.ts`, re-export from `region.ts` | M | Low | Later (after the hot-file splits) |
-| 12 | V1 | Med | `globe.ts` is one `start()` closure of ~950 lines | `src/viewer/globe.ts:137-1088`, sections at 179, 269, 543, 630, 676, 808, 873, 881, 911, 962 | Move the overlay painting (269-518) to `globe-overlay.ts` behind a small host object | M | Med (hot file, closure vars) | Later |
-| 13 | SH2 | Med | Intra-`src/shared` import cycles: `health ↔ health-gaps`, `access → routes → access`, `types → pins → params → types`, `pins → access → routes → pins` | imports in those files | Move shared types/constants into leaf modules; let the layer test forbid value cycles | M | Low | Later |
+| 10 | SC1 | Med | The build and the Worker each keep their own copy of the per-file content rules | `scripts/lib/content.ts:167-180,246-254,289-297` vs `handler.ts:806-818` (comment says it copies them) | One `fileProblems(kind, rel, data)` in `src/shared/content-rules.ts`, called by both | S | Low (keep messages) | Fixed in #326 |
+| 11 | SH1 | Med | `src/shared/region.ts` (796 lines, 61 exports) holds five concerns: types, normalizers, geometry parsing, framing/flat view, ids | `region.ts:627` framing, `:710` flat view, `:736` ids | Move 627-735 to `region-frame.ts`, 736-796 to `region-id.ts`, re-export from `region.ts` | M | Low | Fixed in #318 |
+| 12 | V1 | Med | `globe.ts` is one `start()` closure of ~950 lines | `src/viewer/globe.ts:137-1088`, sections at 179, 269, 543, 630, 676, 808, 873, 881, 911, 962 | Move the overlay painting (269-518) to `globe-overlay.ts` behind a small host object | M | Med (hot file, closure vars) | Fixed in #313 |
+| 13 | SH2 | Med | Intra-`src/shared` import cycles: `health ↔ health-gaps`, `access → routes → access`, `types → pins → params → types`, `pins → access → routes → pins` | imports in those files | Move shared types/constants into leaf modules; let the layer test forbid value cycles | M | Low | Fixed in #317 (every listed cycle goes through an `import type`, so no module moved) |
 | 14 | SH3 | Med | DOM-using files sit among Worker-safe ones with no marker; `architecture.md` says "no DOM unless a file says so", but only `route-draw.ts` says so | `pin-icons.ts:23`, `route-draw.ts:58,65`, `raster.ts:295-312`, `flat-tiles.ts:22` | The layer test lists them and forbids the Worker from importing them; one-line header in each | S | Low | Fix (in the layer test) |
 | 15 | W1 | Med | Type-only cycle: `proposals.ts` and `comments.ts` import `KV` from `handler.ts`, which imports them | `proposals.ts:18`, `comments.ts:23`, `handler.ts:25-26` | `KV`/`Env` move to `worker/src/types.ts` in the G3 split | S | None | Fix (with G3) |
-| 16 | W5 | Med | Unexpected Worker errors vanish in production: the catch returns 500 and logs only with `ADMIN_API_DEBUG` | `handler.ts:1027-1029` | Always `console.error(e.name)` (no body, no token) | S | Low | Later (behaviour) |
-| 17 | B6 | Med | Deploy failures are silent: a failed e2e or build skips the deploy and nothing notifies; `process-maps` push failures only write `::error::` | `deploy.yml:75-76`, `process-maps.yml:100-158` | A final `if: failure()` job that opens an issue (as `health.yml` does) | S | Low | Later (new behaviour; needs approval) |
-| 18 | W6 | Med | `tests/admin-api.test.ts` is 1,727 lines; no unit tests for `crypto.ts` or `ratelimit.ts`; `session-token.test.ts` is 24 lines | `tests/` | Split by the new worker files; add crypto/ratelimit tests | M | Low | Later |
-| 19 | A5 | Med | `src/admin/warp.ts` has one 680-line `openWarp` closure, and nothing tests it (`tests/warp.test.ts` covers `shared/warp.ts`) | `warp.ts:360-1040` | Extract preview panes and the apply step | M | Med | Later |
-| 20 | B1 | Med | `select.mjs` mixes registry, rules, import graph and dependency diff; its graph is private, per suite, and skips `import type` | `scripts/e2e/select.mjs:54-157,208-267` | The layer test uses its own whole-tree scan; extracting `scripts/lib/import-graph.mjs` is optional | M | Low | Leave (layer test does not need it) |
-| 21 | V3 | Low | `globe.ts` and `flat.ts` repeat their `start()` preamble and "interactive" tail | `globe.ts:146-149` = `flat.ts:37-40`; `globe.ts:971-982` = `flat.ts:610-621` | Two helpers in `common.ts` | S | Low | Later (hot files) |
-| 22 | V5 | Low | Embed message types are partly inline: `wge-pins`, `wge-pins-wanted` and the theme messages have no type in `contract.ts` | `pins.ts:103-117`, `route-load.ts:32`, `boot.ts:55,178` | Add the types to `contract.ts` (types only) | S | Low | Later |
+| 16 | W5 | Med | Unexpected Worker errors vanish in production: the catch returns 500 and logs only with `ADMIN_API_DEBUG` | `handler.ts:1027-1029` | Always `console.error(e.name)` (no body, no token) | S | Low | Fixed in #323 |
+| 17 | B6 | Med | Deploy failures are silent: a failed e2e or build skips the deploy and nothing notifies; `process-maps` push failures only write `::error::` | `deploy.yml:75-76`, `process-maps.yml:100-158` | A final `if: failure()` job that opens an issue (as `health.yml` does) | S | Low | Fixed in #333 |
+| 18 | W6 | Med | `tests/admin-api.test.ts` is 1,727 lines; no unit tests for `crypto.ts` or `ratelimit.ts`; `session-token.test.ts` is 24 lines | `tests/` | Split by the new worker files; add crypto/ratelimit tests | M | Low | Fixed in #322 |
+| 19 | A5 | Med | `src/admin/warp.ts` has one 680-line `openWarp` closure, and nothing tests it (`tests/warp.test.ts` covers `shared/warp.ts`) | `warp.ts:360-1040` | Extract preview panes and the apply step | M | Med | Fixed in #329 |
+| 20 | B1 | Med | `select.mjs` mixes registry, rules, import graph and dependency diff; its graph is private, per suite, and skips `import type` | `scripts/e2e/select.mjs:54-157,208-267` | The layer test uses its own whole-tree scan; extracting `scripts/lib/import-graph.mjs` is optional | M | Low | Fixed in #320 |
+| 21 | V3 | Low | `globe.ts` and `flat.ts` repeat their `start()` preamble and "interactive" tail | `globe.ts:146-149` = `flat.ts:37-40`; `globe.ts:971-982` = `flat.ts:610-621` | Two helpers in `common.ts` | S | Low | Fixed in #314 |
+| 22 | V5 | Low | Embed message types are partly inline: `wge-pins`, `wge-pins-wanted` and the theme messages have no type in `contract.ts` | `pins.ts:103-117`, `route-load.ts:32`, `boot.ts:55,178` | Add the types to `contract.ts` (types only) | S | Low | Fixed in #330 |
 | 23 | W2/W7/W8 | Low | Inside `handler.ts`: `schemaError` and `regionInfo` are shared by unrelated routes; module caches are cleared from two places; comments reach the Durable Object through a fake URL | `handler.ts:507,572,598,747`; `:109-115,982`; `:634-661` | Settle each in the G3 split (`http.ts`, `collab-routes.ts`, `clearAccessCache()`) | S | Low | Fix (with G3) |
-| 24 | W3/SC5 | Low | `Prefs` is declared in the Worker and again in `src/shared/theme-prefs.ts` | `handler.ts:84`, `theme-prefs.ts:5` | `import type { Prefs }` from shared | S | Low | Later (not move-only) |
-| 25 | A2 | Low | Dead code in `regions.ts`: `card()` and its helpers (~130 lines) have no caller | `regions.ts:155-165,247-390` | Delete (own PR; not move-only) | S | Low | Later |
-| 26 | A8 | Low | Exports with no importer: `base-maps.slotHash`, `dates.datesProblem`, `editor-route.editHash`, `images.loadImage`, `live.readLiveCommit`, `live.notLive`, `live.NOT_LIVE_HINT`, `region-history.restoredFeature`; shared: `params.parseView`, `geo.capEdge`, several `hct` helpers, `page.scriptJson`; viewer: `timeline.anyDated`; worker: `diffTrees`, `reviewCommit`, `export type { Editing }` | grep across `src`, `worker`, `scripts`, `tests` | Un-export or delete after a per-symbol check | S | Low | Later |
-| 27 | A4 | Low | The pin and route tool wiring repeat the same `view.pan` and `home()` closures | `editor.ts:987-1009` vs `1068-1089` | Two small helpers | S | Low | Later (edit, not move) |
-| 28 | A5b | Low | Two different `openCombine`s (bulk merge of maps vs merging parts) and a duplicated `hex6` with different behaviour | `regions.ts:1463`, `editor.ts:3680`; `regions.ts:1819` vs `shared/combine.ts:65` | Rename the editor one; reuse the shared `hex6` after checking 3-digit input | S | Low | Later |
-| 29 | SC3 | Low | Hand-written TS types mirror the schemas with no test that they still match (they do today) | `region.ts:180`, `pins.ts:21,54`, `routes.ts:29,77`, `types.ts:74-109` | A test comparing schema keys/enums with the TS constants | S | None | Later |
-| 30 | SC2 | Low | `loadContent` is one ~275-line function with three near-identical loops | `scripts/lib/content.ts:83-357` | Split into per-kind loaders | M | Low | Later |
-| 31 | SC6/SC7/SC8 | Low | `validators.d.ts` is hand-written inside `generated/`; the schema list is kept twice; the id regex is copied ~17 times | `build-worker-validators.ts:14,18-20,60`; `content.ts:25-31`; `region.ts:26`, `pins.ts:13`, `handler.ts:769`, … | Generate the `.d.ts`; one schema table; one `ID_PATTERN` | S | Low | Later |
-| 32 | SC9 | Low | The Worker returns only the first Ajv message, so admins get a vaguer schema error than the build gives | `handler.ts:747-751`, `build-worker-validators.ts:17` vs `content.ts:33-46` | Share `describe()` | S | Behaviour | Later |
-| 33 | B3 | Low | `scripts/lib/coast-mask.ts` is 888 lines (sea, lettering, mask, trace) | `coast-mask.ts:75-888` | Move-only split into four files | M | Low | Later |
-| 34 | B5/B7 | Low | Repeated CI setup steps; `validate` runs twice per build; e2e helpers sit beside suites | `ci.yml:25-35`, `deploy.yml:103-131`, `select.mjs:94` | Composite action; `scripts/e2e/lib/` | S | Low | Later |
-| 35 | V9/SH4 | Low | No unit tests for the boot script's region planner (a top-level IIFE), `compact.ts`, `route-draw.ts`, or directly for `params`, `page`, `hct`, `region-paint` | `boot.ts:90-390`, `tests/` | Extract the planner as a pure function, then test; add small direct tests | M | Med | Later |
-| 36 | — | Low | Doc mismatches (listed under "Docs that disagree with code" below) | — | Fix in the docs PR or the PR that touches the area | S | None | Fixed (round-2 docs PR) |
-| 37 | S4 | Low | `ft-select` and the "set year" message are one-sided: the timeline posts `ft-select`, nobody listens; "set year" is a README follow-up, built on neither side | timeline `main.ts:231`, `README.md:102` | Build or document as unsupported | M | Med | Decided: "set year" documented as unsupported (diagram 2); `ft-select` is kept as a documented outbound hook (Marko's decision) |
+| 24 | W3/SC5 | Low | `Prefs` is declared in the Worker and again in `src/shared/theme-prefs.ts` | `handler.ts:84`, `theme-prefs.ts:5` | `import type { Prefs }` from shared | S | Low | Fixed in #323 |
+| 25 | A2 | Low | Reported: no caller for `card()` and its helpers (~130 lines) in `regions.ts` | `regions.ts:155-165,247-390` | None | S | Low | Withdrawn: not dead (called from `regionInspector`, `regions-rows.ts:304`) |
+| 26 | A8 | Low | Exports with no importer: `base-maps.slotHash`, `dates.datesProblem`, `editor-route.editHash`, `images.loadImage`, `live.readLiveCommit`, `live.notLive`, `live.NOT_LIVE_HINT`, `region-history.restoredFeature`; shared: `params.parseView`, `geo.capEdge`, several `hct` helpers, `page.scriptJson`; viewer: `timeline.anyDated`; worker: `diffTrees`, `reviewCommit`, `export type { Editing }` | grep across `src`, `worker`, `scripts`, `tests` | Un-export or delete after a per-symbol check | S | Low | Fixed in #312, #323, #328 and #332. The `src/shared` names stay exported: the tests from #331 import `parseView`, `scriptJson` and the `hct` helpers; `geo.capEdge` (now in `geo-caps.ts`) still has no importer |
+| 27 | A4 | Low | The pin and route tool wiring repeat the same `view.pan` and `home()` closures | `editor.ts:987-1009` vs `1068-1089` | Two small helpers | S | Low | Fixed in #312 |
+| 28 | A5b | Low | Two different `openCombine`s (bulk merge of maps vs merging parts) and a duplicated `hex6` with different behaviour | `regions.ts:1463`, `editor.ts:3680`; `regions.ts:1819` vs `shared/combine.ts:65` | Rename the editor one; reuse the shared `hex6` after checking 3-digit input | S | Low | Fixed in #312 and #328 |
+| 29 | SC3 | Low | Hand-written TS types mirror the schemas with no test that they still match (they do today) | `region.ts:180`, `pins.ts:21,54`, `routes.ts:29,77`, `types.ts:74-109` | A test comparing schema keys/enums with the TS constants | S | None | Fixed in #319 |
+| 30 | SC2 | Low | `loadContent` is one ~275-line function with three near-identical loops | `scripts/lib/content.ts:83-357` | Split into per-kind loaders | M | Low | Fixed in #327 |
+| 31 | SC6/SC7/SC8 | Low | `validators.d.ts` is hand-written inside `generated/`; the schema list is kept twice; the id regex is copied ~17 times | `build-worker-validators.ts:14,18-20,60`; `content.ts:25-31`; `region.ts:26`, `pins.ts:13`, `handler.ts:769`, … | Generate the `.d.ts`; one schema table; one `ID_PATTERN` | S | Low | Fixed in #325 |
+| 32 | SC9 | Low | The Worker returns only the first Ajv message, so admins get a vaguer schema error than the build gives | `handler.ts:747-751`, `build-worker-validators.ts:17` vs `content.ts:33-46` | Share `describe()` | S | Behaviour | Fixed in #324 |
+| 33 | B3 | Low | `scripts/lib/coast-mask.ts` is 888 lines (sea, lettering, mask, trace) | `coast-mask.ts:75-888` | Move-only split into four files | M | Low | Fixed in #336 |
+| 34 | B5/B7 | Low | Repeated CI setup steps; `validate` runs twice per build; e2e helpers sit beside suites | `ci.yml:25-35`, `deploy.yml:103-131`, `select.mjs:94` | Composite action; `scripts/e2e/lib/` | S | Low | Fixed in #334 and #335 |
+| 35 | V9/SH4 | Low | No unit tests for the boot script's region planner (a top-level IIFE), `compact.ts`, `route-draw.ts`, or directly for `params`, `page`, `hct`, `region-paint` | `boot.ts:90-390`, `tests/` | Extract the planner as a pure function, then test; add small direct tests | M | Med | Fixed in #331 |
+| 36 | — | Low | Doc mismatches (listed under "Docs that disagree with code" below) | — | Fix in the docs PR or the PR that touches the area | S | None | Fixed in #316 and #325 |
+| 37 | S4 | Low | `ft-select` and the "set year" message are one-sided: the timeline posts `ft-select`, nobody listens; "set year" is a README follow-up, built on neither side | timeline `main.ts:231`, `README.md:102` | Build or document as unsupported | M | Med | Fixed in #316: "set year" is documented as unsupported (diagram 2) and `ft-select` as an outbound hook that is kept (Marko's decision) |
 | 38 | S6 | Low | The wiki theme script answers only `editor.garmeley.com`, so a timeline embedded on the wiki gets no theme | `docs/obsidian-theme.md` (`EMBED` check) | Allow a list of embed origins in `publish.js` | S | Low | Decided: done in the wiki-theme PR; paste into the wiki pending |
 
 ### Leave (looked at, fine)
 
 | Where | Why it stays |
 |---|---|
-| `src/shared/geo.ts` (844), `gaps.ts` (623), `raster.ts` (603) | Large but readable: banner sections, no function over ~130 lines, pure and tested. `geo.ts` could later split along its banners. |
-| `src/viewer/flat.ts` (622), `region-ui.ts` (687) | `flat.ts` is one coherent closure at the limit; `region-ui.ts` is a flat list of independent, cohesive functions. |
+| `src/shared/gaps.ts` (623), `raster.ts` (603) | Large but readable: no function over ~130 lines, pure and tested. #321 split `geo.ts` along its banners, but not these two: `raster.ts`'s two sections call each other, and `gaps.ts` has no sections. |
+| `src/viewer/flat.ts` (622), `region-ui.ts` (687) | Left in the first round, then split in round 2 after all (#315, #332). |
 | `src/admin/editor/model.ts` (952), `snap.ts` (676) | Pure, cohesive and unit-tested. |
 | `src/admin/editor/route-tool.ts` (955) | One factory closure, already the extracted pattern; revisit after the editor split. |
-| e2e suites over 600 lines (`regions`, `layers`, `roles`, `routes`, `pins`, `palette`) | One scenario per file; splitting costs registry headers and shard weights for no reader benefit. |
+| e2e suites over 600 lines (`regions`, `layers`, `roles`, `routes`, `pins`) | One scenario per file; splitting costs registry headers and shard weights for no reader benefit. |
 | Module state in `src/shared` | Only `WeakMap` caches and constant sets; no mutable globals. |
 | `src/viewer/timeline.ts` module state | A page has one viewer; `initTimeline` owns it. |
 | Silent `.catch(() => {})` for optional viewer parts | Pins, routes, inset, facts and ruler are extras; the base map always stays. Texture failures do warn. |
@@ -109,7 +109,7 @@ not wrapped in CORS (WebSocket upgrade); route order in `handle` is unchanged; `
 | Lines today | Concern | New file |
 |---|---|---|
 | 60-154 | types, `deps`, `entries`, `loadRegions`, parsed cache | `regions-store.ts` |
-| 155-390 | `card` and helpers (dead, kept in place by a move-only PR), `thumbnail` | stays until A2 |
+| 155-390 | `card` and helpers, `thumbnail` | `regions-card.ts` |
 | 390-612 | folder collapse, drag-drop, pin order, pick | `regions-dnd.ts` |
 | 614-880 | row, tile, folder, inspector | `regions-rows.ts` |
 | 900-1130 | editing presence, tree build, `renderRegions` | `regions-render.ts` |
@@ -154,9 +154,9 @@ Order (smallest risk first). Steps 1-6 need no state objects, because each conce
 After step 9 `editor.ts` would be ~1,800-2,200 lines of wiring and dialog DOM. Each state-object PR comes with a unit
 test for its object.
 
-**Done in this review: steps 1–5** (#303–#307), 5,589 → 5,158 lines. Step 6 (groups panel) is PR #311. Steps 7–9,
-which need the state objects above, are next, after Marko merges #303–#307 and step 6, so they stack on a clean
-`main`. Splitting `model.ts`, `route-tool.ts` and `snap.ts` waits with them.
+**Done: steps 1–5** (#303–#307), 5,589 → 5,158 lines, **and step 6** (#311), which with the tool-wiring helpers of
+#312 leaves 4,643. Steps 7–9, which need the state objects above, wait for Marko, so they stack on a clean `main`.
+Splitting `model.ts`, `route-tool.ts` and `snap.ts` waits with them.
 
 ### Expected rebase pain
 
@@ -188,10 +188,10 @@ hunks in whichever new module now holds that code. None of these branches were c
 | `.claude/agents/schema.md:11` | contract types live in `types.ts` | also other `src/shared` files | Fixed |
 | `README.md` "How a page loads" (now in `docs/development.md`) | boot creates the WebGL context and imports the viewer | omits the flat branch and the lazy imports (see [diagram 8](08-embed-page-load.md)) | Fixed |
 | `README.md:491` (now in `docs/development.md`) | lists five workflows | `health.yml` missing | Fixed |
-| `scripts/build-worker-validators.ts:5` | "tests run this" `--check` | tests call `generateValidators()`; CI runs `--check` | Handled in the open PR that rewrites this file |
+| `scripts/build-worker-validators.ts:5` | "tests run this" `--check` | tests call `generateValidators()`; CI runs `--check` | Fixed (#325) |
 
-These rows were fixed in the round-2 docs PR (the `health.yml` one already by the README split, #300), except the
-validators-comment row, which is handled in the PR that rewrites `scripts/build-worker-validators.ts`.
+These rows were fixed in #316 (the `health.yml` one already by the README split, #300), except the validators-comment
+row, fixed in #325, which rewrites `scripts/build-worker-validators.ts`.
 
 ## Fix PRs
 
@@ -216,10 +216,41 @@ targeted unit tests pass (178/178).
 Every code PR runs CI (`ci.yml`) and the e2e suites preflight selects for its diff (`e2e.yml`); a live sign-in and
 save check after #297 merges is still to do (the Worker deploys from `main`).
 
+## Round 2
+
+Round 2 took up the findings the first round left. Within a stack, merge left to right (GitHub retargets each PR as its
+base merges); no stack is based on another, apart from the close-out on #316.
+
+| Stack | Merge order | Closes |
+|---|---|---|
+| Editor | #311 → #312 | G1 step 6; A4, A5b (`openCombineParts`), A8 |
+| Viewer | #313 → #314 → #315 | V1, V3; the `flat.ts` split |
+| Shared | #317 → #320 | SH2, B1 |
+| Shared | #318 → #321 | SH1; the `geo.ts` split |
+| Shared | #319 | SC3 |
+| Worker | #322 → #323 → #324 → #325 → #326 → #327 | W6; W5, W3/SC5, A8; SC9; SC6–SC8; SC1; SC2 |
+| Admin | #328 and #329 (either order) | A5b (`hex6`), A8; A5 |
+| Boot | #330 → #331, and #332 | V5, V9/SH4; the `region-ui.ts` split, A8 |
+| CI | #333 → #334 → #335, and #336 | B6, B5/B7; B3 |
+| Docs | #316, then the close-out PR (this section) last | the doc mismatches, S4 |
+
+**Merge note.** #322 and #335 both touch `tests/admin-api.test.ts` (#322 replaces it with `tests/worker-*`), so
+whichever lands second needs a small fix: keep the file deleted and point the `mock-github` imports of the new tests at
+`scripts/e2e/lib/`. A trial merge also shows text conflicts to resolve in `docs/admin-access.md` (the Worker stack
+and #335), `.github/workflows/admin-api.yml` (#321 and #326), `docs/architecture.md` (#316 and #333–#335) and
+`docs/modules.md` (#316, and the viewer and boot stacks).
+
+**Left open.**
+
+- G1 steps 7–9, and splitting `model.ts`, `route-tool.ts` and `snap.ts`: waiting for Marko.
+- Splitting the e2e suites: not doing (see "Leave" above).
+- The issues B6 opens are never closed automatically: a possible follow-up (close on the next green run, as
+  `health.yml` does).
+
 ## Before and after
 
-Measured on `main` before the review and on the trial merge of all the PRs above (`src/`, `worker/src/`, `scripts/`,
-`tests/`; generated validators excluded).
+The first round only. Measured on `main` before the review and on the trial merge of the PRs under "Fix PRs" (`src/`,
+`worker/src/`, `scripts/`, `tests/`; generated validators excluded).
 
 | | Before | After |
 |---|---|---|
@@ -235,6 +266,9 @@ Still over 600 lines: `editor.ts` (G1 steps 6–9); three Medium findings not st
 1,088), `tests/admin-api.test.ts` (W6, 1,727) and `warp.ts` (A5, 1,060); `model.ts`, `snap.ts` and `route-tool.ts`,
 which the Leave table keeps as they are; and a dozen files of 600–920 lines (geometry in `src/shared/`, e2e suites,
 `coast-mask.ts`).
+
+On a trial merge of round 2, `editor.ts` is 4,643 lines, `globe.ts` 851 and `warp.ts` 465, `admin-api.test.ts` is gone,
+and 15 files are over 600 lines.
 
 ## Overview page on the VPS
 
@@ -252,7 +286,7 @@ loads Mermaid 11.4.1 from jsdelivr in the viewer's browser, so the VPS serves on
    no longer lists a difference.
 3. **Overview page on the VPS.** Answered: approved and done; served tailnet-only (see "Overview page on the VPS"
    above).
-4. **Later items that change behaviour.** Answered: W5, B6 and SC9 are being built (Marko picked fixes for every
+4. **Later items that change behaviour.** Answered: W5, B6 and SC9 are built in round 2 (Marko picked fixes for every
    open finding); S3 stays as documented.
 5. **Dead code (A2, A8).** Answered: delete `card()` and its helpers; un-export or delete the unused exports after a
-   per-symbol check.
+   per-symbol check. The per-symbol check found that `card()` is called, so A2 is withdrawn and it stays.

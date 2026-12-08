@@ -3,7 +3,8 @@
 **How to read it.** Content lives as JSON files in `content/` and images in `public/maps/`. It reaches readers by one
 path (left to right along the top: validate, build, publish, fetch) and changes by one path (bottom: the admin page
 builds a commit, the Admin API checks it, `main` moves, and the top path runs again). Schemas in `schema/` are
-checked in three places: the build, the Worker (compiled validators) and the unit tests.
+checked in three places: the build, the Worker (compiled validators) and the unit tests. The build and the Worker share
+the per-file content rules and the wording of schema errors (the `src/shared/` box).
 
 ```mermaid
 flowchart LR
@@ -14,11 +15,12 @@ flowchart LR
     schema[("schema/*.schema.json")]
   end
 
-  schema -- "npm run worker:validators" --> validators["worker/src/generated/validators.js"]
+  schema -- "npm run worker:validators<br/>(table: scripts/lib/schemas.ts)" --> validators["worker/src/generated/<br/>validators.js + validators.d.ts"]
   schema --> load
+  rules["src/shared/<br/>content-rules.ts fileProblems<br/>schema-errors.ts (wording)"] --> load
 
-  subgraph build["Build (deploy.yml → npm run build)"]
-    load["scripts/lib/content.ts loadContent<br/>(schemas + cross-file rules)"]
+  subgraph build["Build (deploy.yml: validate, then build:site)"]
+    load["scripts/lib/content.ts loadContent<br/>(schemas, per-file + cross-file rules)"]
     vite["vite build<br/>(viewer + admin bundles)"]
     gen["scripts/generate-pages.ts"]
     usage["scripts/embed-usage.ts"]
@@ -39,19 +41,25 @@ flowchart LR
   content -- "read through the /gh proxy" --> adminp
   adminp -- "PATCH refs/heads/main" --> review
   validators --> review
+  rules --> review
   review -- "fast-forward" --> content
 ```
 
 ## Steps, with the code
 
 **Validate.** [`scripts/validate-content.ts`](../../scripts/validate-content.ts) calls `loadContent()` in
-[`scripts/lib/content.ts`](../../scripts/lib/content.ts), which checks, in order: maps (and that their textures,
-coast and tiles exist), slots, regions, eras, linked regions, underlay warnings, pins (and the per-slot cap), routes
-(and the per-slot cap), cross-references between regions, `access.json`, `categories.json`. It returns content only
-when there are no errors.
+[`scripts/lib/content.ts`](../../scripts/lib/content.ts), which has one loader per kind and runs them in order: maps
+(and that their textures, coast and tiles exist), slots, regions (then eras, linked regions, underlay warnings), pins
+(and the per-slot cap), routes (and the per-slot cap), the maps that pins and routes name, `access.json`,
+`categories.json`. It returns content only when there are no errors. The schemas it compiles are the table in
+[`scripts/lib/schemas.ts`](../../scripts/lib/schemas.ts), the per-file rules are `fileProblems` in
+[`src/shared/content-rules.ts`](../../src/shared/content-rules.ts), schema errors are worded by
+[`src/shared/schema-errors.ts`](../../src/shared/schema-errors.ts), and the one id pattern, `ID_PATTERN`, is in
+[`src/shared/ids.ts`](../../src/shared/ids.ts).
 
-**Build.** `npm run build` = validate, `vite build`, then
-[`scripts/generate-pages.ts`](../../scripts/generate-pages.ts), which loads content again and writes the slot pages
+**Build.** `npm run build` = `validate`, then `build:site`: `vite build` and
+[`scripts/generate-pages.ts`](../../scripts/generate-pages.ts) (`deploy.yml` runs the two as separate steps, so it
+validates once). The generator loads content again and writes the slot pages
 (through [`scripts/lib/pages.ts`](../../scripts/lib/pages.ts) and [`src/shared/page.ts`](../../src/shared/page.ts)),
 the atlas and preview pages, `regions/`, `facts/` ([`scripts/lib/facts.ts`](../../scripts/lib/facts.ts)), `pins/`,
 `routes/` and the landing page ([`scripts/lib/landing.ts`](../../scripts/lib/landing.ts)). The dev server builds the
@@ -72,9 +80,10 @@ to make WebP sizes, tiles, an LQIP and the coast file, commits them, then calls 
 ([`src/admin/github.ts`](../../src/admin/github.ts) `commit()`), through the Worker's `/gh/…` proxy, then asks to move
 `main`. The Worker ([`worker/src/review.ts`](../../worker/src/review.ts)) re-reads `access.json`, and for every
 changed file checks permission ([`src/shared/access.ts`](../../src/shared/access.ts)), the schema
-([`worker/src/generated/validators.js`](../../worker/src/generated/validators.js), built by
+([`worker/src/generated/validators.js`](../../worker/src/generated/validators.js), built with its `.d.ts` by
 [`scripts/build-worker-validators.ts`](../../scripts/build-worker-validators.ts)) and, for non-owners, the per-file
-content rules. Rules that span files (eras, slot links, per-slot caps) are left to the deploy's validate step. Full
-sequence, including conflicts: [diagram 7](07-save.md).
+content rules (the same `fileProblems` the build runs). A save refused for a schema also gets `schemaErrors` back, worded
+as the build words them. Rules that span files (eras, slot links, per-slot caps) are left to the deploy's validate step.
+Full sequence, including conflicts: [diagram 7](07-save.md).
 
 Where the content types are defined: [`docs/content-model.md`](../content-model.md).
