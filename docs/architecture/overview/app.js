@@ -109,11 +109,11 @@ function mermaidConfig() {
       lineColor: role("on-surface-variant"),
       clusterBkg: role("surface-container-low"),
       clusterBorder: role("outline-variant"),
-      edgeLabelBackground: role("surface-container-lowest"),
+      edgeLabelBackground: role("surface-container-high"),
       actorBkg: role("primary-container"),
-      actorBorder: role("primary"),
+      actorBorder: role("primary-container"),
       actorTextColor: role("on-primary-container"),
-      actorLineColor: role("outline"),
+      actorLineColor: role("outline-variant"),
       signalColor: role("on-surface-variant"),
       signalTextColor: role("on-surface"),
       labelBoxBkgColor: role("secondary-container"),
@@ -122,9 +122,9 @@ function mermaidConfig() {
       loopTextColor: role("on-surface-variant"),
       noteBkgColor: role("app-warn-container"),
       noteTextColor: role("app-on-warn-container"),
-      noteBorderColor: role("outline-variant"),
-      activationBkgColor: role("secondary-container"),
-      activationBorderColor: role("outline"),
+      noteBorderColor: role("app-warn-container"),
+      activationBkgColor: role("primary-container"),
+      activationBorderColor: role("primary"),
       sequenceNumberColor: role("surface-container-lowest"),
     },
     flowchart: { htmlLabels: true, useMaxWidth: false, curve: "basis", padding: 12, nodeSpacing: 36, rankSpacing: 56 },
@@ -166,8 +166,10 @@ async function modelOf(doc) {
       // An arrow may start or end at a subgraph: its id is then a vertex too, drawn as the subgraph's frame.
       nodes: values(db.getVertices()).map((v) => {
         const own = groups.find((g) => g.id === v.id);
-        return { id: v.id, label: own ? own.title || v.id : (v.text ?? v.id), domId: v.domId, cluster: !!own, group: groups.find((g) => g.nodes.includes(v.id))?.title ?? "" };
+        const inside = groups.filter((g) => g.nodes.includes(v.id)).map((g) => g.title ?? "");
+        return { id: v.id, label: own ? own.title || v.id : (v.text ?? v.id), domId: v.domId, cluster: !!own, group: inside[0] ?? "", groups: inside };
       }),
+      clusters: groups.map((g) => ({ id: g.id, title: g.title ?? "" })),
       edges: db.getEdges().map((e) => ({ id: e.id, from: e.start, to: e.end, label: e.text ?? "", dotted: e.stroke === "dotted" })),
     };
   } else if (db.getActors) {
@@ -266,6 +268,7 @@ async function showNow(id, { view = null, keepView = false, focusTitle = false }
     stage.style.height = `${size.h}px`;
     current = { doc, model, svg, size };
     bindNodes(svg, model);
+    paintOwners(svg, model);
     setStatus("none");
     vp.dataset.state = "ready";
     vp.dataset.nodes = String(model.nodes.length);
@@ -319,6 +322,72 @@ function bindNodes(svg, model) {
     tops.forEach((top, i) => Math.abs(top - y) < 16 && (k < 0 || Math.abs(top - y) < Math.abs(tops[k] - y)) && (k = i));
     model.edges[k]?.els.push(t);
   }
+}
+
+/* ── Who owns what: the colour of a box ── */
+/** Owners in legend order: this repository, the sister repository, and everything else (services, people). */
+const OWNERS = {
+  globe: { name: "world-globe-embed" },
+  timeline: { name: "fantasy-timeline" },
+  ext: { name: "GitHub, Cloudflare, wiki, people" },
+};
+/** The owner a box's or group's own words name, or null when they name none. */
+function ownerIn(text) {
+  const t = plain(text ?? "");
+  if (/timeline/i.test(t)) return "timeline";
+  if (/globe|admin|embed|editor|viewer|\bsrc\/|worker\/|\.ts\b/i.test(t)) return "globe";
+  if (/github|cloudflare|wiki|obsidian|reader|contributor|person|browser|google|\bkv\b|durable|jsdelivr/i.test(t)) return "ext";
+  return null;
+}
+/** A box's owner: its group's when the group names one (so deploy.yml in fantasy-timeline is the timeline's), else its own words, else this repository. */
+function ownerOf(n) {
+  for (const g of n.groups ?? []) {
+    const o = ownerIn(g);
+    if (o) return o;
+  }
+  return ownerIn(n.label) ?? "globe";
+}
+/** Colours boxes, groups and activations by owner, rounds their corners, and fills the legend. */
+function paintOwners(svg, model) {
+  const seen = new Set();
+  for (const n of model.nodes) {
+    const o = n.cluster ? (ownerIn(n.label) ?? "globe") : ownerOf(n);
+    seen.add(o);
+    for (const el of n.els ?? []) el.classList.add(`own-${o}`);
+  }
+  for (const c of model.clusters ?? []) {
+    const el = svg.querySelector(`g.cluster#${CSS.escape(`${svg.id}-${c.id}`)}`);
+    const o = ownerIn(c.title);
+    if (el && o) el.classList.add(`own-${o}`);
+  }
+  // Rounded shapes: boxes 12, groups 18, sequence participants 12. (Pills and cylinders keep their own outline.)
+  const round = (el, r, force = false) => {
+    if (!force && Number(el.getAttribute("rx") || 0) > 0) return;
+    el.setAttribute("rx", String(r));
+    el.setAttribute("ry", String(r));
+  };
+  for (const r of svg.querySelectorAll("g.node > rect.label-container, g.node > rect.basic")) round(r, 12);
+  for (const r of svg.querySelectorAll("g.cluster > rect")) round(r, 18);
+  for (const r of svg.querySelectorAll("rect.actor, rect.note")) round(r, 12, true);
+  for (const r of svg.querySelectorAll('rect[class^="activation"]')) round(r, 3);
+  // A sequence activation takes the colour of the participant whose lifeline it sits on.
+  if (model.kind === "sequence") {
+    const lanes = model.nodes.map((n) => {
+      const r = n.els?.[0]?.querySelector("rect.actor");
+      return r ? { x: r.x.baseVal.value + r.width.baseVal.value / 2, o: [...n.els[0].classList].find((c) => c.startsWith("own-")) } : null;
+    }).filter(Boolean);
+    for (const a of svg.querySelectorAll('rect[class^="activation"]')) {
+      const x = a.x.baseVal.value + a.width.baseVal.value / 2;
+      const lane = lanes.reduce((best, l) => (!best || Math.abs(l.x - x) < Math.abs(best.x - x) ? l : best), null);
+      if (lane?.o) a.classList.add(lane.o);
+    }
+  }
+  const legend = $("legend");
+  legend.innerHTML = Object.keys(OWNERS)
+    .filter((o) => seen.has(o))
+    .map((o) => `<li class="own-chip own-${o}"><span class="dot" aria-hidden="true"></span>${esc(OWNERS[o].name)}</li>`)
+    .join("");
+  legend.hidden = !seen.size;
 }
 
 const nodeById = (id) => current?.model?.nodes.find((n) => n.id === id) ?? null;

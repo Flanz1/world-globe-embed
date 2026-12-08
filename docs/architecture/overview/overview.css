@@ -204,6 +204,43 @@ body.has-full { overflow: hidden; }
 .zoombar .sep { width: 1px; height: 24px; background: var(--md-sys-color-outline-variant); margin: 0 4px; }
 
 /* ── The diagram itself: interactive nodes, highlight, search ── */
+/* ── Diagram shapes: coloured by owner (M3 containers), rounded, soft tonal outlines ── */
+.own-globe { --own-bg: var(--md-sys-color-primary-container); --own-fg: var(--md-sys-color-on-primary-container); --own-line: var(--md-sys-color-primary); }
+/* The shared role set (tokens.css) has no tertiary roles: the sister repository takes secondary. */
+.own-timeline { --own-bg: var(--md-sys-color-secondary-container); --own-fg: var(--md-sys-color-on-secondary-container); --own-line: var(--md-sys-color-secondary); }
+.own-ext { --own-bg: var(--md-sys-color-surface-container-highest); --own-fg: var(--md-sys-color-on-surface); --own-line: var(--md-sys-color-outline); }
+.stage svg g.node[class*="own-"] :is(rect, polygon, path, circle, ellipse) {
+  fill: var(--own-bg) !important; stroke: color-mix(in srgb, var(--own-line) 40%, transparent) !important; stroke-width: 1px !important;
+}
+.stage svg g.node[class*="own-"] :is(.nodeLabel, .nodeLabel *, text, tspan) { color: var(--own-fg) !important; fill: var(--own-fg) !important; }
+.stage svg g.cluster > rect { fill: var(--md-sys-color-surface-container-low) !important; stroke: var(--md-sys-color-outline-variant) !important; stroke-width: 1px !important; }
+.stage svg g.cluster[class*="own-"] > rect {
+  fill: color-mix(in srgb, var(--own-bg) 35%, var(--md-sys-color-surface-container-lowest)) !important;
+  stroke: color-mix(in srgb, var(--own-line) 30%, transparent) !important;
+}
+.stage svg g.cluster .cluster-label :is(span, div, p, text, tspan) { color: var(--own-fg, var(--md-sys-color-on-surface-variant)) !important; fill: var(--own-fg, var(--md-sys-color-on-surface-variant)) !important; }
+.stage svg .flowchart-link { stroke-width: 1.6px !important; }
+.stage svg [class^="messageLine"] { stroke-width: 1.6px !important; }
+/* Arrow labels sit on a pill of their own, so lines never run through the words. */
+.stage svg g.edgeLabel foreignObject { overflow: visible; }
+.stage svg g.edgeLabel :is(.labelBkg, span.edgeLabel) { background: var(--md-sys-color-surface-container-high) !important; border-radius: 8px; color: var(--md-sys-color-on-surface-variant) !important; }
+.stage svg g.edgeLabel .labelBkg { box-shadow: 0 0 0 4px var(--md-sys-color-surface-container-high); }
+.stage svg g.edgeLabel :is(p, span) { color: var(--md-sys-color-on-surface-variant) !important; }
+/* Sequence diagrams: participants and activations in their owner's colours, notes on the warn container, quiet lifelines. */
+.stage svg g[class*="own-"] > rect.actor { fill: var(--own-bg) !important; stroke: color-mix(in srgb, var(--own-line) 40%, transparent) !important; stroke-width: 1px !important; }
+.stage svg g[class*="own-"] > :is(text.actor, text.actor tspan) { fill: var(--own-fg) !important; }
+.stage svg rect[class^="activation"][class*="own-"] { fill: var(--own-bg) !important; stroke: var(--own-line) !important; }
+.stage svg rect.note { stroke: none !important; }
+.stage svg .actor-line { stroke: var(--md-sys-color-outline-variant) !important; }
+/* The legend above the canvas: one chip per owner shown in this diagram. */
+.legend { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 12px; padding: 0; }
+.own-chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 10px;
+  border-radius: var(--shape-s); background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant);
+  font: 500 14px/20px var(--font); letter-spacing: 0.1px;
+}
+.own-chip .dot { width: 14px; height: 14px; border-radius: 5px; background: var(--own-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--own-line) 50%, transparent); }
+
 .viewport [data-node] { cursor: pointer; }
 .viewport [data-node]:focus { outline: none; }
 .viewport [data-node]:focus-visible :is(rect, polygon, path, circle, ellipse):first-of-type,
@@ -216,8 +253,8 @@ body.has-full { overflow: hidden; }
 .viewport svg.hl g.on:has(> rect.actor) rect.actor { stroke: var(--md-sys-color-primary) !important; stroke-width: 2.5px !important; }
 .viewport svg.hl .flowchart-link.on, .viewport svg.hl [class^="messageLine"].on { stroke: var(--md-sys-color-primary) !important; stroke-width: 2.5px !important; }
 .viewport svg.found :is(.node, g:has(> rect.actor)):not(.match) { opacity: 0.3; }
-.viewport svg .match :is(rect, polygon, path, circle, ellipse):first-of-type,
-.viewport svg g.match rect.actor { stroke: var(--md-sys-color-primary) !important; stroke-width: 3px !important; stroke-dasharray: 6 3; }
+.viewport svg.found .match :is(rect, polygon, path, circle, ellipse):first-of-type,
+.viewport svg.found g.match rect.actor { stroke: var(--md-sys-color-primary) !important; stroke-width: 3px !important; stroke-dasharray: 6 3; }
 
 /* ── The file's text under the diagram ── */
 .doc { margin-top: 24px; max-width: 110ch; font: 400 14px/22px var(--font); }
@@ -303,6 +340,8 @@ body.has-full { overflow: hidden; }
 @media (max-width: 599px) {
   .topbar h1 small { display: none; }
   .zoombar .pct { display: none; }
+  .legend { gap: 6px; }
+  .own-chip { height: 28px; padding: 0 10px 0 8px; gap: 6px; font: 500 12px/16px var(--font); }
   .zoombar .icon-btn { width: 40px; height: 40px; }
 }
 @media (pointer: coarse) {
