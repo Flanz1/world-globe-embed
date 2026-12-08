@@ -1,6 +1,7 @@
 /** Cloudflare Worker entry for the admin API (see handler.ts), and the Durable Object behind "X is editing" (presence.ts). */
 import { CommentBook, INDEX as COMMENTS_KEY, type CommentOp, type CommentStorage } from "./comments.ts";
 import { commentsKV, handle, type Env } from "./handler.ts";
+import { text } from "./http.ts";
 import { PresenceRoom, type RoomState, type Sock, type Who } from "./presence.ts";
 
 // Cloudflare runtime globals (this project doesn't pull in @cloudflare/workers-types).
@@ -37,20 +38,20 @@ export class EditingRoom {
       try {
         op = (await req.json()) as CommentOp;
       } catch {
-        return new Response("Bad op.", { status: 400 });
+        return text(400, "Bad op.");
       }
-      if (!op || typeof op !== "object" || !["list", "owners", "post", "status", "remove"].includes(op.op)) return new Response("Bad op.", { status: 400 });
+      if (!op || typeof op !== "object" || !["list", "owners", "post", "status", "remove"].includes(op.op)) return text(400, "Bad op.");
       return Response.json(await this.comments.reply(op));
     }
-    if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket.", { status: 426 });
+    if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return text(426, "Expected a WebSocket.");
     let who: Who | null;
     try {
       who = JSON.parse(req.headers.get("X-Editing-Actor") ?? "null") as Who | null;
     } catch {
-      return new Response("Who is this?", { status: 400 });
+      return text(400, "Who is this?");
     }
-    if (!who || !Number.isSafeInteger(who.id) || typeof who.login !== "string") return new Response("Who is this?", { status: 400 });
-    if (who.exp !== undefined && (typeof who.exp !== "number" || !Number.isFinite(who.exp))) return new Response("Who is this?", { status: 400 });
+    if (!who || !Number.isSafeInteger(who.id) || typeof who.login !== "string") return text(400, "Who is this?");
+    if (who.exp !== undefined && (typeof who.exp !== "number" || !Number.isFinite(who.exp))) return text(400, "Who is this?");
     const pair = new WebSocketPair();
     await this.room.join(pair[1], who);
     return new Response(null, { status: 101, webSocket: pair[0], headers: { "Sec-WebSocket-Protocol": "presence" } } as ResponseInit);

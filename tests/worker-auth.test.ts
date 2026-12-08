@@ -45,7 +45,6 @@ describe("admin API sign-in", () => {
     const bad = await call(`${API}/auth/login?return=${encodeURIComponent("https://evil.example/")}`);
     expect(bad.status).toBe(400);
     const NONCE = "n".repeat(24);
-    expect((await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}`)).status).toBe(400);
     const start = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}&nonce=${NONCE}`);
     expect(start.status).toBe(302);
     const to = new URL(start.headers.get("Location")!);
@@ -241,6 +240,32 @@ describe("admin API sign-in failures", () => {
       expect(r.headers.get("Location")).toBeNull();
     }
     expect(calls).toBe(0);
+  });
+
+  it("a login with a missing or bad tab value goes back to the admin page with an error, not to GitHub", async () => {
+    for (const q of ["", "&nonce=", "&nonce=short", `&nonce=${"n".repeat(65)}`, `&nonce=${"n".repeat(23)}!`]) {
+      const r = await call(`${API}/auth/login?return=${encodeURIComponent(ADMIN)}${q}`);
+      const f = fragment(r)!;
+      expect(f.get("signin-error"), q).toMatch(/didn't start on the admin page/);
+      // The bad value isn't echoed back, so the page ignores the error and stays on its sign-in screen.
+      expect(f.get("nonce")).toBe("");
+      expect(r.headers.get("Cache-Control")).toBe("no-store");
+      expect(r.headers.get("Referrer-Policy")).toBe("no-referrer");
+    }
+  });
+
+  it("answers every plain-text refusal with no-store and nosniff", async () => {
+    const past = Math.floor(Date.now() / 1000) - 5;
+    for (const r of [
+      await call(`${API}/auth/login?return=${encodeURIComponent("https://evil.example/")}&nonce=${NONCE}`),
+      await callback(await sign({ r: "https://evil.example/", c: NONCE, exp: past + 600 }, KEY), "x"),
+      await call(`${API}/`),
+    ]) {
+      expect(r.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+      expect(r.headers.get("Cache-Control")).toBe("no-store");
+      expect(r.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(await r.text()).toMatch(/admin page/);
+    }
   });
 
   describe("GitHub unreachable", () => {
