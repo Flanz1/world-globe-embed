@@ -293,43 +293,11 @@ export function openEditor(o: EditorOptions): void {
     layerBar.fwd.disabled = p >= n - 1;
     layerBar.back.disabled = p <= 0;
   }
-  // The slot's pins, painted on the canvas under the region's handles (positions come from the view helpers below).
-  const pinPos = { sx: (lon: number) => lon * 0, sy: (lat: number) => lat * 0 };
-  const pinsLayer = createPinsLayer({
-    pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : [])),
-    sx: (lon) => pinPos.sx(lon),
-    sy: (lat) => pinPos.sy(lat),
-    changed: () => draw(),
-    own: (p) => !!p.properties.region && doc.ownSet.has(p.properties.region),
-  });
   /** A spot from the Health tab: the other regions it involves are drawn (and are snap targets) from the start. */
   const spot = o.spot && !o.live ? o.spot : null;
   const spotNb = new Set(spot ? neighbours.flatMap((n, i) => (spot.regions.includes(n.id as string) ? [i] : [])) : []);
   const spotBar = spot ? createSpotBar(spot, { snap: () => snapToSpot(), onHide: () => draw() }) : null;
   spotBar?.setSnap(spotNb.size ? "" : "The other map isn't on this slot, so there is nothing to snap to.");
-  // The layer switches of the Other regions panel (the Comment tool adds its own below).
-  const layerRows = h("div", { className: "ed-ov-extra" }, pinsLayer.row);
-  const overlays = createOverlayFilter({
-    extra: layerRows,
-    items: neighbours.map((n, index) => ({
-      categoryId: null,
-      id: n.id as string,
-      labels: n.properties.name ?? "",
-      creator: n.properties.createdBy?.login ?? "the owner",
-      creatorId: n.properties.createdBy?.id ?? 0,
-      updated: n.properties.updated ?? "",
-      created: n.properties.created ?? "",
-      ...o.neighbourMeta?.meta.get(n.id as string),
-      index,
-    })),
-    categories: o.neighbourMeta?.categories ?? [],
-    meId: o.neighbourMeta?.meId,
-    pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
-    onChange: () => {
-      ringCache.version = -1;
-      draw();
-    },
-  });
 
   /** Editing several regions together: each one as saved, and its file's blob SHA (to notice changes on GitHub). */
   const live = o.live?.sources.length ? o.live.sources.map((x) => ({ id: x.id, sha: x.sha, feature: x.feature })) : null;
@@ -383,6 +351,39 @@ export function openEditor(o: EditorOptions): void {
     doc.ownSet = new Set(ownIds(doc, live));
     if (redraw) pinsLayer.refresh();
   };
+  // Made after `doc`: the layer reads which pins are this map's own as it is made (none yet: syncOwn below).
+  // The slot's pins, painted on the canvas under the region's handles (positions come from the view helpers below).
+  const pinPos = { sx: (lon: number) => lon * 0, sy: (lat: number) => lat * 0 };
+  const pinsLayer = createPinsLayer({
+    pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : [])),
+    sx: (lon) => pinPos.sx(lon),
+    sy: (lat) => pinPos.sy(lat),
+    changed: () => draw(),
+    own: (p) => !!p.properties.region && doc.ownSet.has(p.properties.region),
+  });
+  // The layer switches of the Other regions panel (the Comment tool adds its own below).
+  const layerRows = h("div", { className: "ed-ov-extra" }, pinsLayer.row);
+  const overlays = createOverlayFilter({
+    extra: layerRows,
+    items: neighbours.map((n, index) => ({
+      categoryId: null,
+      id: n.id as string,
+      labels: n.properties.name ?? "",
+      creator: n.properties.createdBy?.login ?? "the owner",
+      creatorId: n.properties.createdBy?.id ?? 0,
+      updated: n.properties.updated ?? "",
+      created: n.properties.created ?? "",
+      ...o.neighbourMeta?.meta.get(n.id as string),
+      index,
+    })),
+    categories: o.neighbourMeta?.categories ?? [],
+    meId: o.neighbourMeta?.meId,
+    pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
+    onChange: () => {
+      ringCache.version = -1;
+      draw();
+    },
+  });
   // Not drawn yet: the canvas comes below (the layer is refreshed once the editor is up).
   syncOwn(false);
 
