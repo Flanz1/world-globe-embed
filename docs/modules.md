@@ -11,6 +11,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/common.ts` | What the globe and flat viewers both need: decoding a texture, releasing a bitmap, the phone check, the fullscreen button and the region legend's layer switches. |
 | `src/viewer/contract.ts` | The JSON inlined into each slot page (`#wge-data`): the shape the page generator writes and the boot script and viewers read. |
 | `src/viewer/flat.ts` | The flat (2D) viewer for view=flat. |
+| `src/viewer/globe-overlay.ts` | The globe's region overlay: the region painted into the map's UV space on a sphere band with the same padding and shift (by `overlay-worker.ts`, or on the main thread without workers), and the region's labels, legend and visibility switches. |
 | `src/viewer/globe-tiles.ts` | The globe's tile layers above 8192 (see shared/tiles.ts). |
 | `src/viewer/globe.ts` | The 3D globe, ported from GlobePanel in Fantasy-World-Visualizer (src/App.jsx) as plain TypeScript with no React. |
 | `src/viewer/overlay-worker.ts` | Paints the globe's region overlay off the main thread (`OffscreenCanvas`), so rasterising fills, hatching and borders never blocks dragging or zooming. |
