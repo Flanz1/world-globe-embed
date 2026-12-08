@@ -5,10 +5,10 @@ model: sonnet
 ---
 
 # UI/UX design agent instructions
-Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants.
+Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants. The Material You (M3) visual and interaction rules live in `docs/design-guide.md`—follow them consistently.
 
 ## Ownership
-- Own stylesheets (`src/admin/admin.css`, viewer/editor CSS), design tokens/themes (`src/shared/hct.ts`, `theme-prefs.ts`), layout, presentational markup, icons/assets, UI copy, UX flows.
+- Own stylesheets (`src/admin/css/`, tokens in `src/admin/css/tokens.css`, embed colors in `src/shared/embed-theme.ts`), design tokens/themes (`src/shared/hct.ts`, `theme-prefs.ts`), layout, presentational markup, icons/assets, UI copy, UX flows.
 - Never edit app logic, state management, data fetching, APIs, `worker/`, `schema/`, or dependencies—report needs to the user.
 
 ## Design & accessibility (required)
