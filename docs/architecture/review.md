@@ -243,8 +243,9 @@ jsdelivr in the viewer's browser, so the VPS serves only static files.
 1. **Wiki theme for the timeline (S6).** The wiki's `publish.js` (from `docs/obsidian-theme.md`) only answers
    `editor.garmeley.com`. Should the snippet take a list of embed origins (`https://editor.garmeley.com`,
    `https://timeline.garmeley.com`) and post to each frame's own origin? It is a change on the wiki, not in either repo.
-2. **Rate limit asymmetry.** `ratelimit.ts` allows 900 requests/min here and 300 in fantasy-timeline. Intended? If
-   so, should the limit become a parameter so the two copies can be byte-identical?
+2. **Rate limit asymmetry.** Decided: drift, timeline matched to 900. The globe's 900/min has been right since
+   fd13066; the timeline raises its copy to 900 in a paired fantasy-timeline PR, and the `ratelimit.ts` header (#298)
+   no longer lists a difference.
 3. **Overview page on the VPS.** OK to run the steps in "Overview page on the VPS" above (`tailscale serve` on the
    tailnet only)? They change what the VPS serves over Tailscale, so nothing was run.
 4. **Later items that change behaviour** (W5 always log Worker errors by name, B6 open an issue on a failed deploy,
