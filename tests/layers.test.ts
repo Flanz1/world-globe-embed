@@ -59,8 +59,14 @@ function sources(dir: string, out: string[] = []): string[] {
 
 const IMPORT = /^\s*(import|export)\s+(type\s+)?([^'";]*?)\s*from\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/gm;
 
+/**
+ * Comments that start a line (`// …` and `/* … *\/` blocks) are blanked so a commented-out import is not read as
+ * an edge. Only line-leading ones: a `/*` inside a string (a glob like "src/**\/*.ts") must not eat real code.
+ */
+const COMMENTS = /^\s*\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm;
+
 function edgesOf(file: string): Edge[] {
-  const text = readFileSync(path.join(ROOT, file), "utf8");
+  const text = readFileSync(path.join(ROOT, file), "utf8").replace(COMMENTS, "");
   const out: Edge[] = [];
   for (const m of text.matchAll(IMPORT)) {
     const spec = m[4] ?? m[5] ?? m[6];
@@ -69,7 +75,8 @@ function edgesOf(file: string): Edge[] {
     // `import type …`, or `import { type A, type B }` where every name is a type.
     const names = m[3] ?? "";
     const braces = /^\{([^}]*)\}$/.exec(names.trim());
-    const allTypes = !!braces && braces[1].split(",").map((s) => s.trim()).filter(Boolean).every((s) => s.startsWith("type "));
+    const items = braces ? braces[1].split(",").map((s) => s.trim()).filter(Boolean) : [];
+    const allTypes = items.length > 0 && items.every((s) => s.startsWith("type "));
     out.push({ from: file, to, typeOnly: !!m[2] || allTypes });
   }
   return out;
@@ -149,7 +156,7 @@ describe("folder layering (docs/architecture/04-folder-dependencies.md)", () => 
   });
 
   it("every known exception still exists (remove it from KNOWN when its fix lands)", () => {
-    const keys = new Set(EDGES.map((e) => `${e.from} -> ${e.to}`));
-    expect(Object.keys(KNOWN).filter((k) => !keys.has(k) || !broken(EDGES.find((e) => `${e.from} -> ${e.to}` === k)!))).toEqual([]);
+    const stillBroken = (k: string) => EDGES.some((e) => `${e.from} -> ${e.to}` === k && broken(e));
+    expect(Object.keys(KNOWN).filter((k) => !stillBroken(k))).toEqual([]);
   });
 });
