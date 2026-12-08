@@ -1,4 +1,4 @@
-/** `dlg.wgeEditor`, the editor's hook for the browser tests (tests/e2e): reads the editor's state, and sets the view. Exposes nothing the page doesn't already have. */
+/** `dlg.wgeEditor`, the editor's hook for the browser tests (scripts/e2e): reads the editor's state, and sets the view. Exposes nothing the page doesn't already have. */
 import type { Position } from "../../shared/geo.ts";
 import type { Clashes, paintSpecOf } from "../../shared/region-paint.ts";
 import type { Coast } from "./coast.ts";
