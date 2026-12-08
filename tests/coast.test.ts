@@ -1,6 +1,8 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { buildLandMask, findSeaColour, traceCoast } from "../scripts/lib/coast-mask.ts";
+import { buildLandMask } from "../scripts/lib/coast-mask.ts";
+import { findSeaColour } from "../scripts/lib/coast-sea.ts";
+import { traceCoast } from "../scripts/lib/coast-trace.ts";
 import { buildCoast } from "../scripts/lib/coast-build.ts";
 import { decodeCoast, encodeCoast } from "../src/shared/coast.ts";
 import { Coast, thinTrace } from "../src/admin/editor/coast.ts";
