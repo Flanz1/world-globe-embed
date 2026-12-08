@@ -43,4 +43,6 @@ These files are touched by most features, so a change to them conflicts most oft
 `src/viewer/flat.ts`, `src/admin/main.ts`, `src/admin/editor/editor.ts`, `admin/index.html`, `worker/src/handler.ts`. The admin stylesheet is one file
 per area under `src/admin/css/` (`admin.css` only imports them), so put a screen's rules in its own area's file.
 Keep the edits there small (an import and a one-line hook call) and put the feature's code in its own module.
+`worker/src/handler.ts` is only the route table since the G3 split: put a route's code in its module (`auth.ts`,
+`account.ts`, `collab.ts`, `review.ts`, `gh-proxy.ts`, …; see [modules.md](modules.md)) and add one line there.
 When two open PRs touch the same hot file, they merge one at a time, and the second rebases before it merges.

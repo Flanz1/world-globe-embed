@@ -1,5 +1,5 @@
 /**
- * Screenshots for README.md, written to docs/img/: the Maps list (with two maps ticked), the map editor (desktop and
+ * Screenshots for the user manual (docs/manual.md), written to docs/img/: the Maps list (with two maps ticked), the map editor (desktop and
  * phone), a slot's settings page, the Health tab, a map embed (desktop and phone) and the atlas.
  *
  *   node --import tsx scripts/readme-shots.mjs
@@ -10,7 +10,7 @@
  * of this repo): `npm install --no-save playwright@1.63.0` and `npx playwright install chromium` if it is not there.
  *
  * Not a suite: it has no e2e-suite header, so `npm run e2e` and CI never run it. Run it by hand when the UI changes and
- * the README pictures should follow. Look at every PNG afterwards: a picture of a loading state or an error is no use.
+ * the manual's pictures should follow. Look at every PNG afterwards: a picture of a loading state or an error is no use.
  */
 import "./e2e/admin-api.mjs"; // first: it sets VITE_ADMIN_API, which the build below reads
 import { execFileSync } from "node:child_process";
@@ -37,9 +37,9 @@ const TICKED = ["zuhurist-holy-sites", "faiginism"];
 const EMBED_MAP = "vas-ira";
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
-/** Set in the browser context: the README pictures are light theme. */
+/** Set in the browser context: the manual's pictures are light theme. */
 const LIGHT = "light";
-/** A file over this size is re-encoded with a smaller palette (the README wants each picture under about 400 KB). */
+/** A file over this size is re-encoded with a smaller palette (the manual wants each picture under about 400 KB). */
 const LIMIT = 380 * 1024;
 
 const sharp = createRequire(import.meta.url)("sharp");

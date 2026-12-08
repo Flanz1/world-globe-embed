@@ -10,6 +10,7 @@ Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook win
 ## Ownership
 - When asked, retarget or rebase stacked PRs after a base PR merges.
 - Own `.github/workflows/`, `scripts/` (build, content processing, e2e harness, preflight), `worker/wrangler.toml`, dependencies/lockfiles (`package-lock.json`), releases/deploys (GitHub Pages & Cloudflare Worker).
+- Diagram 3 (runtimes and deploys) in `docs/architecture/` describes this area: a workflow, trigger or deploy target change updates it in the same PR.
 - Never edit application code; report needed code changes to the user.
 
 ## CI & pipelines

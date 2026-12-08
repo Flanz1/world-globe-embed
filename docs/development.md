@@ -1,0 +1,117 @@
+# Development
+
+Working on the code: local commands, the repository layout, how a page loads, and where the other developer docs are.
+
+Part of the World globe embed documentation: [README](../README.md) · [User manual](manual.md) · [Setup](setup.md) · [Development](development.md).
+
+## Local development
+
+Requires Node 22+. On Fedora: `sudo dnf install nodejs`. All commands are for the fish shell.
+
+```fish
+git clone https://github.com/Flanz1/world-globe-embed.git
+cd world-globe-embed
+npm ci
+
+npm run dev                  # http://localhost:5173/v/inara/ and /admin/
+npm run check                # typecheck + lint + tests
+npm run validate             # check content/slots.json and content/maps
+npm run build                # production build into dist/
+npm run preview              # serve dist/ at http://localhost:4173/v/inara/
+
+# Process images sitting in content/incoming/ locally (CI normally does this)
+npm run process-maps
+
+# Regenerate the procedural sample map
+npm run sample
+
+# Retake the screenshots in docs/img/ (headless Chromium against a throwaway copy of the site; a few minutes)
+node --import tsx scripts/readme-shots.mjs
+
+# Build as the workflow does, with an explicit base path
+env BASE_PATH=./ npm run build
+
+# Cold-load timings in headless Chromium, with the embed in a cross-origin iframe
+# (needs Playwright + Chromium installed globally)
+npm run build; and npm run measure
+
+# The admin page's repo comes from GITHUB_REPOSITORY (set automatically in Actions)
+set -x GITHUB_REPOSITORY Flanz1/world-globe-embed
+npm run build
+set -e GITHUB_REPOSITORY
+
+# Find the embeds of this site in the published Obsidian notes (what the admin page's "Used in N notes" shows); reads only
+env EMBED_USAGE_SITE=https://wiki.garmeley.com npx tsx scripts/embed-usage.ts --out dist/usage.json
+
+# Point the admin page at an admin API (worker/). The branch it writes to is the API's BRANCH setting;
+# the save chip in the page's header shows a "Branch …" tag when that isn't the default branch.
+env VITE_ADMIN_API=https://admin-api.garmeley.com npm run build
+
+# Timings for a region embed (globe, then flat)
+env SLUG=inara QUERY='region=old-kingdom' npm run measure
+env SLUG=inara QUERY='region=old-kingdom&view=flat' npm run measure
+
+# Browser checks for regions: builds a throwaway copy with test content (removed again when the suite exits) and
+# drives the embeds and the admin editor in headless Chromium against a fake GitHub API (nothing is pushed).
+# Screenshots and report.json go to .e2e/<suite>/. `npm run e2e` runs every suite, `npm run e2e -- <name> …` just those named.
+npm run e2e -- regions
+npm run e2e -- layers     # layered parts and colour folders (embeds and editor), moving parts; .e2e/layers/
+npm run e2e -- cut        # Cut and Split in the region editor (holes, splits, zones, antimeridian); .e2e/cut/
+npm run e2e -- locks      # locked parts in the region editor: no moving, vertices and midpoints still edit; .e2e/locks/
+npm run e2e -- snap       # snapping, border tracing, attached vertices, national/provincial borders; .e2e/snap/
+npm run e2e -- coast      # coast snapping and tracing on a test island (river, lake, sea lettering); .e2e/coast/
+npm run coast             # (re)trace the coastline of base maps already processed: npm run coast -- <map-id> [--mask mask.png]
+npm run e2e -- tiers      # which texture sizes load, and in what order (1024 → 4096 → 8192 when zoomed in)
+npm run e2e -- tiles      # close-up tiles at max zoom (synthetic 32768 map; env TILES_MAP=your.jpg for your own)
+npm run e2e -- upload     # a big admin upload in 8 MB parts, with the progress bar (env UPLOAD_FILE=your.jpg for your own)
+npm run e2e -- view       # a slot's default view (globe or flat) in the embed and the admin preview
+npm run e2e -- ruler      # the real-size ruler in the embed, and the world size in the admin preview
+npm run e2e -- inset      # the locator inset of region embeds: params, globe and flat, corners, theme; .e2e/inset/
+```
+
+### Layout
+
+```
+content/
+  slots.json            which base map each embed shows, plus per-slot defaults
+  maps/<map-id>.json    base map metadata (written by process-maps)
+  regions/<id>.json     maps (GeoJSON Features: borders, if any; written by the admin editor; the admin page calls these "maps")
+  pins/<id>.json        map pins (one GeoJSON Point per file, each on a map; placed with the map editor's Pin tool)
+  routes/<id>.json      routes (one GeoJSON LineString or MultiLineString per file, each on a map; drawn with the map editor's Route tool)
+  categories.json       map folders (admin only)
+  access.json           who may use the admin page and what they may do
+  incoming/             drop new images here
+public/maps/<map-id>/   processed WebPs: <hash>-1024.webp, -2048, -4096, -8192, tiles <hash>-16384-<col>-<row>.webp, -32768-…, and the coast file (written by process-maps)
+schema/                 JSON schemas for every content file
+src/viewer/             the embed: boot.ts (tiny inline script), globe.ts (Three.js, loaded with import()), flat.ts (2D, no Three.js), pins, routes, ruler
+src/shared/             code used by the viewer, admin page, Worker and build: geometry, region painting, access rules, page template
+src/admin/              the admin page (admin/index.html is the page); editor/ is the map editor
+worker/                 the admin API (Cloudflare Worker): sign-in, permission checks, the only writer to the repo
+scripts/                processing, validation, page generation, sample, measurement; scripts/e2e/ are the browser suites
+tests/                  unit tests (vitest)
+docs/                   see below
+.github/workflows/      ci.yml (PR checks), e2e.yml, deploy.yml, process-maps.yml, admin-api.yml, health.yml
+```
+
+### More documentation
+
+- [docs/architecture.md](architecture.md): how the viewer, admin page, Admin API and build fit together, and how data flows.
+- [docs/architecture/](architecture/README.md): the architecture diagrams (system context, embed contract, runtimes, folder rules, data flow, sign-in, save, page load, editor) and the architecture review.
+- [docs/content-model.md](content-model.md): every content file and how slots, base maps, maps, pins, routes, categories and access relate.
+- [docs/worker-api.md](worker-api.md): the Admin API's routes, rules, bindings and limits.
+- [docs/modules.md](modules.md): one line per source file.
+- [docs/admin-access.md](admin-access.md): setting up and using contributor roles.
+- [docs/parallel-work.md](parallel-work.md): working on several branches at once, adding e2e suites.
+- [docs/design-guide.md](design-guide.md): the admin page's design rules.
+
+### How a page loads
+
+1. `v/<slot>/index.html` is generated at build time. Its CSS, the slot config and a blurred LQIP of the base map (about 1 KB) are inlined, so the first paint shows a globe-shaped poster with no extra request.
+2. After first paint, the inline boot script creates the WebGL context and `import()`s the viewer (Three.js and the globe code). The 1024px texture is already downloading thanks to `<link rel="preload">`. For a map embed, `regions/<id>.json` is fetched at the same time, and the first frame is already centred on the map (its centre and zoom are inlined in the page).
+3. The globe crossfades in over the poster with the 1024px texture. It then loads the 2048px texture, or 4096px on large, high-DPI desktop screens or when zoomed in, and crossfades to it.
+   - Zoomed in further (a small map embed, or zooming in by hand), it loads in two stages: the 4096px texture first, then the 8192px one, if the base map has it. The flat view (`view=flat`) does the same.
+   - At (or near) the closest zoom, it then loads the close-up tiles under the view, if the base map has them: the 16384 tiles first, then the 32768 ones on big or high-DPI screens. Only the few tiles on screen load (2048 px each, usually 50–300 KB), at most 16 are kept, and panning loads the next ones.
+   - 8192 and the tiles are desktop only. Phones, devices that report under 4 GB of memory (Brave's randomized value is ignored), and GPUs whose largest texture is under 8192 stay at 4096. If the GPU runs out of memory, the embed keeps what it has.
+   - Once the base map is up and the browser is idle, a map embed draws its [locator inset](manual.md#locator-inset) from the 1024px texture already downloaded (no extra request).
+4. It renders only while something moves, and pauses completely when it's scrolled out of view or the tab is hidden.
+5. Without WebGL, it shows the flat 2048px base map.
