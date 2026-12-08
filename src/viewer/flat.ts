@@ -6,14 +6,14 @@
  * Motion model, same as the globe: no inertia or drift, nothing persists, pageshow.persisted resets.
  * Region embeds start locked on the region; unlocked, drag pans and wheel/pinch zoom.
  */
-import { clamp, clampPadding, parseInset } from "../shared/params.ts";
+import { clamp, clampPadding } from "../shared/params.ts";
 import { geometryBounds, globeToImage, imageToGlobe, polygonsOf, wrapLonHalfOpen, type Position } from "../shared/geo.ts";
 import { FLAT_K_MAX, flatFit, flatMinK, type FlatView, type LabelPoint, type RegionData } from "../shared/region.ts";
 import type { PaintLayer } from "../shared/raster.ts";
 import { deviceLimit, nextTier } from "../shared/tiers.ts";
 import { flatTiles } from "../shared/flat-tiles.ts";
 import { levelFor } from "../shared/tiles.ts";
-import { RELOCK_MS, closeImage, decode, isMobileDevice, markHires, setupFullscreen } from "./common.ts";
+import { RELOCK_MS, closeImage, decode, isMobileDevice, loadParts, markHires, setupFullscreen, showInteractive } from "./common.ts";
 import type { FlatStartContext, PreviewMessage } from "./contract.ts";
 import type { PinLayer } from "./pins.ts";
 import type { Inset } from "./inset.ts";
@@ -32,12 +32,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const R = ctx.region;
   const root = document.documentElement;
   const stage = document.getElementById("stage")!;
-  // The optional parts this embed shows load alongside the first texture (the boot script has preloaded them):
-  // region UI with a region, pin code when it shows pins (or in the admin preview), the inset when it's wanted.
-  const kitP = R ? import("./region-kit.ts") : null;
-  const pinsP = ctx.firstPins || cfg.slug === "preview" ? import("./pins.ts") : null;
-  const insetP = cfg.slug !== "preview" && (parseInset(location.search) ?? !!R) ? import("./inset.ts") : null;
-  for (const p of [pinsP, insetP]) p?.catch(() => {});
+  // The optional parts this embed shows load alongside the first texture (see loadParts).
+  const { kitP, pinsP, insetP } = loadParts(ctx);
   // Overlays, observers and listeners are mounted only once the first texture has decoded: if it fails, boot.ts swaps
   // in a static image, and nothing of the viewer may be left running on top of it.
   const [firstImg, kit] = await Promise.all([ctx.firstTexture.then(decodeImg), kitP]);
@@ -608,15 +604,14 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   imgW = cfg.textures[0].w;
   root.dataset.tex = String(imgW);
   render();
-  requestAnimationFrame(() => {
-    if (!contextLost) root.classList.add("ready"); // otherwise contextrestored shows it
-    if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
-    performance.mark("wge-interactive");
-    void insetP
-      ?.then((m) => {
-        inset = m.setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame, view: () => ({ kind: "flat", cx: view.cx, cy: view.cy, k: view.k, ky, ...size() }) });
-        schedule();
-      })
-      .catch(() => {});
+  showInteractive({
+    root,
+    contextLost: () => contextLost,
+    insetP,
+    inset: { stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame, view: () => ({ kind: "flat", cx: view.cx, cy: view.cy, k: view.k, ky, ...size() }) },
+    onInset: (i) => {
+      inset = i;
+      schedule();
+    },
   });
 }
