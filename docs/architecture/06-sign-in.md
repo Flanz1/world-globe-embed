@@ -3,13 +3,13 @@
 **How to read it.** Time runs downwards. The admin page never sees a GitHub token: GitHub gives the code to the
 Admin API, the API swaps it for the person's identity, throws the GitHub token away and hands the page its own signed
 session token in the URL fragment (which is never sent to a server). Every later call carries that session token.
-Function names are in [`worker/src/handler.ts`](../../worker/src/handler.ts) unless the arrow says otherwise.
+The routes are in [`worker/src/handler.ts`](../../worker/src/handler.ts); the functions are in the modules named in the table below.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant P as Admin page<br/>src/admin/main.ts
-  participant A as Admin API<br/>worker/src/handler.ts
+  participant A as Admin API<br/>worker/src/handler.ts → auth.ts, session.ts
   participant GH as GitHub (OAuth + API)
   participant KV as KV WAITING
 
@@ -42,9 +42,9 @@ sequenceDiagram
 | Step | Where |
 |---|---|
 | Nonce, redirect to `/auth/login`, reading the fragment | [`src/admin/main.ts`](../../src/admin/main.ts); token storage in [`session-token.ts`](../../src/admin/session-token.ts), [`session.ts`](../../src/admin/session.ts) |
-| `authLogin`, `authCallback`, `refreshSession` | [`worker/src/handler.ts`](../../worker/src/handler.ts) |
+| `authLogin`, `authCallback`, `refreshSession` | [`worker/src/auth.ts`](../../worker/src/auth.ts) |
 | Signing and verifying state and session tokens (HMAC) | [`worker/src/crypto.ts`](../../worker/src/crypto.ts) (hand-kept copy shared with fantasy-timeline, [diagram 2](02-embed-contract.md)) |
-| `/session`, waiting list, `listedActor`, `loadAccess` | `handler.ts`; roles in [`src/shared/access.ts`](../../src/shared/access.ts) |
+| `/session`, waiting list, `listedActor`, `loadAccess` | `sessionInfo` in [`account.ts`](../../worker/src/account.ts); `listedActor`, `loadAccess`, `noteWaiting` in [`session.ts`](../../worker/src/session.ts); roles in [`src/shared/access.ts`](../../src/shared/access.ts) |
 | Rate limits (`/auth/*` 20/min across instances; general limit) | [`worker/src/ratelimit.ts`](../../worker/src/ratelimit.ts), [`worker/wrangler.toml`](../../worker/wrangler.toml) |
 | Refresh | `POST /session/refresh` from [`src/admin/github.ts`](../../src/admin/github.ts) |
 

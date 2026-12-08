@@ -3,7 +3,7 @@
 **How to read it.** Each box is a folder; an arrow means "files here may import files there". Arrows only point
 down or sideways into a lower layer, so nothing in a lower box knows about a higher one. Dashed arrows are the allowed
 exceptions, each with its reason. Anything not drawn is forbidden. Counts are today's import statements between the
-folders (relative imports, `import type` included), measured on `main` at the time of the architecture review.
+folders (relative imports, `import type` included), measured with every architecture-review PR merged (#296–#308).
 
 ```mermaid
 flowchart TB
@@ -16,12 +16,12 @@ flowchart TB
   worker["worker/src/<br/>(Admin API)"]
   shared["src/shared/<br/>(no imports outside itself)"]
 
-  admin -- "107" --> shared
-  admin -- "openEditor + 4 helpers/types (5)" --> editor
-  editor -- "56" --> shared
-  editor -- "generic admin utilities (48)" --> admin
+  admin -- "129" --> shared
+  admin -- "openEditor + 4 helpers/types (6)" --> editor
+  editor -- "67" --> shared
+  editor -- "generic admin utilities (57)" --> admin
   viewer -- "72" --> shared
-  worker -- "10 (Worker-safe files only)" --> shared
+  worker -- "15 (Worker-safe files only)" --> shared
   scripts -- "48" --> shared
   e2e -- "9" --> shared
   e2e -- "fixture builders (4)" --> scripts
@@ -44,23 +44,26 @@ flowchart TB
 | `scripts/e2e/` | `src/shared/`, `scripts/`, and `worker/src/` only from `admin-api.mjs` (serves the real handler against a fake GitHub) | Suites drive pages in a browser; they do not import app code. |
 | `tests/` | anything | Unit tests reach into every layer on purpose. |
 
-Folder-wide, the arrows above are acyclic. One file-level cycle crosses the admin/editor line today:
-[`src/admin/editor/editor.ts`](../../src/admin/editor/editor.ts) imports `regionPath`, `serialize` and `stamp` from
-[`src/admin/regions.ts`](../../src/admin/regions.ts), which imports `openEditor` from the editor. It breaks the editor
-rule above and is finding G4 in [review.md](review.md).
+Folder-wide, the arrows above are acyclic, and since G4 (#308) no file-level cycle crosses the admin/editor line
+either: the editor takes `regionPath` from [`regions-store.ts`](../../src/admin/regions-store.ts), `stamp` from
+[`helpers.ts`](../../src/admin/helpers.ts) and `serialize` from [`src/shared/json.ts`](../../src/shared/json.ts), none
+of which reaches the editor. "Opens the editor" counts indirect paths: `regions.ts` re-exports
+`regions-open.ts`, so it is an opener too.
 
 ## Where the edges are
 
-- `admin → editor`: [`regions.ts`](../../src/admin/regions.ts) (`openEditor`, `EditorOptions`, `SpotFocus`,
-  `joinNames`, `MAX_LIVE`, `OverlayMeta`) and [`editor-route.ts`](../../src/admin/editor-route.ts) (comment only).
-- `editor → admin`: mostly [`dom.ts`](../../src/admin/dom.ts) (14), then `session.ts`, `region-dialogs.ts`,
-  `github.ts`, `dates.ts`, `pins.ts`, `routes.ts`, `more-menu.ts`, and one each from `router`, `regions`,
-  `region-history`, `region-filter`, `preview-pins`, `legend-names`, `images`, `helpers`, `editor-route`, `editing`,
-  `comments`, `bulk`, plus `routes.css`.
+- `admin → editor`: the Maps tab's [`regions-open.ts`](../../src/admin/regions-open.ts) (`openEditor`,
+  `EditorOptions`, `SpotFocus`, `OverlayMeta`), [`regions-actions.ts`](../../src/admin/regions-actions.ts)
+  (`EditorOptions`, `MAX_LIVE`) and [`regions-render.ts`](../../src/admin/regions-render.ts) (`joinNames`).
+- `editor → admin`: mostly [`dom.ts`](../../src/admin/dom.ts) (17) and `region-dialogs.ts` (7), then `session.ts`,
+  `pins.ts`, `routes.ts`, `github.ts`, `dates.ts`, `preview-pins.ts`, `more-menu.ts`, and one each from `router`,
+  `regions-store`, `region-history`, `region-filter`, `legend-names`, `images`, `helpers`, `editor-route`,
+  `editing`, `comments`, `bulk`, plus `routes.css`.
 - `admin/editor → viewer`: [`region-dialogs.ts`](../../src/admin/region-dialogs.ts),
   [`slot-settings.ts`](../../src/admin/slot-settings.ts) and [`editor.ts`](../../src/admin/editor/editor.ts), all
   `import type` from [`src/viewer/contract.ts`](../../src/viewer/contract.ts).
-- `worker → shared`: `access` (3), `categories`, `geo`, `history`, `pins`, `region`, `routes`, `timeline`.
+- `worker → shared`: `access` (7, one per split-out handler module), `history` (2), `categories`, `geo`, `pins`, `region`,
+  `routes`, `timeline`.
 
-[`tests/layers.test.ts`](../../tests/layers.test.ts) enforces these rules (it lists the one known exception, G4, and fails
-once that edge is gone). The test is the authority; a PR that changes a rule changes this diagram in the same PR.
+[`tests/layers.test.ts`](../../tests/layers.test.ts) enforces these rules (its list of known exceptions is empty since G4;
+a new exception goes there with the finding that removes it). The test is the authority; a PR that changes a rule changes this diagram in the same PR.

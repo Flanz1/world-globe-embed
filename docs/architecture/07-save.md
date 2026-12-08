@@ -13,7 +13,7 @@ sequenceDiagram
   autonumber
   participant E as Editor / admin page<br/>optimistic.ts, map-saves.ts
   participant C as GithubClient.commit<br/>src/admin/github.ts
-  participant A as Admin API /gh proxy<br/>worker/src/handler.ts
+  participant A as Admin API /gh proxy<br/>worker/src/gh-proxy.ts, review.ts
   participant GH as GitHub (as the App)
 
   E->>C: commit(message, build)
@@ -60,8 +60,8 @@ sequenceDiagram
 |---|---|
 | Starting a save, optimistic list update | [`src/admin/optimistic.ts`](../../src/admin/optimistic.ts), [`src/admin/map-saves.ts`](../../src/admin/map-saves.ts); the editor's own save in [`src/admin/editor/editor.ts`](../../src/admin/editor/editor.ts) (`save`, `saveLive`, `conflict`) |
 | Commit loop, 422 retry | [`src/admin/github.ts`](../../src/admin/github.ts) `GithubClient.commit` |
-| `/gh/…` proxy: read routes, blobs, tree, commit, ref PATCH | `proxy` in [`worker/src/handler.ts`](../../worker/src/handler.ts) |
-| Commit review | `reviewCommit`, `diffTrees`, `checkMapsFile`, `SCHEMA_OF`, `contentProblems` in `handler.ts` |
+| `/gh/…` proxy: read routes, blobs, tree, commit, ref PATCH | `proxy` in [`worker/src/gh-proxy.ts`](../../worker/src/gh-proxy.ts) (routed from [`handler.ts`](../../worker/src/handler.ts)) |
+| Commit review | `reviewCommit`, `diffTrees`, `checkMapsFile`, `SCHEMA_OF`, `contentProblems` in [`review.ts`](../../worker/src/review.ts) |
 | Permission per file | [`src/shared/access.ts`](../../src/shared/access.ts) |
 | Schemas | [`schema/`](../../schema), compiled to [`worker/src/generated/validators.js`](../../worker/src/generated/validators.js) |
 

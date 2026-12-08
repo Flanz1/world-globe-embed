@@ -34,7 +34,7 @@ flowchart LR
 
   subgraph write["Writing (admin page → Admin API)"]
     adminp["Admin page<br/>src/admin/github.ts commit():<br/>blobs → tree → commit"]
-    review["worker/src/handler.ts reviewCommit<br/>access (src/shared/access.ts), schema,<br/>per-file rules (non-owners)"]
+    review["worker/src/review.ts reviewCommit<br/>access (src/shared/access.ts), schema,<br/>per-file rules (non-owners)"]
   end
   content -- "read through the /gh proxy" --> adminp
   adminp -- "PATCH refs/heads/main" --> review
@@ -70,7 +70,7 @@ to make WebP sizes, tiles, an LQIP and the coast file, commits them, then calls 
 
 **Write.** The admin page builds a Git commit in the browser
 ([`src/admin/github.ts`](../../src/admin/github.ts) `commit()`), through the Worker's `/gh/…` proxy, then asks to move
-`main`. The Worker ([`worker/src/handler.ts`](../../worker/src/handler.ts)) re-reads `access.json`, and for every
+`main`. The Worker ([`worker/src/review.ts`](../../worker/src/review.ts)) re-reads `access.json`, and for every
 changed file checks permission ([`src/shared/access.ts`](../../src/shared/access.ts)), the schema
 ([`worker/src/generated/validators.js`](../../worker/src/generated/validators.js), built by
 [`scripts/build-worker-validators.ts`](../../scripts/build-worker-validators.ts)) and, for non-owners, the per-file

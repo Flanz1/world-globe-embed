@@ -152,7 +152,10 @@ Order (smallest risk first). Steps 1-6 need no state objects, because each conce
 9. `hit-test.ts`, `draw-tools.ts`, `pointer.ts`, `keys.ts`.
 
 After step 9 `editor.ts` would be ~1,800-2,200 lines of wiring and dialog DOM. Each state-object PR comes with a unit
-test for its object. Progress tonight is recorded under "Fix PRs".
+test for its object.
+
+**Done in this review: steps 1–5** (#303–#307), 5,589 → 5,158 lines. Steps 6–9 are open follow-ups; step 6
+(groups panel) is the next safe move-only one, and steps 7–9 need the state objects above.
 
 ### Expected rebase pain
 
@@ -186,20 +189,50 @@ hunks in whichever new module now holds that code. None of these branches were c
 | `README.md:491` | lists five workflows | `health.yml` missing |
 | `scripts/build-worker-validators.ts:5` | "tests run this" `--check` | tests call `generateValidators()`; CI runs `--check` |
 
-These are fixed in the PR that touches the area (the diagrams PR links the new docs; the README split fixes the README
-rows); the remainder stays here as a checklist.
+These are fixed in the PR that touches the area: the diagrams PR (#296) links the new docs, and the README split (#300)
+fixes the two README rows (and `development.md` now lists `health.yml`). The rest stays here as a checklist.
 
 ## Fix PRs
 
-Filled in as PRs open. Each is one concern; stacked PRs say so in their body.
+Each PR is one concern. Merge in this order; a stacked PR (base not `main`) is retargeted to `main` by GitHub when
+its base merges. A trial merge of all of them onto `main` (in this order) has no conflicts, tsc is clean and the
+targeted unit tests pass (178/178).
 
-| Order | PR | Branch | Base | Concern |
-|---|---|---|---|---|
-| 1 | — | `arch/diagrams` | `main` | this review, diagrams 1–9, index, overview page |
+| Order | PR | Branch | Base | Concern | Proof |
+|---|---|---|---|---|---|
+| 1 | #296 | `arch/diagrams` | `main` | this review, diagrams 1–9, index, overview page; AGENTS.md and playbooks point here | docs only |
+| 2 | #299 | `arch/layer-rules` | `main` | `tests/layers.test.ts`: the diagram 4 rules, run by `npm run check` in CI | new test |
+| 3 | #298 | `arch/s1-copy-headers` | `main` | S1: headers on the three hand-kept copies (needs the paired fantasy-timeline PR) | comments only |
+| 4 | #297 | `arch/handler-split` | `main` | G3: `handler.ts` 1,032 → 79-line router + 10 modules | move-only; worker tests (161); review |
+| 5 | #300 | `arch/readme-split` | #296 | G5: README → `manual.md`, `setup.md`, `development.md` | docs only; link check |
+| 6 | #301 | `arch/regions-state` | `main` | G2 1/2: the Maps tab's shared state → `regions-state.ts` | setters + unit test |
+| 7 | #302 | `arch/regions-split` | #301 | G2 2/2: `regions.ts` 2,056 → 197 + 8 modules | move-only |
+| 8 | #308 | `arch/g4-import-direction` | #302 (+ merges #299) | G4: the editor imports from the files that define the names; no admin/editor cycle | layer test, empty `KNOWN` |
+| 9–13 | #303–#307 | `arch/editor-1-shortcuts` … `arch/editor-5-test-hook` | `main`, then each on the one before | G1 steps 1–5: shortcuts, preview sync, lists panel, Combine, test hook | move-only |
+| 14 | this PR | `arch/as-built` | #296 | diagrams 4, 5, 6, 7, 9 and this file as built; `parallel-work.md` hot-file note | docs only |
+
+Every code PR runs CI (`ci.yml`) and the e2e suites preflight selects for its diff (`e2e.yml`); a live sign-in and
+save check after #297 merges is still to do (the Worker deploys from `main`).
 
 ## Before and after
 
-Filled in at close-out.
+Measured on `main` before the review and on the trial merge of all the PRs above (`src/`, `worker/src/`, `scripts/`,
+`tests/`; generated validators excluded).
+
+| | Before | After |
+|---|---|---|
+| Largest file | `src/admin/editor/editor.ts`, 5,589 lines | `src/admin/editor/editor.ts`, 5,158 lines |
+| `worker/src/handler.ts` | 1,032 lines | 79 lines (largest Worker module now `review.ts`, 212) |
+| `src/admin/regions.ts` | 2,056 lines | 197 lines (largest part `regions-actions.ts`, 536) |
+| Files over 600 lines | 21 | 19 (`regions.ts` and `handler.ts` left the list) |
+| Imports against the layering (diagram 4) | 1 (G4: `editor.ts → regions.ts`) | 0, enforced by `tests/layers.test.ts` |
+| Hand-kept copies with a header naming the source | 0 of 3 | 3 of 3 |
+| README | ~560 lines, three audiences | 25 lines + manual, setup and developer guides |
+
+Still over 600 lines: `editor.ts` (G1 steps 6–9); three Medium findings not started in this review, `globe.ts` (V1,
+1,088), `tests/admin-api.test.ts` (W6, 1,727) and `warp.ts` (A5, 1,060); `model.ts`, `snap.ts` and `route-tool.ts`,
+which the Leave table keeps as they are; and a dozen files of 600–920 lines (geometry in `src/shared/`, e2e suites,
+`coast-mask.ts`).
 
 ## Overview page on the VPS (awaiting approval)
 
@@ -249,4 +282,4 @@ jsdelivr in the viewer's browser, so the VPS serves only static files.
    tailnet only)? They change what the VPS serves over Tailscale, so nothing was run.
 4. **Later items that change behaviour** (W5 always log Worker errors by name, B6 open an issue on a failed deploy,
    S3 send month/day in `year`, SC9 fuller schema errors to admins): which, if any, do you want as follow-ups?
-5. **Dead code (A2, A8).** OK to delete `regions.ts` `card()` (~130 lines) and the unused exports in a cleanup PR?
+5. **Dead code (A2, A8).** OK to delete `card()` (~130 lines; `regions-card.ts` after #302) and the unused exports in a cleanup PR?
