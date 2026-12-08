@@ -222,6 +222,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/coast-mask.ts` | Finds land and open sea in a painted map, and traces the coast between them. |
 | `scripts/lib/content.ts` | Loads and validates content/slots.json, content/maps/*.json and content/regions/*.json. |
 | `scripts/lib/facts.ts` | Writes facts/<region>.json for every region (borders only count between regions in the same top-level category folder). |
+| `scripts/lib/import-graph.mjs` | The repo's relative import graph (a regex scan of every source file, reachability with cuts, cycles), shared by `tests/layers.test.ts` and `scripts/e2e/select.mjs`; types in `import-graph.d.mts`. |
 | `scripts/lib/landing.ts` | The landing page (`/`, unindexed): one card per slot with a lazy live globe, Open, Copy embed code and Browse the atlas, and an Admin page button in the top right. |
 | `scripts/lib/pages.ts` | Generates the static files for a build: slot pages, the preview page, region and pin JSON. |
 | `scripts/lib/paths.ts` | Repository paths (content, regions, pins, maps) shared by the scripts. |
