@@ -65,11 +65,11 @@ flowchart TB
 | Used by | Files |
 |---|---|
 | Worker (must stay DOM-free) | `access`, `categories`, `geo`, `region`, `pins`, `routes`, `timeline`, `history` |
-| Viewer and admin (browser; may use DOM or canvas) | `raster`, `region-paint`, `flat-tiles`, `pin-icons`, `route-draw`, `tiers`, `measure`, `params`, `embed-theme` |
+| Viewer and admin (browser; may use DOM or canvas) | `raster`, `raster-trace`, `region-paint`, `flat-tiles`, `pin-icons`, `route-draw`, `tiers`, `measure`, `params`, `embed-theme` |
 | Admin only | `activity`, `clash`, `history`, `json`, `live`, `rename`, `trash`, `warp`, `health-gaps`, `storage` |
 | Build + scripts | `geo`, `region`, `pins`, `routes`, `timeline`, `types`, `page`, `facts`, `tiles`, `combine`, `health`, `outline`, `groups`, `usage`, `theme-prefs`, `hct`, `embed` |
 
-Files that touch the DOM or a canvas: `pin-icons.ts`, `route-draw.ts`, `raster.ts`, `flat-tiles.ts`. The Worker
+Files that touch the DOM or a canvas: `pin-icons.ts`, `route-draw.ts`, `raster.ts`, `raster-trace.ts`, `flat-tiles.ts`. The Worker
 imports none of them, directly or indirectly.
 
 ## Workflows
