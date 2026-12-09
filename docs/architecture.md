@@ -29,7 +29,7 @@ World globe embed is a static site plus one small API. Everything readers see is
 | Admin API | `worker/src/` | Cloudflare Worker (+ one Durable Object) | The only writer to the repository. See [worker-api.md](worker-api.md). |
 | Build and content scripts | `scripts/` | GitHub Actions, or locally | Validate content, process images, generate pages. |
 
-`src/shared/` holds code used by more than one runtime (geometry, region painting, access rules, schemas' TypeScript types). It has no Node-only imports. Four of its files use the DOM or a canvas (`pin-icons.ts`, `route-draw.ts`, `raster.ts`, `flat-tiles.ts`). Anything the Worker imports from `src/shared/`, directly or not, must stay Worker-safe (no `document`, no `fs`); [`tests/layers.test.ts`](../tests/layers.test.ts) lists those four and fails if the Worker reaches one.
+`src/shared/` holds code used by more than one runtime (geometry, region painting, access rules, schemas' TypeScript types). It has no Node-only imports. Five of its files use the DOM or a canvas (`pin-icons.ts`, `route-draw.ts`, `raster.ts`, `raster-trace.ts`, `flat-tiles.ts`). Anything the Worker imports from `src/shared/`, directly or not, must stay Worker-safe (no `document`, no `fs`); [`tests/layers.test.ts`](../tests/layers.test.ts) lists those five and fails if the Worker reaches one.
 
 ## Data flow
 

@@ -14,7 +14,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 type Layer = "shared" | "viewer" | "admin" | "editor" | "worker" | "scripts" | "e2e" | "other";
 
 /** Files that use the DOM or a canvas: never reachable from the Worker. */
-const DOM_FILES = ["src/shared/pin-icons.ts", "src/shared/route-draw.ts", "src/shared/raster.ts", "src/shared/flat-tiles.ts"];
+const DOM_FILES = ["src/shared/pin-icons.ts", "src/shared/route-draw.ts", "src/shared/raster.ts", "src/shared/raster-trace.ts", "src/shared/flat-tiles.ts"];
 
 /** The only files outside scripts/e2e/ that may import from it, and the only e2e file that may import the Worker. */
 const SCRIPTS_INTO_E2E = ["scripts/preflight.mjs", "scripts/readme-shots.mjs"];
