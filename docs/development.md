@@ -40,7 +40,7 @@ set -x GITHUB_REPOSITORY Flanz1/world-globe-embed
 npm run build
 set -e GITHUB_REPOSITORY
 
-# Find the embeds of this site in the published Obsidian notes (what the admin page's "Used in N notes" shows); reads only
+# Find the embeds of this site in the wiki's published notes (what the admin page's "Used in N notes" shows); reads only
 env EMBED_USAGE_SITE=https://wiki.garmeley.com npx tsx scripts/embed-usage.ts --out dist/usage.json
 
 # Point the admin page at an admin API (worker/). The branch it writes to is the API's BRANCH setting;
