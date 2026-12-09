@@ -82,7 +82,7 @@ flowchart LR
   state -- "getters" --> hook
   dom -- "its controls" --> groups
   groups -- "undo steps, setters" --> state
-  groups -- "entryName" --> partacts
+  partacts -- "entryName" --> groups
   dom -- "dock buttons" --> partacts
   input -- "L, layer keys" --> partacts
   input -- "?" --> shortcuts
