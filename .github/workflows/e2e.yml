@@ -144,7 +144,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           install-args: --no-audit --no-fund
-      - name: Install
+      - name: Fetch main
         run: |
           # The workspace is mounted from the host; let git (layers suite: worktree of origin/main) use it.
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
