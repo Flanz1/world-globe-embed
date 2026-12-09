@@ -196,6 +196,9 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/fill.ts` | The fill tool: click inside an area and get its outline, traced out to the coast and to the borders of other parts and regions. |
 | `src/admin/editor/gesture-state.ts` | The editor's gesture in progress (`GestureState`): the outline being drawn and where it snapped, a drag (vertices, a border point, a shape, the view, a box, a freehand stroke), a pinch, and the keys held for it. |
 | `src/admin/editor/groups-panel.ts` | The inspector's side panel: the Legend tab's map groups and the map's own switch, and the Parts tab's colour folders, part rows and the dock that follows the selected part. The part actions it offers stay in editor.ts. |
+| `src/admin/editor/groups-panel-layers.ts` | The Legend tab's map groups: their cards, members, the fill under them and the map's own switch (a section of groups-panel.ts). |
+| `src/admin/editor/groups-panel-colours.ts` | The Parts tab's colour folders and their part rows, and the legend entries they stand for (a section of groups-panel.ts). |
+| `src/admin/editor/groups-panel-dock.ts` | The Parts tab's dock: the selected part's name, colour (and map), Contested, Lock and label (a section of groups-panel.ts). |
 | `src/admin/editor/hint.ts` | The hint bar at the bottom centre of the editor's map: the tool's name, the next step with its keys (`{Key}` in `TOOL_HINTS`), then the selected part's vertex count; `note()` shows a dimmed tool's reason in its place for a few seconds. |
 | `src/admin/editor/hit-test.ts` | What is under the pointer on the editor's map, in screen pixels and at the nearest copy of each point: vertices, edge midpoints, edges, province borders and their points; and picking a whole ring. |
 | `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |
