@@ -1,4 +1,4 @@
-/** Pin icons: line drawings in a 24×24 box, built as SVG elements (never from strings of markup). */
+/** Pin icons: line drawings in a 24×24 box, built as SVG elements (never from strings of markup). Uses the DOM. */
 import { onColour } from "./embed-theme.ts";
 import type { PinKind } from "./pins.ts";
 
