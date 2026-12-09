@@ -38,6 +38,7 @@ import { drawSpotRing, type SpotBar } from "./spot-ui.ts";
 import type { ToolFacts } from "./tool-groups.ts";
 import type { ToolState } from "./tool-state.ts";
 import type { ViewState } from "./view-state.ts";
+import type { BaseMapState } from "./base-map-state.ts";
 import type { flatTiles } from "../../shared/flat-tiles.ts";
 
 /** Screen-pixel radius around a polygon's first point inside which a click closes the outline (the point lights up). */
@@ -73,10 +74,8 @@ export interface RenderOptions {
   sy: (lat: number) => number;
   wx: (x: number) => number;
   nearest: (lon: number, near: number) => number;
-  /* The base map: its image (the best tier loaded so far), that image's width, and the tiles. */
-  img: () => HTMLImageElement | null;
-  imgW: () => number;
-  tileVersion: () => number;
+  /* The base map: what has loaded (base-map-state.ts), and the tiles. */
+  baseMap: BaseMapState;
   tiles: ReturnType<typeof flatTiles<HTMLImageElement>>;
   /* What the painting shows. */
   parts: () => Parts;
@@ -140,7 +139,7 @@ export interface Render {
 
 export function createRender(host: RenderOptions): Render {
   const { doc, hist, cam, tsel, gest, prefs, live, neighbours, slot, aspect, ky, frame, spot, dlg, canvas, mainCtx, size, sx, sy, wx, nearest } = host;
-  const { img, imgW, tileVersion, tiles, parts, pickedNow, simplifyPreview, groupsNow, glue, lineTarget, closesAt, pendingTail, snapName, coastActive } = host;
+  const { baseMap, tiles, parts, pickedNow, simplifyPreview, groupsNow, glue, lineTarget, closesAt, pendingTail, snapName, coastActive } = host;
   const { combineTool, commentTool, pinTool, routeTool, pinsLayer, overlays, palette, spotBar, side, hint, zoomCtl, toolFacts, syncLayerBar, histTitles } = host;
   const { undoBtn, redoBtn, gridBtn, snapBtn, coastBtn, keepOpenBtn, optBar, stats, clashChip, clashList, overlapsBox } = host;
   /** The canvas: the draw helpers paint on it (the cached background layer is painted with its own context). */
@@ -235,8 +234,8 @@ export function createRender(host: RenderOptions): Render {
     // painted once into an offscreen layer and copied each frame: dragging a vertex repaints just the region.
     const shownNb = neighbours.filter((_, i) => overlays.visible(i));
     const viewKey = `${canvas.width}x${canvas.height}|${cam.view.cx},${cam.view.cy},${cam.view.k}`;
-    const bgKey = `${viewKey}|${tileVersion()}|${imgW()}|${prefs.gridOn}|${coastActive()}|${neighbours.map((_, i) => (overlays.visible(i) ? 1 : 0)).join("")}`;
-    if (!bg || bg.key !== bgKey || bg.img !== img()) {
+    const bgKey = `${viewKey}|${baseMap.tileVersion}|${baseMap.imgW}|${prefs.gridOn}|${coastActive()}|${neighbours.map((_, i) => (overlays.visible(i) ? 1 : 0)).join("")}`;
+    if (!bg || bg.key !== bgKey || bg.img !== baseMap.img) {
       const layer = bg?.canvas ?? document.createElement("canvas");
       if (layer.width !== canvas.width || layer.height !== canvas.height) {
         layer.width = canvas.width;
@@ -246,9 +245,9 @@ export function createRender(host: RenderOptions): Render {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.fillStyle = "#14120f";
       g.fillRect(0, 0, w, hh);
-      if (img()) {
+      if (baseMap.img) {
         g.imageSmoothingQuality = "high";
-        for (const off of offs) g.drawImage(img()!, sx(-180 + off), sy(90), 360 * cam.view.k, 180 * cam.view.k * ky);
+        for (const off of offs) g.drawImage(baseMap.img!, sx(-180 + off), sy(90), 360 * cam.view.k, 180 * cam.view.k * ky);
         tiles.update(cam.view, ky, size);
         tiles.draw(g, sx, w, hh, offs, 360 * cam.view.k, sy(90), 180 * cam.view.k * ky);
       }
@@ -265,7 +264,7 @@ export function createRender(host: RenderOptions): Render {
         g.stroke();
         g.restore();
       }
-      bg = { key: bgKey, img: img(), canvas: layer };
+      bg = { key: bgKey, img: baseMap.img, canvas: layer };
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(bg.canvas, 0, 0);
