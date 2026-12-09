@@ -277,8 +277,9 @@ On a trial merge of round 2, `editor.ts` is 4,643 lines, `globe.ts` 851 and `war
 and 15 files are over 600 lines.
 
 After the editor split, `editor.ts` is 2,449 lines; `model.ts` and `snap.ts` are re-export hubs of 23 and 19 lines,
-`route-tool.ts` is 289, and none of their parts reaches 300. Two modules split out of `editor.ts` are over 600 lines,
-`render.ts` (929) and `pointer.ts` (601), so 14 files are over 600 lines.
+`route-tool.ts` is 289, and none of their parts reaches 300. `render.ts` (929 lines) was then split the same way: it keeps
+the frame loop and the painting of the parts (546 lines), and its six `render-*.ts` parts are 74–155 lines. One module
+split out of `editor.ts` is still over 600 lines, `pointer.ts` (601), so 13 files are over 600 lines.
 
 ## Private copy of the overview page
 
