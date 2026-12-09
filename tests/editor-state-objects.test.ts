@@ -3,6 +3,7 @@ import { createViewState } from "../src/admin/editor/view-state.ts";
 import { createToolState } from "../src/admin/editor/tool-state.ts";
 import { createGestureState } from "../src/admin/editor/gesture-state.ts";
 import { COAST_PREF, KEEP_OPEN_PREF, SNAP_PREF, createSnapPrefs } from "../src/admin/editor/snap-prefs.ts";
+import { createBaseMapState } from "../src/admin/editor/base-map-state.ts";
 import { OWN_COLOUR } from "../src/shared/region.ts";
 
 const storage = (items: Record<string, string>) => ({ getItem: (k: string) => items[k] ?? null }) as Storage;
@@ -24,10 +25,15 @@ describe("editor state objects", () => {
     expect(createGestureState()).toEqual({ drawing: null, cursor: null, drawSnaps: [], snapHint: null, traceFlip: false, strokeAt: [], extendTarget: -1, spaceHeld: false, drag: null, edgePick: null, pinch: null });
   });
 
+  it("no map image or tile has loaded at first", () => {
+    expect(createBaseMapState()).toEqual({ img: null, imgW: 0, upgrading: false, tileVersion: 0 });
+  });
+
   it("each editor gets its own objects (nothing shared between two open editors)", () => {
     expect(createToolState().selection).not.toBe(createToolState().selection);
     expect(createGestureState().drawSnaps).not.toBe(createGestureState().drawSnaps);
     expect(createSnapPrefs().glueCache).not.toBe(createSnapPrefs().glueCache);
+    expect(createBaseMapState()).not.toBe(createBaseMapState());
   });
 
   it("snapping and the coastline are on, the open line off, when nothing is stored or storage is blocked", () => {
