@@ -23,7 +23,7 @@ and the diagrams it opens (diagram 1's boxes open their detailed diagrams). It h
 this table for the list and each file's `mermaid` block, prose and tables, so a diagram is changed only in its `.md`
 file. Serve the `docs/architecture/` folder over HTTP (for example `npx vite docs/architecture` or
 `python -m http.server -d docs/architecture`) and open `/overview/`. A private copy is also served
-([review.md, "Overview page on the VPS"](review.md#overview-page-on-the-vps)).
+([review.md, "Private copy of the overview page"](review.md#private-copy-of-the-overview-page)).
 
 **Diagram check.** [`scripts/check-diagrams.mjs`](../../scripts/check-diagrams.mjs) draws every diagram through that
 page in a headless browser and fails on a Mermaid syntax error, a page error or a box it can't make interactive;

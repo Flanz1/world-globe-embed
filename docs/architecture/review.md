@@ -280,11 +280,11 @@ After the editor split, `editor.ts` is 2,449 lines; `model.ts` and `snap.ts` are
 `route-tool.ts` is 289, and none of their parts reaches 300. Two modules split out of `editor.ts` are over 600 lines,
 `render.ts` (929) and `pointer.ts` (601), so 14 files are over 600 lines.
 
-## Overview page on the VPS
+## Private copy of the overview page
 
-A copy of `docs/architecture/` (with the overview page) is served tailnet-only on Marko's VPS via `tailscale serve`.
-The address and the refresh and rollback commands are in Marko's private notes, not in this public repo. The page
-loads Mermaid and Panzoom (pinned versions) from jsdelivr in the viewer's browser, so the VPS serves only static files.
+A copy of `docs/architecture/` (with the overview page) is served privately on Marko's own network; it is not public.
+The address and the refresh steps are in his private notes. The page loads Mermaid and Panzoom (pinned versions) from
+jsdelivr in the viewer's browser, so the host only serves static files.
 
 ## Questions for Marko
 
@@ -294,8 +294,8 @@ loads Mermaid and Panzoom (pinned versions) from jsdelivr in the viewer's browse
 2. **Rate limit asymmetry.** Decided: drift, timeline matched to 900. The globe's 900/min has been right since
    fd13066; the timeline raises its copy to 900 in a paired fantasy-timeline PR, and the `ratelimit.ts` header (#298)
    no longer lists a difference.
-3. **Overview page on the VPS.** Answered: approved and done; served tailnet-only (see "Overview page on the VPS"
-   above).
+3. **A private copy of the overview page.** Answered: approved and done; served privately (see "Private copy of the
+   overview page" above).
 4. **Later items that change behaviour.** Answered: W5, B6 and SC9 are built in round 2 (Marko picked fixes for every
    open finding); S3 stays as documented.
 5. **Dead code (A2, A8).** Answered: delete `card()` and its helpers; un-export or delete the unused exports after a
