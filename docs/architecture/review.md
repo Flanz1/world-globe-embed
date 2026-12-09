@@ -15,8 +15,8 @@ state ownership, duplicated logic, names that hide what a thing does, dead code,
 and docs that disagree with code. Import counts come from a whole-tree scan of relative imports (`import type`
 included).
 
-**Verdicts.** *Fix*: in scope, done in a PR from this review (see "Fix PRs"). *Fixed in #N*: done in that PR, mostly
-in the second round (see "Round 2"). *Leave*: looked at and fine as it is, with the reason. *Withdrawn*: the finding
+**Verdicts.** *Fixed in #N*: done in that PR, in the first round (see "Fix PRs") or the second (see "Round 2").
+*Decided*: Marko chose how it is handled. *Leave*: looked at and fine as it is, with the reason. *Withdrawn*: the finding
 did not hold.
 
 ## Ranked findings
@@ -33,7 +33,7 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 | 4 | G4 | Med | File-level cycle across the admin/editor line: the editor imports `regionPath`, `serialize`, `stamp` from the Regions tab, which imports `openEditor` | `editor.ts:90`, `regions.ts:26`, re-export at `regions.ts:82-84` | Import `stamp` from `helpers.ts`, `serialize` from `shared/json.ts`, and `regionPath` from a small module below both | S | Low | Fixed in #308 (the layer test's G4 exception from #299 went with it) |
 | 5 | G5 | Med | The README (72 KB, ~540 lines of prose) is the user manual, setup guide and developer guide at once | `README.md` | Split into `docs/manual.md`, `docs/setup.md`, `docs/development.md`; README keeps the overview and links | M | Low | Fixed in #309 |
 | 6 | G6 | Med | The docs describe files (`modules.md`) but not relationships: no diagram of runtimes, folders, flows or the seam | `docs/architecture.md`, `docs/modules.md` | Diagrams 1–9 in `docs/architecture/` + the overview page | M | None | Fixed in #309 |
-| 7 | S1 | Med | `worker/src/crypto.ts`, `worker/src/ratelimit.ts` and `src/shared/embed-theme.ts` are hand-kept copies shared with fantasy-timeline; none names its counterpart | `crypto.ts:1`, `ratelimit.ts:1-2`, `embed-theme.ts:1-15`; diffs in [diagram 2](02-embed-contract.md#hand-kept-copies) | A header comment on each copy naming the other (Marko's decision 2: they stay copies) | S | None | Fixed in #298 (a header on each copy); #346 adds the date each was last compared |
+| 7 | S1 | Med | `worker/src/crypto.ts`, `worker/src/ratelimit.ts` and `src/shared/embed-theme.ts` are hand-kept copies shared with fantasy-timeline; none names its counterpart | `crypto.ts:1`, `ratelimit.ts:1-2`, `embed-theme.ts:1-15`; diffs in [diagram 2](02-embed-contract.md#hand-kept-copies) | A header comment on each copy naming the other (Marko's decision 2: they stay copies) | S | None | Fixed in #298 (a header on each copy); #346 adds the fantasy-timeline commit each was last compared at |
 | 8 | S2 | Med | The cross-site contract (URL params, `year`, `wge-theme`, `wge-theme-request`, `ft-select`) existed only as prose in two READMEs | `boot.ts:41-57`, timeline `src/view/links.ts:69`, `src/main.ts:332,702` | [Diagram 2](02-embed-contract.md), mirrored in both repos | S | None | Fixed in #309 (diagram 2, mirrored in fantasy-timeline) |
 | 9 | S3 | Med | Two date models: the timeline resolves to absolute days, the globe uses `year + month/100 + day/10000`; only the year number crosses, month/day are lost and calendars are not reconciled | timeline `src/core/calendar.ts` `yearOf`, `links.ts:80-87`; globe `src/shared/timeline.ts:78,82-85,204` | Document (done in diagram 2). Sending `year-month-day` and mapping calendars is a behaviour change | M | Med | Decided: leave as documented (diagram 2) |
 | 10 | SC1 | Med | The build and the Worker each keep their own copy of the per-file content rules | `scripts/lib/content.ts:167-180,246-254,289-297` vs `handler.ts:806-818` (comment says it copies them) | One `fileProblems(kind, rel, data)` in `src/shared/content-rules.ts`, called by both | S | Low (keep messages) | Fixed in #326 |
@@ -193,7 +193,7 @@ hunks in whichever new module now holds that code. None of these branches were c
 | `README.md:491` (now in `docs/development.md`) | lists five workflows | `health.yml` missing | Fixed |
 | `scripts/build-worker-validators.ts:5` | "tests run this" `--check` | tests call `generateValidators()`; CI runs `--check` | Fixed (#325) |
 
-These rows were fixed in #316 (the `health.yml` one already by the README split, #300), except the validators-comment
+These rows were fixed in #316 (the `health.yml` one already by the README split, #300, which landed in #309), except the validators-comment
 row, fixed in #325, which rewrites `scripts/build-worker-validators.ts`.
 
 ## Fix PRs
