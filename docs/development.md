@@ -32,7 +32,7 @@ node --import tsx scripts/readme-shots.mjs
 env BASE_PATH=./ npm run build
 
 # Cold-load timings in headless Chromium, with the embed in a cross-origin iframe
-# (needs Playwright + Chromium installed globally)
+# (Playwright is a dev dependency; Chromium once with `npx playwright install chromium`)
 npm run build; and npm run measure
 
 # The admin page's repo comes from GITHUB_REPOSITORY (set automatically in Actions)

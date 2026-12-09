@@ -7,7 +7,7 @@
  * Serves dist/ on http://localhost:4173 (gzipped where a static host would, so byte counts are what readers download)
  * and a host page on http://127.0.0.1:4180 (different origin), then loads the host page in fresh browser contexts.
  * Records first paint, the viewer's wge-interactive and wge-hires marks, long tasks (main-thread stalls) and bytes.
- * Uses the system Playwright + Chromium (not a project dependency).
+ * Uses Playwright (a devDependency) and its Chromium (`npx playwright install chromium`).
  */
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
