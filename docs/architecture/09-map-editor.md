@@ -34,7 +34,7 @@ flowchart LR
   end
 
   subgraph steps7["Split out in G1 steps 7–9"]
-    render["render.ts<br/>frame loop, canvas painting"]
+    render["render.ts (6 render-*.ts parts)<br/>frame loop, canvas painting"]
     input["pointer.ts + keys.ts<br/>pointer, wheel, menu, keyboard"]
     drawtools["draw-tools.ts + hit-test.ts<br/>tools, drawing, what is under the pointer"]
     save["save.ts + live-save.ts<br/>Save, propose, new era, live save, conflict"]
@@ -129,6 +129,9 @@ nothing runs before what it reads exists.
 
 The Route tool is split the same way inside its own closure: [`route-state.ts`](../../src/admin/editor/route-state.ts)
 is its state object, and its drawing, pointer, form, save and embed sections are factories that `createRouteTool`
-creates in order. [`model.ts`](../../src/admin/editor/model.ts) and [`snap.ts`](../../src/admin/editor/snap.ts) are
+creates in order. [`render.ts`](../../src/admin/editor/render.ts) is split the same way: its overlaps, underlays,
+badges, handles, background grid and coast, and status line are `render-*.ts` factories that `createRender` creates
+where their code was, handed the canvas context as `g` (the cached background layer is painted with its own context,
+passed to the grid and coast as an argument). [`model.ts`](../../src/admin/editor/model.ts) and [`snap.ts`](../../src/admin/editor/snap.ts) are
 pure, so they split along their section banners into `model-*.ts` and `snap-*.ts` files; each keeps its path as a hub
 that re-exports exactly what it exported before, and the parts import one another, never the hub.
