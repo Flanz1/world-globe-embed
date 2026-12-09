@@ -115,8 +115,9 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
 - Colours: every embed UI colour is a `--wge-*` token from `src/shared/embed-theme.ts` (`--wge-panel`, `--wge-solid`
   for cards and tooltips, `--wge-chip` for labels, `--wge-on`, `--wge-muted`, `--wge-hover`, `--wge-line`,
   `--wge-accent`, `--wge-on-accent`, `--wge-pressed`, `--wge-off`). Never hard-code one. Dark is the old gold-on-brown
-  look; light is its counterpart. `?theme=auto` (default) follows `prefers-color-scheme` until the page sends a
-  `wge-theme` message ([obsidian-theme.md](obsidian-theme.md)). Things drawn on the map (pins, ruler line, highlight)
+  look; light is its counterpart. Their default values are the wiki's own colours, generated from its stylesheet
+  ([wiki-theme.md](wiki-theme.md)). `?theme=auto` (default) follows `prefers-color-scheme` until the page sends a
+  `wge-theme` message. Things drawn on the map (pins, ruler line, highlight)
   keep their own colours.
 - Placement: left edge, vertically centred at ≥768 px; top-left on phones. When the embed is under 480 px wide or
   360 px tall the legend starts folded to a chip (its title and row count, 44 px touch size); a tap opens it as a

@@ -58,7 +58,7 @@ const host = createServer((req, res) => {
   const src = new URL(req.url, "http://x").searchParams.get("src") ?? "";
   res.writeHead(200, { "Content-Type": "text/html" });
   res.end(`<!doctype html><html><body style="margin:0;background:#202020;font:14px system-ui;color:#ddd">
-<p style="padding:8px;height:300px">Host page on another origin (stand-in for Obsidian Publish)</p>
+<p style="padding:8px;height:300px">Host page on another origin (stand-in for the wiki)</p>
 <iframe id="embed" src="${SITE}/${src.replace(/"/g, "")}" width="800" height="480" style="border:0;border-radius:8px;background:transparent;display:block;margin-left:40px" allow="fullscreen" title="map"></iframe>
 <div style="height:2400px"></div></body></html>`);
 }).listen(port(4180), "127.0.0.1");

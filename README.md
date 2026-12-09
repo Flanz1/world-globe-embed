@@ -1,6 +1,6 @@
 # World globe embed
 
-A lightweight 3D globe for embedding in an Obsidian Publish site (or any page) with an `<iframe>`. It's a stripped-down web port of the globe viewer from [Fantasy-World-Visualizer](https://github.com/Flanz1/Fantasy-World-Visualizer). It's fully static and hosted on GitHub Pages at `editor.garmeley.com`.
+A lightweight 3D globe for embedding in the wiki, a Quartz site (or any page), with an `<iframe>`. It's a stripped-down web port of the globe viewer from [Fantasy-World-Visualizer](https://github.com/Flanz1/Fantasy-World-Visualizer). It's fully static and hosted on GitHub Pages at `editor.garmeley.com`.
 
 - **Viewer:** `https://editor.garmeley.com/v/<slot>/`
 - **Admin page:** `https://editor.garmeley.com/admin/`
@@ -15,7 +15,7 @@ Base maps and settings live in this repo. Anyone with write access can change wh
 
 ## Documentation
 
-- **[User manual](docs/manual.md)**: embedding in Obsidian Publish, the Maps list and the map editor, pins, routes, dates and the timeline, changing the base map, slot settings, very large base maps.
+- **[User manual](docs/manual.md)**: embedding in the wiki, the Maps list and the map editor, pins, routes, dates and the timeline, changing the base map, slot settings, very large base maps.
 - **[Setup](docs/setup.md)**: one-time setup for the repository owner (admin access, the admin API, the site address) and GitHub Pages limits.
 - **[Development](docs/development.md)**: local commands, the repository layout, how a page loads, and links to the developer docs.
 - **[Architecture diagrams](docs/architecture/README.md)**: what runs where, the embed contract with fantasy-timeline, folder rules, data flows, sign-in, save, the editor.

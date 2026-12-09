@@ -50,7 +50,7 @@ const site = createServer(async (req, res) => {
 const host = createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/html" });
   res.end(`<!doctype html><html><body style="margin:0;background:#202020;font:14px system-ui;color:#ddd">
-<p style="padding:8px">Host page on another origin (stand-in for Obsidian Publish, dark theme)</p>
+<p style="padding:8px">Host page on another origin (stand-in for the wiki, dark theme)</p>
 <iframe src="http://localhost:4173/v/${SLUG}/?${QUERY || "grid=1"}" width="100%" height="480"
  style="border:0;border-radius:8px;background:transparent" allow="fullscreen" title="globe"></iframe></body></html>`);
 }).listen(4180, "127.0.0.1");

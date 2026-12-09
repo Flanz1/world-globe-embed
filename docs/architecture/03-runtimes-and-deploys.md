@@ -30,11 +30,13 @@ flowchart TB
     api["admin-api.yml<br/>PRs + push worker/**, schema, some src/shared:<br/>test (validators --check, worker tests)<br/>→ deploy (main only: secrets gate → wrangler deploy)"]
     health["health.yml<br/>weekly: content-health → issue"]
     diagrams["diagrams.yml<br/>PRs touching docs/architecture:<br/>check-diagrams.mjs (Playwright)"]
+    wikit["wiki-theme.yml<br/>daily: sync-wiki-theme.mjs (no npm)<br/>→ pr (colours changed) → report"]
   end
   pages[("GitHub Pages<br/>editor.garmeley.com")]
   cf[("Cloudflare<br/>admin-api.garmeley.com")]
   mainb[("main")]
   issues[("GitHub issues")]
+  botpr[("bot/wiki-theme<br/>pull request")]
   setup[".github/actions/setup<br/>node + cache + npm ci"]
 
   deploy -.calls.-> e2e
@@ -45,6 +47,10 @@ flowchart TB
   deploy -- "failed run on main" --> issues
   pm -- "failed run on main" --> issues
   health -- "content problems" --> issues
+  wikit -- "new wiki colours" --> botpr
+  wikit -. "dispatches the checks on bot/wiki-theme" .-> ci
+  wikit -. "dispatches" .-> e2e
+  wikit -- "sync failed" --> issues
   ci & e2e & deploy & pm & api & health -.uses.-> setup
   pages --> viewer
   pages --> admin
@@ -83,6 +89,7 @@ imports none of them, directly or indirectly.
 | [`process-maps.yml`](../../.github/workflows/process-maps.yml) | push to `main` under `content/incoming/**`, dispatch | `process` (sharp) → `push` (commit as the App, 5 retries) → `deploy` (calls deploy.yml when the push used the workflow token; grants it `issues: write`) → `report` ("Process maps failed" issue, for `process` or `push` on `main`, closed by the next run whose `push` succeeds; a failed Deploy reports itself) | `main`, then Pages; issues |
 | [`admin-api.yml`](../../.github/workflows/admin-api.yml) | push to `main` and pull request under `worker/**`, `schema/*.schema.json`, the `src/shared/` files the Worker bundle imports (named one by one), `scripts/build-worker-validators.ts`, itself; dispatch | `test` (no secrets: validators `--check`, four worker test files) → `deploy` (`main` only, not on pull requests: checks the four secrets and three variables, then `wrangler deploy` with wrangler 4.171.1; with any missing it skips with a notice, or fails once the variable `API_DEPLOY_REQUIRED` is `true`) | Cloudflare |
 | [`health.yml`](../../.github/workflows/health.yml) | Mondays 06:00, dispatch, PRs touching it | [`content-health.ts`](../../scripts/content-health.ts) → open/update/close the "Content health" issue | issues |
+| [`wiki-theme.yml`](../../.github/workflows/wiki-theme.yml) "Wiki theme" | daily 05:23, dispatch, PRs touching the sync | `sync` ([`sync-wiki-theme.mjs`](../../scripts/sync-wiki-theme.mjs), no `npm ci`: reads the wiki's `custom.scss` from LoopSimon/Garmeley) → `pr` (colours changed: commit `src/shared/wiki-theme.gen.ts` to `bot/wiki-theme`, open or update its pull request, dispatch `ci.yml` and `e2e.yml` on it, since pushes with the workflow token start no workflows; never merges; closes it when the colours match main again) → `report` ("Wiki theme sync failed" issue, the same step as Deploy's, closed by the next run that reads the colours) ([`docs/wiki-theme.md`](../wiki-theme.md)) | `bot/wiki-theme` and its pull request, issues |
 | [`diagrams.yml`](../../.github/workflows/diagrams.yml) "Diagrams" | pull request under `docs/architecture/**` or touching the check, dispatch | `version` (as in e2e.yml) → `draw`: [`check-diagrams.mjs`](../../scripts/check-diagrams.mjs) (Playwright, same container) draws every diagram through the overview page | screenshots as an artifact |
 
 Concurrency: pushes to `main` share one Deploy group (one running, one waiting; a newer push replaces the waiting
