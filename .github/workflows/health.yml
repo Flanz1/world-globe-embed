@@ -63,7 +63,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           TITLE="Content health: problems found"
-          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\") | .number][0] // empty")
           if [ "$PROBLEMS" = true ]; then
             { echo "$REPORT" | base64 -d; echo; echo "_From the weekly [content health run]($RUN_URL)._"; } > body.md
             if [ -n "$NUM" ]; then gh issue edit "$NUM" --body-file body.md; echo "Updated #$NUM"
