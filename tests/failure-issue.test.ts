@@ -1,0 +1,71 @@
+// The failure issue of deploy.yml and process-maps.yml (review finding B6): one step, the same text in both, opens the
+// issue when a run fails (or comments on the open one) and closes it when a later run goes through, as health.yml does.
+// fantasy-timeline ports this step, so it keeps to `gh` and bash, with its inputs in env.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import deploy from "../.github/workflows/deploy.yml?raw";
+import processMaps from "../.github/workflows/process-maps.yml?raw";
+import { tempDir } from "./temp.ts";
+
+const STEP = "      - name: Open, comment on or close the failure issue\n";
+
+/** The step's text, from its name to the end of the file (it is the last step of the last job). */
+const stepOf = (workflow: string): string => {
+  const at = workflow.indexOf(STEP);
+  expect(at).toBeGreaterThan(0);
+  return workflow.slice(at);
+};
+/** The report job, from its key to the end of the file. */
+const reportOf = (workflow: string): string => workflow.slice(workflow.indexOf("\n  report:\n"));
+/** The step's shell script, unindented. */
+const scriptOf = (workflow: string): string =>
+  stepOf(workflow)
+    .split("run: |\n")[1]
+    .split("\n")
+    .map((l) => l.replace(/^ {10}/, ""))
+    .join("\n");
+
+describe("the failure issue step", () => {
+  it("is the same in deploy.yml and process-maps.yml", () => {
+    expect(stepOf(processMaps)).toBe(stepOf(deploy));
+  });
+
+  it("runs on every main run that wasn't cancelled, and each workflow says what passing means", () => {
+    for (const [wf, title, passed] of [
+      [deploy, '"Deploy failed"', "${{ needs.deploy.result == 'success' }}"],
+      [processMaps, '"Process maps failed"', "${{ needs.push.result == 'success' }}"],
+    ]) {
+      const job = reportOf(wf);
+      expect(job).toContain("    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}\n");
+      expect(job).toContain(`      TITLE: ${title}\n`);
+      expect(job).toContain(`      PASSED: ${passed}\n`);
+      expect(job).toContain("      issues: write\n");
+      // No checkout or npm next to the token that writes issues.
+      expect(job).not.toMatch(/actions\/checkout|npm |npx /);
+    }
+  });
+
+  // The script against a stand-in `gh` that records its calls (bash is on the CI runners; Windows has no plain bash).
+  const run = (env: Record<string, string>, openIssue: string): string[] => {
+    const dir = tempDir("wge-issue-");
+    const log = path.join(dir, "calls");
+    fs.writeFileSync(path.join(dir, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1 $2" = "issue list" ]; then echo "${openIssue}"; fi\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, "body.md"), "body\n");
+    execFileSync("bash", ["-e", "-c", scriptOf(deploy)], {
+      cwd: dir,
+      env: { PATH: `${dir}:${process.env.PATH}`, TITLE: "Deploy failed", SHA: "abc1234", RUN_URL: "https://example.test/run/1", ...env },
+    });
+    return fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").slice(1) : [];
+  };
+
+  it.skipIf(process.platform === "win32")("opens, comments on and closes the issue", () => {
+    expect(run({ FAILED: "true", PASSED: "false" }, "")).toEqual(["issue create --title Deploy failed --body-file body.md"]);
+    expect(run({ FAILED: "true", PASSED: "false" }, "12")).toEqual(["issue comment 12 --body-file body.md"]);
+    expect(run({ FAILED: "false", PASSED: "true" }, "12")).toEqual(["issue close 12 --comment Fixed: the [latest run](https://example.test/run/1) for `abc1234` went through."]);
+    // Went through with no issue open, or neither failed nor passed (a job skipped on purpose): nothing to do.
+    expect(run({ FAILED: "false", PASSED: "true" }, "")).toEqual([]);
+    expect(run({ FAILED: "false", PASSED: "false" }, "12")).toEqual([]);
+  });
+});

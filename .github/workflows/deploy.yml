@@ -199,26 +199,26 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   # A failed e2e, build or deploy otherwise only skips the deploy, and nobody hears of it. Open an issue
-  # (or comment on the open one) so it is seen. failure() is false when the run was cancelled (a newer push
-  # replaced it) and when a job was skipped on purpose (uploads waiting for Process maps, a non-main run).
-  # No checkout and no npm, so no third-party code runs next to a token that can write issues.
+  # (or comment on the open one) so it is seen, and close it once a later deploy goes through. A job skipped on
+  # purpose (uploads waiting for Process maps) neither fails nor passes. No checkout and no npm, so no third-party
+  # code runs next to a token that can write issues.
   report:
     needs: [target, e2e, build, deploy]
-    # A job that hits its timeout-minutes ends "cancelled", not "failure", so count those too; !cancelled() still
-    # keeps quiet when the whole run was cancelled (a newer push replacing a waiting run).
-    if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && (failure() || needs.target.result == 'cancelled' ||
-      needs.e2e.result == 'cancelled' || needs.build.result == 'cancelled' || needs.deploy.result == 'cancelled') }}
+    # Every run on main that wasn't cancelled as a whole (a newer push replacing a waiting run) reports. A job that
+    # hits its timeout-minutes ends "cancelled", not "failure", so it counts as failed.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
+    env:
+      TITLE: "Deploy failed"
+      SHA: ${{ needs.target.outputs.sha || github.sha }}
+      # What "went through" means for this workflow.
+      PASSED: ${{ needs.deploy.result == 'success' }}
     steps:
-      - name: Open or comment on the deploy failure issue
+      - name: Describe the failure
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          SHA: ${{ needs.target.outputs.sha || github.sha }}
           EVENT: ${{ github.event_name }}
           TARGET: ${{ needs.target.result }}
           E2E: ${{ needs.e2e.result }}
@@ -226,7 +226,6 @@ jobs:
           DEPLOY: ${{ needs.deploy.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          TITLE="Deploy failed"
           {
             echo "The [Deploy run]($RUN_URL) ($EVENT) for \`$SHA\` failed, so the site was not published."
             echo
@@ -237,8 +236,23 @@ jobs:
             echo "| build | $BUILD |"
             echo "| deploy | $DEPLOY |"
             echo
-            echo "Fix it and push, or re-run the failed jobs. Close this issue once a deploy has gone through."
+            echo "Fix it and push, or re-run the failed jobs. This issue closes itself when a later deploy goes through."
           } > body.md
+      # The same step as in deploy.yml / process-maps.yml (tests/failure-issue.test.ts keeps them equal): a failed run
+      # opens the issue or comments on the open one; a run that went through closes it, as health.yml does.
+      - name: Open, comment on or close the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
           NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
-          if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file body.md; echo "Commented on #$NUM"
-          else gh issue create --title "$TITLE" --body-file body.md; fi
+          if [ "$FAILED" = true ]; then
+            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file body.md; echo "Commented on #$NUM"
+            else gh issue create --title "$TITLE" --body-file body.md; fi
+          elif [ "$PASSED" = true ] && [ -n "$NUM" ]; then
+            gh issue close "$NUM" --comment "Fixed: the [latest run]($RUN_URL) for \`$SHA\` went through."
+          else
+            echo "Nothing to report."
+          fi
