@@ -36,7 +36,7 @@ const $ = (id: string) => document.getElementById(id)!;
   };
   paint(fromUrl.colours);
   if (window.parent !== window) {
-    // The page around the embed (an Obsidian publish.js, docs/obsidian-theme.md) may send its theme, from any origin:
+    // The page around the embed (any host page with a theme script, docs/wiki-theme.md) may send its theme, from any origin:
     // only colours are taken from it, each checked, and whatever the URL pins wins.
     window.addEventListener("message", (e: MessageEvent<Unchecked<ThemeMessage> | null>) => {
       if (e.source !== window.parent) return;

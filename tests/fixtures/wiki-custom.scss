@@ -1,0 +1,516 @@
+// Test fixture: quartz/styles/custom.scss of the wiki (LoopSimon/Garmeley) at 6a0ea24f0abb3412bfca64985f252ec22c41a9f3, unchanged below this line.
+@use "./variables.scss" as *;
+
+// ============================================================
+// Garmeley theme for Quartz
+// Palette: Rosé Pine (MIT), as used by the Obsidian Publish site
+// (publish.css). Quartz marks the theme with [saved-theme] on <html>.
+// ============================================================
+
+:root,
+:root[saved-theme="light"] {
+  --color-red: #b4637a;
+  --color-orange: #d7827e;
+  --color-yellow: #ea9d34;
+  --color-green: #286983;
+  --color-cyan: #56949f;
+  --color-blue: #56949f;
+  --color-purple: #907aa9;
+  --color-pink: #907aa9;
+
+  --ax1: hsl(3, 53%, 67%);
+  --ax2: hsl(3, 53%, 75%);
+  --ax3: hsl(3, 53%, 61%);
+  --bg1: #fffaf3;
+  --bg2: #faf4ed;
+  --bg3: rgba(233, 223, 218, 0.5);
+  --ui1: #eae3e1;
+  --ui2: #dfdad9;
+  --ui3: #cecacd;
+  --tx1: #575279;
+  --tx2: #797593;
+  --tx3: #9893a5;
+  --hl1: #eae3e1;
+}
+
+:root[saved-theme="dark"] {
+  --color-red: #eb6f92;
+  --color-orange: #ea9a97;
+  --color-yellow: #f6c177;
+  --color-green: #31748f;
+  --color-cyan: #9ccfd8;
+  --color-blue: #9ccfd8;
+  --color-purple: #c4a7e7;
+  --color-pink: #c4a7e7;
+
+  --ax1: hsl(2, 55%, 83%);
+  --ax2: hsl(2, 55%, 91%);
+  --ax3: hsl(2, 55%, 78%);
+  --bg1: #1f1d2e;
+  --bg2: #191724;
+  --bg3: rgba(68, 66, 86, 0.5);
+  --ui1: #312f41;
+  --ui2: #403d52;
+  --ui3: #524f67;
+  --tx1: #e0def4;
+  --tx2: #908caa;
+  --tx3: #6e6a86;
+  --hl1: #403d52;
+}
+
+// Map the palette onto Obsidian's variables (used by the quartz-themes
+// plugin) and Quartz's own colour variables, as Minimal Publish does.
+:root,
+:root[saved-theme="light"],
+:root[saved-theme="dark"],
+body,
+body.theme-light,
+body.theme-dark {
+  --background-primary: var(--bg1);
+  --background-primary-alt: var(--bg2);
+  --background-secondary: var(--bg2);
+  --background-secondary-alt: var(--bg1);
+  --background-modifier-border: var(--ui1);
+  --background-modifier-border-hover: var(--ui2);
+  --interactive-accent: var(--ax3);
+  --text-normal: var(--tx1);
+  --text-muted: var(--tx2);
+  --text-faint: var(--tx3);
+  --text-accent: var(--ax1);
+  --text-accent-hover: var(--ax2);
+  --text-selection: var(--hl1);
+  --h1-color: var(--tx1);
+  --h2-color: var(--tx1);
+  --h3-color: var(--tx1);
+  --h4-color: var(--tx1);
+  --h5-color: var(--tx1);
+  --h6-color: var(--tx2);
+  --link-color: var(--ax1);
+  --link-color-hover: var(--ax2);
+  --link-unresolved-color: var(--ax1);
+
+  --light: var(--bg1);
+  --lightgray: var(--ui1);
+  --gray: var(--tx3);
+  --darkgray: var(--tx1);
+  --dark: var(--tx1);
+  --secondary: var(--ax1);
+  --tertiary: var(--ax2);
+  --highlight: var(--bg3);
+}
+
+body {
+  background-color: var(--bg1);
+  color: var(--tx1);
+}
+
+a.internal,
+a.internal-link {
+  color: var(--ax1);
+}
+
+img,
+iframe {
+  border-radius: 8px;
+}
+
+// ============================================================
+// Garmeley layout classes, copied unchanged from publish.css
+// (section "1. MAIN GRID SYSTEM" onward). Keep in sync.
+// ============================================================
+
+/* =========================================
+   1. MAIN GRID SYSTEM
+   ========================================= */
+.grid-2x2 {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 1rem 1rem !important;
+    grid-auto-rows: minmax(100px, auto) !important;
+}
+
+.grid-item {
+    background-color: var(--bg1);
+    border: 1px solid var(--tx3);
+    border-radius: 8px;
+    padding: 1rem;
+    height: 100%;
+    
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.grid-item-uncentered {
+    background-color: var(--bg1);
+    border: 1px solid var(--tx3);
+    border-radius: 8px;
+    padding: 1rem;
+    height: 100%;
+    
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+
+/* --- Grid Spans --- */
+.span-col-2 {
+    grid-column: span 2;
+    display: grid !important;
+    align-content: center !important;
+}
+
+.span-col-2-single-block {
+    grid-column: span 2;
+    display: flex !important; 
+    flex-direction: column !important;
+    justify-content: start !important;
+    align-items: stretch !important;
+    margin-top: 0 !important;
+    padding: 1.5rem !important;
+    height: auto !important;
+}
+
+.span-row-2 {
+    grid-row: span 2;
+}
+
+/* =========================================
+   2. DUAL COLUMN LAYOUT (INNER CONTENT)
+   ========================================= */
+.dual-column-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 1rem 1rem !important;
+    position: relative;
+    align-items: stretch;
+    width: 100%;
+}
+
+.dual-column-grid::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background-color: var(--tx3);
+    transform: translateX(-50%);
+}
+
+.dual-column-grid > div:first-child {
+    padding-right: 1rem;
+    margin-right: 1rem;
+}
+
+.dual-column-grid > div:last-child {
+    padding-left: 1rem !important;
+}
+
+/* Helper to remove top margin from first headers in columns */
+.dual-column-grid h3:first-child,
+.dual-column-grid h4:first-child,
+.grid-item h3:first-child,
+.grid-item h4:first-child {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
+
+.v-center {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100%;
+}
+
+/* Prevent print/pdf breaks inside elements */
+.dual-column-grid p, 
+.dual-column-grid h2, 
+.dual-column-grid h3 {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+/* =========================================
+   3. WIKI INFOBOX & IMAGES
+   ========================================= */
+.wiki-infobox {
+    float: right;
+    clear: right; 
+    width: 300px;
+    margin: 0 0 1rem 1.5rem;
+    background-color: var(--bg1);
+    border: 1px solid var(--tx3);
+    padding: 1rem;
+    border-radius: 6px;
+    font-size: 0.9em;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+.wiki-infobox h4 {
+    margin-top: 0 !important;
+    font-size: 1.1em;
+    text-align: center;
+}
+
+.wiki-header {
+    margin-top: 0 !important;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--tx3);
+    text-align: center;
+    font-size: 1.1em;
+    font-weight: bold;
+}
+
+.wiki-row {
+    display: flex;
+    justify-content: space-between;
+	align-items: flex-start;
+	gap: 1rem;
+    margin-bottom: 0.4rem;
+    border-bottom: none !important;
+    padding-bottom: 0.2rem;
+}
+
+.wiki-row:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+}
+
+.wiki-row strong {
+    flex: 0 0 auto;
+    white-space: nowrap; 
+}
+
+/* The Value (Right Side) */
+.wiki-row span, 
+.wiki-row a {
+    flex: 1;
+    text-align: right;
+    overflow-wrap: break-word;
+}
+
+.wiki-hr {
+    border: 0;
+    height: 1px;
+    background: var(--tx3);
+    margin: 0.5rem 0;
+    opacity: 0.5;
+}
+
+.grid-item img, 
+.wiki-image {
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+    display: block;
+    margin: 0 !important;
+    border-radius: 8px;
+    margin-bottom: 0.75rem;
+}
+
+/* =========================================
+   4. GENERAL CONTENT & LISTS
+   ========================================= */
+/* Default list styling for non-timeline lists */
+.grid-item ul:not(.timeline-list) {
+    margin-left: -1rem;
+    padding-left: 0;
+    margin-top: 0.5rem;
+}
+
+.grid-item li {
+    margin-bottom: 0.25rem;
+    color: var(--text-normal);
+}
+
+/* Default marker color for normal lists */
+.grid-item li::marker {
+    color: var(--tx3);
+}
+
+/* =========================================
+   5. TIMELINE (The "Div" Method - Bulletproof)
+   ========================================= */
+
+/* The container (formerly <ul>) */
+.timeline-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;      /* Space between rows */
+    margin-top: 1rem;
+}
+
+/* The row (formerly <li>) */
+.timeline-item {
+    display: grid;
+    grid-template-columns: 80px 1fr; /* 80px for date, rest for text */
+    gap: 1rem;        /* Gap between date and text */
+    align-items: baseline; /* Aligns text with the date properly */
+    
+    /* Text Styling */
+    color: var(--text-normal);
+    line-height: 1.4;
+}
+
+/* The Date (Generated from the attribute) */
+.timeline-item::before {
+    content: attr(data-date);
+    text-align: right;
+    font-weight: bold;
+    color: var(--color-orange, #d4af37);
+    white-space: nowrap;
+}
+
+/* =========================================
+   6. REMOVE DEFAULT OBSIDIAN HEADER UNDERLINES
+   ========================================= */
+
+.markdown-rendered h1,
+.markdown-rendered h2,
+.markdown-preview-view h1,
+.markdown-preview-view h2 {
+    border-bottom: none !important;
+}
+
+h1, h2 {
+    border-bottom: none !important;
+}
+
+/* =========================================
+   7. Battlebox
+   ========================================= */
+/* The main container for the battle stats */
+.battle-grid {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important; /* Forces 2 equal columns */
+    width: 100%;
+    border-top: 1px solid var(--tx3);
+    margin-top: 0.5rem;
+}
+
+/* The headers (Belligerents, Commanders, etc.) */
+.battle-header {
+    grid-column: 1 / -1 !important; /* Spans ALL columns */
+    background-color: var(--bg2); /* Use a darker/lighter bg or a specific hex like #b0c4de for wiki-blue */
+    font-weight: bold;
+    text-align: center;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--tx3);
+    font-size: 0.9em;
+}
+
+/* The Left Side (e.g., Allies) */
+.battle-col-left {
+    border-right: 1px solid var(--tx3); /* Vertical divider line */
+    padding: 8px;
+    font-size: 0.85em;
+    vertical-align: top;
+}
+
+/* The Right Side (e.g., Enemies) */
+.battle-col-right {
+    padding: 8px;
+    font-size: 0.85em;
+    vertical-align: top;
+}
+
+/* Fix for lists/links inside the box */
+.battle-col-left ul, .battle-col-right ul {
+    margin: 0; 
+    padding-left: 0; 
+    list-style: none;
+}
+
+/* =========================================
+   8. RESPONSIVE / MOBILE
+   ========================================= */
+@media (max-width: 900px){
+    .grid-2x2 {
+        grid-template-columns: 1fr !important;
+        gap: 0.5rem !important;
+        grid-auto-rows: auto !important;
+    }
+
+    .grid-item {
+        height: auto !important;
+        padding: 0.5rem !important;
+    }
+
+    .dual-column-grid {
+        grid-template-columns: 1fr;
+        align-items: start;
+    }
+    
+    .dual-column-grid > div:first-child {
+        border-right: none;
+        padding-right: 0;
+        border-bottom: 1px solid var(--tx3);
+        padding-bottom: 1rem;
+    }
+
+    .span-col-2,
+    .span-row-2 {
+        grid-column: auto / auto !important;
+        grid-row: auto / auto !important;
+    }
+
+    .wiki-infobox {
+        float: none;
+        width: 100%;
+        margin: 1rem 0;
+    }
+}
+
+// ============================================================
+// Quartz-specific fixes for the layout classes
+// ============================================================
+
+// Quartz gives every <img> in an article vertical margins; keep the
+// grid and infobox images flush like on Publish.
+.wiki-infobox img {
+  max-width: 100%;
+  margin: 0.25rem 0 0.75rem 0;
+}
+
+// Quartz styles <hr> on its own; use the thin infobox divider.
+hr.wiki-hr {
+  border: 0;
+  height: 1px;
+  background: var(--tx3);
+}
+
+// Rows in the infobox: Quartz adds paragraph margins inside divs.
+.wiki-infobox p,
+.grid-item p,
+.grid-item-uncentered p {
+  margin: 0.25rem 0;
+}
+
+// Let articles start below a floated infobox correctly.
+article::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+// ============================================================
+// Folder icons on folder listing pages
+// Folder links end in "/", article links don't.
+// ============================================================
+
+.page-listing .section h2 a[href$="/"]::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.4em;
+  vertical-align: -0.12em;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.page-listing .section-ul { display: flex; flex-direction: column; }
+.page-listing .section-li:has(h2 a[href$="/"]) { order: -1; }

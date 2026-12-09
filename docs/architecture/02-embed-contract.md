@@ -14,22 +14,22 @@ use the same `wge-` prefix, but they never leave the globe's own origin.
 ```mermaid
 sequenceDiagram
   autonumber
-  participant W as Wiki page (publish.js)
+  participant W as Page around the embed<br/>(the wiki, or any host page)
   participant T as Timeline embed<br/>timeline.garmeley.com
   participant G as Globe embed<br/>editor.garmeley.com/v/{slot}/
 
   Note over W,T: The wiki frames the timeline (?embed)
   T->>W: wge-theme-request (to "*")
-  W-->>T: wge-theme {theme, panel, text, accent}<br/>(targetOrigin timeline.garmeley.com)
+  W-->>T: wge-theme {theme, panel, text, accent}<br/>(only a host page with a theme script, never the wiki)
   Note over T,G: The reader selects an event with a globe link
   T->>G: iframe src = baseUrl + g.params + event.globe params + year
   G->>T: wge-theme-request (to "*", parent = timeline)
   T-->>G: wge-theme {…} (the timeline's own theme,<br/>targetOrigin = the globe frame's origin)
-  Note over T,G: A new theme from the wiki is forwarded<br/>to the globe frame the same way
+  Note over T,G: A new theme from the page is forwarded<br/>to the globe frame the same way
   T->>W: ft-select {event} (to "*") — no listener anywhere
   Note over W,G: The wiki frames a globe directly
   G->>W: wge-theme-request (to "*")
-  W-->>G: wge-theme {…} (targetOrigin editor.garmeley.com)
+  W-->>G: wge-theme {…} (the same, never from the wiki)
 ```
 
 ## URL parameters the timeline sets on globe URLs
@@ -69,9 +69,9 @@ The timeline builds the address in
 | `wge-theme` | parent → globe embed | accepted only if `e.source === window.parent`, any origin; each field parsed | `{theme?: "dark"\|"light", panel?, text?, accent?}`; URL colours win | `boot.ts`, [`src/shared/embed-theme.ts` `parseThemeMessage`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) |
 | `wge-theme-request` | timeline embed → parent | posted to `"*"` | `{type}` | [`fantasy-timeline/src/page/theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/page/theme.ts#L104) |
 | `wge-theme` | parent → timeline embed | accepted only if `e.source === window.parent`, any origin; `type` checked, each field parsed | same as the globe's | [`fantasy-timeline/src/page/theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/page/theme.ts#L93), [`src/shared/embed-theme.ts` `parseThemeMessage`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts#L102) |
-| `wge-theme` | timeline embed → its info-box globe | answers a `wge-theme-request` only from an info-box globe frame (`e.source` and `e.origin` both match it), and sends to every globe frame when a `wge-theme` comes from the wiki or the system colour scheme changes; posted to the frame's own origin (from its `src`, never `"*"`) | same as the globe's | [`fantasy-timeline/src/page/theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/page/theme.ts#L76) (`tellGlobes`, the request listener), [`src/shared/theme-forward.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/theme-forward.ts) (`themeMessage`, `frameOrigin`) |
+| `wge-theme` | timeline embed → its info-box globe | answers a `wge-theme-request` only from an info-box globe frame (`e.source` and `e.origin` both match it), and sends to every globe frame when a `wge-theme` comes from the page around it or the system colour scheme changes; posted to the frame's own origin (from its `src`, never `"*"`) | same as the globe's | [`fantasy-timeline/src/page/theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/page/theme.ts#L76) (`tellGlobes`, the request listener), [`src/shared/theme-forward.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/theme-forward.ts) (`themeMessage`, `frameOrigin`) |
 | `ft-select` | timeline embed → parent | posted to `"*"` | `{type, event: id \| null}` | [`fantasy-timeline/src/main.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/main.ts#L231) — no listener in either repo or the wiki script; this is intended: it is a documented outbound hook |
-| wiki theme script | wiki → embeds | `EMBEDS` lists `https://editor.garmeley.com` and `https://timeline.garmeley.com`: sends to a frame only if its `src` starts with a listed origin, addressed to that origin; answers `wge-theme-request` only from a listed origin, to that origin | `wge-theme` | [`docs/obsidian-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/obsidian-theme.md) |
+| host theme script (optional) | page → embeds | The wiki runs none since it moved to Quartz. Any host page may: the old wiki snippet listed `https://editor.garmeley.com` and `https://timeline.garmeley.com`, sent to a frame only if its `src` started with a listed origin, addressed to that origin, and answered `wge-theme-request` only from a listed origin | `wge-theme` | [`docs/wiki-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/wiki-theme.md) |
 
 **Globe-internal (same origin, never crosses the seam):** `wge-preview`, `wge-region`, `wge-pins` (admin page →
 preview iframe) and `wge-pins-wanted` (preview → admin page); both sides check `e.origin === location.origin` and
@@ -109,11 +109,17 @@ itself a hand-kept copy, identical in both repositories; the list is each reposi
 
 The four theme tokens are shared by name: `--wge-bg`, `--wge-on`, `--wge-accent`, `--wge-on-accent`.
 
-## Wiki theme (decided)
+## Wiki theme
 
-The wiki theme script used to answer only `editor.garmeley.com`, so a timeline embedded straight in a wiki note stayed on
-the reader's system theme. Marko decided the wiki themes the timeline too: the `publish.js` snippet in
-[`docs/obsidian-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/obsidian-theme.md) takes a list of
-embed origins and posts to each frame's own origin. No repository deploys that file; it is live once the snippet is
-pasted into the wiki's Obsidian Publish `publish.js`. A globe inside a timeline's info box still asks the timeline,
-which does not answer, so it keeps its URL colours or the system theme.
+The wiki is a Quartz site (the public repository `LoopSimon/Garmeley`, which we only read) and sends the embeds no
+theme. Instead the globe embed's default colours are generated from the wiki's `quartz/styles/custom.scss`, by role
+(`--background-primary`, `--text-normal`, `--interactive-accent`), and a daily workflow opens a pull request when they
+change, so the embeds follow a redesign of the wiki
+([`docs/wiki-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/wiki-theme.md)). The timeline is to
+port the same generator. The embeds follow the reader's system light/dark setting; a reader who flips Quartz's own
+toggle against it sees them in the other mode, which only a script on the wiki could fix.
+
+Before, the wiki was an Obsidian Publish site whose `publish.js` sent `wge-theme` to both embeds (Marko decided it
+should theme the timeline too, review finding S6). That snippet is no longer deployed: Quartz ignores `publish.js`.
+The messages themselves stay, as a contract for any host page. A globe inside a timeline's info box still asks the
+timeline, which answers with its own theme.
