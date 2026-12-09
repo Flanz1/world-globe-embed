@@ -1,0 +1,45 @@
+{
+  "nation-entries/vihr": {
+    "slug": "nation-entries/vihr",
+    "filePath": "Nation Entries/Vihr.md",
+    "title": "Vihr",
+    "links": ["politics/treaty-of-uhl"],
+    "tags": [],
+    "content": "\nVihr is a kingdom of the north.\nIts borders on the globe:\n",
+    "date": "2026-11-02T10:00:00.000Z"
+  },
+  "politics/treaty-of-uhl": {
+    "slug": "politics/treaty-of-uhl",
+    "filePath": "Politics/Treaty of Uhl.md",
+    "title": "The Treaty of Uhl",
+    "links": [],
+    "tags": ["treaty"],
+    "content": "\nThe treaty split the coast.\n",
+    "date": "2026-11-03T10:00:00.000Z"
+  },
+  "glossary": {
+    "slug": "glossary",
+    "filePath": "Glossary.md",
+    "title": "Glossary",
+    "links": [],
+    "tags": [],
+    "content": "\nWords.\n",
+    "date": "2026-11-04T10:00:00.000Z"
+  },
+  "cities--and--wonders/old-gate": {
+    "slug": "cities--and--wonders/old-gate",
+    "filePath": "Cities & Wonders/Old Gate.md",
+    "title": "",
+    "links": [],
+    "tags": [],
+    "content": "\nA gate that is gone from the repository.\n",
+    "date": "2026-11-05T10:00:00.000Z"
+  },
+  "tags/treaty": {
+    "slug": "tags/treaty",
+    "title": "treaty",
+    "links": [],
+    "tags": [],
+    "content": ""
+  }
+}
