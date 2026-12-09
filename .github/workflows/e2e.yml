@@ -53,6 +53,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The Playwright version package-lock.json installs, which the container image below must match exactly (the image
+  # holds the browser build that release expects). Read from the lockfile so a Dependabot bump moves the image too; it
+  # fails with an error annotation when the version can't be read (scripts/playwright-version.mjs).
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      playwright: ${{ steps.read.outputs.playwright }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            package-lock.json
+            scripts/playwright-version.mjs
+          sparse-checkout-cone-mode: false
+      # The runner's own Node is enough: no npm ci.
+      - id: read
+        run: node scripts/playwright-version.mjs
+
   pick:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -101,15 +122,15 @@ jobs:
           fi
 
   shard:
-    needs: pick
+    needs: [pick, version]
     if: needs.pick.outputs.run == 'yes'
     name: e2e (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    # Chromium and its system libraries come with the image, so no browser download or apt install per job.
-    # Keep the tag on the same version as the `npm install playwright@…` below.
+    # Chromium and its system libraries come with the image, so no browser download or apt install per job. Its tag is
+    # the playwright version npm ci installs (job `version`).
     container:
-      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.version.outputs.playwright }}-noble
       options: --ipc=host
     strategy:
       fail-fast: false
@@ -128,7 +149,6 @@ jobs:
           # The workspace is mounted from the host; let git (layers suite: worktree of origin/main) use it.
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch -q --depth=1 origin main:refs/remotes/origin/main
-          npm install --no-save --no-audit --no-fund playwright@1.63.0
       - name: Run ${{ matrix.suites }}
         env:
           SUITES: ${{ matrix.suites }}
@@ -147,7 +167,7 @@ jobs:
   # One stable result for the whole run, however many jobs it was split into (skipped = nothing to test).
   result:
     name: E2E
-    needs: [pick, shard]
+    needs: [pick, version, shard]
     # Runs when a job failed too (so the failure is reported), but not when the run was cancelled.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -155,7 +175,9 @@ jobs:
     steps:
       - env:
           PICK: ${{ needs.pick.result }}
+          VERSION: ${{ needs.version.result }}
           SHARDS: ${{ needs.shard.result }}
+        # A failed version job skips the shards: that must fail here, not pass as "nothing to test".
         run: |
-          echo "pick: $PICK, suites: $SHARDS"
-          [ "$PICK" = success ] && { [ "$SHARDS" = success ] || [ "$SHARDS" = skipped ]; }
+          echo "pick: $PICK, version: $VERSION, suites: $SHARDS"
+          [ "$PICK" = success ] && [ "$VERSION" = success ] && { [ "$SHARDS" = success ] || [ "$SHARDS" = skipped ]; }
