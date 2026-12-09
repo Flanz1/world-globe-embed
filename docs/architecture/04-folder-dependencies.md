@@ -4,7 +4,8 @@
 down or sideways into a lower layer, so nothing in a lower box knows about a higher one. Dashed arrows are the allowed
 exceptions, each with its reason. Anything not drawn is forbidden. Counts are today's import statements between the
 folders (relative imports, `import type` included), measured on a trial merge of both rounds of architecture-review
-PRs (up to #336).
+PRs (up to #336); the two edges out of `src/admin/editor/` were counted again after the editor split (G1 steps 7–9
+and the `model.ts`, `snap.ts` and `route-tool.ts` splits), which spread the same imports over more files.
 
 ```mermaid
 flowchart TB
@@ -19,8 +20,8 @@ flowchart TB
 
   admin -- "141" --> shared
   admin -- "openEditor + 4 helpers/types (6)" --> editor
-  editor -- "69" --> shared
-  editor -- "generic admin utilities (60)" --> admin
+  editor -- "122" --> shared
+  editor -- "generic admin utilities (80)" --> admin
   viewer -- "85" --> shared
   worker -- "18 (Worker-safe files only)" --> shared
   scripts -- "50" --> shared
@@ -56,10 +57,10 @@ of which reaches the editor. "Opens the editor" counts indirect paths: `regions.
 - `admin → editor`: the Maps tab's [`regions-open.ts`](../../src/admin/regions-open.ts) (`openEditor`,
   `EditorOptions`, `SpotFocus`, `OverlayMeta`), [`regions-actions.ts`](../../src/admin/regions-actions.ts)
   (`EditorOptions`, `MAX_LIVE`) and [`regions-render.ts`](../../src/admin/regions-render.ts) (`joinNames`).
-- `editor → admin`: mostly [`dom.ts`](../../src/admin/dom.ts) (18) and `region-dialogs.ts` (7), then `session.ts`,
-  `pins.ts`, `routes.ts`, `github.ts`, `dates.ts`, `helpers.ts`, `preview-pins.ts`, `more-menu.ts`, and one each from
-  `router`, `regions-store`, `region-history`, `region-filter`, `legend-names`, `images`, `editor-route`,
-  `editing`, `comments`, `bulk`, plus `routes.css`.
+- `editor → admin`: mostly [`dom.ts`](../../src/admin/dom.ts) (23), `region-dialogs.ts` (11) and `session.ts` (8),
+  then `pins.ts`, `helpers.ts`, `github.ts`, `routes.ts`, `regions-store.ts`, `editor-route.ts`, `dates.ts`,
+  `preview-pins.ts`, `more-menu.ts`, and one each from `router`, `region-history`, `region-filter`, `legend-names`,
+  `images`, `editing`, `comments`, `bulk`, plus `routes.css`.
 - `admin/editor → viewer`: [`region-dialogs.ts`](../../src/admin/region-dialogs.ts),
   [`slot-settings.ts`](../../src/admin/slot-settings.ts), [`preview-pins.ts`](../../src/admin/preview-pins.ts) and the
   editor's [`preview-sync.ts`](../../src/admin/editor/preview-sync.ts), all `import type` from
