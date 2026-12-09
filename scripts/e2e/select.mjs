@@ -197,7 +197,8 @@ function weightOnly(file, ctx) {
 /**
  * Packages only `npm run check` uses (typecheck, lint, unit tests). Nothing the e2e suites build or run
  * loads them, so a change that only touches these (and what only they depend on) needs no e2e.
- * Playwright isn't in package.json: the workflow pins it (a change there runs the workflow smoke).
+ * Playwright is a devDependency the suites load, so a bump runs every suite (and moves the e2e container's image:
+ * scripts/playwright-version.mjs).
  */
 const CHECK_ONLY = /^(typescript|eslint|@eslint\/.+|@eslint-community\/.+|typescript-eslint|@typescript-eslint\/.+|globals|vitest|@vitest\/.+|@types\/.+)$/;
 const DEP_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
