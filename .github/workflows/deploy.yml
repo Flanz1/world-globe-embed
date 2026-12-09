@@ -3,7 +3,7 @@ name: Deploy
 on:
   push:
     branches: [main]
-  # Once a day, with no code change: re-reads the published Obsidian notes for usage.json (the admin page's "Used in N notes"). It
+  # Once a day, with no code change: re-reads the wiki's published notes for usage.json (the admin page's "Used in N notes"). It
   # builds and publishes main as it is, so it runs no e2e suite (nothing changed since the last deploy) and never commits anything.
   schedule:
     - cron: "23 4 * * *"
@@ -84,6 +84,8 @@ jobs:
     outputs:
       pending: ${{ steps.pending.outputs.pending }}
       site: ${{ steps.pages.outputs.base_url }}
+      usage: ${{ steps.usage.outputs.source }}
+      usage-warning: ${{ steps.usage.outputs.warning }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,10 +129,13 @@ jobs:
           VITE_ADMIN_API: ${{ vars.ADMIN_API_URL }}
         run: npm run build:site
 
-      # Which Obsidian notes embed what: usage.json, read by the admin page. Fetch-only and never fatal: if Obsidian Publish can't be
-      # read it warns and publishes the previous live usage.json (or none). Reading ~1,250 notes takes about 3 minutes, so an ordinary
-      # deploy keeps a usage.json younger than 12 hours; the daily run re-reads it.
+      # Which wiki notes embed what: usage.json, read by the admin page. The wiki is Quartz: its content index lists the notes and
+      # each note's Markdown is read from its repository, LoopSimon/Garmeley (scripts/lib/usage-scan.ts). Fetch-only and never
+      # fatal: if the wiki can't be read it warns and publishes the previous live usage.json (or none), and the report job opens
+      # the "Embed usage scan failed" issue. Reading ~1,400 notes takes a few minutes, so an ordinary deploy keeps a usage.json
+      # younger than 12 hours; the daily run re-reads it.
       - name: Find embeds in the published notes
+        id: usage
         if: steps.pending.outputs.pending != 'true'
         env:
           SITE: ${{ steps.pages.outputs.base_url }}
@@ -238,6 +243,37 @@ jobs:
             echo
             echo "Fix it and push, or re-run the failed jobs. This issue closes itself when a later deploy goes through."
           } > body.md
+      # The embed usage scan never fails the deploy, so it reports here: a scan that failed (the previous usage.json, or none,
+      # was published) opens its own issue or comments on the open one; the next scan that reads the wiki closes it. A deploy
+      # that kept a recent usage.json without scanning says nothing either way. It can never stop the failure issue step after it.
+      - name: Open, comment on or close the embed usage issue
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          USAGE: ${{ needs.build.outputs.usage }}
+          WARNING: ${{ needs.build.outputs.usage-warning }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$USAGE" in
+            previous | none | scanned) ;;
+            *) echo "Nothing to report about the embed usage (${USAGE:-not run})."; exit 0 ;;
+          esac
+          T="Embed usage scan failed"
+          NUM=$(gh issue list --state open --search "\"$T\" in:title" --json number,title --jq "[.[] | select(.title == \"$T\") | .number][0] // empty")
+          if [ "$USAGE" = previous ] || [ "$USAGE" = none ]; then
+            {
+              echo "The [Deploy run]($RUN_URL) couldn't read the wiki's notes for usage.json (which notes embed what, on the admin page)."
+              if [ "$USAGE" = previous ]; then echo "The previous usage.json was published again, so the admin page shows older counts."; else echo "No usage.json was published."; fi
+              echo
+              printf '```\n%s\n```\n\n' "$WARNING"
+              echo "The scan reads the wiki's /static/contentIndex.json and each note's Markdown from LoopSimon/Garmeley (scripts/lib/usage-scan.ts). This issue closes itself when a later deploy reads them."
+            } > usage.md
+            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file usage.md; echo "Commented on #$NUM"
+            else gh issue create --title "$T" --body-file usage.md; fi
+          elif [ "$USAGE" = scanned ] && [ -n "$NUM" ]; then
+            gh issue close "$NUM" --comment "Fixed: the [latest run]($RUN_URL) read the wiki's notes."
+          fi
       # The same step as in deploy.yml / process-maps.yml (tests/failure-issue.test.ts keeps them equal): a failed run
       # opens the issue or comments on the open one; a run that went through closes it, as health.yml does.
       - name: Open, comment on or close the failure issue
