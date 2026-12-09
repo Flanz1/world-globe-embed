@@ -83,6 +83,8 @@ describe("the wiki theme", () => {
     expect(() => wikiTheme(":root { --background-primary: var(--gone); }")).toThrow(/--background-primary → --gone is not defined/);
     expect(() => wikiTheme(":root { --a: var(--b); --b: var(--a); --background-primary: var(--a); }")).toThrow(/cycle/);
     expect(() => wikiTheme(":root { --background-primary: color-mix(in srgb, red, blue); }")).toThrow(/not an opaque hex, rgb\(\) or hsl\(\) colour/);
+    expect(() => wikiTheme(":root { --background-primary: $bg; }")).toThrow(/Sass variables aren't resolved/);
+    expect(() => wikiTheme(":root { --background-primary: white; }")).toThrow(/named colours aren't read/);
   });
 
   it("reads hex, rgb() and hsl() colours, opaque only", () => {

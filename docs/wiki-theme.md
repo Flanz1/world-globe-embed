@@ -38,7 +38,8 @@ through a redesign:
 - The **wiki-theme workflow** ([`.github/workflows/wiki-theme.yml`](../.github/workflows/wiki-theme.yml)) runs it
   daily. When the colours change it opens, or updates, one pull request, "Sync embed theme from the wiki (Garmeley
   &lt;commit&gt;)", on the branch `bot/wiki-theme`, with the colour changes in its body, and starts the checks on it.
-  Marko merges it when the checks are green and the embeds look right; nothing merges it automatically.
+  Marko merges it when the checks are green and the embeds look right; nothing merges it automatically. While it is
+  open, a later change adds a commit to it; when the wiki's colours match main again, the run closes it.
 - When the stylesheet can't be fetched or a role can't be read (likely while the wiki is being redesigned), the
   generated file stays as it is and the workflow opens, or comments on, a "Wiki theme sync failed" issue saying what
   is missing. The next run that reads the colours closes it.
