@@ -5,7 +5,7 @@ down or sideways into a lower layer, so nothing in a lower box knows about a hig
 exceptions, each with its reason. Anything not drawn is forbidden. Counts are today's import statements between the
 folders (relative imports, `import type` included), measured on a trial merge of both rounds of architecture-review
 PRs (up to #336); the two edges out of `src/admin/editor/` were counted again after the editor split (G1 steps 7–9
-and the `model.ts`, `snap.ts`, `route-tool.ts` and `render.ts` splits), which spread the same imports over more files.
+and the `model.ts`, `snap.ts`, `route-tool.ts`, `render.ts` and `pointer.ts` splits), which spread the same imports over more files.
 
 ```mermaid
 flowchart TB
@@ -20,7 +20,7 @@ flowchart TB
 
   admin -- "141" --> shared
   admin -- "openEditor + 4 helpers/types (6)" --> editor
-  editor -- "136" --> shared
+  editor -- "139" --> shared
   editor -- "generic admin utilities (80)" --> admin
   viewer -- "85" --> shared
   worker -- "18 (Worker-safe files only)" --> shared
