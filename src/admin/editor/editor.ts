@@ -118,6 +118,7 @@ import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { createBaseMap } from "./base-map.ts";
 import { createBaseMapState } from "./base-map-state.ts";
 import { createSimplifyState, createTidyTools } from "./tidy-tools.ts";
+import { createPanelState } from "./panel-state.ts";
 import { borderLoop, carryLines, findSnap, lineCarry, type LineCarry, partRings, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { eraPanel } from "./era.ts";
 import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
@@ -415,8 +416,8 @@ export function openEditor(o: EditorOptions): void {
   const hint = hintBar();
   /** What the palette needs to dim tools, updated in updateStatus. */
   const toolFacts: ToolFacts = { parts: 0, selected: false, picked: 0, saved: true };
-  /** The Saved / Unsaved changes check waits for edits to pause (chipSoon). */
-  let chipTimer = 0;
+  /** The timers that wait for edits to pause and the counters the globe preview watches (panel-state.ts). */
+  const panel = createPanelState();
   const msg = h("p", { className: "ed-msg", role: "status", ariaLive: "polite" });
   /** "Ann has this region open too": filled by the presence beat. */
   const editingBanner = h("p", { className: "ed-editing", role: "status", ariaLive: "polite", hidden: true });
@@ -952,10 +953,8 @@ export function openEditor(o: EditorOptions): void {
       .map((f): [string, string] => [f.id, f.properties.name?.trim() ? `${f.properties.name.trim()} (${f.id})` : f.id])
       .sort((a, b) => a[1].localeCompare(b[1]));
   }
-  /** Bumped whenever the pins in memory change, so the preview sends them again. */
-  let pinsVersion = 0;
   const stopPinsWatch = onPinsChange(() => {
-    pinsVersion++;
+    panel.pinsVersion++;
     pinsLayer.refresh();
     renderPinsList();
     sendPinsPreview();
@@ -980,10 +979,8 @@ export function openEditor(o: EditorOptions): void {
     }
     await routeTool.edit(f);
   }
-  /** Bumped whenever the routes in memory change, so the preview sends them again. */
-  let routesVersion = 0;
   const stopRoutesWatch = onRoutesChange(() => {
-    routesVersion++;
+    panel.routesVersion++;
     renderRoutesList();
     draw();
     sendPinsPreview();
@@ -1400,8 +1397,8 @@ export function openEditor(o: EditorOptions): void {
     groupsNow: () => groupsNow(),
     pinShow,
     legendsNow,
-    pinsVersion: () => pinsVersion,
-    routesVersion: () => routesVersion,
+    pinsVersion: () => panel.pinsVersion,
+    routesVersion: () => panel.routesVersion,
   });
   function sendPreview(centre = false, focus?: number): void {
     globeSync.sendPreview(centre, focus);
@@ -1610,15 +1607,14 @@ export function openEditor(o: EditorOptions): void {
    * After an edit made by typing (a name, a title): only the buttons now; the map, the side panel and the globe catch up
    * once typing pauses, so a keystroke never waits for them.
    */
-  let typingTimer = 0;
   function typed(): void {
     chipSoon();
     undoBtn.disabled = !hist.canUndo;
     redoBtn.disabled = !hist.canRedo;
     histTitles();
-    window.clearTimeout(typingTimer);
-    typingTimer = window.setTimeout(() => {
-      typingTimer = 0;
+    window.clearTimeout(panel.typingTimer);
+    panel.typingTimer = window.setTimeout(() => {
+      panel.typingTimer = 0;
       if (dlg.isConnected) changed();
     }, 200);
   }
@@ -1627,14 +1623,14 @@ export function openEditor(o: EditorOptions): void {
    * milliseconds on a big map, too much for every keystroke or drag frame.
    */
   function chipSoon(now = false): void {
-    window.clearTimeout(chipTimer);
+    window.clearTimeout(panel.chipTimer);
     const check = (): void => {
-      chipTimer = 0;
+      panel.chipTimer = 0;
       if (hist.dragging) return;
       top.setDirty(dirty());
     };
     if (now) check();
-    else chipTimer = window.setTimeout(check, 300);
+    else panel.chipTimer = window.setTimeout(check, 300);
   }
   /** After any state change: redraw, update the panel and the globe. */
   function changed(only?: "panel"): void {
@@ -2273,9 +2269,9 @@ export function openEditor(o: EditorOptions): void {
     stopRoutesWatch();
     stopRender();
     globeSync.stop();
-    window.clearTimeout(typingTimer);
-    typingTimer = 0;
-    window.clearTimeout(chipTimer);
+    window.clearTimeout(panel.typingTimer);
+    panel.typingTimer = 0;
+    window.clearTimeout(panel.chipTimer);
     combineTool.stop();
     draftFlush();
     presence.stop();
