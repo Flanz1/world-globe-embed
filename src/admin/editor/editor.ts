@@ -10,7 +10,6 @@ import {
   MAX_VERTICES,
   WARN_VERTICES,
   areaPercent,
-  checkGeometry,
   closeOverPole,
   closeRing,
   douglasPeucker,
@@ -43,7 +42,6 @@ import {
   flatFit,
   flatMinK,
   pinsBounds,
-  checkParts,
   DEFAULT_COLOUR_NAME,
   normalizePartLabels,
   normalizePartLegend,
@@ -65,17 +63,16 @@ import { TEXTURE_WIDTHS, type MapMeta, type SlotsFile, type TextureWidth } from 
 import { deviceLimit, nextTier } from "../../shared/tiers.ts";
 import { h, switchRow } from "../dom.ts";
 import { showHelp as showShortcutHelp } from "./shortcuts.ts";
-import { plural, stamp } from "../helpers.ts";
+import { plural } from "../helpers.ts";
 import { icon, iconify, withIcon, type IconName } from "./icons.ts";
 import { SHEET_QUERY, sidePanel } from "./sheet.ts";
-import { mapLimit, type GitHub } from "../github.ts";
-import { regionsPerCommit } from "../../shared/categories.ts";
+import { type GitHub } from "../github.ts";
 import { loadMapImage } from "../images.ts";
 import { SITE } from "../dom.ts";
 import { createOverlayFilter, type OverlayCategory, type OverlayMeta } from "./overlay-filter.ts";
 import { flatTiles } from "../../shared/flat-tiles.ts";
 import { TILE_LEVELS, levelFor, type TileLevel } from "../../shared/tiles.ts";
-import { alertBox, askText, confirmBox, modal, openEmbedDialog, openRegionPreview } from "../region-dialogs.ts";
+import { alertBox, confirmBox, openEmbedDialog, openRegionPreview } from "../region-dialogs.ts";
 import { openHistory } from "../region-history.ts";
 import { NO_FILE, enterEditor, focusMapRow, type EditorAddress } from "../editor-route.ts";
 import { routeHash } from "../router.ts";
@@ -85,12 +82,14 @@ import { createPalette } from "./palette.ts";
 import { activeTool, type ToolFacts } from "./tool-groups.ts";
 import { shield, viewSwitches, zoomControls } from "./map-controls.ts";
 import { regionPath } from "../regions-store.ts";
-import { serialize } from "../../shared/json.ts";
+import { createDocState, ownIds } from "./doc-state.ts";
+import { createSave } from "./save.ts";
+import { createLiveSave } from "./live-save.ts";
 import { account, currentUser } from "../session.ts";
 import { editingNote, startPresence } from "./presence.ts";
 import { extendPart, type MergeResult } from "./merge.ts";
-import { LINKED_MAX, combineRegions, linkedOwnProps } from "../../shared/combine.ts";
-import { MAX_LIVE, applyLinkedNames, linkedNamesOf, liveState, ownEntry, previewLegend, revertLinkedNames, splitLive, type LiveSource } from "./live.ts";
+import { LINKED_MAX } from "../../shared/combine.ts";
+import { MAX_LIVE, applyLinkedNames, liveState, ownEntry, previewLegend, revertLinkedNames, splitLive, type LiveSource } from "./live.ts";
 import {
   History,
   addPart,
@@ -131,9 +130,9 @@ import {
   type RingProblem,
   type VRef,
 } from "./model.ts";
-import { GROUPS_MAX, GROUP_NAME_MAX, flatUnder, groupRegionIds, regionGroups, type LayerGroup } from "../../shared/groups.ts";
+import { flatUnder, groupRegionIds, regionGroups, type LayerGroup } from "../../shared/groups.ts";
 import { legendDialog } from "../legend-names.ts";
-import { cleanLegend, type PinFeature, type PinLegend, type LegendsByMap } from "../../shared/pins.ts";
+import { type PinFeature, type LegendsByMap } from "../../shared/pins.ts";
 import { onPinsChange, pinEntries } from "../pins.ts";
 import { createPinsLayer } from "./pins-layer.ts";
 import { createPinTool } from "./pin-tool.ts";
@@ -151,9 +150,7 @@ import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.
 import { Coast, loadCoast, thinTrace, wrapsRound } from "./coast.ts";
 import { fillArea, type Barrier } from "./fill.ts";
 import { borderLoop, carryLines, posKey, findSnap, followBorders, lineCarry, type LineCarry, insertOnEdges, partRings, sharedEdges, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
-import { askNewEra, eraPanel } from "./era.ts";
-import { eraGroup, eraCopy, type Era } from "../../shared/eras.ts";
-import { dateText, formatDate, isYear, type Dated } from "../../shared/timeline.ts";
+import { eraPanel } from "./era.ts";
 import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
 import { createSpotBar, drawSpotRing } from "./spot-ui.ts";
 import { tryStorage } from "../../shared/storage.ts";
@@ -247,18 +244,6 @@ const DRAFT_DELAY_MS = 800;
 /** One step of the zoom buttons (and the + / − keys). */
 const ZOOM_STEP = 1.25;
 
-/** Git's blob SHA-1 of a text file, to know the file's SHA after our own commit without asking GitHub. */
-async function gitBlobSha(text: string): Promise<string> {
-  const body = new TextEncoder().encode(text);
-  const head = new TextEncoder().encode(`blob ${body.length}\0`);
-  const all = new Uint8Array(head.length + body.length);
-  all.set(head);
-  all.set(body, head.length);
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-1", all));
-  return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-class Conflict extends Error {}
 
 export function openEditor(o: EditorOptions): void {
   const slotName = o.feature?.properties.slot ?? o.slot!;
@@ -308,45 +293,11 @@ export function openEditor(o: EditorOptions): void {
     layerBar.fwd.disabled = p >= n - 1;
     layerBar.back.disabled = p <= 0;
   }
-  // The slot's pins, painted on the canvas under the region's handles (positions come from the view helpers below).
-  const pinPos = { sx: (lon: number) => lon * 0, sy: (lat: number) => lat * 0 };
-  /** The maps (regions) open here whose pins are this map's own: the region once it's saved, or every region edited together. Set below. */
-  let ownSet = new Set<string>();
-  const pinsLayer = createPinsLayer({
-    pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : [])),
-    sx: (lon) => pinPos.sx(lon),
-    sy: (lat) => pinPos.sy(lat),
-    changed: () => draw(),
-    own: (p) => !!p.properties.region && ownSet.has(p.properties.region),
-  });
   /** A spot from the Health tab: the other regions it involves are drawn (and are snap targets) from the start. */
   const spot = o.spot && !o.live ? o.spot : null;
   const spotNb = new Set(spot ? neighbours.flatMap((n, i) => (spot.regions.includes(n.id as string) ? [i] : [])) : []);
   const spotBar = spot ? createSpotBar(spot, { snap: () => snapToSpot(), onHide: () => draw() }) : null;
   spotBar?.setSnap(spotNb.size ? "" : "The other map isn't on this slot, so there is nothing to snap to.");
-  // The layer switches of the Other regions panel (the Comment tool adds its own below).
-  const layerRows = h("div", { className: "ed-ov-extra" }, pinsLayer.row);
-  const overlays = createOverlayFilter({
-    extra: layerRows,
-    items: neighbours.map((n, index) => ({
-      categoryId: null,
-      id: n.id as string,
-      labels: n.properties.name ?? "",
-      creator: n.properties.createdBy?.login ?? "the owner",
-      creatorId: n.properties.createdBy?.id ?? 0,
-      updated: n.properties.updated ?? "",
-      created: n.properties.created ?? "",
-      ...o.neighbourMeta?.meta.get(n.id as string),
-      index,
-    })),
-    categories: o.neighbourMeta?.categories ?? [],
-    meId: o.neighbourMeta?.meId,
-    pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
-    onChange: () => {
-      ringCache.version = -1;
-      draw();
-    },
-  });
 
   /** Editing several regions together: each one as saved, and its file's blob SHA (to notice changes on GitHub). */
   const live = o.live?.sources.length ? o.live.sources.map((x) => ({ id: x.id, sha: x.sha, feature: x.feature })) : null;
@@ -356,9 +307,6 @@ export function openEditor(o: EditorOptions): void {
   const legendCap = live ? 1000 : LEGEND_MAX;
   /** Vertex limit for the editor's parts: per region, so editing together the save checks each region instead. */
   const vertexCap = live ? MAX_VERTICES * live.length : MAX_VERTICES;
-  /** Live: the region new parts go to (the "New parts go to" menu); a colour folder's + Part uses the folder's region. */
-  let newOwner = live ? live[0].id : "";
-  let newPartOwner: string | null = null;
   /** A linked region has legend names of its own (shared/combine.ts LinkedNames): they never change the linked regions. */
   /** A linked region's own settings on top of the live state: its names, and the regions shown under it (the first region's own `under` isn't it). */
   const withNames = (s: EditorState): EditorState => {
@@ -388,18 +336,54 @@ export function openEditor(o: EditorOptions): void {
   /** A new region's id comes from its name (slugified, made free); with no name, this random one. It is final once saved. */
   const autoId = o.feature ? "" : randomId("region", o.takenIds);
   const idFor = (name: string): string => (slugify(name) ? uniqueId(name, o.takenIds) : autoId);
-  let id = o.feature?.id ?? idFor(hist.state.props.name ?? "");
-  let sha = o.sha;
-  let isNew = o.isNew;
-  /** The saved map as last known here: the one the editor opened with, or what the latest save wrote (a new map has none until its first save). */
-  let lastFeature = o.feature;
-  let saved = isNew ? "" : JSON.stringify(live ? withNames(liveState(liveSources)) : hist.state);
-  const dirty = () => JSON.stringify(hist.state) !== saved;
+  /** Which map is open and what was last saved (doc-state.ts): the save modules share it. */
+  const doc = createDocState({
+    id: o.feature?.id ?? idFor(hist.state.props.name ?? ""),
+    sha: o.sha,
+    isNew: o.isNew,
+    feature: o.feature,
+    saved: () => JSON.stringify(live ? withNames(liveState(liveSources)) : hist.state),
+    newOwner: live ? live[0].id : "",
+  });
+  const dirty = () => JSON.stringify(hist.state) !== doc.saved;
   /** Which maps' pins are this map's own (drawn at full strength, listed in the Pins section): a new region has none until it's saved. */
   const syncOwn = (redraw = true): void => {
-    ownSet = new Set(live ? live.map((x) => x.id) : isNew ? [] : [id]);
+    doc.ownSet = new Set(ownIds(doc, live));
     if (redraw) pinsLayer.refresh();
   };
+  // Made after `doc`: the layer reads which pins are this map's own as it is made (none yet: syncOwn below).
+  // The slot's pins, painted on the canvas under the region's handles (positions come from the view helpers below).
+  const pinPos = { sx: (lon: number) => lon * 0, sy: (lat: number) => lat * 0 };
+  const pinsLayer = createPinsLayer({
+    pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : [])),
+    sx: (lon) => pinPos.sx(lon),
+    sy: (lat) => pinPos.sy(lat),
+    changed: () => draw(),
+    own: (p) => !!p.properties.region && doc.ownSet.has(p.properties.region),
+  });
+  // The layer switches of the Other regions panel (the Comment tool adds its own below).
+  const layerRows = h("div", { className: "ed-ov-extra" }, pinsLayer.row);
+  const overlays = createOverlayFilter({
+    extra: layerRows,
+    items: neighbours.map((n, index) => ({
+      categoryId: null,
+      id: n.id as string,
+      labels: n.properties.name ?? "",
+      creator: n.properties.createdBy?.login ?? "the owner",
+      creatorId: n.properties.createdBy?.id ?? 0,
+      updated: n.properties.updated ?? "",
+      created: n.properties.created ?? "",
+      ...o.neighbourMeta?.meta.get(n.id as string),
+      index,
+    })),
+    categories: o.neighbourMeta?.categories ?? [],
+    meId: o.neighbourMeta?.meId,
+    pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
+    onChange: () => {
+      ringCache.version = -1;
+      draw();
+    },
+  });
   // Not drawn yet: the canvas comes below (the layer is refreshed once the editor is up).
   syncOwn(false);
 
@@ -409,30 +393,27 @@ export function openEditor(o: EditorOptions): void {
    * suggestion (sent or reviewed) has a key of its own, so declining or sending one never touches the region's own draft.
    */
   const draftName = (): string => {
-    const what = live ? `live:${live.map((x) => x.id).sort().join(",")}${link ? `|link:${link.id}` : ""}` : isNew ? `new:${slotName}` : `region:${id}`;
+    const what = live ? `live:${live.map((x) => x.id).sort().join(",")}${link ? `|link:${link.id}` : ""}` : doc.isNew ? `new:${slotName}` : `region:${doc.id}`;
     const ns = review ? `review:${review.by}|` : propose ? "propose|" : "";
     return draftKey(o.gh.branch, account().login, ns + what);
   };
-  /** True until the stored draft has been looked at and answered, so a new edit can't overwrite it unseen. */
-  let draftHold = true;
-  let draftTimer = 0;
   const draftBar = h("div", { className: "ed-draft", hidden: true, role: "status", dataset: { draft: "bar" } });
-  const draftShas = (): Draft["shas"] => (live ? { ...Object.fromEntries(live.map((x) => [x.id, x.sha])), ...(link ? { [`link:${link.id}`]: link.sha } : {}) } : isNew ? {} : { [id]: sha });
+  const draftShas = (): Draft["shas"] => (live ? { ...Object.fromEntries(live.map((x) => [x.id, x.sha])), ...(link ? { [`link:${link.id}`]: link.sha } : {}) } : doc.isNew ? {} : { [doc.id]: doc.sha });
   async function draftWrite(): Promise<void> {
-    draftTimer = 0;
-    if (draftHold) return;
-    if (!dirty() || (isNew && !hist.state.parts.length)) return clearDraft(draftName());
-    await saveDraft(draftName(), { v: 1, at: Date.now(), shas: draftShas(), state: hist.state, ...(isNew ? { id } : {}) });
+    doc.draftTimer = 0;
+    if (doc.draftHold) return;
+    if (!dirty() || (doc.isNew && !hist.state.parts.length)) return clearDraft(draftName());
+    await saveDraft(draftName(), { v: 1, at: Date.now(), shas: draftShas(), state: hist.state, ...(doc.isNew ? { id: doc.id } : {}) });
   }
   /** Writes the draft soon after a change, or removes it when nothing is unsaved. */
   function draftSync(now = false): void {
-    if (draftHold) return;
-    window.clearTimeout(draftTimer);
+    if (doc.draftHold) return;
+    window.clearTimeout(doc.draftTimer);
     if (now) void draftWrite();
-    else draftTimer = window.setTimeout(() => void draftWrite(), DRAFT_DELAY_MS);
+    else doc.draftTimer = window.setTimeout(() => void draftWrite(), DRAFT_DELAY_MS);
   }
   const draftFlush = () => {
-    if (draftTimer) draftSync(true);
+    if (doc.draftTimer) draftSync(true);
   };
   const onHide = () => {
     if (document.visibilityState === "hidden") draftFlush();
@@ -443,18 +424,18 @@ export function openEditor(o: EditorOptions): void {
     const d = await loadDraft(draftName());
     if (!dlg.isConnected) return; // closed while the draft was read
     if (!d) {
-      draftHold = false;
+      doc.draftHold = false;
       return draftSync();
     }
     const now = draftShas();
     const stale = Object.keys(now).some((k) => k in d.shas && d.shas[k] !== now[k]);
     const done = (restore: boolean) => {
-      draftHold = false;
+      doc.draftHold = false;
       draftBar.hidden = true;
       if (restore) {
         hist.apply("Restore unsaved work", d.state as EditorState);
-        if (isNew && d.id && REGION_ID.test(d.id)) {
-          id = d.id;
+        if (doc.isNew && d.id && REGION_ID.test(d.id)) {
+          doc.id = d.id;
           renderId();
         }
         changed();
@@ -535,7 +516,7 @@ export function openEditor(o: EditorOptions): void {
   const nameIn = h("input", { type: "text", maxLength: NAME_MAX, autocomplete: "off", value: hist.state.props.name ?? "", name: "name", placeholder: "e.g. Kingdom of Aerthos" });
   const idLine = h("p", { className: "muted small ed-id", dataset: { role: "region-id" } });
   const renderId = (): void => {
-    idLine.textContent = `Id: ${id} · ${isNew ? "set when you save, then permanent" : "permanent, used in embed addresses"}`;
+    idLine.textContent = `Id: ${doc.id} · ${doc.isNew ? "set when you save, then permanent" : "permanent, used in embed addresses"}`;
   };
   renderId();
   const colorIn = h("input", { type: "color", value: hist.state.props.color, name: "color", ariaLabel: "Colour of the Default colour folder" });
@@ -648,14 +629,14 @@ export function openEditor(o: EditorOptions): void {
   );
   // Dates (./era.ts): when the region exists, and "Add this map at another date…".
   const eraUi = eraPanel(hist.state.props, {
-    id: () => id,
+    id: () => doc.id,
     calendar: slot.timeline,
     onDates: (d) => {
       hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, from: d.from, to: d.to } }, "prop:dates");
       changed("panel");
     },
     newEra: () => void newEra(),
-    why: () => (isNew ? "Save the map first." : live || link ? "Not while editing several maps together." : propose || review ? "Not in a suggestion." : ""),
+    why: () => (doc.isNew ? "Save the map first." : live || link ? "Not while editing several maps together." : propose || review ? "Not in a suggestion." : ""),
   });
   const stats = h("p", { className: "muted small ed-stats" });
   const keyTitleIn = h("input", { type: "text", maxLength: LEGEND_TITLE_MAX, placeholder: "Legend", value: hist.state.props.legendTitle, name: "legend-title" });
@@ -746,15 +727,15 @@ export function openEditor(o: EditorOptions): void {
   const partsFoot = h("div", { className: "ed-parts-foot" }, dock, overlapsBox, h("div", { className: "ed-foot-line" }, stats, clashChip));
   const saveBtn = h("button", { type: "button", textContent: review ? "Accept suggestion" : propose ? "Send suggestion" : "Save", className: "ed-save" });
   const dropDraftAndClose = (): void => {
-    draftHold = true;
-    window.clearTimeout(draftTimer);
+    doc.draftHold = true;
+    window.clearTimeout(doc.draftTimer);
     void clearDraft(draftName());
     close();
   };
   // One decline at a time, and not while the suggestion is being accepted; a failure is said, not lost.
   const decline = (): void => {
-    if (!review || saving) return;
-    saving = true;
+    if (!review || doc.saving) return;
+    doc.saving = true;
     saveBtn.disabled = true;
     if (declineBtn) declineBtn.disabled = true;
     review
@@ -764,7 +745,7 @@ export function openEditor(o: EditorOptions): void {
         (e: Error) => setMsg(e.message, "error"),
       )
       .finally(() => {
-        saving = false;
+        doc.saving = false;
         saveBtn.disabled = false;
         if (declineBtn) declineBtn.disabled = false;
       });
@@ -833,7 +814,7 @@ export function openEditor(o: EditorOptions): void {
     slotName,
     btn,
     legendBtn,
-    ownSet: () => ownSet,
+    ownSet: () => doc.ownSet,
     moveTargets,
     showPin,
     showRoute,
@@ -897,10 +878,10 @@ export function openEditor(o: EditorOptions): void {
   /** Where a new pin or route goes: the open map (editing several: the region new parts go to), once it has been saved. */
   const toolHome = (noun: "pin" | "route"): { id: string; name: string } | { why: string } =>
     live
-      ? { id: newOwner, name: regionName(newOwner) }
-      : isNew
+      ? { id: doc.newOwner, name: regionName(doc.newOwner) }
+      : doc.isNew
         ? { why: `Save the map first: a ${noun} belongs to a saved map, and this one gets its id when you save it (it can be saved with just a name).` }
-        : { id, name: hist.state.props.name?.trim() || id };
+        : { id: doc.id, name: hist.state.props.name?.trim() || doc.id };
   // The Pin tool: place, edit and move pins on this map (they save on their own, apart from the region).
   const pinTool = createPinTool({
     canvas,
@@ -965,7 +946,7 @@ export function openEditor(o: EditorOptions): void {
     frame,
     radius: validRadius(slot.radius) ? slot.radius! : 0,
     routes: () => routeEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : [])),
-    own: (r) => ownSet.has(r.properties.region),
+    own: (r) => doc.ownSet.has(r.properties.region),
     // Other maps' routes go with their pins: the "Show other pins" switch.
     others: () => pinsLayer.on(),
     pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName && (pinsLayer.on() || pinsLayer.isOwn(e.feature)) ? [e.feature] : [])),
@@ -1015,7 +996,7 @@ export function openEditor(o: EditorOptions): void {
   function moveTargets(): [string, string][] {
     const seen = new Set<string>();
     return [...(live ? live.map((x) => x.feature) : []), ...neighbours]
-      .filter((f) => f.properties.slot === slotName && REGION_ID.test(f.id) && f.id !== (review ? "current" : "") && (live || f.id !== id) && !seen.has(f.id) && (seen.add(f.id), true))
+      .filter((f) => f.properties.slot === slotName && REGION_ID.test(f.id) && f.id !== (review ? "current" : "") && (live || f.id !== doc.id) && !seen.has(f.id) && (seen.add(f.id), true))
       .map((f): [string, string] => [f.id, f.properties.name?.trim() ? `${f.properties.name.trim()} (${f.id})` : f.id])
       .sort((a, b) => a[1].localeCompare(b[1]));
   }
@@ -1069,7 +1050,7 @@ export function openEditor(o: EditorOptions): void {
       polygon: iconify(toolBtn("polygon", "Polygon", "P", ": click points to draw a part; double-click or click the first point to close it"), "polygon", true),
       freehand: iconify(toolBtn("freehand", "Freehand", "F", ": drag to draw a part freehand"), "freehand", true),
       fill: iconify(toolBtn("fill", "Fill", "B", ": click inside an area (an island, a province between borders) to trace it out to the coast and to the borders of other parts and maps"), "fill", true),
-      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => startDraw("part", () => ((newPartStyle = OWN_COLOUR), (newPartOccupied = false), (newPartOwner = null))), "add-part"), "add-part", false),
+      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => startDraw("part", () => ((newPartStyle = OWN_COLOUR), (newPartOccupied = false), (doc.newPartOwner = null))), "add-part"), "add-part", false),
       cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => startDraw("cut"), "cut-hole"), "cut", false),
       split: iconify(btn("Split", "Draw a line right across a part to split it into separate parts", () => startDraw("split"), "split"), "split", false),
       combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => openCombineParts(), "combine"), "combine", false),
@@ -1123,7 +1104,7 @@ export function openEditor(o: EditorOptions): void {
     undoHome: mapBR,
     menu: [
       ...(live ? [] : [{ text: "Embed code…", action: "embed", onclick: () => embed(), hint: "The code to put this map on a page" }]),
-      { text: "History", action: "history", onclick: () => showHistory(), why: () => (isNew ? "The map has no saved versions yet." : live ? "Open a map on its own to see its history." : "") },
+      { text: "History", action: "history", onclick: () => showHistory(), why: () => (doc.isNew ? "The map has no saved versions yet." : live ? "Open a map on its own to see its history." : "") },
       { text: "Help", action: "help", onclick: () => showHelp(), hint: "Keyboard shortcuts and what each tool does (?)" },
       { text: "Discard changes", action: "discard", onclick: () => discard(), danger: true, why: () => (dirty() ? "" : "There are no unsaved changes.") },
     ],
@@ -1181,7 +1162,7 @@ export function openEditor(o: EditorOptions): void {
       { name: "new-owner", ariaLabel: "Map new parts go to" },
       ...live.map((x) => h("option", { value: x.id, textContent: x.id })),
     );
-    ownerIn.addEventListener("change", () => (newOwner = ownerIn.value));
+    ownerIn.addEventListener("change", () => (doc.newOwner = ownerIn.value));
     idLine.after(
       h(
         "p",
@@ -1410,7 +1391,7 @@ export function openEditor(o: EditorOptions): void {
       label,
       {
         ...hist.state,
-        ...(owners ? { owners: Array.from({ length: next.length }, (_, p) => owners[p] || newOwner) } : {}),
+        ...(owners ? { owners: Array.from({ length: next.length }, (_, p) => owners[p] || doc.newOwner) } : {}),
         parts: next,
         styles: normalizePartLegend(styles, next.length, hist.state.props.legend.length),
         labels: normalizePartLabels(labels, next.length),
@@ -2194,7 +2175,7 @@ export function openEditor(o: EditorOptions): void {
     toolFacts.parts = parts_;
     toolFacts.selected = selPart >= 0;
     toolFacts.picked = pickedVersion === hist.version ? picked.length : 0;
-    toolFacts.saved = !!live || !isNew;
+    toolFacts.saved = !!live || !doc.isNew;
     palette.sync(toolFacts, activeTool({ pin: pinTool.active(), route: routeTool.active(), comment: commentTool.active(), tool, target }));
     gridBtn.setAttribute("aria-pressed", String(gridOn));
     snapBtn.setAttribute("aria-pressed", String(snapOn));
@@ -2219,7 +2200,7 @@ export function openEditor(o: EditorOptions): void {
   }
 
   /* ── Live globe preview ── */
-  const previewId = () => (REGION_ID.test(id) ? id : "new-region");
+  const previewId = () => (REGION_ID.test(doc.id) ? doc.id : "new-region");
   /** Province borders as stored: wrapped and rounded, within the position cap. */
   const storedLines = (lines: Position[][]): Position[][] => {
     let n = 0;
@@ -2254,11 +2235,11 @@ export function openEditor(o: EditorOptions): void {
     ...(hist.state.lines?.length ? { provinceBorders: storedLines(hist.state.lines) } : {}),
   });
   /** The pins the embed will show by default, in the preview: this map's own and its layer groups' regions' own (a layer that is switched off hides its pins there). */
-  const pinShow = (): string => regionPinShow(slotName, [...ownSet], groupRegionIds(groupsNow()));
+  const pinShow = (): string => regionPinShow(slotName, [...doc.ownSet], groupRegionIds(groupsNow()));
   /** The legend words by map id: this map's own (`pinLegend`; each region's own when editing together), then its layers' own. */
   const legendsNow = (): LegendsByMap | undefined => {
     const out: LegendsByMap = {};
-    for (const rid of ownSet) {
+    for (const rid of doc.ownSet) {
       const l = live ? keptPinLegend(rid) : hist.state.props.pinLegend;
       if (l) out[rid] = l;
     }
@@ -2306,7 +2287,7 @@ export function openEditor(o: EditorOptions): void {
     if (document.activeElement !== colorLabelIn) colorLabelIn.value = s.colorLabel;
     syncColours();
     if (document.activeElement !== nameIn) nameIn.value = s.name ?? "";
-    if (isNew && !o.feature && !live && !link) id = idFor(s.name ?? "");
+    if (doc.isNew && !o.feature && !live && !link) doc.id = idFor(s.name ?? "");
     renderId();
     syncTitle();
   }
@@ -2314,18 +2295,18 @@ export function openEditor(o: EditorOptions): void {
   function syncTitle(): void {
     const name = hist.state.props.name?.trim() ?? "";
     if (live) top.setTitle(link ? `${link.sha ? "Edit" : "New"} linked map ${link.id}: ` : "Edit together: ", live.map((x) => x.id).join(", "), false);
-    else if (review) top.setTitle(`Suggestion from ${review.by} for `, id, false);
-    else if (propose) top.setTitle("Suggest changes to ", id, false);
-    else if (isNew && !name) top.setTitle("", "New map", true);
-    else top.setTitle(`${isNew ? "New map" : "Edit map"}: `, name || id, true);
+    else if (review) top.setTitle(`Suggestion from ${review.by} for `, doc.id, false);
+    else if (propose) top.setTitle("Suggest changes to ", doc.id, false);
+    else if (doc.isNew && !name) top.setTitle("", "New map", true);
+    else top.setTitle(`${doc.isNew ? "New map" : "Edit map"}: `, name || doc.id, true);
   }
   const setProp = <K extends keyof EditorState["props"]>(k: K, v: EditorState["props"][K], label: string) =>
     hist.apply(label, { ...hist.state, props: { ...hist.state.props, [k]: v } }, `prop:${k}`);
   // The name is free text (capitals kept). Only a new region's id follows it, and only until the first save.
   nameIn.addEventListener("input", () => {
     setProp("name", nameIn.value.slice(0, NAME_MAX), "Name");
-    if (isNew && !o.feature && !live && !link) {
-      id = idFor(nameIn.value);
+    if (doc.isNew && !o.feature && !live && !link) {
+      doc.id = idFor(nameIn.value);
       renderId();
       syncTitle();
     }
@@ -2372,12 +2353,12 @@ export function openEditor(o: EditorOptions): void {
     dockLock,
     dockDel,
     dockLabelIn,
-    id: () => id,
+    id: () => doc.id,
     selPart: () => selPart,
     hoverPart: () => hoverPart,
     setPicked: (p) => (picked = p),
     setNewPartStyle: (k) => (newPartStyle = k),
-    setNewPartOwner: (owner) => (newPartOwner = owner),
+    setNewPartOwner: (owner) => (doc.newPartOwner = owner),
     setNewPartOccupied: (on) => (newPartOccupied = on),
     pickedNow,
     dockPart,
@@ -2622,7 +2603,7 @@ export function openEditor(o: EditorOptions): void {
     }
     if (target === "cut") return applyCut(cutParts(hist.state, [ring]), "Cut");
     if (target === "extend") return finishExtend(ring);
-    const owner = newPartOwner ?? newOwner;
+    const owner = doc.newPartOwner ?? doc.newOwner;
     let style = newPartStyle >= 0 && newPartStyle < hist.state.props.legend.length ? newPartStyle : OWN_COLOUR;
     // Editing together: the default colour of a new part is its own region's colour.
     if (live && style === OWN_COLOUR && ownEntry(hist.state, owner) >= 0) style = ownEntry(hist.state, owner);
@@ -2648,7 +2629,7 @@ export function openEditor(o: EditorOptions): void {
     target = "part";
     newPartStyle = OWN_COLOUR;
     newPartOccupied = false;
-    newPartOwner = null;
+    doc.newPartOwner = null;
     extendTarget = -1;
     drawing = null;
     tool = "select";
@@ -3957,8 +3938,8 @@ export function openEditor(o: EditorOptions): void {
   }
 
   function embed(): void {
-    if (isNew) return alertBox("Save first", "Save the map before copying its embed code: the embed loads the saved map by its id.");
-    openEmbedDialog({ region: { id, name: hist.state.props.name?.trim() || id, label: hist.state.props.label, hasLegend: hist.state.props.legend.length > 0, hasParts: parts().length > 0 }, slot: slotName, slotTitle: slot.title ?? map?.name ?? slotName });
+    if (doc.isNew) return alertBox("Save first", "Save the map before copying its embed code: the embed loads the saved map by its id.");
+    openEmbedDialog({ region: { id: doc.id, name: hist.state.props.name?.trim() || doc.id, label: hist.state.props.label, hasLegend: hist.state.props.legend.length > 0, hasParts: parts().length > 0 }, slot: slotName, slotTitle: slot.title ?? map?.name ?? slotName });
   }
   /** Preview: the map's embed as readers will see it, with the unsaved changes. */
   function preview(): void {
@@ -3966,540 +3947,94 @@ export function openEditor(o: EditorOptions): void {
   }
   /** History (⋮): the map's saved versions, to look at. Restoring one is done from the Maps list, with the editor closed. */
   function showHistory(): void {
-    if (isNew || live || !lastFeature) return;
-    openHistory({ gh: o.gh, id, path: regionPath(id), feature: lastFeature, map, noRestore: "Close the editor first: restoring saves an older version over this map.", act: async () => {} });
+    if (doc.isNew || live || !doc.lastFeature) return;
+    openHistory({ gh: o.gh, id: doc.id, path: regionPath(doc.id), feature: doc.lastFeature, map, noRestore: "Close the editor first: restoring saves an older version over this map.", act: async () => {} });
   }
   /** Discard changes (⋮): back to the saved map, as one step that Undo takes back. */
   function discard(): void {
     if (!dirty()) return;
-    const base: EditorState = saved ? (JSON.parse(saved) as EditorState) : stateOf(o.feature, undefined, { region: regionName });
+    const base: EditorState = doc.saved ? (JSON.parse(doc.saved) as EditorState) : stateOf(o.feature, undefined, { region: regionName });
     hist.apply("Discard changes", base);
     selectPart(-1);
     changed();
     setMsg("Discarded the unsaved changes. Undo (Ctrl+Z) brings them back.", "ok");
   }
 
-  /* ── Save ── */
-  /** Editing together: the legend words of each region's own pins (`pinLegend`) are its own, kept as they were (the Legend names… dialog is for one map). */
-  const keptPinLegend = (fid: string): PinLegend | undefined => live?.find((x) => x.id === fid)?.feature.properties.pinLegend;
-  /** Who created the region and when: kept from the saved region; the saver's own for a new one (also a duplicate or a combination). */
-  let creator: Pick<RegionFeature["properties"], "created" | "createdBy"> | null = isNew
-    ? null
-    : { ...(o.feature?.properties.created ? { created: o.feature.properties.created } : {}), ...(o.feature?.properties.createdBy ? { createdBy: o.feature.properties.createdBy } : {}) };
-  function creatorFields(fresh: boolean): Pick<RegionFeature["properties"], "created" | "createdBy"> {
-    if (fresh || !creator) creator = { created: stamp(), createdBy: account() };
-    return creator;
-  }
-  /**
-   * The file for state `s` saved as region `fid`, without who saved it when (the caller adds that), or
-   * why it can't be saved.
-   */
-  /** Groups with nothing in them are not saved; a nameless one is named after its first member. */
-  const cleanLayerGroups = (gs: LayerGroup[]): LayerGroup[] =>
-    gs
-      .filter((g) => g.regions.length)
-      .slice(0, GROUPS_MAX)
-      .map((g) => ({
-        name: (g.name.trim() || regionName(g.regions[0].id)).slice(0, GROUP_NAME_MAX),
-        regions: g.regions.map((e) => ({ id: e.id, ...(e.label?.trim() ? { label: e.label.trim().slice(0, LEGEND_LABEL_MAX) } : {}), ...(underFill(e.fill) !== undefined ? { fill: underFill(e.fill) } : {}) })),
-        ...(typeof g.on === "boolean" ? { on: g.on } : {}),
-        ...(underFill(g.fill) !== undefined ? { fill: underFill(g.fill) } : {}),
-      }));
+  /* ── Save (save.ts) ── */
+  const saver = createSave({
+    o,
+    doc,
+    hist,
+    live,
+    link,
+    slot,
+    slotName,
+    review,
+    propose,
+    eraUi,
+    nameIn,
+    saveBtn,
+    pinTool,
+    routeTool,
+    commentTool,
+    palette,
+    // Made once the dialog is open (below): read only when saving.
+    address: () => address,
+    regionName,
+    storedLines,
+    idFor,
+    dirty,
+    draftName,
+    draftSync,
+    dropDraftAndClose,
+    renderId,
+    renderPinsList,
+    syncOwn,
+    syncPanel,
+    changed,
+    setMsg,
+    // Created next: called only when saving.
+    saveLive: () => liveSave.saveLive(),
+  });
+  const { cleanLayerGroups, featureOf, keptPinLegend, newEra, save } = saver;
 
-  function featureOf(s: EditorState, fid: string): RegionFeature | string {
-    const { geometry, partLegend, partLabels, partLabelHidden, partOccupied, partLocked } = toStyledGeometry(s.parts, s.styles, s.labels, s.contested, s.locked, s.labelHidden);
-    const provinceLines = storedLines(s.lines ?? []);
-    const errs = [
-      ...checkGeometry(geometry),
-      ...checkParts({ slot: slotName, map: slot.map, color: s.props.color, ...(provinceLines.length ? { provinceBorders: provinceLines } : {}) }, geometry, "Province borders"),
-    ];
-    if (errs.length) return errs[0];
-    const props = s.props;
-    const keptGroups = cleanLayerGroups(props.layerGroups ?? []);
-    return {
-      $schema: "../../schema/region.schema.json",
-      type: "Feature",
-      id: fid,
-      properties: {
-        ...(props.name?.trim() ? { name: props.name.trim().slice(0, NAME_MAX) } : {}),
-        slot: slotName,
-        map: slot.map,
-        color: props.color,
-        ...(props.colorLabel.trim() ? { colorLabel: props.colorLabel.trim().slice(0, LEGEND_LABEL_MAX) } : {}),
-        fillOpacity: Math.round(props.fillOpacity * 100) / 100,
-        label: props.label,
-        ...(props.description.trim() ? { description: props.description.trim().slice(0, 500) } : {}),
-        ...((props.legend.length || props.colorLabel.trim()) && props.legendTitle.trim() ? { legendTitle: props.legendTitle.trim().slice(0, LEGEND_TITLE_MAX) } : {}),
-        ...(props.legend.length
-          ? { legend: props.legend.map((e) => ({ label: e.label.trim().slice(0, LEGEND_LABEL_MAX), color: e.color })), partLegend }
-          : {}),
-        ...(partLabels.some((t) => t.trim()) ? { partLabels: partLabels.map((t) => t.trim().slice(0, PART_LABEL_MAX)) } : {}),
-        ...(partOccupied.some(Boolean) ? { partOccupied } : {}),
-        ...(partLabelHidden.some(Boolean) && partLabels.some((t) => t.trim()) ? { partLabelHidden } : {}),
-        ...(partLocked.some((l) => !l) ? { partLocked } : {}),
-        ...(provinceLines.length ? { provinceBorders: provinceLines } : {}),
-        ...(props.nationalBorders ? { nationalBorders: true } : {}),
-        ...(isYear(props.from) ? { from: props.from } : {}),
-        ...(isYear(props.to) ? { to: props.to } : {}),
-        ...(props.eraOf ? { eraOf: props.eraOf } : {}),
-        ...((live ? keptPinLegend(fid) : cleanLegend(props.pinLegend)) ? { pinLegend: live ? keptPinLegend(fid) : cleanLegend(props.pinLegend) } : {}),
-        ...(keptGroups.length
-          ? {
-              layerGroups: keptGroups,
-              ...(props.underClip === false ? { underClip: false } : {}),
-              ...(props.ownToggle ? { ownToggle: true } : {}),
-              ...(typeof props.layerFill === "number" ? { layerFill: Math.round(Math.min(1, Math.max(0, props.layerFill)) * 100) / 100 } : {}),
-              ...(props.ownToggle && props.layerLabel?.trim() ? { layerLabel: props.layerLabel.trim().slice(0, LEGEND_LABEL_MAX) } : {}),
-            }
-          : {}),
-      },
-      geometry,
-    };
-  }
-  let saving = false;
-  async function save(): Promise<void> {
-    if (saving) return;
-    if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave())) return;
-    if (live) return saveLive();
-    const s = hist.state;
-    const snap = JSON.stringify(s);
-    if (isNew) {
-      if (o.takenIds.has(id)) {
-        // Someone saved a region with this id since the editor opened: take the next free one.
-        id = o.feature ? uniqueId(id, o.takenIds) : idFor(hist.state.props.name ?? "");
-        renderId();
-        if (o.takenIds.has(id)) return setMsg("Couldn't find a free id. Change the name a little.", "error"), nameIn.focus();
-      }
-    }
-    // A map may have no parts (it holds pins, or will): a new one needs a name, so there is something to find it by.
-    if (!s.parts.length && isNew && !s.props.name?.trim()) return setMsg("Give the map a name, or draw a part, before saving it.", "error"), nameIn.focus();
-    if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
-    const built = featureOf(s, id);
-    if (typeof built === "string") return setMsg(built, "error");
-    const feature: RegionFeature = { ...built, properties: { ...built.properties, updated: stamp(), ...creatorFields(isNew), updatedBy: account() } };
-    const path = regionPath(id);
-    const text = serialize(feature);
-    if (propose) {
-      if (!dirty()) return setMsg("Change something first: a suggestion is your version of the map, so it needs a difference to show.", "error");
-      const note = await askText("Send suggestion", `Tell ${id}'s owner what you changed and why (optional). They see your version next to the current map and can accept or decline it.`, "Send", { placeholder: "e.g. Moved the northern border to the river", max: 160 });
-      if (note === null) return;
-      saving = true;
-      saveBtn.disabled = true;
-      setMsg("Sending…");
-      try {
-        await propose.send(feature, note);
-        saved = snap;
-        draftSync(!dirty());
-        setMsg("Suggestion sent. The people who can edit this map will see it in their Maps tab. Sending again replaces it.", "ok");
-      } catch (e) {
-        setMsg((e as Error).message, "error");
-      } finally {
-        saving = false;
-        saveBtn.disabled = false;
-      }
-      return;
-    }
-    saving = true;
-    saveBtn.disabled = true;
-    setMsg("Saving…");
-    try {
-      const commitSha = await o.gh.commit(review ? review.commitMessage : `Save map ${id}`, async () => {
-        const cur = await o.gh.fileSha(path);
-        if (cur !== sha) throw new Conflict(cur ? "changed" : "gone");
-        return [{ path, content: text }];
-      });
-      sha = await gitBlobSha(text);
-      lastFeature = feature;
-      const wasNew = isNew;
-      // A new map's draft was kept under its slot; from now on it is under the map's id (draftSync below).
-      if (wasNew) void clearDraft(draftName());
-      isNew = false;
-      o.takenIds.add(id);
-      // Saved for the first time: it has an id now, so pins can be placed on it, and an address to reload.
-      if (wasNew) {
-        syncOwn();
-        renderPinsList();
-        address.rename(id);
-        if (!propose && !review) {
-          commentTool.setRegion(id);
-          palette.commentReady();
-        }
-      }
-      saved = snap;
-      draftSync(!dirty());
-      setMsg(`Saved in commit ${commitSha.slice(0, 7)} to ${o.gh.branch}.`, "ok");
-      syncPanel();
-      if (review) await review.accepted().catch(() => setMsg(`Saved in commit ${commitSha.slice(0, 7)}, but the suggestion couldn't be marked as accepted. Close it in the Maps tab.`, "error"));
-      void o.afterCommit(commitSha);
-    } catch (e) {
-      if (e instanceof Conflict) void conflict(e.message === "gone");
-      else setMsg((e as Error).message, "error");
-    } finally {
-      saving = false;
-      saveBtn.disabled = false;
-    }
-  }
-
-  /**
-   * Add this map at another date…: a copy of this region (with any unsaved edits) is tied to the date asked for, anywhere
-   * on the timeline, as a new region of the same group (shared/eras.ts eraCopy). Each map shows until the next one starts,
-   * so only this region (its unsaved edits) and the copy are written, in one commit; the editor stays here.
-   */
-  /** Maps written by newEra since the editor opened (`o.neighbours` doesn't have them), by id. */
-  const erasMade = new Map<string, RegionFeature["properties"]>();
-  async function newEra(): Promise<void> {
-    if (saving || isNew || live || link || propose || review) return;
-    if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave())) return;
-    if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
-    if (!hist.state.parts.length) return setMsg("Draw the map first.", "error");
-    const built = featureOf(hist.state, id);
-    if (typeof built === "string") return setMsg(built, "error");
-    const base = built.properties.eraOf ?? id;
-    const cal = slot.timeline;
-    // The group as it is (with the maps added from here since the editor opened), with this region's own (unsaved) dates.
-    const props = new Map<string, RegionFeature["properties"]>(o.neighbours.map((f) => [String(f.id), f.properties]));
-    for (const [k, v] of erasMade) props.set(k, v);
-    props.set(id, built.properties);
-    const group: Era[] = eraGroup((x) => props.get(x), props.keys(), id);
-    const when = (e: Dated) => (isYear(e.from) ? formatDate(e.from, cal) : "the beginning");
-    const all: Era[] = group.length ? group : [{ id, ...(isYear(built.properties.from) ? { from: built.properties.from } : {}) }];
-    const maps = `It has ${all.length === 1 ? "one map" : `${all.length} maps`} so far: ${all.map((e) => `"${e.id}" from ${when(e)}`).join(", ")}.`;
-    const ans = await askNewEra({
-      id,
-      base,
-      maps,
-      calendar: cal,
-      check: (year, newId) => {
-        const r = eraCopy(built, group, year, newId, o.takenIds);
-        if (typeof r === "string") return { error: r };
-        const after = all.filter((e) => isYear(e.from) && e.from > year).sort((a, b) => a.from! - b.from!)[0];
-        const end = isYear(r.properties.to) && (!after || r.properties.to < after.from!) ? ` until ${formatDate(r.properties.to, cal)}` : after ? ` until "${after.id}" starts (${when(after)})` : " on";
-        return { summary: `Saving: "${newId}" shows from ${formatDate(year, cal)}${end}.` };
-      },
-    });
-    if (!ans) return;
-    const copy = eraCopy(built, group, ans.year, ans.id, o.takenIds);
-    if (typeof copy === "string") return setMsg(copy, "error");
-    const me = account();
-    const now = stamp();
-    const cur: RegionFeature = { ...built, properties: { ...built.properties, updated: now, ...creatorFields(false), updatedBy: me } };
-    // The copy is a new region, owned by whoever makes it (the Worker's rules for new regions apply).
-    const next: RegionFeature = { ...copy, properties: { ...copy.properties, created: now, createdBy: me, updated: now, updatedBy: me } };
-    const path = regionPath(id);
-    const nextPath = regionPath(next.id);
-    const text = serialize(cur);
-    const date = formatDate(ans.year, cal);
-    saving = true;
-    saveBtn.disabled = true;
-    setMsg("Saving the new map…");
-    try {
-      const commitSha = await o.gh.commit(`Map ${base} at ${dateText(ans.year)}: ${next.id}`, async () => {
-        const c = await o.gh.fileSha(path);
-        if (c !== sha) throw new Conflict(c ? "changed" : "gone");
-        if (await o.gh.fileSha(nextPath)) throw new Error(`There's already a map called "${next.id}".`);
-        return [
-          { path, content: text },
-          { path: nextPath, content: serialize(next) },
-        ];
-      });
-      sha = await gitBlobSha(text);
-      o.takenIds.add(next.id);
-      erasMade.set(next.id, next.properties);
-      lastFeature = cur;
-      saved = JSON.stringify(hist.state);
-      draftSync(!dirty());
-      changed();
-      setMsg(`Saved in commit ${commitSha.slice(0, 7)}: "${next.id}" is this map from ${date}. Open it from the Maps tab to redraw its borders.`, "ok");
-      void o.afterCommit(commitSha);
-    } catch (e) {
-      if (e instanceof Conflict) void conflict(e.message === "gone");
-      else setMsg((e as Error).message, "error");
-    } finally {
-      saving = false;
-      saveBtn.disabled = false;
-    }
-  }
-
-  /* ── Editing several regions together ── */
-  /** Each region's file as the editor would write it (without the save stamps), to save only the regions that changed. */
-  const coreText = (sp: { id: string; state: EditorState }): string => {
-    const f = featureOf(sp.state, sp.id);
-    return typeof f === "string" ? `!${f}` : serialize(f);
-  };
-  /** Live: what each region's file is as saved (in editor form), by id. */
-  const baseline = new Map<string, string>(live ? splitLive(liveState(liveSources), liveSources).map((x) => [x.id, coreText(x)]) : []);
-  const liveChanged = () => splitNow().filter((x) => coreText(x) !== baseline.get(x.id));
-
-  async function saveLive(): Promise<void> {
-    if (!live) return;
-    const snap = JSON.stringify(hist.state);
-    const changedNow = liveChanged();
-    const bad = changedNow.find((x) => x.problem);
-    if (bad) return setMsg(bad.problem!, "error");
-    const files: { src: (typeof live)[number]; feature: RegionFeature; text: string; core: string }[] = [];
-    for (const x of changedNow) {
-      const src = live.find((y) => y.id === x.id)!;
-      const built = featureOf(x.state, x.id);
-      if (typeof built === "string") return setMsg(`${x.id}: ${built}`, "error");
-      const sp = src.feature.properties;
-      const feature: RegionFeature = {
-        ...built,
-        properties: {
-          ...built.properties,
-          updated: stamp(),
-          ...(sp.created ? { created: sp.created } : {}),
-          ...(sp.createdBy ? { createdBy: sp.createdBy } : {}),
-          updatedBy: account(),
-        },
-      };
-      files.push({ src, feature, text: serialize(feature), core: serialize(built) });
-    }
-    // The linked region: rebuilt from the regions as they'll be saved, written when it changes (or is new).
-    let linkFile: { feature: RegionFeature; text: string } | null = null;
-    let linkWarning = "";
-    if (link) {
-      if (!link.sha && o.takenIds.has(link.id)) return setMsg(`The id "${link.id}" is taken. Close and pick another one.`, "error");
-      const now = live.map((x) => files.find((f) => f.src === x)?.feature ?? x.feature);
-      const names = linkedNamesOf(hist.state, liveSources);
-      const r = combineRegions(now, { id: link.id, base: { slot: slotName, map: slot.map } }, 1, names);
-      if (!r.feature) {
-        // A linked region that already exists keeps its old snapshot (it's rebuilt from the regions when it's read), so the regions themselves still save.
-        if (!link.sha) return setMsg(`The linked map ${link.id} can't be made from these: ${r.errors[0]}`, "error");
-        linkWarning = ` ${link.id} wasn't updated: ${r.errors[0]}`;
-      } else {
-        const lp = link.feature.properties;
-        const made = link.sha && lp.createdBy ? { ...(lp.created ? { created: lp.created } : {}), createdBy: lp.createdBy } : { created: stamp(), createdBy: account() };
-        const groups = cleanLayerGroups(groupsNow());
-        // Its own settings the editor doesn't change here carry over; its older under / underTitle were read into the groups (withNames), so the groups replace them.
-        const core: RegionFeature = { ...r.feature, properties: { ...(lp.name ? { name: lp.name } : {}), ...r.feature.properties, linked: live.map((x) => x.id), ...(groups.length ? { layerGroups: groups } : {}), ...linkedOwnProps(lp), ...(names ? { linkedNames: names } : {}), ...made } };
-        const strip = (f: RegionFeature) => {
-          const rest = { ...f.properties };
-          delete rest.updated;
-          delete rest.updatedBy;
-          return serialize({ ...f, properties: rest });
-        };
-        if (!link.sha || strip(core) !== strip(link.feature)) {
-          const feature: RegionFeature = { ...core, properties: { ...core.properties, updated: stamp(), updatedBy: account() } };
-          linkFile = { feature, text: serialize(feature) };
-        }
-      }
-    }
-    if (!files.length && !linkFile) return setMsg(linkWarning ? `Nothing to save.${linkWarning}` : "Nothing to save: no map changed.", linkWarning ? "error" : "ok");
-    // The admin API checks a commit by reading every region in it, which only goes so far: a big save is several commits, the linked region in the last.
-    type Item = { kind: "region"; f: (typeof files)[number] } | { kind: "link"; f: { feature: RegionFeature; text: string } };
-    const items: Item[] = [...files.map((f): Item => ({ kind: "region", f })), ...(linkFile ? [{ kind: "link", f: linkFile } as Item] : [])];
-    const per = regionsPerCommit(!!currentUser()?.owner);
-    const chunks: Item[][] = [];
-    for (let i = 0; i < items.length; i += per) chunks.push(items.slice(i, i + per));
-    const idOf = (it: Item) => (it.kind === "link" ? link!.id : it.f.src.id);
-    const ids = items.map(idOf);
-    saving = true;
-    saveBtn.disabled = true;
-    let done = 0;
-    let lastSha = "";
-    try {
-      for (const [ci, chunk] of chunks.entries()) {
-        const cids = chunk.map(idOf);
-        setMsg(chunks.length > 1 ? `Saving ${done + 1}–${done + chunk.length} of ${ids.length} maps (commit ${ci + 1} of ${chunks.length})…` : `Saving ${ids.join(", ")}…`);
-        const commitSha = await o.gh.commit(`Save map${cids.length > 1 ? "s" : ""} ${cids.length > 4 ? `${cids.slice(0, 3).join(", ")} and ${cids.length - 3} more` : cids.join(", ")}`, async () => {
-          const stale: string[] = [];
-          await mapLimit(chunk, 6, async (it) => {
-            const cid = idOf(it);
-            const want = it.kind === "link" ? link!.sha : it.f.src.sha;
-            if ((await o.gh.fileSha(regionPath(cid))) !== want) stale.push(cid);
-          });
-          if (stale.length) throw new Conflict(stale.sort().join(", "));
-          return chunk.map((it) => ({ path: regionPath(idOf(it)), content: it.f.text }));
-        });
-        lastSha = commitSha;
-        for (const it of chunk) {
-          if (it.kind === "link" && link) {
-            link.sha = await gitBlobSha(it.f.text);
-            link.feature = it.f.feature;
-            o.takenIds.add(link.id);
-          } else if (it.kind === "region") {
-            it.f.src.sha = await gitBlobSha(it.f.text);
-            it.f.src.feature = it.f.feature;
-            baseline.set(it.f.src.id, it.f.core);
-          }
-        }
-        done += chunk.length;
-      }
-      saved = snap;
-      draftSync(!dirty());
-      void o.afterCommit(lastSha);
-      setMsg(`Saved ${ids.length > 6 ? `${ids.length} maps` : ids.join(", ")} in ${chunks.length > 1 ? `${chunks.length} commits` : `commit ${lastSha.slice(0, 7)}`} to ${o.gh.branch}.${linkWarning}`, linkWarning ? "error" : "ok");
-      syncPanel();
-    } catch (e) {
-      if (done) {
-        syncPanel();
-        void o.afterCommit(lastSha);
-      }
-      const partial = done ? ` ${done} of ${ids.length} maps were saved; save again to write the rest.` : "";
-      if (e instanceof Conflict) void liveConflict(e.message);
-      else setMsg(`${(e as Error).message}${partial}`, "error");
-    } finally {
-      saving = false;
-      saveBtn.disabled = false;
-    }
-  }
-
-  /** Opens the editor again on another set of regions, keeping unsaved changes of the ones that stay. */
-  function reopen(sources: NonNullable<EditorOptions["live"]>["sources"], keepLinkEdits = true): void {
-    if (!o.live) return;
-    // The new editor (other set of regions) keeps its own draft; this set's is stale.
-    draftHold = true;
-    window.clearTimeout(draftTimer);
-    void clearDraft(draftName());
-    // Names of the linked region's own that haven't been saved yet come along.
-    if (link && keepLinkEdits) {
-      const names = linkedNamesOf(hist.state, liveSources);
-      const props = { ...link.feature.properties };
-      delete props.linkedNames;
-      delete props.under;
-      delete props.underTitle;
-      delete props.layerGroups;
-      const groups = cleanLayerGroups(groupsNow());
-      link.feature = { ...link.feature, properties: { ...props, ...(groups.length ? { layerGroups: groups } : {}), ...(names ? { linkedNames: names } : {}) } };
-    }
-    address.handOver();
-    close();
-    const ids = new Set(sources.map((x) => x.id));
-    openEditor({ ...o, feature: sources[0].feature, sha: sources[0].sha, neighbours: o.live.neighboursFor(ids), live: { ...o.live, sources, view: { ...view }, ...(link ? { link } : {}) } });
-  }
-
-  async function liveConflict(which: string): Promise<void> {
-    const reload = await confirmBox(
-      "Changed on GitHub",
-      `Someone changed ${which} on GitHub since you opened it. Reload every map from GitHub (your unsaved changes here are lost), or keep editing without saving over their change.`,
-      "Reload from GitHub",
-      "Keep editing",
-    );
-    if (!reload || !live) return setMsg("Not saved. The version on GitHub is newer.", "error");
-    try {
-      const [fresh, freshLink] = await Promise.all([
-        Promise.all(
-          live.map(async (x) => {
-            const f = await o.gh.readFile(regionPath(x.id)).catch(() => null);
-            return f ? { id: x.id, sha: f.sha, feature: JSON.parse(f.text) as RegionFeature } : null;
-          }),
-        ),
-        link ? o.gh.readFile(regionPath(link.id)).catch(() => null) : Promise.resolve(null),
-      ]);
-      const kept = fresh.filter((x): x is NonNullable<typeof x> => !!x);
-      if (link && freshLink) {
-        link.sha = freshLink.sha;
-        link.feature = JSON.parse(freshLink.text) as RegionFeature;
-      } else if (link && link.sha) {
-        link.sha = null;
-        // Gone on GitHub: saving writes it again under its id, which isn't taken any more.
-        o.takenIds.delete(link.id);
-      }
-      if (!kept.length) return dropDraftAndClose();
-      reopen(kept, false);
-    } catch (e) {
-      setMsg((e as Error).message, "error");
-    }
-  }
-
-  /** "Regions…": add regions to this view or take them out. */
-  function openLiveRegions(): void {
-    if (!live || !o.live) return;
-    if (saving) return setMsg("Saving… Change the maps in this view once it's done.");
-    const pool = o.live.pool();
-    const inView = new Set(live.map((x) => x.id));
-    const changedIds = new Set(liveChanged().map((x) => x.id));
-    const m = modal("Maps in this view", "combine-dlg");
-    const boxes = new Map<string, HTMLInputElement>();
-    const out = h("p", { className: "small", role: "status", ariaLive: "polite" });
-    const go = h("button", { type: "button", textContent: "Apply", dataset: { action: "live-apply" } });
-    const order = [...live.map((x) => x.id), ...pool.map((x) => x.id).filter((x) => !inView.has(x)).sort()];
-    const list = h(
-      "div",
-      { className: "combine-list" },
-      ...order.map((rid) => {
-        const box = h("input", { type: "checkbox", value: rid, checked: inView.has(rid) });
-        boxes.set(rid, box);
-        box.addEventListener("change", update);
-        return h("label", { className: "check" }, box, h("span", { textContent: rid }), changedIds.has(rid) ? h("span", { className: "badge warn", textContent: "unsaved changes" }) : null);
-      }),
-    );
-    function picked(): string[] {
-      return order.filter((rid) => boxes.get(rid)!.checked);
-    }
-    function update(): void {
-      const ids = picked();
-      const dropped = live!.map((x) => x.id).filter((rid) => !ids.includes(rid) && changedIds.has(rid));
-      go.disabled = !ids.length || ids.length > liveMax;
-      out.className = dropped.length || go.disabled ? "warn small" : "muted small";
-      out.textContent = !ids.length
-        ? "Keep at least one map."
-        : ids.length > liveMax
-          ? `At most ${liveMax} maps can be ${link ? "linked" : "edited together"} at once.`
-          : dropped.length
-            ? `Taking out ${dropped.join(", ")} discards ${dropped.length > 1 ? "their" : "its"} unsaved changes. Save first to keep them.`
-            : "Unsaved changes of the maps that stay are kept. Undo history starts again.";
-    }
-    go.addEventListener("click", () => {
-      const ids = picked();
-      if (!ids.length || ids.length > liveMax || saving) return;
-      // Unsaved changes of the regions that stay come along: the editor reopens from each one's current state.
-      const now = new Map(splitNow().map((x) => [x.id, x]));
-      const sources = ids.map((rid) => {
-        const had = live!.find((x) => x.id === rid);
-        if (had) return { id: rid, sha: had.sha, feature: had.feature, ...(changedIds.has(rid) ? { current: now.get(rid)!.state } : {}) };
-        const p = pool.find((x) => x.id === rid)!;
-        return { id: rid, sha: p.sha, feature: p.feature };
-      });
-      m.close();
-      reopen(sources);
-    });
-    m.body.append(h("p", { className: "small", textContent: "Tick the maps to edit together. Only maps on this slot that you may edit are listed." }), list, out);
-    m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
-    update();
-  }
-
-  async function conflict(gone: boolean): Promise<void> {
-    if (isNew) {
-      o.takenIds.add(id);
-      id = o.feature ? uniqueId(id, o.takenIds) : idFor(hist.state.props.name ?? "");
-      renderId();
-      setMsg(`Someone saved a map with that id while you were drawing. This one will be saved as "${id}": press Save again.`, "error");
-      return nameIn.focus();
-    }
-    const reload = await confirmBox(
-      "Changed on GitHub",
-      gone
-        ? "This map was deleted on GitHub since you opened it. Close the editor, or keep editing and save it under a new id from a duplicate."
-        : "Someone changed this map on GitHub since you opened it. Reload it (your unsaved changes here are lost), or keep editing without saving over their change.",
-      gone ? "Close editor" : "Reload from GitHub",
-      "Keep editing",
-    );
-    if (!reload) return setMsg("Not saved. The version on GitHub is newer.", "error");
-    if (gone) return dropDraftAndClose();
-    try {
-      const f = await o.gh.readFile(regionPath(id));
-      const fresh = JSON.parse(f.text) as RegionFeature;
-      sha = f.sha;
-      lastFeature = fresh;
-      creator = { ...(fresh.properties.created ? { created: fresh.properties.created } : {}), ...(fresh.properties.createdBy ? { createdBy: fresh.properties.createdBy } : {}) };
-      hist.apply("Reload from GitHub", stateOf(fresh, hist.state.props.color, { region: regionName }));
-      saved = JSON.stringify(hist.state);
-      draftSync(true);
-      setMsg("Reloaded the latest version from GitHub.", "ok");
-      changed();
-    } catch (e) {
-      setMsg((e as Error).message, "error");
-    }
-  }
+  /* ── Editing several regions together (live-save.ts) ── */
+  const liveSave = createLiveSave({
+    o,
+    doc,
+    hist,
+    live,
+    link,
+    liveSources,
+    liveMax,
+    slot,
+    slotName,
+    saveBtn,
+    // Made once the dialog is open (below): read only when saving.
+    address: () => address,
+    view: () => view,
+    splitNow,
+    groupsNow,
+    featureOf,
+    cleanLayerGroups,
+    dirty,
+    draftName,
+    draftSync,
+    dropDraftAndClose,
+    syncPanel,
+    setMsg,
+    close,
+    openEditor,
+  });
+  const { openLiveRegions } = liveSave;
 
   /* ── Someone else editing the same region ── */
   const presence = startPresence(
     o.gh,
-    () => (live ? live.map((x) => x.id) : isNew ? [] : [id]),
+    () => (live ? live.map((x) => x.id) : doc.isNew ? [] : [doc.id]),
     currentUser()?.id,
     (others) => {
-      const ids = live ? live.map((x) => x.id) : [id];
+      const ids = live ? live.map((x) => x.id) : [doc.id];
       const note = editingNote(others, ids);
       editingBanner.textContent = note;
       editingBanner.hidden = !note;
@@ -4514,12 +4049,12 @@ export function openEditor(o: EditorOptions): void {
   window.addEventListener("beforeunload", beforeUnload);
   async function tryClose(): Promise<void> {
     // A commit in flight finishes first: closing now would drop what it reports (a conflict, the new SHA).
-    if (saving) return setMsg("Saving… The editor can close once it's done.");
+    if (doc.saving) return setMsg("Saving… The editor can close once it's done.");
     if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave()) || !(await commentTool.okToLeave())) return;
     if (dirty() && !(await confirmBox("Unsaved changes", "Leave the editor and lose the changes you haven't saved?", "Discard changes", "Keep editing"))) return;
     // Closed on purpose (saved, or discarded): nothing to recover. (A crash or a closed tab never gets here, so the draft stays.)
-    draftHold = true;
-    window.clearTimeout(draftTimer);
+    doc.draftHold = true;
+    window.clearTimeout(doc.draftTimer);
     await clearDraft(draftName());
     close();
   }
@@ -4553,9 +4088,9 @@ export function openEditor(o: EditorOptions): void {
     dlg.close();
     dlg.remove();
     // Back to the Maps list with this map picked (a map with no file yet: just the list), and the keyboard on its row.
-    const mine = !live && !isNew && REGION_ID.test(id);
-    address.closed(mine ? routeHash("regions", id) : "#regions");
-    if (mine) focusMapRow(id);
+    const mine = !live && !doc.isNew && REGION_ID.test(doc.id);
+    address.closed(mine ? routeHash("regions", doc.id) : "#regions");
+    if (mine) focusMapRow(doc.id);
   }
   saveBtn.addEventListener("click", () => void save());
 
@@ -4569,7 +4104,7 @@ export function openEditor(o: EditorOptions): void {
   dlg.addEventListener("close", () => commentTool.dispose());
   dlg.showModal();
   /** The editor's address (editor-route.ts): `#regions/<id>/edit`, or a placeholder for a map with no file yet. */
-  const address: EditorAddress = enterEditor(live ? NO_FILE.together : isNew ? NO_FILE.new : id, () => tryClose());
+  const address: EditorAddress = enterEditor(live ? NO_FILE.together : doc.isNew ? NO_FILE.new : doc.id, () => tryClose());
   side.refresh();
   measure();
   fitView();
@@ -4582,7 +4117,7 @@ export function openEditor(o: EditorOptions): void {
     touched = true;
   }
   // A new map starts drawing; a saved map without parts (it holds pins) starts on Select, so a click doesn't start an outline.
-  setTool(parts().length || !isNew ? "select" : "freehand");
+  setTool(parts().length || !doc.isNew ? "select" : "freehand");
   syncPanel();
   pinsLayer.refresh();
   renderPinsList();
@@ -4605,7 +4140,7 @@ export function openEditor(o: EditorOptions): void {
     },
     sx,
     sy,
-    id: () => id,
+    id: () => doc.id,
     selPart: () => selPart,
     selection: () => selection,
     clashState,
