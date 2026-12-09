@@ -1,5 +1,5 @@
 /**
- * Health tab, "Broken embeds": embeds in published Obsidian notes (from usage.json) that point at a slot or region that no
+ * Health tab, "Broken embeds": embeds in published wiki notes (from usage.json) that point at a slot or region that no
  * longer exists. It reads what the page has already loaded, so it costs no requests. Kept apart from health.ts, which only
  * calls `brokenEmbedsSection` once.
  */
@@ -43,7 +43,7 @@ function row(b: BrokenEmbed): HTMLElement {
 /** The section for the Health tab (open when fewer than ten, like the other groups): the broken embeds, or a quiet line when there is nothing to show. */
 export function brokenEmbedsSection(slots: SlotsFile): HTMLElement {
   if (!usageFile())
-    return h("p", { className: "muted small", dataset: { brokenEmbeds: "unavailable" }, textContent: "Broken embeds: not checked yet. The notes are read from Obsidian when the site is built, and there is no list of them yet." });
+    return h("p", { className: "muted small", dataset: { brokenEmbeds: "unavailable" }, textContent: "Broken embeds: not checked yet. The wiki's notes are read when the site is built, and there is no list of them yet." });
   const broken = currentBrokenEmbeds(slots);
   if (!broken.length) return h("p", { className: "muted small", dataset: { brokenEmbeds: "none" }, textContent: `✓ No broken embeds in the published notes · ${usageAge()}.` });
   return h(

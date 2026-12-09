@@ -1,5 +1,5 @@
 /**
- * Embed usage: which Obsidian notes embed which slot, region (map) or route of this site. scripts/embed-usage.ts reads the published
+ * Embed usage: which wiki notes embed which slot, region (map) or route of this site. scripts/embed-usage.ts reads the published
  * notes at build time and writes usage.json; the admin page reads it to show "Used in 3 notes" on cards, to warn before a delete or an id
  * change, and to list embeds that point at something that no longer exists (Health tab). Pure: no DOM, no network, no Node imports.
  */

@@ -8,6 +8,8 @@
  *  - So each listed note is read as it is written: `https://raw.githubusercontent.com/<repo>/<ref>/<filePath>`, the
  *    Markdown with its iframes, from GitHub's CDN (the default branch unless a ref is given).
  *  - A note's address on the wiki is `<site>/<slug>`.
+ *  - Folder pages (`<folder>/index.md`) that Quartz makes itself aren't in the repository, so a 404 there is skipped. A 404 on any
+ *    other note counts as a failure: a renamed or private repository must fail the scan, not publish an empty usage.json.
  * Requests go a few at a time, with a generic User-Agent.
  */
 import { findEmbeds, noteTitle, noteUrl, parseUsage, type UsageFile, type UsageNote } from "../../src/shared/usage.ts";
@@ -57,7 +59,7 @@ export async function listNotes(siteUrl: string, fetcher: Fetcher): Promise<Wiki
 
 const encodePath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
-/** One note's Markdown from the wiki's repository, or null when it is gone there (404). */
+/** One note's Markdown from the wiki's repository, or null when it isn't there (404). */
 export async function readNote(repo: string, ref: string, path: string, fetcher: Fetcher): Promise<string | null> {
   const r = await fetcher(`https://raw.githubusercontent.com/${repo}/${encodeURIComponent(ref)}/${encodePath(path)}`, { headers: { "User-Agent": USER_AGENT } });
   if (r.status === 404) return null;
@@ -86,20 +88,36 @@ export interface ScanOptions {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** A folder's page (`Politics/index.md`, or the home page): Quartz may make it without a file in the repository. */
+const isFolderPage = (path: string) => /(^|\/)index\.md$/i.test(path);
+
 /** Reads every published note and returns the usage file; throws when the site can't be read (or too many notes fail). */
 export async function scanSite(o: ScanOptions): Promise<UsageFile> {
   const log = o.log ?? (() => {});
   const base = o.siteUrl.replace(/\/+$/, "");
   const repo = o.repo ?? WIKI_REPO;
   const ref = o.ref ?? "HEAD";
-  const list = await listNotes(base, o.fetcher);
+  const tries = o.tries ?? 3;
+  const pause = o.pause ?? 500;
+  let list: WikiNote[] = [];
+  for (let t = 1; ; t++) {
+    try {
+      list = await listNotes(base, o.fetcher);
+      break;
+    } catch (e) {
+      if (t >= tries) throw e;
+      log(`Couldn't read the content index (${(e as Error).message}), trying again`);
+      await sleep(pause * 2 ** (t - 1));
+    }
+  }
   if (!list.length) throw new Error("The wiki's content index lists no notes");
   const paths = list.map((n) => n.path);
   log(`Reading ${paths.length} notes of ${base} from ${repo}@${ref}`);
-  const tries = o.tries ?? 3;
   const limit = o.maxFailures ?? Math.max(3, Math.ceil(paths.length * 0.02));
   const notes: UsageNote[] = [];
   const failed: string[] = [];
+  let missing = 0;
+  let skipped = 0;
   let next = 0;
   let done = 0;
   const worker = async () => {
@@ -116,10 +134,16 @@ export async function scanSite(o: ScanOptions): Promise<UsageFile> {
           ok = true;
         } catch (e) {
           if (t === tries) log(`Couldn't read ${path}: ${(e as Error).message}`);
-          else await sleep((o.pause ?? 500) * 2 ** (t - 1));
+          else await sleep(pause * 2 ** (t - 1));
         }
       }
+      if (ok && text === null && !isFolderPage(path)) {
+        log(`${path} isn't in ${repo}@${ref}`);
+        missing++;
+        ok = false;
+      }
       if (!ok) failed.push(path);
+      else if (text === null) skipped++;
       else {
         const embeds = text ? findEmbeds(text) : [];
         if (embeds.length) notes.push({ path, title: note.title, url: noteUrl(base, note.slug), embeds });
@@ -128,10 +152,11 @@ export async function scanSite(o: ScanOptions): Promise<UsageFile> {
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, o.concurrency ?? 3) }, worker));
-  if (failed.length > limit) throw new Error(`Couldn't read ${failed.length} of ${paths.length} notes`);
+  if (failed.length > limit) throw new Error(`Couldn't read ${failed.length} of ${paths.length} notes${missing ? ` (${missing} of them aren't in ${repo}@${ref})` : ""}`);
   if (failed.length) log(`Skipped ${failed.length} notes that couldn't be read`);
+  if (skipped) log(`Skipped ${skipped} folder pages that have no file`);
   notes.sort((a, b) => a.path.localeCompare(b.path));
-  return { version: 1, generated: (o.now?.() ?? new Date()).toISOString(), site: base, scanned: paths.length - failed.length, notes };
+  return { version: 1, generated: (o.now?.() ?? new Date()).toISOString(), site: base, scanned: paths.length - failed.length - skipped, notes };
 }
 
 /** The earlier usage file at `url` (the live site's), or null when there is none or it isn't one. */

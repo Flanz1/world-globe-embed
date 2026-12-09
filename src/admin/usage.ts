@@ -1,8 +1,8 @@
 /**
- * Embed usage on the admin page: which Obsidian notes embed a region or slot. The site's build writes usage.json (see
+ * Embed usage on the admin page: which wiki notes embed a region or slot. The site's build writes usage.json (see
  * scripts/embed-usage.ts, parsing in src/shared/usage.ts); this reads it once per page load. It gives cards a "Used in 3 notes" line that
  * opens to the notes, and gives the delete and change-id dialogs a warning that names the notes. Without usage.json (a build that
- * couldn't reach Obsidian, or an old site) none of it shows and nothing is blocked.
+ * couldn't read the wiki, or an old site) none of it shows and nothing is blocked.
  */
 import { h, SITE } from "./dom.ts";
 import { ago } from "../shared/activity.ts";

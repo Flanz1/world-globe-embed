@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { fetchPrevious, refreshUsage, scanSite, withTimeout, type Fetcher } from "../scripts/lib/usage-scan.ts";
 import type { UsageFile } from "../src/shared/usage.ts";
 
-/** A small Quartz content index (tests/fixtures/wiki-content-index.json): four notes, one of them gone from the repository, and a tag page. */
+/** A small Quartz content index (tests/fixtures/wiki-content-index.json): four notes, one of them gone from the repository, a folder page Quartz made and a tag page. */
 const INDEX = fs.readFileSync("tests/fixtures/wiki-content-index.json", "utf8");
 const SITE = "https://wiki.example.test";
 const RAW = "https://raw.githubusercontent.com/LoopSimon/Garmeley/HEAD/";
 
 const iframe = (q: string) => `Text.\n\n<iframe src="https://editor.garmeley.com/v/inara/?${q}" width="100%" height="480"></iframe>\n`;
 
-/** The notes' Markdown in the fixture's repository (the gate note is missing: a 404). */
+/** The notes' Markdown in the fixture's repository (the gate note and the folder page are missing: a 404). */
 const MARKDOWN: Record<string, string | number> = {
   "Nation Entries/Vihr.md": `# Vihr\n\n${iframe("region=vihr&view=flat")}`,
   "Politics/Treaty of Uhl.md": iframe("regions=a,b") + `See [the pins](https://editor.garmeley.com/v/inara/?pins=holy-sites).\n`,
@@ -40,8 +40,9 @@ describe("scanSite", () => {
     const f = await scanSite({ siteUrl: `${SITE}/`, fetcher: fakeWiki(INDEX, MARKDOWN, calls), now: () => new Date("2026-12-05T10:00:00Z") });
     expect(f.generated).toBe("2026-12-05T10:00:00.000Z");
     expect(f.site).toBe(SITE);
-    // Four notes read (the tag page has no file); the gate note is gone from the repository, which is no failure.
-    expect(f.scanned).toBe(4);
+    // Three notes read: the tag page has no file, the folder page isn't in the repository (skipped), and the gate note is gone
+    // from it (a failure, within the limit).
+    expect(f.scanned).toBe(3);
     expect(f.notes.map((n) => [n.path, n.title, n.url, n.embeds.map((e) => e.url)])).toEqual([
       ["Nation Entries/Vihr.md", "Vihr", `${SITE}/nation-entries/vihr`, ["https://editor.garmeley.com/v/inara/?region=vihr&view=flat"]],
       ["Politics/Treaty of Uhl.md", "The Treaty of Uhl", `${SITE}/politics/treaty-of-uhl`, ["https://editor.garmeley.com/v/inara/?regions=a,b", "https://editor.garmeley.com/v/inara/?pins=holy-sites"]],
@@ -52,6 +53,7 @@ describe("scanSite", () => {
       "Glossary.md",
       "Nation Entries/Vihr.md",
       "Politics/Treaty of Uhl.md",
+      "Politics/index.md",
     ]);
     // Paths are encoded part by part.
     expect(calls).toContain(`${RAW}Cities%20%26%20Wonders/Old%20Gate.md`);
@@ -83,10 +85,28 @@ describe("scanSite", () => {
   });
 
   it("fails clearly when the wiki isn't a Quartz site or its index can't be read", async () => {
-    await expect(scanSite({ siteUrl: SITE, fetcher: async () => new Response("<html></html>") })).rejects.toThrow(/isn't JSON/);
-    await expect(scanSite({ siteUrl: SITE, fetcher: async () => new Response("down", { status: 500 }) })).rejects.toThrow(/content index answered 500/);
-    await expect(scanSite({ siteUrl: SITE, fetcher: async () => new Response("[]") })).rejects.toThrow(/isn't what Quartz writes/);
-    await expect(scanSite({ siteUrl: SITE, fetcher: async () => new Response("{}") })).rejects.toThrow(/lists no notes/);
+    await expect(scanSite({ siteUrl: SITE, pause: 1, fetcher: async () => new Response("<html></html>") })).rejects.toThrow(/isn't JSON/);
+    await expect(scanSite({ siteUrl: SITE, pause: 1, fetcher: async () => new Response("down", { status: 500 }) })).rejects.toThrow(/content index answered 500/);
+    await expect(scanSite({ siteUrl: SITE, pause: 1, fetcher: async () => new Response("[]") })).rejects.toThrow(/isn't what Quartz writes/);
+    await expect(scanSite({ siteUrl: SITE, pause: 1, fetcher: async () => new Response("{}") })).rejects.toThrow(/lists no notes/);
+  });
+
+  it("retries the content index", async () => {
+    let tries = 0;
+    const base = fakeWiki();
+    const f = await scanSite({ siteUrl: SITE, pause: 1, fetcher: async (u, i) => (u.endsWith("/contentIndex.json") && tries++ === 0 ? new Response("", { status: 502 }) : base(u, i)) });
+    expect(tries).toBe(2);
+    expect(f.notes).toHaveLength(2);
+  });
+
+  it("fails when the notes aren't in the repository (renamed, private, or another layout), rather than finding no embeds", async () => {
+    await expect(scanSite({ siteUrl: SITE, fetcher: fakeWiki(indexOf(10), {}) })).rejects.toThrow(/^Couldn't read (\d+) of 10 notes \(\1 of them aren't in LoopSimon\/Garmeley@HEAD\)$/);
+    // Folder pages alone may be missing.
+    const folders = JSON.stringify(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`f${i}`, { slug: `f${i}/index`, filePath: `F${i}/index.md` }])));
+    const md = { "F0/index.md": iframe("region=a") };
+    const f = await scanSite({ siteUrl: SITE, fetcher: fakeWiki(JSON.stringify({ ...JSON.parse(folders), n: { slug: "n", filePath: "N.md" } }), { ...md, "N.md": "x" }) });
+    expect(f.scanned).toBe(2);
+    expect(f.notes.map((n) => n.path)).toEqual(["F0/index.md"]);
   });
 
   it("skips index entries that aren't Markdown files in the repository", async () => {

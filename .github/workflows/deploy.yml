@@ -245,8 +245,9 @@ jobs:
           } > body.md
       # The embed usage scan never fails the deploy, so it reports here: a scan that failed (the previous usage.json, or none,
       # was published) opens its own issue or comments on the open one; the next scan that reads the wiki closes it. A deploy
-      # that kept a recent usage.json without scanning says nothing either way.
+      # that kept a recent usage.json without scanning says nothing either way. It can never stop the failure issue step after it.
       - name: Open, comment on or close the embed usage issue
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -254,6 +255,10 @@ jobs:
           WARNING: ${{ needs.build.outputs.usage-warning }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          case "$USAGE" in
+            previous | none | scanned) ;;
+            *) echo "Nothing to report about the embed usage (${USAGE:-not run})."; exit 0 ;;
+          esac
           T="Embed usage scan failed"
           NUM=$(gh issue list --state open --search "\"$T\" in:title" --json number,title --jq "[.[] | select(.title == \"$T\") | .number][0] // empty")
           if [ "$USAGE" = previous ] || [ "$USAGE" = none ]; then
@@ -268,8 +273,6 @@ jobs:
             else gh issue create --title "$T" --body-file usage.md; fi
           elif [ "$USAGE" = scanned ] && [ -n "$NUM" ]; then
             gh issue close "$NUM" --comment "Fixed: the [latest run]($RUN_URL) read the wiki's notes."
-          else
-            echo "Nothing to report about the embed usage (${USAGE:-not run})."
           fi
       # The same step as in deploy.yml / process-maps.yml (tests/failure-issue.test.ts keeps them equal): a failed run
       # opens the issue or comments on the open one; a run that went through closes it, as health.yml does.
