@@ -258,7 +258,10 @@ function role(decls, mode, what, names) {
     if (lookup(decls, mode, name) === undefined) continue;
     const value = substitute(decls, mode, `var(${name})`);
     const hex = toHexColour(value);
-    if (!hex) throw new Error(`${mode} ${what}: ${name} is "${value}", which is not an opaque hex, rgb() or hsl() colour`);
+    if (!hex) {
+      const hint = /[$#]\{|\$[\w-]/.test(value) ? " (Sass variables aren't resolved: give the colour itself, or a var())" : /^[a-z]+$/i.test(value) ? " (named colours aren't read)" : "";
+      throw new Error(`${mode} ${what}: ${name} is "${value}", which is not an opaque hex, rgb() or hsl() colour${hint}`);
+    }
     return hex;
   }
   throw new Error(`${mode} ${what}: none of ${names.join(", ")} is defined`);
@@ -272,7 +275,7 @@ function role(decls, mode, what, names) {
 export function wikiTheme(scss) {
   const decls = declarations(scss);
   if (!decls.length) throw new Error("no custom properties on :root, html or body");
-  const base = role(decls, "dark", "dark base", DARK_BASE);
+  const base = role(decls, "dark", "text-on-accent base", DARK_BASE);
   const modes = {};
   for (const mode of ["light", "dark"]) {
     const panel = role(decls, mode, "panel", ROLES.panel);
