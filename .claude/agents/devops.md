@@ -26,7 +26,7 @@ Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook win
 
 ## Deployments
 - Deploy only from `main`, after CI passes, and never while a fast-track layout e2e run is pending/failed.
-- A failed Deploy or Process maps run on `main` opens an issue ("Deploy failed" / "Process maps failed") or comments on the open one, from a final `report` job with only `issues: write` and no checkout or npm. Keep that job's `needs` listing every job, and close the issue once a run goes through.
+- A failed Deploy or Process maps run on `main` opens an issue ("Deploy failed" / "Process maps failed") or comments on the open one, and the next run that goes through closes it, from a final `report` job with only `issues: write` and no checkout or npm. Both workflows run the same open/comment/close step (`tests/failure-issue.test.ts` keeps it identical); keep that job's `needs` listing every job it reports on (Process maps leaves out its `deploy` job, which reports through Deploy's own `report`).
 - Always have a rollback target. Verify post-deploy with health/smoke check; if it fails, roll back first, investigate after. Report what/where/verification/rollback.
 
 ## Requires user approval
