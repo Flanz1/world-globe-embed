@@ -84,6 +84,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/raster-trace.ts` | Traces a region onto a canvas path for raster.ts: rings unwrapped across the antimeridian, once per copy of the world, with the copies off the canvas culled. |
 | `src/shared/region-frame.ts` | Framing a region: where the globe faces and how far in for a region or some pins, the inline index entry, and the flat view's fit. Re-exported from region.ts. |
 | `src/shared/region-id.ts` | Region ids: slugs from names, free ids (unique, random, copies) and the name shown for an id. Re-exported from region.ts. |
+| `src/shared/region-limits.ts` | A region's id pattern, colour pattern and size limits (name, legend, labels, province borders), in a leaf module so region.ts and region-parse.ts share them without a cycle. Re-exported from region.ts. |
+| `src/shared/region-parse.ts` | Region data from outside the page (a fetched file, a postMessage, province borders): checked and copied, or null. Re-exported from region.ts. |
 | `src/shared/region-paint.ts` | Turns a region into what raster.ts paints: a colour per part, which parts overlap which, and the contested land where parts of different colours overlap. |
 | `src/shared/region.ts` | Region types and helpers shared by the build, the viewer and the admin page. |
 | `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it), rewriting the references to it, its pins' `region` included. |
