@@ -1,4 +1,4 @@
-// The failure issue of deploy.yml and process-maps.yml (review finding B6): one step, the same text in both, opens the
+// The failure issue of deploy.yml and process-maps.yml (review finding B6), reused by wiki-theme.yml: one step, the same text in both, opens the
 // issue when a run fails (or comments on the open one) and closes it when a later run goes through, as health.yml does.
 // fantasy-timeline ports this step, so it keeps to `gh` and bash, with its inputs in env.
 import { execFileSync } from "node:child_process";
@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import deploy from "../.github/workflows/deploy.yml?raw";
 import processMaps from "../.github/workflows/process-maps.yml?raw";
+import wikiTheme from "../.github/workflows/wiki-theme.yml?raw";
 import { tempDir } from "./temp.ts";
 
 const STEP = "      - name: Open, comment on or close the failure issue\n";
@@ -28,8 +29,18 @@ const scriptOf = (workflow: string): string =>
     .join("\n");
 
 describe("the failure issue step", () => {
-  it("is the same in deploy.yml and process-maps.yml", () => {
+  it("is the same in deploy.yml, process-maps.yml and wiki-theme.yml", () => {
     expect(stepOf(processMaps)).toBe(stepOf(deploy));
+    expect(stepOf(wikiTheme)).toBe(stepOf(deploy));
+  });
+
+  it("reports every wiki theme sync that wasn't cancelled, except on pull requests", () => {
+    const job = reportOf(wikiTheme);
+    expect(job).toContain("    if: ${{ !cancelled() && github.event_name != 'pull_request'");
+    expect(job).toContain('      TITLE: "Wiki theme sync failed"\n');
+    expect(job).toContain("      PASSED: ${{ needs.sync.result == 'success' && needs.pr.result != 'failure' }}\n");
+    expect(job).toContain("      issues: write\n");
+    expect(job).not.toMatch(/actions\/checkout|npm |npx /);
   });
 
   it("runs on every main run that wasn't cancelled, and each workflow says what passing means", () => {

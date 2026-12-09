@@ -1,7 +1,7 @@
 {
   "name": "world-globe-embed",
   "version": "1.0.0",
-  "description": "Lightweight globe embed for Obsidian Publish, hosted on GitHub Pages",
+  "description": "Lightweight globe embed for the wiki (Quartz) or any page, hosted on GitHub Pages",
   "private": true,
   "type": "module",
   "license": "MIT",

@@ -64,7 +64,7 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 | 35 | V9/SH4 | Low | No unit tests for the boot script's region planner (a top-level IIFE), `compact.ts`, `route-draw.ts`, or directly for `params`, `page`, `hct`, `region-paint` | `boot.ts:90-390`, `tests/` | Extract the planner as a pure function, then test; add small direct tests | M | Med | Fixed in #331 |
 | 36 | — | Low | Doc mismatches (listed under "Docs that disagree with code" below) | — | Fix in the docs PR or the PR that touches the area | S | None | Fixed in #316 and #325 |
 | 37 | S4 | Low | `ft-select` and the "set year" message are one-sided: the timeline posts `ft-select`, nobody listens; "set year" is a README follow-up, built on neither side | timeline `main.ts:231`, `README.md:102` | Build or document as unsupported | M | Med | Fixed in #316: "set year" is documented as unsupported (diagram 2) and `ft-select` as an outbound hook that is kept (Marko's decision) |
-| 38 | S6 | Low | The wiki theme script answers only `editor.garmeley.com`, so a timeline embedded on the wiki gets no theme | `docs/obsidian-theme.md` (`EMBED` check) | Allow a list of embed origins in `publish.js` | S | Low | Decided: done in #309; paste into the wiki pending |
+| 38 | S6 | Low | The wiki theme script answers only `editor.garmeley.com`, so a timeline embedded on the wiki gets no theme | `docs/obsidian-theme.md` (`EMBED` check) | Allow a list of embed origins in `publish.js` | S | Low | Decided: done in #309; superseded when the wiki moved to Quartz, which runs no `publish.js`: the globe embed's defaults are now generated from the wiki's `custom.scss` (`docs/wiki-theme.md`) |
 
 ### Leave (looked at, fine)
 
@@ -311,9 +311,11 @@ jsdelivr in the viewer's browser, so the host only serves static files.
 
 ## Questions for Marko
 
-1. **Wiki theme for the timeline (S6).** Decided: yes. The `publish.js` snippet in `docs/obsidian-theme.md` lists
-   `https://editor.garmeley.com` and `https://timeline.garmeley.com` (fantasy-timeline's Pages domain) and posts to
-   each frame's own origin. Marko pastes it into the wiki's Obsidian Publish `publish.js`; no repository deploys it.
+1. **Wiki theme for the timeline (S6).** Decided: yes, with a `publish.js` snippet listing both embed origins.
+   Superseded: the wiki is now a Quartz site, which runs no `publish.js`. The globe embed's default colours are
+   generated from the wiki's `quartz/styles/custom.scss` instead, kept in step by a daily pull request
+   ([`docs/wiki-theme.md`](../wiki-theme.md)); the timeline is to port that. The one gap: an embed follows the
+   reader's system light/dark setting, not Quartz's own toggle.
 2. **Rate limit asymmetry.** Decided: drift, timeline matched to 900. The globe's 900/min has been right since
    fd13066; the timeline raises its copy to 900 in a paired fantasy-timeline PR, and the `ratelimit.ts` header (#298)
    no longer lists a difference.
