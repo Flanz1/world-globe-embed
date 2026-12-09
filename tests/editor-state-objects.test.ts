@@ -5,6 +5,7 @@ import { createGestureState } from "../src/admin/editor/gesture-state.ts";
 import { COAST_PREF, KEEP_OPEN_PREF, SNAP_PREF, createSnapPrefs } from "../src/admin/editor/snap-prefs.ts";
 import { createBaseMapState } from "../src/admin/editor/base-map-state.ts";
 import { createSimplifyState } from "../src/admin/editor/tidy-tools.ts";
+import { createPanelState } from "../src/admin/editor/panel-state.ts";
 import { OWN_COLOUR } from "../src/shared/region.ts";
 
 const storage = (items: Record<string, string>) => ({ getItem: (k: string) => items[k] ?? null }) as Storage;
@@ -34,12 +35,17 @@ describe("editor state objects", () => {
     expect(createSimplifyState()).toEqual({ preview: null });
   });
 
+  it("no panel timer is pending and no pin or route change has been counted at first", () => {
+    expect(createPanelState()).toEqual({ chipTimer: 0, typingTimer: 0, pinsVersion: 0, routesVersion: 0 });
+  });
+
   it("each editor gets its own objects (nothing shared between two open editors)", () => {
     expect(createToolState().selection).not.toBe(createToolState().selection);
     expect(createGestureState().drawSnaps).not.toBe(createGestureState().drawSnaps);
     expect(createSnapPrefs().glueCache).not.toBe(createSnapPrefs().glueCache);
     expect(createBaseMapState()).not.toBe(createBaseMapState());
     expect(createSimplifyState()).not.toBe(createSimplifyState());
+    expect(createPanelState()).not.toBe(createPanelState());
   });
 
   it("snapping and the coastline are on, the open line off, when nothing is stored or storage is blocked", () => {
