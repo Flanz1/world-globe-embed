@@ -3,7 +3,7 @@
  * package). scripts/hand-kept-copies.json lists them for this repository: a whole file, or one function (`name`), and
  * where its twin lives in the other repository. For each one this script fetches the twin from the other repository's
  * default branch (both are public, raw.githubusercontent.com) and compares the code, comments and blank lines left
- * out.
+ * out. A workflow (`.yml`) has `#` comments, and its `name` is one step's (`- name: …`).
  *
  * A difference alone is not drift: some are intended, and each copy's header says which and names the other
  * repository's commit it was "last compared at". So when the two differ, the twin is fetched at that commit too:
@@ -13,7 +13,7 @@
  *   node scripts/check-copies.mjs           (in GitHub Actions the results are annotations on the files)
  *
  * Hand-kept copy, shared with the other repository (scripts/check-copies.mjs there; the list file is each
- * repository's own). Known difference: none.
+ * repository's own). Known difference: none; last compared at 92aed76 (fantasy-timeline#67).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -24,6 +24,9 @@ const HEADER = /hand-kept copy|kept by hand/i;
 const COMPARED = /last compared at ([0-9a-f]{7,40})\b/i;
 const BLOCK_START = /^\s*\/\*/;
 const LINE_COMMENT = /^\s*\/\//;
+const HASH_COMMENT = /^\s*#/;
+/** Files whose comments are `#` lines (workflows) rather than `//` and `/* … *\/`. */
+const HASH_FILE = /\.ya?ml$/i;
 const CI = !!process.env.GITHUB_ACTIONS;
 
 /** Lines of `text` without trailing spaces, so editors' whitespace never counts as a difference. */
@@ -32,11 +35,15 @@ const lines = (text) => text.replace(/\r\n?/g, "\n").split("\n").map((l) => l.re
 /** Where on line `j` the block opened on line `i` closes; on line `i` itself only after its `/*` (so `/*\/` doesn't). */
 const closeIn = (all, i, j) => all[j].indexOf("*/", j === i ? all[i].indexOf("/*") + 2 : 0);
 
-/** Where the comment starting at line `i` ends: a `/* … *\/` block or a run of `//` lines. -1 when none starts there. */
-function commentEnd(all, i) {
+/**
+ * Where the comment starting at line `i` ends: a `/* … *\/` block or a run of `//` lines (with `hash`, a run of `#`
+ * lines). -1 when none starts there.
+ */
+function commentEnd(all, i, hash = false) {
+  const line = hash ? HASH_COMMENT : LINE_COMMENT;
   let j = i;
-  if (BLOCK_START.test(all[i])) while (j < all.length - 1 && closeIn(all, i, j) < 0) j++;
-  else if (LINE_COMMENT.test(all[i])) while (j < all.length - 1 && LINE_COMMENT.test(all[j + 1])) j++;
+  if (!hash && BLOCK_START.test(all[i])) while (j < all.length - 1 && closeIn(all, i, j) < 0) j++;
+  else if (line.test(all[i])) while (j < all.length - 1 && line.test(all[j + 1])) j++;
   else return -1;
   return j;
 }
@@ -44,15 +51,16 @@ function commentEnd(all, i) {
 /**
  * Code only: blank lines and comments that start a line (`//` lines, `/* … *\/` blocks) left out, so the two
  * repositories' own comments never count as a difference. Code after a block's closing `*\/` is kept; a comment at the
- * end of a code line counts as code (cutting it safely would need a parser for strings and regexes).
+ * end of a code line counts as code (cutting it safely would need a parser for strings and regexes). With `hash` (a
+ * workflow), the comments are `#` lines instead, a shell script's inside a `run: |` included.
  */
-export function codeOnly(all) {
+export function codeOnly(all, hash = false) {
   const out = [];
   for (let i = 0; i < all.length; i++) {
-    const end = commentEnd(all, i);
+    const end = commentEnd(all, i, hash);
     let l = all[i];
     if (end >= 0) {
-      const close = BLOCK_START.test(all[i]) ? closeIn(all, i, end) : -1;
+      const close = !hash && BLOCK_START.test(all[i]) ? closeIn(all, i, end) : -1;
       l = close >= 0 ? all[end].slice(close + 2) : "";
       i = end;
     }
@@ -61,13 +69,37 @@ export function codeOnly(all) {
   return out.join("\n");
 }
 
+/** One workflow step, `- name: <name>` up to the next line indented no deeper (the next step or job), as region() returns it. */
+function step(all, name) {
+  const id = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const declares = new RegExp(`^( *)- name: (["']?)${id}\\2$`);
+  const start = all.findIndex((l) => declares.test(l));
+  if (start < 0) return null;
+  const indent = declares.exec(all[start])[1].length;
+  let end = all.length - 1;
+  for (let i = start + 1; i < all.length; i++) {
+    if (all[i].trim() === "" || HASH_COMMENT.test(all[i])) continue;
+    if (all[i].length - all[i].trimStart().length <= indent) {
+      end = i - 1;
+      break;
+    }
+  }
+  let top = start;
+  while (top > 0 && HASH_COMMENT.test(all[top - 1])) top--;
+  const header = all.slice(top, start).join("\n");
+  return { code: codeOnly(all.slice(start, end + 1), true), compared: COMPARED.exec(header)?.[1] ?? null, line: start + 1 };
+}
+
 /**
  * The code of a copy in `text` (see codeOnly), plus the commit its header names as "last compared at": one function
  * (`name`; from its declaration to the first `}` at the start of a line, its header the comment right above), or the
- * whole file (its header the first comment that says it is a hand-kept copy). Null when it isn't there.
+ * whole file (its header the first comment that says it is a hand-kept copy). `file` is the copy's path: in a workflow
+ * the comments are `#` lines and `name` is a step's. Null when it isn't there.
  */
-export function region(text, name) {
+export function region(text, name, file = "") {
+  const hash = HASH_FILE.test(file);
   const all = lines(text);
+  if (name && hash) return step(all, name);
   if (name) {
     const id = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const declares = new RegExp(`^(?:export\\s+)?(?:async\\s+)?(?:function\\*?\\s+|const\\s+|let\\s+)${id}(?![\\w$])`);
@@ -82,7 +114,7 @@ export function region(text, name) {
   }
   let header = "";
   for (let i = 0; i < all.length; i++) {
-    const end = commentEnd(all, i);
+    const end = commentEnd(all, i, hash);
     if (end < 0) continue;
     const comment = all.slice(i, end + 1).join("\n");
     if (HEADER.test(comment)) {
@@ -91,7 +123,7 @@ export function region(text, name) {
     }
     i = end;
   }
-  return { code: codeOnly(all), compared: COMPARED.exec(header)?.[1] ?? null, line: 1 };
+  return { code: codeOnly(all, hash), compared: COMPARED.exec(header)?.[1] ?? null, line: 1 };
 }
 
 /** What to say about one copy: "ok", a "notice" (known differences) or a "warning" (look at it), and why. */
@@ -140,17 +172,17 @@ async function main() {
     let v;
     let here = null;
     try {
-      here = region(readFileSync(path.join(ROOT, copy.path), "utf8"), copy.name);
+      here = region(readFileSync(path.join(ROOT, copy.path), "utf8"), copy.name, copy.path);
     } catch {
       /* the file is gone: reported below */
     }
     try {
       const nowText = await get(list.branch, copy.other);
-      const thereNow = nowText === null ? null : region(nowText, copy.otherName ?? copy.name);
+      const thereNow = nowText === null ? null : region(nowText, copy.otherName ?? copy.name, copy.other);
       let thereThen = null;
       if (here?.compared && thereNow && here.code !== thereNow.code) {
         const thenText = await get(here.compared, copy.other);
-        thereThen = thenText === null ? null : region(thenText, copy.otherName ?? copy.name);
+        thereThen = thenText === null ? null : region(thenText, copy.otherName ?? copy.name, copy.other);
       }
       v = verdict(copy, here, thereNow, thereThen);
     } catch (e) {
