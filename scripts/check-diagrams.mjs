@@ -8,8 +8,7 @@
  *   node scripts/check-diagrams.mjs --root <dir>     check another copy of docs/architecture (its overview/ included)
  *   node scripts/check-diagrams.mjs --shots <dir>    also save screenshots (light and dark; desktop, tablet and phone width)
  *
- * Needs Playwright (not a dependency of this repo): `npm install --no-save playwright@1.63.0`, and
- * `npx playwright install chromium` if the browser isn't there. Mermaid and Panzoom load from cdn.jsdelivr.net.
+ * Needs Playwright (a devDependency: `npm ci`), and `npx playwright install chromium` if the browser isn't there. Mermaid and Panzoom load from cdn.jsdelivr.net.
  */
 import { createServer } from "node:http";
 import { mkdir, readFile } from "node:fs/promises";
@@ -44,7 +43,7 @@ let chromium;
 try {
   ({ chromium } = await import("playwright"));
 } catch {
-  console.error("Playwright isn't installed: npm install --no-save playwright@1.63.0");
+  console.error("Playwright isn't installed: run npm ci (it is a devDependency)");
   process.exit(2);
 }
 const browser = await chromium.launch();
