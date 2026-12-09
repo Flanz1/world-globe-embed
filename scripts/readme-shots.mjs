@@ -6,8 +6,8 @@
  *
  * It takes the repository's real content: copies this repo to a temporary folder, builds the site there and drives it in
  * headless Chromium, against the same in-memory GitHub and admin API the browser suites use (scripts/e2e). Nothing is
- * pushed and no token is needed; the signed-in account is the owner the suites use. Needs playwright (not a dependency
- * of this repo): `npm install --no-save playwright@1.63.0` and `npx playwright install chromium` if it is not there.
+ * pushed and no token is needed; the signed-in account is the owner the suites use. Needs playwright (a devDependency:
+ * `npm ci`) and `npx playwright install chromium` if the browser is not there.
  *
  * Not a suite: it has no e2e-suite header, so `npm run e2e` and CI never run it. Run it by hand when the UI changes and
  * the manual's pictures should follow. Look at every PNG afterwards: a picture of a loading state or an error is no use.

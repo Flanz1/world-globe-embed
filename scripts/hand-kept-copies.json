@@ -3,6 +3,7 @@
   "branch": "master",
   "copies": [
     { "path": "scripts/check-copies.mjs" },
+    { "path": "scripts/playwright-version.mjs" },
     { "path": "worker/src/crypto.ts" },
     { "path": "worker/src/ratelimit.ts" },
     { "path": "src/shared/embed-theme.ts" },
