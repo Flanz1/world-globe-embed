@@ -42,18 +42,14 @@ import {
   type RegionFeature,
 } from "../../shared/region.ts";
 import { clampPadding } from "../../shared/params.ts";
-import { TEXTURE_WIDTHS, type MapMeta, type SlotsFile, type TextureWidth } from "../../shared/types.ts";
-import { deviceLimit, nextTier } from "../../shared/tiers.ts";
+import type { MapMeta, SlotsFile } from "../../shared/types.ts";
 import { h, switchRow } from "../dom.ts";
 import { showHelp as showShortcutHelp } from "./shortcuts.ts";
 import { icon, iconify, withIcon, type IconName } from "./icons.ts";
 import { SHEET_QUERY, sidePanel } from "./sheet.ts";
 import { type GitHub } from "../github.ts";
-import { loadMapImage } from "../images.ts";
 import { SITE } from "../dom.ts";
 import { createOverlayFilter, type OverlayCategory, type OverlayMeta } from "./overlay-filter.ts";
-import { flatTiles } from "../../shared/flat-tiles.ts";
-import { TILE_LEVELS, levelFor, type TileLevel } from "../../shared/tiles.ts";
 import { alertBox, confirmBox, openEmbedDialog, openRegionPreview } from "../region-dialogs.ts";
 import { openHistory } from "../region-history.ts";
 import { NO_FILE, enterEditor, focusMapRow, type EditorAddress } from "../editor-route.ts";
@@ -122,6 +118,8 @@ import { editorTestHook } from "./test-hook.ts";
 import { keepPinsSent, regionPinShow } from "../preview-pins.ts";
 import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
 import { Coast, loadCoast, thinTrace } from "./coast.ts";
+import { createBaseMap } from "./base-map.ts";
+import { createBaseMapState } from "./base-map-state.ts";
 import { borderLoop, carryLines, findSnap, lineCarry, type LineCarry, partRings, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { eraPanel } from "./era.ts";
 import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
@@ -1180,10 +1178,8 @@ export function openEditor(o: EditorOptions): void {
     draw();
   }
 
-  /* ── Map image: 2048, then 4096 when zoomed far in, then 8192 when zoomed in further (then tiles) ── */
-  let img: HTMLImageElement | null = null;
-  let imgW = 0;
-  let upgrading = false;
+  /* ── The base map: its image and close-up tiles (base-map.ts) ── */
+  const baseMap = createBaseMapState();
   // The coastline, for coast snapping (the Coast button shows once it's here).
   void loadCoast(map?.coast ? new URL(map.coast, SITE).href : null).then((data) => {
     if (!data || !dlg.isConnected) return;
@@ -1192,66 +1188,7 @@ export function openEditor(o: EditorOptions): void {
     prefs.ringCache.version = -1;
     draw();
   });
-  if (map)
-    void loadMapImage(map, 2048).then(
-      (i) => {
-        // A sharper image that came first (zoomed in at open) stays.
-        if (!dlg.isConnected || imgW > 2048) return;
-        img = i;
-        imgW = 2048;
-        draw();
-      },
-      () => {
-        if (dlg.isConnected) setMsg("The base map image isn't deployed yet; you can still draw.", "error");
-      },
-    );
-  function maybeUpgrade(): void {
-    if (!map || upgrading || !dlg.isConnected) return;
-    const need = 360 * cam.view.k * (window.devicePixelRatio || 1);
-    const want = need >= 6000 ? 8192 : need >= 3000 ? 4096 : 2048;
-    const pick = nextTier(TEXTURE_WIDTHS.filter((w) => map.sizes[`${w}`]).map((w) => ({ w, url: "" })), imgW, want, deviceLimit(false));
-    if (!pick) return;
-    const w = pick.w as TextureWidth;
-    upgrading = true;
-    void loadMapImage(map, w).then(
-      (i) => {
-        upgrading = false;
-        if (!dlg.isConnected) return;
-        img = i;
-        imgW = w;
-        draw();
-        maybeUpgrade(); // 8192 after 4096, if still zoomed in that far
-      },
-      () => {}, // keep the current image and stop upgrading
-    );
-  }
-
-  /* ── Close-up tiles past 8192 (16384, then 32768), only those under the view, as in the flat embed ── */
-  const tileLevels: TileLevel[] = map
-    ? TILE_LEVELS.flatMap((w) => {
-        const l = map.tiles?.[`${w}`];
-        return l ? [{ ...l, url: new URL(l.url, SITE).href }] : [];
-      })
-    : [];
-  let tileVersion = 0;
-  const tiles = flatTiles<HTMLImageElement>({
-    levels: tileLevels,
-    // Not through images.ts's cache, which keeps everything: only TILE_BUDGET tiles stay in memory.
-    load: (url) => {
-      const im = new Image();
-      im.src = url;
-      return im.decode().then(() => im);
-    },
-    // Once any tile level is wanted, go all the way to the finest one (16384 shows while 32768 loads),
-    // whatever the screen: tracing borders wants the sharpest map, not the one that just fills the pixels.
-    want: () => (tileLevels.length && imgW >= 8192 && levelFor(tileLevels, 360 * cam.view.k * Math.min(2, window.devicePixelRatio || 1)) ? tileLevels[tileLevels.length - 1] : undefined),
-    stateEl: dlg,
-    repaint: () => {
-      tileVersion++;
-      draw();
-    },
-    alive: () => dlg.isConnected,
-  });
+  const { tiles, maybeUpgrade } = createBaseMap({ map, dlg, cam, baseMap, setMsg, draw: () => draw() });
 
   /* ── State ── */
   /** The tool and the selection (tool-state.ts), the gesture in progress (gesture-state.ts), and snapping and the drawing aids (snap-prefs.ts). */
@@ -1362,9 +1299,7 @@ export function openEditor(o: EditorOptions): void {
     sy,
     wx,
     nearest,
-    img: () => img,
-    imgW: () => imgW,
-    tileVersion: () => tileVersion,
+    baseMap,
     tiles,
     parts,
     pickedNow,
