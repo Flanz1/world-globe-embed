@@ -11,8 +11,10 @@ export interface Copy {
   otherName?: string;
   repo: string;
 }
-export function codeOnly(all: string[]): string;
-export function region(text: string, name?: string): Region | null;
+/** With `hash`, the comments are `#` lines (a workflow). */
+export function codeOnly(all: string[], hash?: boolean): string;
+/** `file` is the copy's path: a `.yml` file has `#` comments, and its `name` is a step's. */
+export function region(text: string, name?: string, file?: string): Region | null;
 export function verdict(
   copy: Copy,
   here: Region | null,

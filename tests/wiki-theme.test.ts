@@ -9,6 +9,9 @@ import { WIKI_THEME, WIKI_THEME_COMMIT } from "../src/shared/wiki-theme.gen.ts";
 /** The wiki's stylesheet when the sync was added (Vite's ?raw would run it through Sass, so it is read as a file). */
 const garmeley = fs.readFileSync("tests/fixtures/wiki-custom.scss", "utf8");
 
+/** The wiki's commit (LoopSimon/Garmeley) that src/shared/wiki-theme.gen.ts was first generated from, the fixture's. */
+const PORTED_AT = "6a0ea24f0abb3412bfca64985f252ec22c41a9f3";
+
 /** The wiki's colours when the sync was added: the Rosé Pine defaults the embed had by hand before. */
 const TODAY = {
   light: { panel: "#fffaf3", text: "#575279", accent: "#d06c67", onAccent: "#191724" },
@@ -47,12 +50,29 @@ describe("the wiki theme", () => {
     expect(wikiTheme(garmeley)).toEqual(TODAY);
   });
 
-  it("is committed with those colours, and the embed's tokens are built from them", () => {
-    expect(WIKI_THEME).toEqual(TODAY);
+  it("is committed as generated, and the embed's tokens are built from it", () => {
     expect(WIKI_THEME_COMMIT).toMatch(/^[0-9a-f]{40}$/);
-    // The CSS the embed inlined before the sync, so this change moved no colour.
-    expect(THEME_CSS).toContain(":root{--wge-bg:#1f1d2e;--wge-on:#e0def4;--wge-accent:#e6aaa8;--wge-on-accent:#191724;");
-    expect(THEME_CSS).toContain(":root[data-wge-theme=light]{--wge-bg:#fffaf3;--wge-on:#575279;--wge-accent:#d06c67;--wge-on-accent:#191724}");
+    // Whatever the wiki's colours are: four #rrggbb per mode, and the text on the accent picked by the rule in
+    // scripts/lib/wiki-theme.mjs (it reads at 4.5:1, or reads better than the mode's panel and text would).
+    for (const mode of ["light", "dark"] as const) {
+      const c = WIKI_THEME[mode];
+      expect(Object.keys(c).sort(), mode).toEqual(["accent", "onAccent", "panel", "text"]);
+      for (const v of Object.values(c)) expect(v, mode).toMatch(/^#[0-9a-f]{6}$/);
+      const on = contrast(c.onAccent, c.accent);
+      expect(on >= 4.5 || on >= Math.max(contrast(c.panel, c.accent), contrast(c.text, c.accent)), `${mode} onAccent ${c.onAccent} on ${c.accent}`).toBe(true);
+    }
+    const d = WIKI_THEME.dark;
+    const l = WIKI_THEME.light;
+    expect(THEME_CSS).toContain(`:root{--wge-bg:${d.panel};--wge-on:${d.text};--wge-accent:${d.accent};--wge-on-accent:${d.onAccent};`);
+    expect(THEME_CSS).toContain(`:root[data-wge-theme=light]{--wge-bg:${l.panel};--wge-on:${l.text};--wge-accent:${l.accent};--wge-on-accent:${l.onAccent}}`);
+    // Generated from the wiki as it was when the sync was added, it holds the colours the embed had by hand before (and
+    // the CSS it inlined), so that change moved no colour. Once the bot's pull request takes a newer wiki commit, the
+    // colours may change, and the checks above are the ones that stay.
+    if (WIKI_THEME_COMMIT === PORTED_AT) {
+      expect(WIKI_THEME).toEqual(TODAY);
+      expect(THEME_CSS).toContain(":root{--wge-bg:#1f1d2e;--wge-on:#e0def4;--wge-accent:#e6aaa8;--wge-on-accent:#191724;");
+      expect(THEME_CSS).toContain(":root[data-wge-theme=light]{--wge-bg:#fffaf3;--wge-on:#575279;--wge-accent:#d06c67;--wge-on-accent:#191724}");
+    }
   });
 
   it("follows the roles through a restructured palette", () => {
@@ -111,7 +131,7 @@ describe("the wiki theme", () => {
   it("writes a module it can read back, and lists what changed", () => {
     const text = renderModule(TODAY, { repo: "o/r", path: "p.scss", commit: "a".repeat(40) });
     expect(parseModule(text)).toEqual(TODAY);
-    expect(parseModule(fs.readFileSync("src/shared/wiki-theme.gen.ts", "utf8"))).toEqual(TODAY);
+    expect(parseModule(fs.readFileSync("src/shared/wiki-theme.gen.ts", "utf8"))).toEqual(WIKI_THEME);
     expect(themeDiff(TODAY, TODAY)).toEqual([]);
     expect(themeDiff(TODAY, { ...TODAY, dark: { ...TODAY.dark, accent: "#123456" } })).toEqual(["| dark | accent | `#e6aaa8` | `#123456` |"]);
   });

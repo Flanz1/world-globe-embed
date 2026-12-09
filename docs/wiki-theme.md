@@ -44,6 +44,15 @@ through a redesign:
   generated file stays as it is and the workflow opens, or comments on, a "Wiki theme sync failed" issue saying what
   is missing. The next run that reads the colours closes it.
 
+- The generated file is checked by `tests/wiki-theme.test.ts`: four `#rrggbb` per mode, the text on the accent picked
+  by the rule above, and the embed's tokens built from it. The exact colours of the first sync are checked only while
+  it still records that wiki commit (`6a0ea24`), so the bot's pull request can bring new ones.
+  `tests/embed-theme.test.ts` still asks for readable defaults (text 7:1 on the panel, text on the accent 4.5:1, the
+  accent 3:1 on the panel): a redesign below that fails the bot's pull request, which then needs a look before merging.
+- fantasy-timeline runs the same generator and workflow for its own embed (hand-kept copies, ported in
+  [fantasy-timeline#67](https://github.com/Flanz1/fantasy-timeline/pull/67); see "Hand-kept copies" in
+  [diagram 2](architecture/02-embed-contract.md)), writing a stylesheet instead of a module.
+
 To run it by hand: `node scripts/sync-wiki-theme.mjs` (it needs no dependencies), or `--scss <file>` with a local copy
 of the stylesheet, and `--check` to compare without writing.
 

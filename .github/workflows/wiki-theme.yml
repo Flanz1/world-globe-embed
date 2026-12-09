@@ -7,6 +7,10 @@ name: Wiki theme
 #  - When the stylesheet can't be fetched or its colours can't be read (expected mid-redesign): open or comment on a
 #    "Wiki theme sync failed" issue; the next run that reads them closes it, as for the Deploy failure issue (B6).
 #  - Pull requests that change the sync check it against the live wiki (no pull request or issue).
+#
+# Hand-kept copy, shared with fantasy-timeline (.github/workflows/wiki-theme.yml there); last compared at 92aed76 (fantasy-timeline#67).
+# Known differences: its output (src/css/wiki-theme.gen.css, and scripts/lib/wiki-theme-css.mjs among the paths),
+# master for main, and only its ci.yml started on the bot branch.
 on:
   schedule:
     - cron: "23 5 * * *"
