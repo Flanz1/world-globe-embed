@@ -278,8 +278,9 @@ and 15 files are over 600 lines.
 
 After the editor split, `editor.ts` is 2,449 lines; `model.ts` and `snap.ts` are re-export hubs of 23 and 19 lines,
 `route-tool.ts` is 289, and none of their parts reaches 300. `render.ts` (929 lines) was then split the same way: it keeps
-the frame loop and the painting of the parts (545 lines), and its six `render-*.ts` parts are 74–155 lines. One module
-split out of `editor.ts` is still over 600 lines, `pointer.ts` (601), so 13 files are over 600 lines.
+the frame loop and the painting of the parts (546 lines), and its six `render-*.ts` parts are 74–155 lines. `pointer.ts`
+(601) followed: it keeps the options, the double-click and the wheel (259 lines), and its press, move, release and menu
+parts are 81–252 lines. No module split out of `editor.ts` is over 600 lines now, so 12 files are over 600 lines.
 
 ## Private copy of the overview page
 
