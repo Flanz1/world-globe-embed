@@ -53,7 +53,7 @@ describe("the failure issue step", () => {
     const log = path.join(dir, "calls");
     fs.writeFileSync(path.join(dir, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1 $2" = "issue list" ]; then echo "${openIssue}"; fi\n`, { mode: 0o755 });
     fs.writeFileSync(path.join(dir, "body.md"), "body\n");
-    execFileSync("bash", ["-e", "-c", scriptOf(deploy)], {
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", scriptOf(deploy)], {
       cwd: dir,
       env: { PATH: `${dir}:${process.env.PATH}`, TITLE: "Deploy failed", SHA: "abc1234", RUN_URL: "https://example.test/run/1", ...env },
     });
