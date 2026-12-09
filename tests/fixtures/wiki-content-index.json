@@ -35,6 +35,15 @@
     "content": "\nA gate that is gone from the repository.\n",
     "date": "2026-11-05T10:00:00.000Z"
   },
+  "politics/index": {
+    "slug": "politics/index",
+    "filePath": "Politics/index.md",
+    "title": "Politics",
+    "links": [],
+    "tags": [],
+    "content": "",
+    "date": "2026-11-06T10:00:00.000Z"
+  },
   "tags/treaty": {
     "slug": "tags/treaty",
     "title": "treaty",

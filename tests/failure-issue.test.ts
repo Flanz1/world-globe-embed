@@ -80,3 +80,44 @@ describe("the failure issue step", () => {
     expect(run({ FAILED: "false", PASSED: "false" }, "12")).toEqual([]);
   });
 });
+
+// deploy.yml's embed usage issue: the scan never fails the deploy, so a scan that fell back opens this issue instead.
+describe("the embed usage issue step", () => {
+  const NAME = "      - name: Open, comment on or close the embed usage issue\n";
+  const step = (): string => {
+    const at = deploy.indexOf(NAME);
+    expect(at).toBeGreaterThan(0);
+    return deploy.slice(at, deploy.indexOf("\n      - name:", at + 1));
+  };
+
+  it("runs in the report job before the failure issue step, and can't stop it", () => {
+    expect(deploy.indexOf(NAME)).toBeGreaterThan(deploy.indexOf("\n  report:\n"));
+    expect(deploy.indexOf(NAME)).toBeLessThan(deploy.indexOf(STEP));
+    expect(step()).toContain("        continue-on-error: true\n");
+    expect(step()).toContain("          USAGE: ${{ needs.build.outputs.usage }}\n");
+  });
+
+  const run = (env: Record<string, string>, openIssue: string): string[] => {
+    const dir = tempDir("wge-usage-issue-");
+    const log = path.join(dir, "calls");
+    fs.writeFileSync(path.join(dir, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1 $2" = "issue list" ]; then echo "${openIssue}"; fi\n`, { mode: 0o755 });
+    const script = step()
+      .split("run: |\n")[1]
+      .split("\n")
+      .map((l) => l.replace(/^ {10}/, ""))
+      .join("\n");
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", script], { cwd: dir, env: { PATH: `${dir}:${process.env.PATH}`, RUN_URL: "https://example.test/run/1", WARNING: "", ...env } });
+    return fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
+  };
+
+  it.skipIf(process.platform === "win32")("opens, comments on and closes the issue, and stays quiet when nothing was scanned", () => {
+    const list = 'issue list --state open --search "Embed usage scan failed" in:title --json number,title --jq [.[] | select(.title == "Embed usage scan failed") | .number][0] // empty';
+    expect(run({ USAGE: "previous", WARNING: "Couldn't read 10 of 10 notes" }, "")).toEqual([list, "issue create --title Embed usage scan failed --body-file usage.md"]);
+    expect(run({ USAGE: "none" }, "7")).toEqual([list, "issue comment 7 --body-file usage.md"]);
+    expect(run({ USAGE: "scanned" }, "7")).toEqual([list, "issue close 7 --comment Fixed: the [latest run](https://example.test/run/1) read the wiki's notes."]);
+    expect(run({ USAGE: "scanned" }, "")).toEqual([list]);
+    // A recent usage.json kept, or a build that didn't run: no call at all.
+    expect(run({ USAGE: "kept" }, "7")).toEqual([]);
+    expect(run({ USAGE: "" }, "7")).toEqual([]);
+  });
+});
