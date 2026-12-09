@@ -8,7 +8,6 @@
  */
 import {
   MAX_VERTICES,
-  WARN_VERTICES,
   geometryBounds,
   openRing,
   polygonsOf,
@@ -90,8 +89,6 @@ import {
   isOccupied,
   OCCUPIED,
   ringProblem,
-  simplifyParts,
-  smoothParts,
   toGeometry,
   toStyledGeometry,
   translate,
@@ -120,6 +117,7 @@ import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.
 import { Coast, loadCoast, thinTrace } from "./coast.ts";
 import { createBaseMap } from "./base-map.ts";
 import { createBaseMapState } from "./base-map-state.ts";
+import { createSimplifyState, createTidyTools } from "./tidy-tools.ts";
 import { borderLoop, carryLines, findSnap, lineCarry, type LineCarry, partRings, snapRing, traceBetween, vertexIndex, withGlued, type Snap, type SnapRing } from "./snap.ts";
 import { eraPanel } from "./era.ts";
 import { snapToNeighbours, spotView, type SpotFocus } from "./spot.ts";
@@ -737,7 +735,7 @@ export function openEditor(o: EditorOptions): void {
     sy: (lat) => sy(lat),
     partLabel: (p) => partLabel(p),
     tryMerge,
-    toggleSimplify,
+    toggleSimplify: (...a) => toggleSimplify(...a),
     selectPart,
     setMsg,
     // Made by the renderer further down: called only once the editor is up.
@@ -1195,7 +1193,7 @@ export function openEditor(o: EditorOptions): void {
   const tsel = createToolState();
   const gest = createGestureState();
   const prefs = createSnapPrefs();
-  let simplifyPreview: Parts | null = null;
+  const simp = createSimplifyState();
   const pointers = new Map<number, { x: number; y: number }>();
 
   const parts = () => hist.state.parts;
@@ -1303,7 +1301,7 @@ export function openEditor(o: EditorOptions): void {
     tiles,
     parts,
     pickedNow,
-    simplifyPreview: () => simplifyPreview,
+    simplifyPreview: () => simp.preview,
     // Declared further down (const): read only while painting.
     groupsNow: () => groupsNow(),
     glue,
@@ -1676,7 +1674,7 @@ export function openEditor(o: EditorOptions): void {
     gest,
     prefs,
     canvas,
-    toggleSimplify,
+    toggleSimplify: (...a) => toggleSimplify(...a),
     closeCombine,
     changed,
     parts,
@@ -1998,40 +1996,7 @@ export function openEditor(o: EditorOptions): void {
     updateStatus();
   }
 
-  const simplifyTol = () => 0.001 * Math.pow(3000, Number(simpRange.value) / 100);
-  function toggleSimplify(show = simpPanel.hidden): void {
-    simpPanel.hidden = !show;
-    simplifyBtn.setAttribute("aria-pressed", String(show));
-    simplifyPreview = show ? simplifyParts(parts(), simplifyTol(), ky).parts : null;
-    if (show) updateSimplify();
-    draw();
-  }
-  function updateSimplify(): void {
-    const res = simplifyParts(parts(), simplifyTol(), ky);
-    simplifyPreview = res.parts;
-    simpInfo.textContent = `${countVertices(parts()).toLocaleString()} → ${countVertices(res.parts).toLocaleString()} vertices (tolerance ≈ ${(simplifyTol() * cam.view.k).toFixed(1)} px at this zoom)${res.kept ? ` · ${res.kept} ring(s) kept as they were, simplifying them would make them cross` : ""}`;
-    draw();
-  }
-  simpRange.addEventListener("input", updateSimplify);
-  function applySimplify(): void {
-    const res = simplifyParts(parts(), simplifyTol(), ky);
-    const before = countVertices(parts());
-    setParts("Simplify", res.parts);
-    toggleSimplify(false);
-    setMsg(`Simplified: ${before} → ${countVertices(res.parts)} vertices.`, "ok");
-    changed();
-  }
-  function smooth(): void {
-    if (!parts().length) return;
-    const next = smoothParts(parts());
-    if (!next) return setMsg(`Smoothing would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
-    const prob = ringProblem(next);
-    if (prob) return setMsg(`Can't smooth: ${prob.message.toLowerCase()}`, "error");
-    setParts("Smooth", next);
-    const n = countVertices(next);
-    setMsg(`Smoothed: ${n.toLocaleString()} vertices.${n >= WARN_VERTICES ? ` Close to the ${MAX_VERTICES.toLocaleString()} limit.` : ""}`, n >= WARN_VERTICES ? "error" : "ok");
-    changed();
-  }
+  const { toggleSimplify, applySimplify, smooth } = createTidyTools({ ky, simplifyBtn, simpRange, simpInfo, simpPanel, cam, simp, parts, setParts, setMsg, draw, changed });
 
   /** The lines as they are and what carries them, for a drag that starts from `base` parts. */
   function lineBase(base: Parts): { baseLines: Position[][]; carry: LineCarry } {
@@ -2063,7 +2028,7 @@ export function openEditor(o: EditorOptions): void {
     cam,
     wx,
     wy,
-    simplifyPreview: () => simplifyPreview,
+    simplifyPreview: () => simp.preview,
     combineTool,
     toggleCombinePart,
     parts,
