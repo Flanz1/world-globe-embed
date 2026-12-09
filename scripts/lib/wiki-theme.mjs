@@ -19,7 +19,7 @@
  *
  * Dependency-free on purpose, so fantasy-timeline can keep a copy with the generator.
  *
- * Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.mjs there); last compared at 92aed76 (fantasy-timeline#67).
+ * Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.mjs there); last compared at afd541b (fantasy-timeline#68).
  * Known difference: none in the code (there, the colours go to a stylesheet, so renderModule and parseModule are used
  * only by its tests).
  */

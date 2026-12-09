@@ -1,4 +1,4 @@
-// Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.d.mts there); last compared at 92aed76 (fantasy-timeline#67).
+// Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.d.mts there); last compared at afd541b (fantasy-timeline#68).
 // Known difference: none.
 /** Types for wiki-theme.mjs (the wiki's theme, read for the embed's default colours). */
 export interface Colours {

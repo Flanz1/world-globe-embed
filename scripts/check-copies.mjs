@@ -13,8 +13,7 @@
  *   node scripts/check-copies.mjs           (in GitHub Actions the results are annotations on the files)
  *
  * Hand-kept copy, shared with the other repository (scripts/check-copies.mjs there; the list file is each
- * repository's own); last compared at 92aed76 (fantasy-timeline#67). Known difference, until fantasy-timeline mirrors
- * world-globe-embed#375: this copy also reads workflows (`#` comments, one step by name). After that: none.
+ * repository's own). Known difference: none; last compared at afd541b (fantasy-timeline#68).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
