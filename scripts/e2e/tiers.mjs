@@ -1,6 +1,6 @@
 // e2e-suite: roots=VIEWER,src/shared/tiers.ts weight=10
 /**
- * Browser checks for the texture stages, in headless Chromium (system Playwright, like `npm run measure`).
+ * Browser checks for the texture stages, in headless Chromium (Playwright, like `npm run measure`).
  *
  *   npm run e2e -- tiers
  *
