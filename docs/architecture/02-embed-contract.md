@@ -89,7 +89,8 @@ the timeline (fantasy-timeline#59).
 
 **Drift check.** [`scripts/check-copies.mjs`](../../scripts/check-copies.mjs) compares each copy listed in
 [`scripts/hand-kept-copies.json`](../../scripts/hand-kept-copies.json) with its twin on the other repository's default
-branch, fetched from its public files. Comments and blank lines are left out, so only code counts. Identical is fine; a
+branch, fetched from its public files. Comments and blank lines are left out, so only code counts (in a workflow the
+comments are `#` lines, and a copy may be one step, by its name). Identical is fine; a
 difference that the twin already had at the "last compared at" commit is a notice (the known differences); a twin that
 changed since then, or a copy without that commit in its header, is a warning annotation. It never fails: paired PRs
 land one after the other. The `copies.yml` workflow runs it on pull requests that touch a copy and weekly. The script is
@@ -98,9 +99,13 @@ itself a hand-kept copy, identical in both repositories; the list is each reposi
 | Globe | Timeline | Known difference |
 |---|---|---|
 | [`worker/src/crypto.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/crypto.ts) | [`worker/src/crypto.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/crypto.ts) | header wording only |
-| [`scripts/check-copies.mjs`](https://github.com/Flanz1/world-globe-embed/blob/main/scripts/check-copies.mjs) | [`scripts/check-copies.mjs`](https://github.com/Flanz1/fantasy-timeline/blob/master/scripts/check-copies.mjs) | none (the list, `scripts/hand-kept-copies.json`, is each repository's own) |
+| [`scripts/check-copies.mjs`](https://github.com/Flanz1/world-globe-embed/blob/main/scripts/check-copies.mjs) | [`scripts/check-copies.mjs`](https://github.com/Flanz1/fantasy-timeline/blob/master/scripts/check-copies.mjs) | none (the list, `scripts/hand-kept-copies.json`, is each repository's own); until the timeline mirrors world-globe-embed#375, the globe's also reads workflows |
 | [`scripts/playwright-version.mjs`](https://github.com/Flanz1/world-globe-embed/blob/main/scripts/playwright-version.mjs) | [`scripts/playwright-version.mjs`](https://github.com/Flanz1/fantasy-timeline/blob/master/scripts/playwright-version.mjs) | `PACKAGES` and the plain-release message: the globe installs `playwright` alone, the timeline `@playwright/test` too. The e2e container's image tag comes from it in both |
 | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/ratelimit.ts) | [`worker/src/ratelimit.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/ratelimit.ts) | header wording only; `GENERAL` is 900/min in both (the timeline's 300 was drift, raised to 900 in its paired PR) |
+| [`scripts/lib/wiki-theme.mjs`](https://github.com/Flanz1/world-globe-embed/blob/main/scripts/lib/wiki-theme.mjs), [`.d.mts`](https://github.com/Flanz1/world-globe-embed/blob/main/scripts/lib/wiki-theme.d.mts) | [`scripts/lib/wiki-theme.mjs`](https://github.com/Flanz1/fantasy-timeline/blob/master/scripts/lib/wiki-theme.mjs), [`.d.mts`](https://github.com/Flanz1/fantasy-timeline/blob/master/scripts/lib/wiki-theme.d.mts) | none in the code (the timeline writes a stylesheet, so `renderModule` and `parseModule` are used only by its tests) |
+| [`scripts/sync-wiki-theme.mjs`](https://github.com/Flanz1/world-globe-embed/blob/main/scripts/sync-wiki-theme.mjs) | [`scripts/sync-wiki-theme.mjs`](https://github.com/Flanz1/fantasy-timeline/blob/master/scripts/sync-wiki-theme.mjs) | the output: the globe writes `src/shared/wiki-theme.gen.ts`, the timeline `src/css/wiki-theme.gen.css` (its `scripts/lib/wiki-theme-css.mjs`) |
+| [`.github/workflows/wiki-theme.yml`](https://github.com/Flanz1/world-globe-embed/blob/main/.github/workflows/wiki-theme.yml) | [`.github/workflows/wiki-theme.yml`](https://github.com/Flanz1/fantasy-timeline/blob/master/.github/workflows/wiki-theme.yml) | the output, `master` for `main`, and the checks it starts on the bot branch |
+| the failure issue step in [`.github/workflows/deploy.yml`](https://github.com/Flanz1/world-globe-embed/blob/main/.github/workflows/deploy.yml) (the same in `process-maps.yml` and `wiki-theme.yml`) | the step of the same name in [`.github/workflows/deploy.yml`](https://github.com/Flanz1/fantasy-timeline/blob/master/.github/workflows/deploy.yml) (and `api.yml`) | none |
 | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts) | the globe copy adds the `DARK`/`LIGHT` defaults and `THEME_CSS` (the base-token CSS its page template inlines) |
 | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the doc comment's wording; the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
 | `corsHeaders` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `corsHeaders` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
@@ -115,8 +120,9 @@ The wiki is a Quartz site (the public repository `LoopSimon/Garmeley`, which we 
 theme. Instead the globe embed's default colours are generated from the wiki's `quartz/styles/custom.scss`, by role
 (`--background-primary`, `--text-normal`, `--interactive-accent`), and a daily workflow opens a pull request when they
 change, so the embeds follow a redesign of the wiki
-([`docs/wiki-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/wiki-theme.md)). The timeline is to
-port the same generator. The embeds follow the reader's system light/dark setting; a reader who flips Quartz's own
+([`docs/wiki-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/wiki-theme.md)). The timeline runs
+the same generator, ported in [fantasy-timeline#67](https://github.com/Flanz1/fantasy-timeline/pull/67) (hand-kept
+copies, below), into its own stylesheet and pull request. The embeds follow the reader's system light/dark setting; a reader who flips Quartz's own
 toggle against it sees them in the other mode, which only a script on the wiki could fix.
 
 Before, the wiki was an Obsidian Publish site whose `publish.js` sent `wge-theme` to both embeds (Marko decided it

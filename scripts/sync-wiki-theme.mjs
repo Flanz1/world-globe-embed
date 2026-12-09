@@ -15,7 +15,11 @@
  * colours couldn't be read (the module is left as it is). With $GITHUB_OUTPUT set it also writes status=unchanged|changed|failed,
  * commit=<sha> and error=<message> there. $GH_TOKEN or $GITHUB_TOKEN, if set, is sent to the GitHub API (rate limits).
  *
- * Dependency-free (Node 22's fetch), so the workflow runs it without npm, and fantasy-timeline ports it as it is.
+ * Dependency-free (Node 22's fetch), so the workflow runs it without npm.
+ *
+ * Hand-kept copy, shared with fantasy-timeline (scripts/sync-wiki-theme.mjs there); last compared at 92aed76 (fantasy-timeline#67).
+ * Known difference: the output. There OUT is src/css/wiki-theme.gen.css, and renderModule and parseModule are its
+ * renderCss and parseCss (scripts/lib/wiki-theme-css.mjs), imported under these names so the rest of the code is the same.
  */
 import fs from "node:fs";
 import { parseArgs } from "node:util";
