@@ -17,7 +17,7 @@
  *
  * Dependency-free (Node 22's fetch), so the workflow runs it without npm.
  *
- * Hand-kept copy, shared with fantasy-timeline (scripts/sync-wiki-theme.mjs there); last compared at 92aed76 (fantasy-timeline#67).
+ * Hand-kept copy, shared with fantasy-timeline (scripts/sync-wiki-theme.mjs there); last compared at afd541b (fantasy-timeline#68).
  * Known difference: the output. There OUT is src/css/wiki-theme.gen.css, and renderModule and parseModule are its
  * renderCss and parseCss (scripts/lib/wiki-theme-css.mjs), imported under these names so the rest of the code is the same.
  */
