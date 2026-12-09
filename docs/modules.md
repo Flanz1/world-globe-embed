@@ -84,6 +84,8 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/raster-trace.ts` | Traces a region onto a canvas path for raster.ts: rings unwrapped across the antimeridian, once per copy of the world, with the copies off the canvas culled. |
 | `src/shared/region-frame.ts` | Framing a region: where the globe faces and how far in for a region or some pins, the inline index entry, and the flat view's fit. Re-exported from region.ts. |
 | `src/shared/region-id.ts` | Region ids: slugs from names, free ids (unique, random, copies) and the name shown for an id. Re-exported from region.ts. |
+| `src/shared/region-limits.ts` | A region's id pattern, colour pattern and size limits (name, legend, labels, province borders), in a leaf module so region.ts and region-parse.ts share them without a cycle. Re-exported from region.ts. |
+| `src/shared/region-parse.ts` | Region data from outside the page (a fetched file, a postMessage, province borders): checked and copied, or null. Re-exported from region.ts. |
 | `src/shared/region-paint.ts` | Turns a region into what raster.ts paints: a colour per part, which parts overlap which, and the contested land where parts of different colours overlap. |
 | `src/shared/region.ts` | Region types and helpers shared by the build, the viewer and the admin page. |
 | `src/shared/rename.ts` | Changing a region's id (its file name, and so the `?region=<id>` of every embed that shows it), rewriting the references to it, its pins' `region` included. |
@@ -198,6 +200,9 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/editor/gesture-state.ts` | The editor's gesture in progress (`GestureState`): the outline being drawn and where it snapped, a drag (vertices, a border point, a shape, the view, a box, a freehand stroke), a pinch, and the keys held for it. |
 | `src/admin/editor/globe-preview.ts` | What the globe preview shows: the region as it would be stored (the legend cut to what one region may show, province borders within their cap), the pins the embed would show by default and their legend words, and the sync that sends them (preview-sync.ts). |
 | `src/admin/editor/groups-panel.ts` | The inspector's side panel: the Legend tab's map groups and the map's own switch, and the Parts tab's colour folders, part rows and the dock that follows the selected part. The part actions it offers stay in editor.ts. |
+| `src/admin/editor/groups-panel-layers.ts` | The Legend tab's map groups: their cards, members, the fill under them and the map's own switch (a section of groups-panel.ts). |
+| `src/admin/editor/groups-panel-colours.ts` | The Parts tab's colour folders and their part rows, and the legend entries they stand for (a section of groups-panel.ts). |
+| `src/admin/editor/groups-panel-dock.ts` | The Parts tab's dock: the selected part's name, colour (and map), Contested, Lock and label (a section of groups-panel.ts). |
 | `src/admin/editor/hint.ts` | The hint bar at the bottom centre of the editor's map: the tool's name, the next step with its keys (`{Key}` in `TOOL_HINTS`), then the selected part's vertex count; `note()` shows a dimmed tool's reason in its place for a few seconds. |
 | `src/admin/editor/hit-test.ts` | What is under the pointer on the editor's map, in screen pixels and at the nearest copy of each point: vertices, edge midpoints, edges, province borders and their points; and picking a whole ring. |
 | `src/admin/editor/icons.ts` | Custom 20 px SVG line icons used by the editor toolbar, the inspector tabs, the minimap's Centre button, the Parts dock and the part rows' state icons. |
