@@ -1,5 +1,5 @@
 /**
- * Embed usage: which Obsidian notes embed which slot, region (map) or route of this site. scripts/embed-usage.ts reads the published
+ * Embed usage: which wiki notes embed which slot, region (map) or route of this site. scripts/embed-usage.ts reads the published
  * notes at build time and writes usage.json; the admin page reads it to show "Used in 3 notes" on cards, to warn before a delete or an id
  * change, and to list embeds that point at something that no longer exists (Health tab). Pure: no DOM, no network, no Node imports.
  */
@@ -117,8 +117,8 @@ const URL_IN_TEXT = new RegExp(
 );
 
 /**
- * Every embed of this site in a note's text, in order, each distinct address once. Works on the note's Markdown and on the HTML
- * Obsidian Publish serves for it: an `<iframe src>`, a link, or a bare address all count.
+ * Every embed of this site in a note's text, in order, each distinct address once. Works on the note's Markdown and on HTML:
+ * an `<iframe src>`, a link, or a bare address all count.
  */
 export function findEmbeds(text: string): Embed[] {
   const out: Embed[] = [];
@@ -134,18 +134,16 @@ export function findEmbeds(text: string): Embed[] {
   return out;
 }
 
-/** The note's title: its file name without the extension, like Obsidian Publish shows it. */
+/** A note's title when the wiki gives none: its file name without the extension. */
 export const noteTitle = (path: string): string => (path.split("/").pop() ?? path).replace(/\.md$/i, "");
 
-/** Where a published note lives: spaces become "+", like Obsidian Publish's own addresses. */
-export function noteUrl(site: string, path: string): string {
+/** Where a published note lives on the wiki: the site, then the note's Quartz slug (`nation-entries/vihr`), each part encoded (commas kept, as Quartz writes them). */
+export function noteUrl(site: string, slug: string): string {
   const base = site.replace(/\/+$/, "");
-  const p = path
-    .replace(/\.md$/i, "")
+  return `${base}/${slug
     .split("/")
-    .map((s) => encodeURIComponent(s).replace(/%20/g, "+"))
-    .join("/");
-  return `${base}/${p}`;
+    .map((s) => encodeURIComponent(s).replace(/%2C/gi, ","))
+    .join("/")}`;
 }
 
 const strings = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined);

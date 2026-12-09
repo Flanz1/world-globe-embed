@@ -41,7 +41,7 @@ describe("parseEmbedUrl", () => {
 });
 
 describe("findEmbeds", () => {
-  it("finds iframes in the HTML Obsidian Publish serves, entity-encoded and over several lines", () => {
+  it("finds iframes in HTML, entity-encoded and over several lines", () => {
     const html = `<p>x</p><iframe src="https://editor.garmeley.com/v/inara/?region=kethregion&amp;view=globe"
         width="100%" height="480" title="kethregion (Inara)"></iframe><p>y</p>`;
     expect(findEmbeds(html)).toMatchObject([{ slot: "inara", region: "kethregion", view: "globe" }]);
@@ -60,9 +60,10 @@ describe("note addresses", () => {
   it("uses the file name as the title", () => {
     expect(noteTitle("Politics/International Treaties/Treaty of Uhl.md")).toBe("Treaty of Uhl");
   });
-  it("turns spaces into plus signs, like Obsidian Publish", () => {
-    expect(noteUrl("https://wiki.garmeley.com/", "Politics/International Treaties/Treaty of Uhl.md")).toBe("https://wiki.garmeley.com/Politics/International+Treaties/Treaty+of+Uhl");
-    expect(noteUrl("https://publish.obsidian.md/garmeley", "A&B/C?.md")).toBe("https://publish.obsidian.md/garmeley/A%26B/C%3F");
+  it("is the wiki's address and the note's Quartz slug", () => {
+    expect(noteUrl("https://wiki.garmeley.com/", "politics/international-treaties/treaty-of-uhl")).toBe("https://wiki.garmeley.com/politics/international-treaties/treaty-of-uhl");
+    expect(noteUrl("https://wiki.garmeley.com", "a&b/c?")).toBe("https://wiki.garmeley.com/a%26b/c%3F");
+    expect(noteUrl("https://wiki.garmeley.com", "cities,-locations--and--wonders/ćuro")).toBe("https://wiki.garmeley.com/cities,-locations--and--wonders/%C4%87uro");
   });
 });
 
