@@ -8,6 +8,7 @@ on:
     paths:
       - "scripts/check-copies.mjs"
       - "scripts/hand-kept-copies.json"
+      - "scripts/playwright-version.mjs"
       - ".github/workflows/copies.yml"
       - "worker/src/**"
       - "src/shared/**"
