@@ -10,7 +10,9 @@
     "colorLabel": "Medlan",
     "fillOpacity": 0.35,
     "label": true,
-    "updated": "2026-12-09T13:43:27Z",
+    "from": 670,
+    "to": 682,
+    "updated": "2026-12-09T15:27:31Z",
     "created": "2026-12-09T13:39:45Z",
     "createdBy": {
       "id": 138310181,
