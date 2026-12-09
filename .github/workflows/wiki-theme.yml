@@ -137,6 +137,10 @@ jobs:
             echo "| sync | $SYNC |"
             echo "| pr | $PR |"
             echo
+            if [ "$PR" = failure ]; then
+              echo "The pull request step needs Settings → Actions → General → \"Allow GitHub Actions to create and approve pull requests\"."
+              echo
+            fi
             echo "Mid-redesign this is expected: the roles it reads are in docs/wiki-theme.md. This issue closes itself when a later run reads the colours."
           } > body.md
       # The same step as in deploy.yml / process-maps.yml (tests/failure-issue.test.ts keeps them equal): a failed run
