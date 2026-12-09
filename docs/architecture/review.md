@@ -27,7 +27,7 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 
 | # | ID | Sev | Finding | Evidence | Proposed fix | Size | Risk | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| 1 | G1 | High | `openEditor` is one closure of ~5,240 lines: ~150 nested functions sharing 86 `let`s | `src/admin/editor/editor.ts:350-5589` (after round 2: `openEditor` at `:262-4643`) | Move-only extraction PRs, one concern each, in the `pin-tool.ts` factory style; then named state objects (plan below) | L | Med | Steps 1–6 fixed in #303–#307 and #311; steps 7–9 open (waiting for Marko) |
+| 1 | G1 | High | `openEditor` is one closure of ~5,240 lines: ~150 nested functions sharing 86 `let`s | `src/admin/editor/editor.ts:350-5589` (after round 2: `openEditor` at `:262-4643`) | Move-only extraction PRs, one concern each, in the `pin-tool.ts` factory style; then named state objects (plan below) | L | Med | Fixed: steps 1–6 in #303–#307 and #311, steps 7–9 in #349, #350 and #351 |
 | 2 | G3 | Med | `handler.ts` (1,032 lines) mixes eleven concerns: types, HTTP helpers, GitHub App client, session, sign-in, prefs, save log, presence routing, proposals/comments routing, commit review, `/gh` proxy | `worker/src/handler.ts:1-1032` | Move-only split into `types`, `http`, `github`, `session`, `auth`, `account-routes`, `collab-routes`, `review`, `gh-proxy`; `handler.ts` keeps the router (plan below) | M | Low | Fix |
 | 3 | G2 | Med | `regions.ts` (2,056 lines, 74 top-level functions) mixes 8 concerns: store, rows, drag-drop, tree render, open, actions, bulk, wiring | `src/admin/regions.ts` | Move-only split (plan below) | M | Low | Fix |
 | 4 | G4 | Med | File-level cycle across the admin/editor line: the editor imports `regionPath`, `serialize`, `stamp` from the Regions tab, which imports `openEditor` | `editor.ts:90`, `regions.ts:26`, re-export at `regions.ts:82-84` | Import `stamp` from `helpers.ts`, `serialize` from `shared/json.ts`, and `regionPath` from a small module below both | S | Low | Fix |
@@ -72,8 +72,8 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 |---|---|
 | `src/shared/gaps.ts` (623), `raster.ts` (603) | Large but readable: no function over ~130 lines, pure and tested. #321 split `geo.ts` along its banners, but not these two: `raster.ts`'s two sections call each other, and `gaps.ts` has no sections. |
 | `src/viewer/flat.ts` (622), `region-ui.ts` (687) | Left in the first round, then split in round 2 after all (#315, #332). |
-| `src/admin/editor/model.ts` (952), `snap.ts` (676) | Pure, cohesive and unit-tested. |
-| `src/admin/editor/route-tool.ts` (955) | One factory closure, already the extracted pattern; revisit after the editor split. |
+| `src/admin/editor/model.ts` (952), `snap.ts` (676) | Left in the first round as pure, cohesive and unit-tested; split after all with the G1 steps, as Marko prefers many small modules: Fixed in #352 (ten `model-*.ts` parts) and #353 (six `snap-*.ts` parts). |
+| `src/admin/editor/route-tool.ts` (955) | Revisited after the editor split: Fixed in #354 (a state object and six parts, `route-*.ts`; `route-tool.ts` keeps 289 lines). |
 | e2e suites over 600 lines (`regions`, `layers`, `roles`, `routes`, `pins`) | One scenario per file; splitting costs registry headers and shard weights for no reader benefit. |
 | Module state in `src/shared` | Only `WeakMap` caches and constant sets; no mutable globals. |
 | `src/viewer/timeline.ts` module state | A page has one viewer; `initTimeline` owns it. |
@@ -155,8 +155,11 @@ After step 9 `editor.ts` would be ~1,800-2,200 lines of wiring and dialog DOM. E
 test for its object.
 
 **Done: steps 1–5** (#303–#307), 5,589 → 5,158 lines, **and step 6** (#311), which with the tool-wiring helpers of
-#312 leaves 4,643. Steps 7–9, which need the state objects above, wait for Marko, so they stack on a clean `main`.
-Splitting `model.ts`, `route-tool.ts` and `snap.ts` waits with them.
+#312 leaves 4,643. **Done: steps 7–9** (#349, #350, #351, stacked on a clean `main`): the identity/save, view, tool,
+gesture and snap-prefs groups became the state objects `doc`, `cam`, `tsel`, `gest` and `prefs`; the tiles group stays
+as `let`s that `render.ts` reads through getters, and the render-private group moved into `render.ts`. `editor.ts` is
+now 2,449 lines. Splitting `model.ts`, `snap.ts` and `route-tool.ts` followed in #352, #353 and #354; diagram 9
+shows the result.
 
 ### Expected rebase pain
 
@@ -240,9 +243,12 @@ whichever lands second needs a small fix: keep the file deleted and point the `m
 and #335), `.github/workflows/admin-api.yml` (#321 and #326), `docs/architecture.md` (#316 and #333–#335) and
 `docs/modules.md` (#316, and the viewer and boot stacks).
 
+**Editor split (after round 2).** One stack, merged left to right: #349 → #350 → #351 → #352 → #353 → #354.
+It closes G1 steps 7, 8 and 9, then the `model.ts`, `snap.ts` and `route-tool.ts` splits (see "Leave" above). Every PR
+is move-only; each says how that was checked.
+
 **Left open.**
 
-- G1 steps 7–9, and splitting `model.ts`, `route-tool.ts` and `snap.ts`: waiting for Marko.
 - Splitting the e2e suites: not doing (see "Leave" above).
 - The issues B6 opens are never closed automatically: a possible follow-up (close on the next green run, as
   `health.yml` does).
@@ -269,6 +275,10 @@ which the Leave table keeps as they are; and a dozen files of 600–920 lines (g
 
 On a trial merge of round 2, `editor.ts` is 4,643 lines, `globe.ts` 851 and `warp.ts` 465, `admin-api.test.ts` is gone,
 and 15 files are over 600 lines.
+
+After the editor split, `editor.ts` is 2,449 lines; `model.ts` and `snap.ts` are re-export hubs of 23 and 19 lines,
+`route-tool.ts` is 289, and none of their parts reaches 300. Two modules split out of `editor.ts` are over 600 lines,
+`render.ts` (929) and `pointer.ts` (601), so 14 files are over 600 lines.
 
 ## Overview page on the VPS
 
