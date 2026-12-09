@@ -276,6 +276,8 @@ jobs:
           fi
       # The same step as in deploy.yml / process-maps.yml (tests/failure-issue.test.ts keeps them equal): a failed run
       # opens the issue or comments on the open one; a run that went through closes it, as health.yml does.
+      # Hand-kept copy, shared with fantasy-timeline (the step of the same name in its deploy.yml and api.yml);
+      # last compared at 92aed76 (fantasy-timeline#67). Known difference: none.
       - name: Open, comment on or close the failure issue
         env:
           GH_TOKEN: ${{ github.token }}

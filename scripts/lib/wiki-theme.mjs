@@ -17,7 +17,11 @@
  * declaration wins, and `var()` chains are followed the same way. `@media` and other at-rules are skipped.
  * Colours may be hex, rgb() or hsl(), and must be opaque.
  *
- * Dependency-free on purpose: fantasy-timeline ports it with the generator.
+ * Dependency-free on purpose, so fantasy-timeline can keep a copy with the generator.
+ *
+ * Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.mjs there); last compared at 92aed76 (fantasy-timeline#67).
+ * Known difference: none in the code (there, the colours go to a stylesheet, so renderModule and parseModule are used
+ * only by its tests).
  */
 
 /** The roles, each with the variables that may define it, strongest first. */
