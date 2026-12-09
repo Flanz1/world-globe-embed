@@ -27,6 +27,8 @@ on:
       - "src/shared/pins.ts"
       - "src/shared/region-frame.ts"
       - "src/shared/region-id.ts"
+      - "src/shared/region-limits.ts"
+      - "src/shared/region-parse.ts"
       - "src/shared/region.ts"
       - "src/shared/routes.ts"
       - "src/shared/schema-errors.ts"
