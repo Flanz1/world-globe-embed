@@ -13,7 +13,8 @@
  *   node scripts/check-copies.mjs           (in GitHub Actions the results are annotations on the files)
  *
  * Hand-kept copy, shared with the other repository (scripts/check-copies.mjs there; the list file is each
- * repository's own). Known difference: none; last compared at 92aed76 (fantasy-timeline#67).
+ * repository's own); last compared at 92aed76 (fantasy-timeline#67). Known difference, until fantasy-timeline mirrors
+ * world-globe-embed#375: this copy also reads workflows (`#` comments, one step by name). After that: none.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -52,7 +53,8 @@ function commentEnd(all, i, hash = false) {
  * Code only: blank lines and comments that start a line (`//` lines, `/* … *\/` blocks) left out, so the two
  * repositories' own comments never count as a difference. Code after a block's closing `*\/` is kept; a comment at the
  * end of a code line counts as code (cutting it safely would need a parser for strings and regexes). With `hash` (a
- * workflow), the comments are `#` lines instead, a shell script's inside a `run: |` included.
+ * workflow), the comments are `#` lines instead, a shell script's inside a `run: |` included. Any line that starts with
+ * `#` counts, so a block scalar's own content that does (a Markdown heading in a heredoc) is left out too.
  */
 export function codeOnly(all, hash = false) {
   const out = [];
