@@ -225,8 +225,9 @@ export const hexFromHct = (hue: number, chroma: number, tone: number): string =>
 // ── Material You scheme ──
 
 /**
- * Default seed for accounts that never picked a colour: the Rosé Pine accent of the project's Obsidian publish theme
- * (`--interactive-accent`, hsl(3 53% 61%)). Its scheme is DEFAULT_SCHEME below, not generated. Gold (#8a6a1f), the
+ * Default seed for accounts that never picked a colour: the Rosé Pine accent of the wiki's theme (light
+ * `--interactive-accent`, hsl(3 53% 61%); the embed reads it from the wiki, src/shared/wiki-theme.gen.ts, but this
+ * scheme is hand-mapped, so it stays written here: docs/wiki-theme.md). Its scheme is DEFAULT_SCHEME below, not generated. Gold (#8a6a1f), the
  * default before, is a preset, so accounts that saved it keep it.
  */
 export const DEFAULT_SEED = "#d06c67";
@@ -267,7 +268,7 @@ export type Role = (typeof ROLES)[number];
 export type Scheme = Record<Role, string>;
 
 /**
- * The default scheme: the Rosé Pine palette of the Obsidian publish theme (Dawn light, main dark), mapped by role.
+ * The default scheme: the Rosé Pine palette of the wiki's theme (Dawn light, main dark), mapped by role.
  * Backgrounds bg1/bg2 and borders ui1-ui3 are used as they are (the in-between surface containers are mixes of them);
  * text, accent, purple, red, yellow and green keep their hue and chroma, with the tone moved only where a role must reach
  * AA on every surface. Containers and on-colours with no counterpart in the theme are M3 tones of the role's colour.

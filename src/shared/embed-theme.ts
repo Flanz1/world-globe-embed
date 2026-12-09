@@ -8,17 +8,20 @@
  *
  * Where the theme comes from, strongest first:
  *   1. ?theme=dark|light pins the mode; ?accent=, ?panel=, ?text= pin those colours (hex, `#` written as %23).
- *   2. A `{ type: "wge-theme", ... }` message from the page around the iframe (see docs/obsidian-theme.md), so the
- *      embed matches the Obsidian theme exactly and follows it when the reader switches.
- *   3. Otherwise the reader's light/dark setting (prefers-color-scheme).
+ *   2. A `{ type: "wge-theme", ... }` message from the page around the iframe (see docs/wiki-theme.md), so the
+ *      embed matches a host page's theme exactly and follows it when the reader switches.
+ *   3. Otherwise the reader's light/dark setting (prefers-color-scheme), with the wiki's own colours: the DARK and
+ *      LIGHT defaults below come from the wiki's stylesheet through wiki-theme.gen.ts.
  *
  * No DOM here: boot.ts applies what these functions return.
  *
  * Hand-kept copy, shared with fantasy-timeline (https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts).
  * The two copies are kept in step by hand: change both in paired PRs. scripts/check-copies.mjs compares them (comments
  * left out); last compared at 9c9eafa (fantasy-timeline).
- * Known difference: this copy adds the DARK and LIGHT defaults and THEME_CSS (the base-token CSS that page.ts inlines). See docs/architecture/02-embed-contract.md, "Hand-kept copies".
+ * Known difference: this copy adds the DARK and LIGHT defaults (built from wiki-theme.gen.ts, which it imports) and THEME_CSS (the base-token CSS that page.ts inlines). See docs/architecture/02-embed-contract.md, "Hand-kept copies".
  */
+
+import { WIKI_THEME } from "./wiki-theme.gen.ts";
 
 export type EmbedTheme = "auto" | "dark" | "light";
 
@@ -114,10 +117,13 @@ export function parseThemeMessage(d: unknown): { theme?: "dark" | "light"; colou
   return { ...(t === "dark" || t === "light" ? { theme: t } : {}), colours };
 }
 
-/* Defaults: the Rosé Pine colours the Obsidian publish theme sends (docs/obsidian-theme.md): panel --background-primary,
-   text --text-normal, accent --interactive-accent; on-accent is the dark base, which reads better than white on both. */
-const DARK = "--wge-bg:#1f1d2e;--wge-on:#e0def4;--wge-accent:#e6aaa8;--wge-on-accent:#191724";
-const LIGHT = "--wge-bg:#fffaf3;--wge-on:#575279;--wge-accent:#d06c67;--wge-on-accent:#191724";
+/* Defaults: the wiki's own colours (its quartz/styles/custom.scss: panel --background-primary, text --text-normal,
+   accent --interactive-accent; on-accent the darkest background), generated into wiki-theme.gen.ts by
+   scripts/sync-wiki-theme.mjs, which a daily workflow runs so the embeds follow a redesign of the wiki. */
+const tokens = (c: { panel: string; text: string; accent: string; onAccent: string }): string =>
+  `--wge-bg:${c.panel};--wge-on:${c.text};--wge-accent:${c.accent};--wge-on-accent:${c.onAccent}`;
+const DARK = tokens(WIKI_THEME.dark);
+const LIGHT = tokens(WIKI_THEME.light);
 
 /**
  * Base tokens for each mode and the colours mixed from them. html[data-wge-theme] is "dark", "light" or "auto";

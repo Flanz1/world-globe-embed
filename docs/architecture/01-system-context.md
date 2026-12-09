@@ -16,8 +16,9 @@ flowchart LR
   reader(["Reader<br/>(no sign-in)"])
   editor(["Contributor<br/>(GitHub sign-in)"])
 
-  subgraph wiki["wiki.garmeley.com - Obsidian Publish"]
-    note["Wiki note<br/>+ publish.js theme script"]
+  subgraph wiki["wiki.garmeley.com - Quartz"]
+    note["Wiki note"]
+    wrepo[("Repo LoopSimon/Garmeley<br/>quartz/styles/custom.scss<br/>(read only for us)")]
   end
 
   subgraph globe["world-globe-embed"]
@@ -37,8 +38,7 @@ flowchart LR
   reader --> note
   note -- "iframe /v/{slot}/?…" --> gsite
   note -- "iframe ?embed" --> tsite
-  note <-. "wge-theme / wge-theme-request<br/>(postMessage)" .-> gsite
-  note <-. "wge-theme / wge-theme-request" .-> tsite
+  wrepo -. "theme colours: daily wiki-theme.yml<br/>sync pull request" .-> grepo
   tsite -- "info box iframe:<br/>baseUrl + globe params + year" --> gsite
   tsite -. "ft-select (postMessage to parent)" .-> note
 
@@ -62,7 +62,7 @@ flowchart LR
 | Timeline site | Static files on GitHub Pages, target `timeline.garmeley.com` | [`fantasy-timeline/.github/workflows/deploy.yml`](https://github.com/Flanz1/fantasy-timeline/blob/master/.github/workflows/deploy.yml), [`fantasy-timeline/README.md`](https://github.com/Flanz1/fantasy-timeline/blob/master/README.md) |
 | Timeline API | Cloudflare Worker `fantasy-timeline-api` on `timeline-api.garmeley.com`. Deployed by `api.yml` | [`fantasy-timeline/worker/wrangler.toml`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/wrangler.toml), [`fantasy-timeline/.github/workflows/api.yml`](https://github.com/Flanz1/fantasy-timeline/blob/master/.github/workflows/api.yml) |
 | Timeline repo | `Flanz1/fantasy-timeline`, branch `master` | `REPO` / `BRANCH` in the timeline's `wrangler.toml` |
-| Wiki | Obsidian Publish at `wiki.garmeley.com`; embeds both sites by `<iframe>` and can send them a theme from its `publish.js` | [`docs/obsidian-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/obsidian-theme.md), [`fantasy-timeline/README.md`](https://github.com/Flanz1/fantasy-timeline/blob/master/README.md) ("Wiki", "Embedding the timeline") |
+| Wiki | A Quartz site at `wiki.garmeley.com`, built from the public repository `LoopSimon/Garmeley` (not ours: we only read it); embeds both sites by `<iframe>`. Its theme, `quartz/styles/custom.scss`, is where the globe embed's default colours come from | [`docs/wiki-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/wiki-theme.md), [`fantasy-timeline/README.md`](https://github.com/Flanz1/fantasy-timeline/blob/master/README.md) ("Wiki", "Embedding the timeline") |
 
 ## Arrows worth knowing
 
@@ -70,8 +70,12 @@ flowchart LR
   [`src/view/links.ts` `globeUrl`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/view/links.ts#L72) and
   frames it sandboxed in [`src/view/infobox.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/view/infobox.ts#L161).
   The globe never calls the timeline. Details: [diagram 2](02-embed-contract.md).
-- **Theme** flows from the wiki into both embeds by `postMessage`: the wiki script lists both origins and addresses
-  each frame at its own (diagram 2, "Wiki theme"). It is live once the snippet is pasted into the wiki's `publish.js`.
+- **Theme.** The wiki sends the embeds nothing. The globe embed's default colours are generated from the wiki's
+  `custom.scss`: [`wiki-theme.yml`](https://github.com/Flanz1/world-globe-embed/blob/main/.github/workflows/wiki-theme.yml)
+  reads it daily and opens a pull request when the colours change
+  ([`docs/wiki-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/wiki-theme.md)). The embeds follow
+  the reader's light/dark setting, so a reader who flips Quartz's own toggle against it sees embeds in the other mode;
+  closing that needs a script on the wiki. The `wge-theme` message (diagram 2) still works for any page that sends it.
 - **`ft-select`** is posted by the embedded timeline to whatever page holds it; nothing in either repository listens.
 - **Writers.** Each Worker commits as its GitHub App; people's GitHub tokens never reach the browser. The push then
   runs the repository's `deploy.yml`. The globe also has `process-maps.yml` (commits processed map images) and

@@ -89,7 +89,7 @@ export interface PinsWantedMessage {
 }
 
 /**
- * postMessage from the page around an embed (any origin; docs/obsidian-theme.md) with its theme. Each field is checked
+ * postMessage from the page around an embed (any origin; docs/wiki-theme.md) with its theme. Each field is checked
  * by parseThemeMessage (src/shared/embed-theme.ts); colours given in the URL win.
  */
 export interface ThemeMessage {

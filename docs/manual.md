@@ -4,9 +4,9 @@ How to embed the globe, draw and edit maps, pins and routes, and change base map
 
 Part of the World globe embed documentation: [README](../README.md) · [User manual](manual.md) · [Setup](setup.md) · [Development](development.md).
 
-## Embedding in Obsidian Publish
+## Embedding in the wiki
 
-Paste this into a note:
+The wiki is a Quartz site published from Obsidian notes. Paste this into a note:
 
 ```html
 <iframe src="https://editor.garmeley.com/v/inara/?grid=1&rotate=1"
@@ -29,7 +29,7 @@ Query parameters override the slot's defaults:
 | `north`, `south` | `0` to `49` | Percent of the globe left unmapped at each pole (pole padding) |
 | `pole` | hex colour like `%23e8dcc8` | Fill colour for the padded polar areas |
 | `shift` | `-180` to `180` | Prime meridian: moves the base map east (+) or west (−) by this many degrees |
-| `theme` | `auto` / `dark` / `light` | Colours of the buttons, legend and cards. `auto` (the default) follows the reader's light/dark setting, or the Obsidian theme itself with the publish.js snippet in [docs/obsidian-theme.md](obsidian-theme.md) |
+| `theme` | `auto` / `dark` / `light` | Colours of the buttons, legend and cards. `auto` (the default) follows the reader's light/dark setting, in the wiki's own colours ([docs/wiki-theme.md](wiki-theme.md)), or a host page's theme if the page sends one |
 | `accent`, `panel`, `text` | hex colour like `%23c9a94e` | Override the UI's accent, panel and text colours |
 | `inset` | `0` / `1` | The locator inset: a small globe in the top-right corner showing where the view is on the planet. On by default for map embeds (`region=`, `regions=`), off for plain slot embeds; `1` turns it on for any embed (it then shows once the view is zoomed in), `0` off. See [Locator inset](#locator-inset) |
 | `routes` | `1` / `0` / kinds like `road,river` | Draw the slot's routes: all of them, none, or only those kinds (see [Routes](#routes)). `pins=<map>` also draws that map's routes, and a map embed shows its own and its layers' routes |

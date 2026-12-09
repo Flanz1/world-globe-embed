@@ -1,0 +1,101 @@
+// Test fixture: the colour variable blocks (its first 99 lines, unchanged) of quartz/styles/custom.scss in the wiki's
+// repository LoopSimon/Garmeley at 6a0ea24f0abb3412bfca64985f252ec22c41a9f3; the rest of that stylesheet is layout and is left out.
+@use "./variables.scss" as *;
+
+// ============================================================
+// Garmeley theme for Quartz
+// Palette: Rosé Pine (MIT), as used by the Obsidian Publish site
+// (publish.css). Quartz marks the theme with [saved-theme] on <html>.
+// ============================================================
+
+:root,
+:root[saved-theme="light"] {
+  --color-red: #b4637a;
+  --color-orange: #d7827e;
+  --color-yellow: #ea9d34;
+  --color-green: #286983;
+  --color-cyan: #56949f;
+  --color-blue: #56949f;
+  --color-purple: #907aa9;
+  --color-pink: #907aa9;
+
+  --ax1: hsl(3, 53%, 67%);
+  --ax2: hsl(3, 53%, 75%);
+  --ax3: hsl(3, 53%, 61%);
+  --bg1: #fffaf3;
+  --bg2: #faf4ed;
+  --bg3: rgba(233, 223, 218, 0.5);
+  --ui1: #eae3e1;
+  --ui2: #dfdad9;
+  --ui3: #cecacd;
+  --tx1: #575279;
+  --tx2: #797593;
+  --tx3: #9893a5;
+  --hl1: #eae3e1;
+}
+
+:root[saved-theme="dark"] {
+  --color-red: #eb6f92;
+  --color-orange: #ea9a97;
+  --color-yellow: #f6c177;
+  --color-green: #31748f;
+  --color-cyan: #9ccfd8;
+  --color-blue: #9ccfd8;
+  --color-purple: #c4a7e7;
+  --color-pink: #c4a7e7;
+
+  --ax1: hsl(2, 55%, 83%);
+  --ax2: hsl(2, 55%, 91%);
+  --ax3: hsl(2, 55%, 78%);
+  --bg1: #1f1d2e;
+  --bg2: #191724;
+  --bg3: rgba(68, 66, 86, 0.5);
+  --ui1: #312f41;
+  --ui2: #403d52;
+  --ui3: #524f67;
+  --tx1: #e0def4;
+  --tx2: #908caa;
+  --tx3: #6e6a86;
+  --hl1: #403d52;
+}
+
+// Map the palette onto Obsidian's variables (used by the quartz-themes
+// plugin) and Quartz's own colour variables, as Minimal Publish does.
+:root,
+:root[saved-theme="light"],
+:root[saved-theme="dark"],
+body,
+body.theme-light,
+body.theme-dark {
+  --background-primary: var(--bg1);
+  --background-primary-alt: var(--bg2);
+  --background-secondary: var(--bg2);
+  --background-secondary-alt: var(--bg1);
+  --background-modifier-border: var(--ui1);
+  --background-modifier-border-hover: var(--ui2);
+  --interactive-accent: var(--ax3);
+  --text-normal: var(--tx1);
+  --text-muted: var(--tx2);
+  --text-faint: var(--tx3);
+  --text-accent: var(--ax1);
+  --text-accent-hover: var(--ax2);
+  --text-selection: var(--hl1);
+  --h1-color: var(--tx1);
+  --h2-color: var(--tx1);
+  --h3-color: var(--tx1);
+  --h4-color: var(--tx1);
+  --h5-color: var(--tx1);
+  --h6-color: var(--tx2);
+  --link-color: var(--ax1);
+  --link-color-hover: var(--ax2);
+  --link-unresolved-color: var(--ax1);
+
+  --light: var(--bg1);
+  --lightgray: var(--ui1);
+  --gray: var(--tx3);
+  --darkgray: var(--tx1);
+  --dark: var(--tx1);
+  --secondary: var(--ax1);
+  --tertiary: var(--ax2);
+  --highlight: var(--bg3);
+}

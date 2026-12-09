@@ -1,0 +1,173 @@
+name: Wiki theme
+
+# The embed's default colours come from the wiki's theme (docs/wiki-theme.md): scripts/sync-wiki-theme.mjs reads the
+# wiki's quartz/styles/custom.scss (LoopSimon/Garmeley, read only) and rewrites src/shared/wiki-theme.gen.ts.
+#  - Daily: when the colours changed, open or update one pull request on bot/wiki-theme and start its checks (when
+#    they match main again, close it). Nothing merges it: Marko does, once the checks are green.
+#  - When the stylesheet can't be fetched or its colours can't be read (expected mid-redesign): open or comment on a
+#    "Wiki theme sync failed" issue; the next run that reads them closes it, as for the Deploy failure issue (B6).
+#  - Pull requests that change the sync check it against the live wiki (no pull request or issue).
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/wiki-theme.yml"
+      - "scripts/sync-wiki-theme.mjs"
+      - "scripts/lib/wiki-theme.mjs"
+
+permissions: {}
+
+concurrency:
+  group: wiki-theme-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Dependency-free: Node's fetch and the script, no npm next to any token.
+  sync:
+    if: github.event_name != 'schedule' || !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      status: ${{ steps.sync.outputs.status }}
+      commit: ${{ steps.sync.outputs.commit }}
+      error: ${{ steps.sync.outputs.error }}
+      module: ${{ steps.files.outputs.module }}
+      body: ${{ steps.files.outputs.body }}
+    steps:
+      # Compares with main's module (a pull request's own, on pull requests).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name != 'pull_request' && github.event.repository.default_branch || '' }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Exits 1 when the colours can't be read, which fails this job (and so reaches the issue below).
+      - name: Read the wiki's colours
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/sync-wiki-theme.mjs --body "$RUNNER_TEMP/body.md"
+      - name: Hand the new module to the next job
+        id: files
+        if: steps.sync.outputs.status == 'changed'
+        run: |
+          echo "module=$(base64 -w0 src/shared/wiki-theme.gen.ts)" >> "$GITHUB_OUTPUT"
+          echo "body=$(base64 -w0 "$RUNNER_TEMP/body.md")" >> "$GITHUB_OUTPUT"
+
+  # Colours changed: put them on bot/wiki-theme and open or update its pull request. Colours back to main's: close it.
+  pr:
+    needs: sync
+    if: (needs.sync.outputs.status == 'changed' || needs.sync.outputs.status == 'unchanged') && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: bot/wiki-theme
+      STATUS: ${{ needs.sync.outputs.status }}
+      COMMIT: ${{ needs.sync.outputs.commit }}
+      MODULE: ${{ needs.sync.outputs.module }}
+      BODY: ${{ needs.sync.outputs.body }}
+    steps:
+      # Always main, also for a dispatch from another branch: the pull request is against main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - name: Commit to bot/wiki-theme and open, update or close its pull request
+        run: |
+          NUM=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ "$STATUS" = unchanged ]; then
+            if [ -n "$NUM" ]; then gh pr close "$NUM" --comment "The wiki's colours match main again (LoopSimon/Garmeley ${COMMIT:0:7}), so there is nothing to sync."; fi
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # With its pull request open, the branch only gets the new module on top (never main merged in, which could
+          # carry workflow changes the workflow token may not push; never a force-push). Without one it starts again
+          # from main: a leftover branch is deleted first.
+          if [ -n "$NUM" ]; then
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then git push origin --delete "$BRANCH"; fi
+            git checkout -B "$BRANCH" origin/main
+          fi
+          echo "$MODULE" | base64 -d > src/shared/wiki-theme.gen.ts
+          echo "$BODY" | base64 -d > "$RUNNER_TEMP/body.md"
+          TITLE="Sync embed theme from the wiki (Garmeley ${COMMIT:0:7})"
+          if git diff --quiet; then
+            echo "$BRANCH already has these colours."
+          else
+            git commit -am "$TITLE"
+            git push origin "$BRANCH"
+            # A push with the workflow token starts no workflows, so start the checks on the branch here
+            # (workflow_dispatch is the exception GitHub allows); their results show on the pull request's head commit.
+            gh workflow run ci.yml --ref "$BRANCH"
+            gh workflow run e2e.yml --ref "$BRANCH"
+          fi
+          if [ -n "$NUM" ]; then gh pr edit "$NUM" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"; echo "Updated #$NUM"
+          else gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"; fi
+
+  report:
+    needs: [sync, pr]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || !github.event.repository.fork) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      TITLE: "Wiki theme sync failed"
+      SHA: ${{ github.sha }}
+      # What "went through" means for this workflow: the colours were read, and a change reached its pull request.
+      PASSED: ${{ needs.sync.result == 'success' && needs.pr.result != 'failure' }}
+    steps:
+      - name: Describe the failure
+        env:
+          ERROR: ${{ needs.sync.outputs.error }}
+          SYNC: ${{ needs.sync.result }}
+          PR: ${{ needs.pr.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The [wiki theme sync]($RUN_URL) couldn't update the embed's colours from the wiki's \`quartz/styles/custom.scss\` (LoopSimon/Garmeley)."
+            echo "The embeds keep the colours they have (\`src/shared/wiki-theme.gen.ts\`)."
+            echo
+            if [ -n "$ERROR" ]; then printf '```\n%s\n```\n\n' "$ERROR"; fi
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| sync | $SYNC |"
+            echo "| pr | $PR |"
+            echo
+            if [ "$PR" = failure ]; then
+              echo "The pull request step needs Settings → Actions → General → \"Allow GitHub Actions to create and approve pull requests\"."
+              echo
+            fi
+            echo "Mid-redesign this is expected: the roles it reads are in docs/wiki-theme.md. This issue closes itself when a later run reads the colours."
+          } > body.md
+      # The same step as in deploy.yml / process-maps.yml (tests/failure-issue.test.ts keeps them equal): a failed run
+      # opens the issue or comments on the open one; a run that went through closes it, as health.yml does.
+      - name: Open, comment on or close the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\") | .number][0] // empty")
+          if [ "$FAILED" = true ]; then
+            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file body.md; echo "Commented on #$NUM"
+            else gh issue create --title "$TITLE" --body-file body.md; fi
+          elif [ "$PASSED" = true ] && [ -n "$NUM" ]; then
+            gh issue close "$NUM" --comment "Fixed: the [latest run]($RUN_URL) for \`$SHA\` went through."
+          else
+            echo "Nothing to report."
+          fi
