@@ -1,6 +1,6 @@
 // e2e-suite: roots=VIEWER,src/shared/tiers.ts,src/shared/tiles.ts,src/shared/raster.ts weight=16
 /**
- * Browser checks for the tile levels past 8192, in headless Chromium (system Playwright).
+ * Browser checks for the tile levels past 8192, in headless Chromium (Playwright).
  *
  *   npm run e2e -- tiles                                   synthetic 32768 px map
  *   env TILES_MAP=path/to/map.jpg npm run e2e -- tiles     your own map (at least 16384 px wide)
