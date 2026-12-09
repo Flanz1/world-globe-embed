@@ -247,7 +247,7 @@ jobs:
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\") | .number][0] // empty")
           if [ "$FAILED" = true ]; then
             if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file body.md; echo "Commented on #$NUM"
             else gh issue create --title "$TITLE" --body-file body.md; fi
