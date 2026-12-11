@@ -128,14 +128,20 @@ const LIGHT = tokens(WIKI_THEME.light);
 /**
  * Base tokens for each mode and the colours mixed from them. html[data-wge-theme] is "dark", "light" or "auto";
  * inline --wge-* properties on <html> (from the URL or the page) win over all of these.
+ *
+ * Text stays at WCAG AA (4.5:1) on what it is really drawn on (tests/embed-contrast.test.ts): secondary text
+ * (--wge-muted) is the full text colour, since the old 72% mix fell below 4.5:1 on the wiki's light panels, so
+ * cards and lists set labels apart by size and weight. The translucent panels are opaque enough for text to keep 4.5:1
+ * over a black backdrop: the wiki's dark map frame behind a light embed, or a dark map. fantasy-timeline's
+ * src/css/tokens.css mixes the same.
  */
 export const THEME_CSS =
   `:root{${DARK};` +
-  "--wge-panel:color-mix(in srgb,var(--wge-bg) 80%,transparent);" +
+  "--wge-panel:color-mix(in srgb,var(--wge-bg) 90%,transparent);" +
   "--wge-solid:color-mix(in srgb,var(--wge-bg) 92%,transparent);" +
-  "--wge-chip:color-mix(in srgb,var(--wge-bg) 66%,transparent);" +
-  "--wge-muted:color-mix(in srgb,var(--wge-on) 72%,var(--wge-bg));" +
-  "--wge-off:color-mix(in srgb,var(--wge-on) 50%,var(--wge-bg));" +
+  "--wge-chip:color-mix(in srgb,var(--wge-bg) 88%,transparent);" +
+  "--wge-muted:var(--wge-on);" +
+  "--wge-off:color-mix(in srgb,var(--wge-on) 80%,var(--wge-bg));" +
   "--wge-hover:color-mix(in srgb,var(--wge-on) 12%,transparent);" +
   "--wge-line:color-mix(in srgb,var(--wge-on) 18%,transparent);" +
   "--wge-pressed:color-mix(in srgb,var(--wge-accent) 24%,transparent);" +

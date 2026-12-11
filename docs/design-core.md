@@ -73,7 +73,7 @@ tool-group buttons above it, the pin-kind chips and everything else keep 44 px
 - Everything is reachable by keyboard with a visible `:focus-visible` ring, 2 px in the accent, including canvases.
 - Meet WCAG AA with 4.5:1 for normal text and 3:1 for large text (at least 18 pt regular or 14 pt bold),
   essential icons and state outlines. Always include a non-colour cue for state.
-- Colours mixed from other colours (the embed's `--wge-muted`, `--wge-off`, `--wge-line`, the panel's 80% mix) are not
+- Colours mixed from other colours (the embed's `--wge-muted`, `--wge-off`, `--wge-line`, the panel's 90% mix) are not
   AA by construction. Before small text uses one, a test measures it on the final colour it sits on, in both modes, with
   and without a host message. Otherwise small text uses `--wge-on`.
 - Motion is small and quick; nothing is needed to understand a state. With `prefers-reduced-motion: reduce`
@@ -91,9 +91,8 @@ Both embeds build their UI from four base tokens, `--wge-bg` (panel), `--wge-on`
 3. **Bundled defaults**, when the host sends nothing: `prefers-color-scheme` with the colours generated from the
    wiki's stylesheet ([wiki-theme.md](wiki-theme.md)).
 
-The generated panel is the wiki's page `surface`, while the live message sends `surface-container-low`. A host-less
-embed therefore sits one step lighter or darker than a live one. Keep the two in step, or record the reason, whenever
-the sync changes.
+To maintain 7:1 contrast for text on the bundled panel, its current light colour uses the wiki’s
+`surface-container-lowest` and its dark colour uses `surface`. A live message uses the wiki’s card colour.
 
 ## Checking a change
 - Compare **375, 768, 1024 and 1440 px** in light and dark when a change touches layout or theme tokens (1024 is

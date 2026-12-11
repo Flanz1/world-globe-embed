@@ -244,7 +244,7 @@ describe("regions in the build", () => {
     const code = regionEmbedCode("https://flanz1.github.io/world-globe-embed/", "inara", "Inara", { id: "evil", name: evil, label: true }, defaultEmbedOptions({ label: true }));
     expect(code).toBe(
       '<iframe src="https://flanz1.github.io/world-globe-embed/v/inara/?region=evil&amp;view=globe"\n' +
-        '        width="100%" height="480" style="border:0;border-radius:8px;background:transparent"\n' +
+        '        width="100%" height="480" style="border:0;border-radius:12px;background:#14120f"\n' +
         '        loading="lazy" allow="fullscreen" title="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; (Inara)"></iframe>',
     );
     expect(code).not.toMatch(/<script/);

@@ -396,9 +396,16 @@ export function wikiTheme(scss) {
   const base = role(decls, "dark", "text-on-accent base", DARK_BASE);
   const modes = {};
   for (const mode of ["light", "dark"]) {
-    const panel = role(decls, mode, "panel", ROLES.panel);
+    let panel = role(decls, mode, "panel", ROLES.panel);
     const text = role(decls, mode, "text", ROLES.text);
     const accent = role(decls, mode, "accent", ROLES.accent);
+    // Keep the built-in panel's 7:1 text contrast when the wiki offers a higher-contrast surface.
+    // Live host messages and explicit URL colours are independent of these offline defaults.
+    const lowest = "--md-sys-color-surface-container-lowest";
+    if (contrast(panel, text) < 7 && lookup(decls, mode, lowest) !== undefined) {
+      const alternative = role(decls, mode, "alternate panel", [lowest]);
+      if (contrast(alternative, text) >= 7 && contrast(alternative, accent) >= MIN_CONTRAST) panel = alternative;
+    }
     const onAccent =
       contrast(base, accent) >= MIN_CONTRAST ? base : contrast(panel, accent) >= contrast(text, accent) ? panel : text;
     modes[mode] = { panel, text, accent, onAccent };

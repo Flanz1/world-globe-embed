@@ -11,10 +11,10 @@ export const WIKI_THEME_COMMIT = "a472416fd0b4f817441522c7436202d764b330e4";
 
 export const WIKI_THEME = {
   "light": {
-    "panel": "#faf4ed",
+    "panel": "#fffaf3",
     "text": "#575279",
     "accent": "#9d4441",
-    "onAccent": "#faf4ed"
+    "onAccent": "#fffaf3"
   },
   "dark": {
     "panel": "#191724",
