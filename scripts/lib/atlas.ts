@@ -96,6 +96,7 @@ nav.folders.open{display:block;max-height:60vh;overflow:auto}
 .arrow{flex:none;width:32px;height:32px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--md-sys-color-on-surface-variant);cursor:pointer}
 .arrow:hover{background-image:linear-gradient(color-mix(in srgb,currentColor 8%,transparent) 0 0)}
 .arrow .chev{width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .12s}
+@media (prefers-reduced-motion:reduce){.arrow .chev{transition:none}}
 .arrow[aria-expanded=true] .chev{transform:rotate(45deg)}
 .pad{flex:none;width:32px}
 a.f{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:32px;padding:0 10px;border-radius:8px;color:var(--md-sys-color-on-surface);text-decoration:none}
