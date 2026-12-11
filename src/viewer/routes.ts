@@ -71,14 +71,14 @@ const CSS = `
 .wrl-chips{display:flex;flex-direction:column;gap:3px;padding:0 6px 6px;overflow:auto;max-height:calc(6 * 31px)}
 .wrl-chips[hidden]{display:none}
 .wrl-chip{all:unset;box-sizing:border-box;display:flex;align-items:center;min-height:28px;cursor:pointer}
-.wrl-pill{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--wge-on) 45%,transparent);background:color-mix(in srgb,var(--wge-on) 16%,transparent);white-space:nowrap}
+.wrl-pill{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--wge-on) 45%,transparent);background:color-mix(in srgb,var(--wge-on) 8%,transparent);white-space:nowrap}
 .wrl-pill svg{flex:none}
 .wrl-pill span{overflow:hidden;text-overflow:ellipsis}
-.wrl-pill .n{margin-left:auto;padding-left:8px;opacity:.75}
+.wrl-pill .n{margin-left:auto;padding-left:8px;font-size:11px;font-variant-numeric:tabular-nums}
 .wrl-pill::after{content:"✓";flex:none;width:12px;text-align:center}
 .wrl-chip[aria-pressed=false] .wrl-pill{background:none;border-color:color-mix(in srgb,var(--wge-on) 30%,transparent)}
 .wrl-chip[aria-pressed=false] .wrl-pill::after{content:""}
-.wrl-chip[aria-pressed=false] .wrl-pill span:not(.n){text-decoration:line-through;opacity:.8}
+.wrl-chip[aria-pressed=false] .wrl-pill span:not(.n){text-decoration:line-through}
 .wrl-chip:focus-visible .wrl-pill{outline:2px solid var(--wge-on);outline-offset:1px}
 @media (pointer:coarse){.wrl-chips{max-height:none;gap:0}.wrl-chip{min-height:44px}}
 `.replace(/\n/g, "");

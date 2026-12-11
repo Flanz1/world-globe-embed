@@ -10,7 +10,7 @@ The wiki is a Quartz site published from Obsidian notes. Paste this into a note:
 
 ```html
 <iframe src="https://editor.garmeley.com/v/inara/?grid=1&rotate=1"
-        width="100%" height="480" style="border:0;border-radius:8px;background:transparent"
+        width="100%" height="480" style="border:0;border-radius:12px;background:#14120f"
         loading="lazy" allow="fullscreen" title="Inara globe"></iframe>
 ```
 
@@ -207,7 +207,7 @@ Press **Embed code…** on a map's card in the Maps list (or in the editor's **M
 
 ```html
 <iframe src="https://editor.garmeley.com/v/inara/?region=old-kingdom"
-        width="100%" height="480" style="border:0;border-radius:8px;background:transparent"
+        width="100%" height="480" style="border:0;border-radius:12px;background:#14120f"
         loading="lazy" allow="fullscreen" title="Old Kingdom (Inara)"></iframe>
 ```
 

@@ -5,6 +5,15 @@ import { parseColour, type EmbedTheme } from "./embed-theme.ts";
 
 /* ── Embed code ── */
 
+/**
+ * The inline style of every iframe the site hands out to paste (the gallery, the admin page, the atlas, the region and
+ * route dialogs), matching the wiki's embed defaults (its .docs/design-guide.md, "Embeds"): no border, a 12 px radius,
+ * and the dark map background (#14120f, the admin page's --app-map-bg) behind the globe while it loads and around it
+ * after, since the embed page itself is transparent. Only new code changes: iframes already pasted into notes keep the
+ * style they were copied with.
+ */
+export const EMBED_FRAME_STYLE = "border:0;border-radius:12px;background:#14120f";
+
 export interface EmbedOptions {
   view: "globe" | "flat";
   height: number;
@@ -54,7 +63,7 @@ export function regionEmbedCode(
   const height = Math.round(clamp(Number.isFinite(o.height) ? o.height : 480, 100, 2000));
   return (
     `<iframe src="${escapeHtml(regionEmbedUrl(site, slot, region, o))}"\n` +
-    `        width="100%" height="${height}" style="border:0;border-radius:8px;background:transparent"\n` +
+    `        width="100%" height="${height}" style="${EMBED_FRAME_STYLE}"\n` +
     `        loading="lazy" allow="fullscreen" title="${escapeHtml(`${region.name} (${slotTitle})`)}"></iframe>`
   );
 }
