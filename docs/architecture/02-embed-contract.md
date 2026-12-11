@@ -20,7 +20,7 @@ sequenceDiagram
 
   Note over W,T: The wiki frames the timeline (?embed)
   T->>W: wge-theme-request (to "*")
-  W-->>T: wge-theme {theme, panel, text, accent}<br/>(the wiki's page colours; any host page may send one)
+  W-->>T: wge-theme {theme, panel, text, accent}<br/>(the wiki's page colours, and any host page may send one)
   Note over T,G: The reader selects an event with a globe link
   T->>G: iframe src = baseUrl + g.params + event.globe params + year
   G->>T: wge-theme-request (to "*", parent = timeline)
