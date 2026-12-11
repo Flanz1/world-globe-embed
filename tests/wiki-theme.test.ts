@@ -87,7 +87,9 @@ describe("the wiki theme", () => {
   });
 
   it("is committed as generated, and the embed's tokens are built from it", () => {
-    expect(WIKI_THEME_COMMIT).toMatch(/^[0-9a-f]{40}$/);
+    // The generator emits a different literal SHA on each sync. This test covers any revision.
+    const commit: string = WIKI_THEME_COMMIT;
+    expect(commit).toMatch(/^[0-9a-f]{40}$/);
     // Whatever the wiki's colours are: four #rrggbb per mode, and the text on the accent picked by the rule in
     // scripts/lib/wiki-theme.mjs (it reads at 4.5:1, or reads better than the mode's panel and text would).
     for (const mode of ["light", "dark"] as const) {
@@ -104,7 +106,7 @@ describe("the wiki theme", () => {
     // Generated from the wiki as it was when the sync was added, it holds the colours the embed had by hand before (and
     // the CSS it inlined), so that change moved no colour. Once the bot's pull request takes a newer wiki commit, the
     // colours may change, and the checks above are the ones that stay.
-    if (WIKI_THEME_COMMIT === PORTED_AT) {
+    if (commit === PORTED_AT) {
       expect(WIKI_THEME).toEqual(TODAY);
       expect(THEME_CSS).toContain(":root{--wge-bg:#1f1d2e;--wge-on:#e0def4;--wge-accent:#e6aaa8;--wge-on-accent:#191724;");
       expect(THEME_CSS).toContain(":root[data-wge-theme=light]{--wge-bg:#fffaf3;--wge-on:#575279;--wge-accent:#d06c67;--wge-on-accent:#191724}");
