@@ -127,6 +127,18 @@ describe("the wiki theme", () => {
     expect(decls.find((d) => d.name === "--nav-item-background-hover")?.value).toBe("color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent)");
   });
 
+  it.each(["var(--missing)", "color-mix(in srgb, white, black)", "#{unknown(x)}", "#f5eee9"])(
+    "keeps the page surface when the optional panel is unreadable or below 7:1 (%s)",
+    (value) => {
+      expect(wikiTheme(garmeleyM3.replace("#fffaf3", value)).light.panel).toBe("#faf4ed");
+    },
+  );
+
+  it("keeps the page surface when the alternate panel has insufficient accent contrast", () => {
+    const source = garmeleyM3.replace("#9d4441", "#eeeeee");
+    expect(wikiTheme(source).light.panel).toBe("#faf4ed");
+  });
+
   it("reads the Sass the redesign uses, and only that", () => {
     expect(wikiTheme(SASS_ROLES)).toEqual({
       // The darkest background (#1d1b20) reaches only 2.48:1 on the light accent: light mode takes its panel.

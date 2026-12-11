@@ -4,7 +4,7 @@
  * wiki-theme workflow runs the script daily and opens a pull request when the colours change.
  *
  * Source: https://github.com/LoopSimon/Garmeley/blob/a472416fd0b4f817441522c7436202d764b330e4/quartz/styles/custom.scss
- * Roles: panel --background-primary, text --text-normal, accent --interactive-accent (with Quartz fallbacks);
+ * Roles: panel --background-primary or a higher-contrast surface, text --text-normal, accent --interactive-accent.
  * onAccent is the darkest background while it reads on the accent (see scripts/lib/wiki-theme.mjs).
  */
 export const WIKI_THEME_COMMIT = "a472416fd0b4f817441522c7436202d764b330e4";
