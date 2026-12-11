@@ -3,12 +3,14 @@
 @mixin light {
   --md-sys-color-primary: #9d4441;
   --md-sys-color-surface: #faf4ed;
+  --md-sys-color-surface-container-lowest: #fffaf3;
   --md-sys-color-surface-container-low: #f5eee9;
   --md-sys-color-on-surface: #575279;
 }
 @mixin dark {
   --md-sys-color-primary: #e6aaa8;
   --md-sys-color-surface: #191724;
+  --md-sys-color-surface-container-lowest: #1f1d2e;
   --md-sys-color-surface-container-low: #211f2e;
   --md-sys-color-on-surface: #e0def4;
 }

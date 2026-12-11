@@ -5,6 +5,7 @@
  */
 import type { MapMeta, Slot, SlotsFile, ViewMode } from "../shared/types.ts";
 import { escapeHtml } from "../shared/page.ts";
+import { EMBED_FRAME_STYLE } from "../shared/embed.ts";
 import type { FileChange, GitHub } from "./github.ts";
 import { openPreview } from "./preview.ts";
 import { initSlotSettings, type SlotPatch, type SlotSettings } from "./slot-settings.ts";
@@ -58,7 +59,7 @@ function fieldError(sel: string, text: string | null): void {
 // No ?view= here: the page reads the slot's default view, so changing it later updates embeds already pasted.
 const embedCode = (slug: string, title: string, view: ViewMode) =>
   `<iframe src="${new URL(`v/${slug}/`, SITE).href}" width="100%" height="480" ` +
-  `style="border:0;border-radius:8px;background:transparent" loading="lazy" allow="fullscreen" ` +
+  `style="${EMBED_FRAME_STYLE}" loading="lazy" allow="fullscreen" ` +
   `title="${escapeHtml(`${title} ${view === "flat" ? "map" : "globe"}`)}"></iframe>`;
 
 function thumb(map: MapMeta | undefined, cls = "thumb"): HTMLImageElement {

@@ -1,5 +1,6 @@
 /** The Route tool's Embed code dialog (route-tool.ts): the iframe for a saved route's kind, every route of the slot, or the route's map. */
 import { escapeHtml } from "../../shared/page.ts";
+import { EMBED_FRAME_STYLE } from "../../shared/embed.ts";
 import { routeKindInfo, type RouteFeature } from "../../shared/routes.ts";
 import { SITE, copyText, h } from "../dom.ts";
 import { modal } from "../region-dialogs.ts";
@@ -33,7 +34,7 @@ export function createRouteEmbed(host: RouteEmbedOptions): RouteEmbed {
       const q = radios.find((r) => r.box.checked)?.q ?? "routes=1";
       const url = new URL(`v/${encodeURIComponent(slot)}/?${q}`, SITE);
       code.value =
-        `<iframe src="${escapeHtml(url.href.replace(/%2C/gi, ","))}" width="100%" height="480" style="border:0;border-radius:8px;background:transparent" ` +
+        `<iframe src="${escapeHtml(url.href.replace(/%2C/gi, ","))}" width="100%" height="480" style="${EMBED_FRAME_STYLE}" ` +
         `loading="lazy" allow="fullscreen" title="${escapeHtml(`${f.properties.name} (${slot})`)}"></iframe>`;
       copied.textContent = "";
     };

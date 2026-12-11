@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { escapeHtml } from "../../src/shared/page.ts";
+import { EMBED_FRAME_STYLE } from "../../src/shared/embed.ts";
 import type { Content } from "./content.ts";
 import { BASE_CSS, COPY_JS, publicCsp, themeCss } from "./public-style.ts";
 
@@ -46,7 +47,7 @@ export function renderLanding({ slots, maps, regions }: Content): string {
       const n = atlas ? [...regions.values()].filter((r) => r.properties.slot === slug).length : 0;
       const code =
         `<iframe src="${LANDING_SITE_TOKEN}v/${slug}/" width="100%" height="480" ` +
-        `style="border:0;border-radius:8px;background:transparent" loading="lazy" allow="fullscreen" ` +
+        `style="${EMBED_FRAME_STYLE}" loading="lazy" allow="fullscreen" ` +
         `title="${escapeHtml(`${title} ${s.view === "flat" ? "map" : "globe"}`)}"></iframe>`;
       return `<li class="card">
 <div class="view"><iframe src="v/${slug}/" title="${escapeHtml(`${title} ${s.view === "flat" ? "map" : "globe"}`)}" loading="lazy" allow="fullscreen"></iframe></div>

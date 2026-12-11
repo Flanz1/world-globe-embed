@@ -48,7 +48,7 @@ html {
 
 /** Default embed colours extracted from the wiki's Material 3 roles. */
 const M3 = {
-  light: { panel: "#faf4ed", text: "#575279", accent: "#9d4441", onAccent: "#faf4ed" },
+  light: { panel: "#fffaf3", text: "#575279", accent: "#9d4441", onAccent: "#fffaf3" },
   dark: { panel: "#191724", text: "#e0def4", accent: "#e6aaa8", onAccent: "#211f2e" },
 };
 
@@ -113,6 +113,7 @@ describe("the wiki theme", () => {
 
   it("reads the wiki's M3 redesign: roles in named light and dark mixins, aliases through #{role(…)}", () => {
     expect(wikiTheme(garmeleyM3)).toEqual(M3);
+    for (const { panel, text } of Object.values(M3)) expect(contrast(panel, text)).toBeGreaterThanOrEqual(7);
     expect(contrast("#211f2e", M3.light.accent)).toBeLessThan(4.5);
     const decls = declarations(garmeleyM3);
     // Every interpolation in the root rules is resolved; the @include dark for a system setting (in @media) is skipped.

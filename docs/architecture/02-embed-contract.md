@@ -106,6 +106,7 @@ itself a hand-kept copy, identical in both repositories; the list is each reposi
 | [`scripts/sync-wiki-theme.mjs`](https://github.com/Flanz1/world-globe-embed/blob/main/scripts/sync-wiki-theme.mjs) | [`scripts/sync-wiki-theme.mjs`](https://github.com/Flanz1/fantasy-timeline/blob/master/scripts/sync-wiki-theme.mjs) | the output: the globe writes `src/shared/wiki-theme.gen.ts`, the timeline `src/css/wiki-theme.gen.css` (its `scripts/lib/wiki-theme-css.mjs`) |
 | [`.github/workflows/wiki-theme.yml`](https://github.com/Flanz1/world-globe-embed/blob/main/.github/workflows/wiki-theme.yml) | [`.github/workflows/wiki-theme.yml`](https://github.com/Flanz1/fantasy-timeline/blob/master/.github/workflows/wiki-theme.yml) | the output, `master` for `main`, and the checks it starts on the bot branch |
 | the failure issue step in [`.github/workflows/deploy.yml`](https://github.com/Flanz1/world-globe-embed/blob/main/.github/workflows/deploy.yml) (the same in `process-maps.yml` and `wiki-theme.yml`) | the step of the same name in [`.github/workflows/deploy.yml`](https://github.com/Flanz1/fantasy-timeline/blob/master/.github/workflows/deploy.yml) (and `api.yml`) | none |
+| [`src/shared/hct.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/hct.ts) | [`src/shared/hct.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/hct.ts) | The colour scheme generator and default palette for the standalone apps. |
 | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/src/shared/embed-theme.ts) | [`src/shared/embed-theme.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts) | the globe copy adds the `DARK`/`LIGHT` defaults and `THEME_CSS` (the base-token CSS its page template inlines) |
 | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `returnAllowed` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the doc comment's wording; the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
 | `corsHeaders` in [`worker/src/http.ts`](https://github.com/Flanz1/world-globe-embed/blob/main/worker/src/http.ts) | `corsHeaders` in [`worker/src/http.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/http.ts) | the URL list it reads (`ADMIN_URLS` / `SITE_URLS`) |
@@ -130,7 +131,8 @@ embeds in two ways, strongest first (after colours pinned in the embed's own URL
    (hand-kept copies, above), into its own stylesheet and pull request. They follow the reader's system light/dark
    setting.
 
-The two differ in one place: the default panel is the wiki's page `surface`, the live one `surface-container-low`.
+The bundled panel keeps 7:1 text contrast with `surface-container-lowest` in light mode and `surface` in dark mode.
+The live wiki sends `surface-container-low`.
 Other hosts get only the defaults, and a host that lets readers override its own mode without sending a message shows
 the embeds in the system mode.
 

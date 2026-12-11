@@ -55,17 +55,15 @@ through a redesign:
 
   | Embed token | Wiki variable (fallbacks) | Role it resolves to today |
   | --- | --- | --- |
-  | panel (`--wge-bg`) | `--background-primary` (Quartz's `--light`) | `surface` |
+  | panel (`--wge-bg`) | `--background-primary` (Quartz's `--light`) | `surface-container-lowest` in light mode, `surface` in dark mode |
   | text (`--wge-on`) | `--text-normal` (`--dark`, `--darkgray`) | `on-surface` |
   | accent (`--wge-accent`) | `--interactive-accent` (`--secondary`) | `primary` |
   | on-accent (`--wge-on-accent`) | the darkest background, dark mode's `--background-secondary`, while it reaches 4.5:1 on the accent; otherwise the mode's panel or text, whichever contrasts more | derived, not a role |
 
   Colours may be hex, `rgb()` or `hsl()`.
-- **The fallback panel is the page `surface`; the live panel is `surface-container-low`.** The generated panel is
-  `--background-primary`, the colour of the wiki's page, while the message above sends the card colour. A host-less embed
-  therefore sits one tone from a live one on the same page, and text contrast has to hold on both. To make them match,
-  the sync would read the card colour for the panel (`--background-secondary`, also `surface-container-low`) instead;
-  whichever way it goes, change this paragraph with it.
+- The bundled panel starts with the wiki’s page surface. When normal text falls below 7:1 on that surface, the
+  generator uses `surface-container-lowest` if it reaches 7:1 for text and 4.5:1 for the accent. This preserves
+  the light panel’s contrast. The live wiki sends its own card colour (`surface-container-low`).
 - The **wiki-theme workflow** ([`.github/workflows/wiki-theme.yml`](../.github/workflows/wiki-theme.yml)) runs it
   daily. When the colours change it opens, or updates, one pull request, "Sync embed theme from the wiki (Garmeley
   &lt;commit&gt;)", on the branch `bot/wiki-theme`, with the colour changes in its body, and starts the checks on it.
