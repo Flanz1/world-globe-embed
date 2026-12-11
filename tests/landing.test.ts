@@ -30,6 +30,9 @@ describe("landing page", () => {
   it("copies a slot embed code that names the slot's view and swaps in the site's address", () => {
     expect(html).toContain(`data-copy="&lt;iframe src=&quot;${LANDING_SITE_TOKEN}v/inara/&quot; width=&quot;100%&quot; height=&quot;480&quot;`);
     expect(html).toContain("title=&quot;Base map&quot;"); // flat slot: "map", not "globe"
+    // The wiki's embed defaults: 12 px radius and the dark map background (src/shared/embed.ts EMBED_FRAME_STYLE).
+    expect(html).toContain("style=&quot;border:0;border-radius:12px;background:#14120f&quot;");
+    expect(html).not.toContain("background:transparent");
     expect(LANDING_JS).toContain(JSON.stringify(LANDING_SITE_TOKEN));
   });
   it("puts the admin page button in the header's top right and never mentions slots.json", () => {

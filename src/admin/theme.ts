@@ -118,7 +118,7 @@ export function modeButton(): HTMLButtonElement {
   return b;
 }
 
-/** The round swatch button and its menu: 8 presets, Custom…, and Light / Dark / System. Keyboard operable like the More… menu. */
+/** The round swatch button and its menu: 9 presets, Custom…, and Light / Dark / System. Keyboard operable like the More… menu. */
 export function colourMenu(): HTMLElement {
   const menu = h("div", { className: "theme-menu", role: "menu", ariaLabel: "Colour theme", id: "theme-menu" });
   menu.setAttribute("popover", "auto");

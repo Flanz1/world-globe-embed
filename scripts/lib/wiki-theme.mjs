@@ -4,7 +4,7 @@
  * scripts/sync-wiki-theme.mjs feeds it the live file.
  *
  * It reads roles, not palette names, so a redesign can rename or restructure the palette:
- *   panel  = --background-primary, or Quartz's --light
+ *   panel  = --background-primary, or Quartz's --light, with an optional higher-contrast surface (see wikiTheme)
  *   text   = --text-normal, or Quartz's --dark, or --darkgray
  *   accent = --interactive-accent, or Quartz's --secondary
  *   onAccent (text on the accent) = the darkest background, the dark mode's --background-secondary (or its panel),
@@ -17,9 +17,20 @@
  * declaration wins, and `var()` chains are followed the same way. `@media` and other at-rules are skipped.
  * Colours may be hex, rgb() or hsl(), and must be opaque.
  *
+ * A small part of Sass is read too, the part the wiki's M3 redesign uses (custom properties are otherwise left as
+ * written, as Sass leaves them), and nothing is ever run as code:
+ *   - `@mixin name { … }` without arguments, defined at the top level, and `@include name;` in a root rule or at the
+ *     top level: the mixin's declarations and rules count as if written there. In a root rule or at the top level an
+ *     @include of anything else (a mixin not defined above it in this file, one with arguments, or with a content
+ *     block) is an error, since it could set colours this can't see. Elsewhere, @include is ignored like other rules.
+ *   - `#{…}` in a custom property's value, holding a top-level `$variable` whose value is a quoted string or a single
+ *     plain word, or a call of a top-level `@function` whose body is one `@return` of such words and interpolations
+ *     (`@function role($name) { @return var(#{$sys}#{$name}); }`), its arguments plain words, quoted strings or
+ *     `$variables`. Anything else in `#{…}` is left as written, so a role that uses it fails with a message.
+ *
  * Dependency-free on purpose, so fantasy-timeline can keep a copy with the generator.
  *
- * Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.mjs there); last compared at afd541b (fantasy-timeline#68).
+ * Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.mjs there); last compared at 7b33260 (fantasy-timeline).
  * Known difference: none in the code (there, the colours go to a stylesheet, so renderModule and parseModule are used
  * only by its tests).
  */
@@ -102,27 +113,115 @@ export function selectorMode(sel) {
   return mode;
 }
 
+/** A Sass name as Sass compares it (`-` and `_` are the same). */
+const sassName = (name) => name.replace(/_/g, "-");
+
+/** The text of a Sass value this reads (a quoted string without escapes or interpolation, or one plain word), or undefined. */
+function sassLiteral(value) {
+  const v = value.trim();
+  const quoted = /^"([^"\\#$]*)"$|^'([^'\\#$]*)'$/.exec(v);
+  if (quoted) return quoted[1] ?? quoted[2];
+  return /^[\w.%#-]+$/.test(v) ? v : undefined;
+}
+
+/** What `@return` may say outside its interpolations: one word, optionally a CSS function of one word (`var(--x-)`). */
+const RETURN_SHAPE = /^(?:-{0,2}[a-z_][\w-]*)?(?:\((?:-{0,2}[a-z_][\w-]*)?\))?$/i;
+
+/** Registers a top-level `@function` or `@mixin` (its head and its body's text); what this can't read is kept as null. */
+function define(sass, head, body) {
+  const fn = /^@function\s+([\w-]+)\s*\(([^()]*)\)$/.exec(head);
+  if (fn) {
+    const params = fn[2].trim() === "" ? [] : fn[2].split(",").map((p) => /^\s*\$([\w-]+)\s*$/.exec(p)?.[1]);
+    const ret = /^\s*@return\s+([^;]*?)\s*;?\s*$/.exec(body)?.[1];
+    const readable = params.every(Boolean) && ret !== undefined && RETURN_SHAPE.test(ret.replace(/#\{[^{}]*\}/g, ""));
+    sass.functions.set(sassName(fn[1]), readable ? { params: params.map(sassName), ret } : null);
+    return;
+  }
+  const mixin = /^@mixin\s+([\w-]+)\s*(\(\s*\))?$/.exec(head) ?? /^@mixin\s+([\w-]+)/.exec(head);
+  if (mixin) sass.mixins.set(sassName(mixin[1]), mixin[0] === head ? body : null);
+}
+
+/** A Sass variable's text: the function's own parameters first, then the top level. Undefined if it isn't one this reads. */
+const variable = (sass, scope, name) => (scope.has(name) ? scope.get(name) : (sass.vars.get(name) ?? undefined));
+
+/** One `#{…}`'s text, or undefined when it isn't something this reads. */
+function evaluate(sass, expr, scope = new Map(), calls = []) {
+  const e = expr.trim();
+  const v = /^\$([\w-]+)$/.exec(e);
+  if (v) return variable(sass, scope, sassName(v[1]));
+  const call = /^([\w-]+)\(([^()]*)\)$/.exec(e);
+  if (!call) return undefined;
+  const name = sassName(call[1]);
+  const fn = sass.functions.get(name);
+  if (!fn || calls.includes(name)) return undefined;
+  const args = call[2].trim() === "" ? [] : call[2].split(",").map((a) => (/^\s*\$/.test(a) ? evaluate(sass, a, scope, calls) : sassLiteral(a)));
+  if (args.length !== fn.params.length || args.some((a) => a === undefined)) return undefined;
+  const local = new Map(fn.params.map((p, k) => [p, args[k]]));
+  const out = interpolate(sass, fn.ret, local, [...calls, name]);
+  return out.includes("#{") ? undefined : out;
+}
+
+/** `text` with each `#{…}` this can read replaced by its text; the others are left as written. */
+function interpolate(sass, text, scope = new Map(), calls = []) {
+  return text.replace(/#\{([^{}]*)\}/g, (all, expr) => evaluate(sass, expr, scope, calls) ?? all);
+}
+
 /**
  * The custom property declarations of the root rules, in source order, each with the modes it applies to.
+ * Throws when a root rule (or the top level) has an @include this can't read (see the header).
  * @returns {{ name: string, value: string, mode: "all" | "light" | "dark" }[]}
  */
 export function declarations(scss) {
-  const src = stripComments(scss);
+  const sass = { vars: new Map(), functions: new Map(), mixins: new Map(), including: [] };
   const out = [];
   /** Stack of open blocks: the selectors of a rule, or null for an at-rule (whose contents are skipped). */
   const stack = [];
+  scan(stripComments(scss), sass, stack, out);
+  return out;
+}
+
+/** Reads `src` (a stylesheet, or an included mixin's body) into `out`, inside the blocks open on `stack`. */
+function scan(src, sass, stack, out) {
+  const base = stack.length;
   let buf = "";
   const inAtRule = () => stack.some((s) => s === null);
   const selectors = () => stack.at(-1) ?? [];
+  const topLevel = () => stack.length === 0 && sass.including.length === 0;
+  /** Whether an @include here could set root colours: at the top level, or in a root rule outside at-rules. */
+  const includeMatters = () => stack.length === 0 || (!inAtRule() && selectors().some((s) => selectorMode(s) !== null));
+  const where = () => (stack.length ? selectors().join(", ") : "the top level");
+  /** The `@function` or `@mixin` whose body is being read at the top level: its head, where its body starts, its depth. */
+  let def = null;
   const flushDecl = () => {
-    const d = /^\s*(--[\w-]+)\s*:([\s\S]*)$/.exec(buf);
-    if (d && !inAtRule() && stack.length) {
-      for (const sel of selectors()) {
-        const mode = selectorMode(sel);
-        if (mode) out.push({ name: d[1], value: d[2].trim().replace(/\s*!important$/i, ""), mode });
-      }
-    }
+    const text = buf;
     buf = "";
+    const d = /^\s*(--[\w-]+)\s*:([\s\S]*)$/.exec(text);
+    if (d) {
+      if (!inAtRule() && stack.length) {
+        for (const sel of selectors()) {
+          const mode = selectorMode(sel);
+          if (mode) out.push({ name: d[1], value: interpolate(sass, d[2]).trim().replace(/\s*!important$/i, ""), mode });
+        }
+      }
+      return;
+    }
+    const v = /^\s*\$([\w-]+)\s*:([\s\S]*?)(\s!default)?\s*$/.exec(text);
+    if (v) {
+      const name = sassName(v[1]);
+      if (topLevel() && !(v[3] && sass.vars.get(name) !== undefined)) sass.vars.set(name, sassLiteral(v[2]) ?? null);
+      return;
+    }
+    const inc = /^\s*@include\s+([\w-]+)\s*(?:\(([^()]*)\))?\s*$/.exec(text);
+    if (inc && includeMatters()) {
+      const name = sassName(inc[1]);
+      const body = sass.mixins.get(name);
+      if (body === undefined) throw new Error(`@include ${inc[1]} in ${where()}: no @mixin ${inc[1]} is defined above it in this file (mixins from @use or @import aren't read)`);
+      if (body === null || (inc[2] ?? "").trim() !== "") throw new Error(`@include ${inc[1]} in ${where()}: mixins with arguments aren't read`);
+      if (sass.including.includes(name)) throw new Error(`@include ${[...sass.including, name].join(" → ")} is a cycle`);
+      sass.including.push(name);
+      scan(body, sass, stack, out);
+      sass.including.pop();
+    } else if (/^\s*@include\b/.test(text) && includeMatters()) throw new Error(`"${text.trim()}" in ${where()} isn't an @include this reads`);
   };
   let quote = "";
   let paren = 0;
@@ -135,7 +234,7 @@ export function declarations(scss) {
       continue;
     }
     if (c === '"' || c === "'") quote = c;
-    // SCSS interpolation (#{…}) is part of the text, not a block; a value using it is not a colour this reads.
+    // SCSS interpolation (#{…}) is part of the text, not a block: values resolve it when they are read.
     if (c === "#" && src[i + 1] === "{") {
       const end = src.indexOf("}", i);
       buf += src.slice(i, end < 0 ? src.length : end + 1);
@@ -151,15 +250,26 @@ export function declarations(scss) {
     if (c === "{") {
       const head = buf.trim();
       buf = "";
-      if (head.startsWith("@") || inAtRule()) stack.push(null);
-      else stack.push(nest(selectors(), head));
+      if (head.startsWith("@") || inAtRule()) {
+        if (/^@include\b/.test(head) && includeMatters()) throw new Error(`"${head}" in ${where()}: an @include with a content block isn't read`);
+        if (!def && topLevel() && /^@(function|mixin)\b/.test(head)) def = { head, start: i + 1, depth: stack.length + 1 };
+        stack.push(null);
+      } else stack.push(nest(selectors(), head));
     } else if (c === "}") {
       flushDecl();
+      if (sass.including.length && stack.length === base) throw new Error(`@mixin ${sass.including.at(-1)} has an unmatched "}"`);
+      if (def && def.depth === stack.length) {
+        define(sass, def.head, src.slice(def.start, i));
+        def = null;
+      }
       stack.pop();
     } else if (c === ";") flushDecl();
     else buf += c;
   }
-  return out;
+  if (sass.including.length) {
+    flushDecl();
+    if (stack.length !== base) throw new Error(`@mixin ${sass.including.at(-1)} leaves a block open`);
+  }
 }
 
 /** A variable's value in a mode: that mode's last declaration, else the last one for every mode. */
@@ -263,7 +373,11 @@ function role(decls, mode, what, names) {
     const value = substitute(decls, mode, `var(${name})`);
     const hex = toHexColour(value);
     if (!hex) {
-      const hint = /[$#]\{|\$[\w-]/.test(value) ? " (Sass variables aren't resolved: give the colour itself, or a var())" : /^[a-z]+$/i.test(value) ? " (named colours aren't read)" : "";
+      const hint = /[$#]\{|\$[\w-]/.test(value)
+        ? " (Sass variables aren't resolved, except in #{…} as scripts/lib/wiki-theme.mjs describes: give the colour itself, or a var())"
+        : /^[a-z]+$/i.test(value)
+          ? " (named colours aren't read)"
+          : "";
       throw new Error(`${mode} ${what}: ${name} is "${value}", which is not an opaque hex, rgb() or hsl() colour${hint}`);
     }
     return hex;
@@ -282,9 +396,21 @@ export function wikiTheme(scss) {
   const base = role(decls, "dark", "text-on-accent base", DARK_BASE);
   const modes = {};
   for (const mode of ["light", "dark"]) {
-    const panel = role(decls, mode, "panel", ROLES.panel);
+    let panel = role(decls, mode, "panel", ROLES.panel);
     const text = role(decls, mode, "text", ROLES.text);
     const accent = role(decls, mode, "accent", ROLES.accent);
+    // Keep the built-in panel's 7:1 text contrast when the wiki offers a higher-contrast surface.
+    // Live host messages and explicit URL colours are independent of these offline defaults.
+    const lowest = "--md-sys-color-surface-container-lowest";
+    if (contrast(panel, text) < 7 && lookup(decls, mode, lowest) !== undefined) {
+      let alternative;
+      try {
+        alternative = toHexColour(substitute(decls, mode, `var(${lowest})`));
+      } catch {
+        // An unresolved optional alias must not prevent syncing the required roles.
+      }
+      if (alternative && contrast(alternative, text) >= 7 && contrast(alternative, accent) >= MIN_CONTRAST) panel = alternative;
+    }
     const onAccent =
       contrast(base, accent) >= MIN_CONTRAST ? base : contrast(panel, accent) >= contrast(text, accent) ? panel : text;
     modes[mode] = { panel, text, accent, onAccent };
@@ -313,7 +439,7 @@ export function renderModule(theme, { repo, path, commit }) {
  * wiki-theme workflow runs the script daily and opens a pull request when the colours change.
  *
  * Source: https://github.com/${repo}/blob/${commit}/${path}
- * Roles: panel --background-primary, text --text-normal, accent --interactive-accent (with Quartz fallbacks);
+ * Roles: panel --background-primary or a higher-contrast surface, text --text-normal, accent --interactive-accent.
  * onAccent is the darkest background while it reads on the accent (see scripts/lib/wiki-theme.mjs).
  */
 export const WIKI_THEME_COMMIT = "${commit}";

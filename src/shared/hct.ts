@@ -225,10 +225,9 @@ export const hexFromHct = (hue: number, chroma: number, tone: number): string =>
 // ── Material You scheme ──
 
 /**
- * Default seed for accounts that never picked a colour: the Rosé Pine accent of the wiki's theme (light
- * `--interactive-accent`, hsl(3 53% 61%); the embed reads it from the wiki, src/shared/wiki-theme.gen.ts, but this
- * scheme is hand-mapped, so it stays written here: docs/wiki-theme.md). Its scheme is DEFAULT_SCHEME below, not generated. Gold (#8a6a1f), the
- * default before, is a preset, so accounts that saved it keep it.
+ * The original Rosé Pine accent identifies the hand-mapped DEFAULT_SCHEME below.
+ * Its accessible primary roles differ from the seed. Keep the seed stable for saved preferences.
+ * The former Gold default (#8a6a1f) remains available as a preset.
  */
 export const DEFAULT_SEED = "#d06c67";
 

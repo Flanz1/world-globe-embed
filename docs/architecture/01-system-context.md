@@ -71,14 +71,16 @@ flowchart LR
   [`src/view/links.ts` `globeUrl`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/view/links.ts#L72) and
   frames it sandboxed in [`src/view/infobox.ts`](https://github.com/Flanz1/fantasy-timeline/blob/master/src/view/infobox.ts#L161).
   The globe never calls the timeline. Details: [diagram 2](02-embed-contract.md).
-- **Theme.** The wiki sends the embeds nothing. The globe embed's default colours are generated from the wiki's
-  `custom.scss`: [`wiki-theme.yml`](https://github.com/Flanz1/world-globe-embed/blob/main/.github/workflows/wiki-theme.yml)
+- **Theme.** The wiki sends the embeds its theme as a `wge-theme` message (mode, card colour, text, accent) whenever
+  one asks and when the reader changes mode or accent (diagram 2). A host that sends nothing gets the embeds' bundled
+  defaults, which are generated from the wiki's `custom.scss`:
+  [`wiki-theme.yml`](https://github.com/Flanz1/world-globe-embed/blob/main/.github/workflows/wiki-theme.yml)
   reads it daily and opens a pull request when the colours change
   ([`docs/wiki-theme.md`](https://github.com/Flanz1/world-globe-embed/blob/main/docs/wiki-theme.md)). The timeline's
   come from it the same way: its [`wiki-theme.yml`](https://github.com/Flanz1/fantasy-timeline/blob/master/.github/workflows/wiki-theme.yml)
-  and generator are hand-kept copies, ported in [fantasy-timeline#67](https://github.com/Flanz1/fantasy-timeline/pull/67). The embeds follow
-  the reader's light/dark setting, so a reader who flips Quartz's own toggle against it sees embeds in the other mode;
-  closing that needs a script on the wiki. The `wge-theme` message (diagram 2) still works for any page that sends it.
+  and generator are hand-kept copies, ported in [fantasy-timeline#67](https://github.com/Flanz1/fantasy-timeline/pull/67). The defaults
+  follow the reader's system light/dark setting, so a host that lets readers override its own mode needs to send the
+  message too. Colours pinned in an embed's URL win over both.
 - **`ft-select`** is posted by the embedded timeline to whatever page holds it; nothing in either repository listens.
 - **Writers.** Each Worker commits as its GitHub App; people's GitHub tokens never reach the browser. The push then
   runs the repository's `deploy.yml`. The globe also has `process-maps.yml` (commits processed map images) and
