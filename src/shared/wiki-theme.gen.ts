@@ -3,23 +3,23 @@
  * (src/shared/embed-theme.ts) are built from these, so the embeds match the wiki and follow its redesigns. The
  * wiki-theme workflow runs the script daily and opens a pull request when the colours change.
  *
- * Source: https://github.com/LoopSimon/Garmeley/blob/6a0ea24f0abb3412bfca64985f252ec22c41a9f3/quartz/styles/custom.scss
+ * Source: https://github.com/LoopSimon/Garmeley/blob/a472416fd0b4f817441522c7436202d764b330e4/quartz/styles/custom.scss
  * Roles: panel --background-primary, text --text-normal, accent --interactive-accent (with Quartz fallbacks);
  * onAccent is the darkest background while it reads on the accent (see scripts/lib/wiki-theme.mjs).
  */
-export const WIKI_THEME_COMMIT = "6a0ea24f0abb3412bfca64985f252ec22c41a9f3";
+export const WIKI_THEME_COMMIT = "a472416fd0b4f817441522c7436202d764b330e4";
 
 export const WIKI_THEME = {
   "light": {
-    "panel": "#fffaf3",
+    "panel": "#faf4ed",
     "text": "#575279",
-    "accent": "#d06c67",
-    "onAccent": "#191724"
+    "accent": "#9d4441",
+    "onAccent": "#faf4ed"
   },
   "dark": {
-    "panel": "#1f1d2e",
+    "panel": "#191724",
     "text": "#e0def4",
     "accent": "#e6aaa8",
-    "onAccent": "#191724"
+    "onAccent": "#211f2e"
   }
 } as const;

@@ -1,0 +1,44 @@
+// Extracted from LoopSimon/Garmeley quartz/styles/custom.scss at 980626b4.
+// Only the declarations used by the embed, plus a nested role() example.
+@mixin light {
+  --md-sys-color-primary: #9d4441;
+  --md-sys-color-surface: #faf4ed;
+  --md-sys-color-surface-container-low: #f5eee9;
+  --md-sys-color-on-surface: #575279;
+}
+@mixin dark {
+  --md-sys-color-primary: #e6aaa8;
+  --md-sys-color-surface: #191724;
+  --md-sys-color-surface-container-low: #211f2e;
+  --md-sys-color-on-surface: #e0def4;
+}
+html:root,
+html:root[saved-theme="light"] {
+  @include light;
+  // Map and globe frames, both themes.
+  --app-map-bg: #14120f;
+}
+
+html:root[saved-theme="dark"] {
+  @include dark;
+}
+
+// Before the darkmode script has set saved-theme, follow the system.
+@media (prefers-color-scheme: dark) {
+  html:root:not([saved-theme]) {
+    @include dark;
+  }
+}
+$sys: "--md-sys-color-";
+@function role($name) {
+  @return var(#{$sys}#{$name});
+}
+html:root,
+html:root[saved-theme],
+body {
+  --background-primary: #{role(surface)};
+  --background-secondary: #{role(surface-container-low)};
+  --interactive-accent: #{role(primary)};
+  --text-normal: #{role(on-surface)};
+  --nav-item-background-hover: color-mix(in srgb, #{role(on-surface)} 8%, transparent);
+}
