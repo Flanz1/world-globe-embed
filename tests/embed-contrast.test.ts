@@ -94,7 +94,7 @@ const fromGen = (c: { panel: string; text: string; accent: string; onAccent: str
 const PALETTES: [string, Base][] = [
   ["the bundled light defaults (no host message)", fromGen(WIKI_THEME.light)],
   ["the bundled dark defaults (no host message)", fromGen(WIKI_THEME.dark)],
-  // The wiki's light and dark page surface, on-surface and primary: what the bundled fallback resolves to.
+  // The wiki's light and dark page surface, on-surface and primary, checked separately from the fallback.
   ["the wiki's light page colours", fromHost("#faf4ed", "#575279", "#9d4441")],
   ["the wiki's dark page colours", fromHost("#191724", "#e0def4", "#e6aaa8")],
   // What the wiki posts to an embed that asks (panel = surface-container-low).

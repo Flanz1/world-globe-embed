@@ -4,7 +4,7 @@
  * scripts/sync-wiki-theme.mjs feeds it the live file.
  *
  * It reads roles, not palette names, so a redesign can rename or restructure the palette:
- *   panel  = --background-primary, or Quartz's --light
+ *   panel  = --background-primary, or Quartz's --light, with an optional higher-contrast surface (see wikiTheme)
  *   text   = --text-normal, or Quartz's --dark, or --darkgray
  *   accent = --interactive-accent, or Quartz's --secondary
  *   onAccent (text on the accent) = the darkest background, the dark mode's --background-secondary (or its panel),
@@ -30,7 +30,7 @@
  *
  * Dependency-free on purpose, so fantasy-timeline can keep a copy with the generator.
  *
- * Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.mjs there); last compared at afd541b (fantasy-timeline#68).
+ * Hand-kept copy, shared with fantasy-timeline (scripts/lib/wiki-theme.mjs there); last compared at 7b33260 (fantasy-timeline).
  * Known difference: none in the code (there, the colours go to a stylesheet, so renderModule and parseModule are used
  * only by its tests).
  */
@@ -403,8 +403,13 @@ export function wikiTheme(scss) {
     // Live host messages and explicit URL colours are independent of these offline defaults.
     const lowest = "--md-sys-color-surface-container-lowest";
     if (contrast(panel, text) < 7 && lookup(decls, mode, lowest) !== undefined) {
-      const alternative = role(decls, mode, "alternate panel", [lowest]);
-      if (contrast(alternative, text) >= 7 && contrast(alternative, accent) >= MIN_CONTRAST) panel = alternative;
+      let alternative;
+      try {
+        alternative = toHexColour(substitute(decls, mode, `var(${lowest})`));
+      } catch {
+        // An unresolved optional alias must not prevent syncing the required roles.
+      }
+      if (alternative && contrast(alternative, text) >= 7 && contrast(alternative, accent) >= MIN_CONTRAST) panel = alternative;
     }
     const onAccent =
       contrast(base, accent) >= MIN_CONTRAST ? base : contrast(panel, accent) >= contrast(text, accent) ? panel : text;
@@ -434,7 +439,7 @@ export function renderModule(theme, { repo, path, commit }) {
  * wiki-theme workflow runs the script daily and opens a pull request when the colours change.
  *
  * Source: https://github.com/${repo}/blob/${commit}/${path}
- * Roles: panel --background-primary, text --text-normal, accent --interactive-accent (with Quartz fallbacks);
+ * Roles: panel --background-primary or a higher-contrast surface, text --text-normal, accent --interactive-accent.
  * onAccent is the darkest background while it reads on the accent (see scripts/lib/wiki-theme.mjs).
  */
 export const WIKI_THEME_COMMIT = "${commit}";
