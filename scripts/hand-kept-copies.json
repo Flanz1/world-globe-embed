@@ -1,0 +1,20 @@
+{
+  "repo": "Flanz1/fantasy-timeline",
+  "branch": "master",
+  "copies": [
+    { "path": "scripts/check-copies.mjs" },
+    { "path": "scripts/playwright-version.mjs" },
+    { "path": "scripts/lib/wiki-theme.mjs" },
+    { "path": "scripts/lib/wiki-theme.d.mts" },
+    { "path": "scripts/sync-wiki-theme.mjs" },
+    { "path": ".github/workflows/wiki-theme.yml" },
+    { "path": "worker/src/crypto.ts" },
+    { "path": "worker/src/ratelimit.ts" },
+    { "path": "src/shared/embed-theme.ts" },
+    { "path": "worker/src/auth.ts", "name": "authCallback" },
+    { "path": "worker/src/auth.ts", "name": "refreshSession" },
+    { "path": "worker/src/http.ts", "name": "returnAllowed" },
+    { "path": "worker/src/http.ts", "name": "corsHeaders" },
+    { "path": ".github/workflows/deploy.yml", "name": "Open, comment on or close the failure issue" }
+  ]
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Architecture overview</title>
+<meta name="description" content="World globe embed and fantasy-timeline: every architecture diagram, zoomable, with each box's details from the diagram files.">
+<meta name="color-scheme" content="light dark">
+<script>
+  // Before the first paint: the theme chosen on this page (light, dark, or none to follow the system).
+  try { const t = localStorage.getItem("wge-arch-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { /* storage blocked */ }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..700&display=swap">
+<link rel="stylesheet" href="overview.css">
+</head>
+<body>
+<header class="topbar" id="topbar">
+  <button class="icon-btn state" id="menu-btn" type="button" aria-label="Diagrams" aria-controls="drawer" aria-expanded="false" title="Diagrams"></button>
+  <h1>Architecture <small>world-globe-embed · fantasy-timeline</small></h1>
+  <button class="icon-btn state" id="theme-btn" type="button"></button>
+  <a class="icon-btn state" id="repo-link" href="https://github.com/Flanz1/world-globe-embed/tree/main/docs/architecture" target="_blank" rel="noopener" aria-label="The diagram files on GitHub" title="The diagram files on GitHub"></a>
+</header>
+
+<div class="shell">
+  <nav class="drawer" id="drawer" aria-label="Diagrams">
+    <h2>Diagrams</h2>
+    <ol class="nav" id="nav"></ol>
+    <p class="foot">Each diagram is a Markdown file in <code>docs/architecture/</code>; this page reads those files, so it always shows what the repository says.</p>
+  </nav>
+
+  <main id="main">
+    <article class="card" aria-labelledby="title">
+      <div class="card-head">
+        <div>
+          <p class="eyebrow" id="eyebrow"></p>
+          <h2 id="title" tabindex="-1">Architecture</h2>
+        </div>
+        <a class="chip-link state" id="source-link" href="https://github.com/Flanz1/world-globe-embed/tree/main/docs/architecture" target="_blank" rel="noopener"></a>
+      </div>
+      <p class="intro" id="intro"></p>
+
+      <div class="tools">
+        <label class="search" id="search-box">
+          <span class="sr-only">Find a box in this diagram</span>
+          <span id="search-icon" aria-hidden="true"></span>
+          <input id="search" type="search" placeholder="Find a box" autocomplete="off" spellcheck="false" aria-describedby="search-count">
+          <output id="search-count" aria-live="polite"></output>
+        </label>
+        <p class="hint" id="hint">Drag to move · wheel, pinch or double-click to zoom · click a box for its details · keys: arrows, + −, 0 to fit, F for full screen</p>
+      </div>
+
+      <ul class="legend" id="legend" aria-label="Colours: who owns each box" hidden></ul>
+      <div class="viewport" id="viewport" tabindex="0" role="group" aria-roledescription="zoomable diagram" aria-label="Diagram" aria-describedby="hint">
+        <div class="stage" id="stage"></div>
+        <div class="status" id="status" role="status" aria-live="polite"><div class="spinner" aria-hidden="true"></div><span class="sr-only">Loading</span></div>
+        <div class="zoombar" role="toolbar" aria-label="Zoom" id="zoombar">
+          <button class="icon-btn state" type="button" data-act="out" aria-label="Zoom out" title="Zoom out (−)" aria-keyshortcuts="-"></button>
+          <span class="pct" id="pct" aria-live="off">100%</span>
+          <button class="icon-btn state" type="button" data-act="in" aria-label="Zoom in" title="Zoom in (+)" aria-keyshortcuts="+"></button>
+          <span class="sep" aria-hidden="true"></span>
+          <button class="icon-btn state" type="button" data-act="fit" aria-label="Fit to view" title="Fit to view (0)" aria-keyshortcuts="0"></button>
+          <button class="icon-btn state" type="button" data-act="reset" aria-label="Actual size" title="Actual size (1)" aria-keyshortcuts="1"><span class="txt" aria-hidden="true">1:1</span></button>
+          <button class="icon-btn state" type="button" data-act="full" aria-label="Full screen" title="Full screen (F)" aria-keyshortcuts="F" aria-pressed="false"></button>
+        </div>
+      </div>
+
+      <div class="doc" id="doc"></div>
+      <p class="source" id="source"></p>
+    </article>
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="false" aria-labelledby="sheet-title" hidden>
+  <div class="sheet-head">
+    <h2 id="sheet-title" tabindex="-1"><span class="kind" id="sheet-kind"></span><span id="sheet-name"></span></h2>
+    <button class="icon-btn state" type="button" id="sheet-close" aria-label="Close details" title="Close (Esc)"></button>
+  </div>
+  <div class="sheet-body" id="sheet-body"></div>
+</aside>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@panzoom/panzoom@4.6.2/dist/panzoom.min.js" integrity="sha384-irdz3GZoyr9anVd5nSLy63Z39tLtMTNQFFKxhx/KM08C8NkKpZre6M/m4QCUeeB3" crossorigin="anonymous"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

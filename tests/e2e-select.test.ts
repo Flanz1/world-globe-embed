@@ -11,8 +11,11 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   it("runs nothing for docs, tests and content", () => {
     expect(select(["README.md", "docs/x.md", "tests/a.test.ts", "content/regions/a.json"])).toEqual([]);
   });
+  it("the hand-kept copies check and its workflow need no e2e", () => {
+    expect(select(["scripts/check-copies.mjs", "scripts/check-copies.d.mts", "scripts/hand-kept-copies.json", ".github/workflows/copies.yml"])).toEqual([]);
+  });
   it("a Regions tab / categories change runs only the admin-page suites", () => {
-    expect(select(["src/admin/regions.ts", "src/admin/categories.ts", "src/shared/categories.ts", "src/admin/admin.css", "admin/index.html", "schema/categories.schema.json", "worker/src/handler.ts", "scripts/lib/content.ts"])).toEqual(ALL.filter((x) => ["regions", "maps-list", "maps-keys", "comments", "rename", "roles", "theme", "live", "live-many", "trash", "health", "health-gaps", "bulk", "bulk-pins", "warp", "snackbar", "header", "usage-live"].includes(x)));
+    expect(select(["src/admin/regions.ts", "src/admin/regions-store.ts", "src/admin/categories.ts", "src/shared/categories.ts", "src/admin/admin.css", "admin/index.html", "schema/categories.schema.json", "worker/src/handler.ts", "scripts/lib/content.ts"])).toEqual(ALL.filter((x) => ["regions", "maps-list", "maps-keys", "comments", "rename", "roles", "theme", "live", "live-many", "trash", "health", "health-gaps", "bulk", "bulk-pins", "warp", "snackbar", "header", "usage-live"].includes(x)));
   });
   it("an editor change runs the editor suites", () => {
     const s = select(["src/admin/editor/snap.ts"]);
@@ -28,16 +31,21 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   });
   it("a suite's own file selects just that suite; shared harness files select all", () => {
     expect(select(["scripts/e2e/locks.mjs"])).toEqual(["locks"]);
-    expect(select(["scripts/e2e/fixture.mjs"])).toEqual(ALL);
-    expect(select(["scripts/e2e/ci-timeouts.mjs"])).toEqual(ALL);
-    expect(select(["scripts/e2e/regions-ui.mjs"])).toEqual(ALL);
-    expect(select(["scripts/e2e/harness.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/lib/fixture.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/lib/ci-timeouts.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/lib/regions-ui.mjs"])).toEqual(ALL);
+    expect(select(["scripts/e2e/lib/harness.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/temp.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/select.mjs", "tests/e2e-select.test.ts"])).toEqual([]);
+    // Its import graph helper is unit-tested here and in tests/layers.test.ts, like select.mjs itself.
+    expect(select(["scripts/lib/import-graph.mjs", "scripts/lib/import-graph.d.mts"])).toEqual([]);
   });
   it("e2e.yml changes run the smoke suites matching run.mjs", () => {
     expect(select([".github/workflows/e2e.yml"])).toEqual(select(["scripts/e2e/run.mjs"]));
     expect(select([".github/workflows/e2e.yml"])).toEqual(ALL.filter((x) => ["view", "ring-select"].includes(x)));
+  });
+  it("a change to the setup action runs the same smoke suites (e2e runs it in the Playwright container)", () => {
+    expect(select([".github/actions/setup/action.yml"])).toEqual(select([".github/workflows/e2e.yml"]));
   });
   it("the editor's CSS (src/admin/css/editor.css, routes.css) runs the editor suites", () => {
     const editor = readSuites().filter((x) => x.editor && !x.quarantine).map((x) => x.name);
@@ -51,6 +59,10 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   it("the worker's generated validators go through the import graph like its TypeScript", () => {
     expect(select(["worker/src/generated/validators.js"])).toEqual(select(["worker/src/handler.ts"]));
     expect(select(["worker/wrangler.toml"])).toEqual(["roles"]);
+  });
+  it("the schema table selects what a change to the validator generator does", () => {
+    expect(select(["scripts/lib/schemas.ts"])).toEqual(select(["scripts/build-worker-validators.ts"]));
+    expect(select(["scripts/lib/schemas.ts"]).sort()).toEqual(["regions", "roles"]);
   });
   it("worker/src/index.ts changes select all WORKER-rooted suites", () => {
     const s = select(["worker/src/index.ts"]);
@@ -78,7 +90,7 @@ describe("e2e suite registry (the header line of each scripts/e2e/<name>.mjs)", 
     }
   });
   it("a browser check without a header is marked as a hand-run tool, not forgotten", () => {
-    for (const file of readdirSync(E2E).filter((f) => f.endsWith(".mjs") && f !== "fixture.mjs")) {
+    for (const file of readdirSync(E2E).filter((f) => f.endsWith(".mjs"))) {
       const src = readFileSync(path.join(E2E, file), "utf8");
       if (!/makeFixture\(/.test(src)) continue;
       expect(/^\/\/ e2e-(suite|tool):/.test(src), `${file}: add a "// e2e-suite: roots=..." first line (or "// e2e-tool:" if it is run by hand)`).toBe(true);
@@ -88,7 +100,7 @@ describe("e2e suite registry (the header line of each scripts/e2e/<name>.mjs)", 
     for (const [name, issue] of Object.entries(QUARANTINED)) {
       expect(issue, `${name}: quarantine= must be an issue number`).toMatch(/^\d+$/);
       expect(ALL).not.toContain(name);
-      expect(select(["scripts/e2e/fixture.mjs"])).not.toContain(name);
+      expect(select(["scripts/e2e/lib/fixture.mjs"])).not.toContain(name);
     }
   });
 });
@@ -153,6 +165,9 @@ describe("e2e selection that looks inside the change", () => {
   });
   it("lint config needs no e2e", () => {
     expect(select(["eslint.config.js"])).toEqual([]);
+  });
+  it("the diagram check and its workflow need no e2e", () => {
+    expect(select(["scripts/check-diagrams.mjs", ".github/workflows/diagrams.yml", "docs/architecture/overview/app.js"])).toEqual([]);
   });
   it("explain names the file that picked each suite", () => {
     const why = explain(["src/admin/editor/snap.ts"]);

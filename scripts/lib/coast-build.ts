@@ -1,13 +1,14 @@
 /**
  * Builds a map's coast file (public/maps/<id>/<hash>-coast.bin) from its textures, and the pieces
- * process-maps and `npm run coast` share. See coast-mask.ts for how land and sea are told apart.
+ * process-maps and `npm run coast` share. See coast-mask.ts for how land and sea are told apart (coast-trace.ts traces them).
  */
 import path from "node:path";
 import sharp from "sharp";
 import { encodeCoast } from "../../src/shared/coast.ts";
 import type { MapMeta } from "../../src/shared/types.ts";
 import { tileRect, tileUrl } from "../../src/shared/tiles.ts";
-import { buildLandMask, traceCoast, type CoastOptions, type CoastStats } from "./coast-mask.ts";
+import { buildLandMask, type CoastOptions, type CoastStats } from "./coast-mask.ts";
+import { traceCoast } from "./coast-trace.ts";
 
 /** Coast lines are traced at this width (or the map's own width when smaller). */
 export const COAST_WIDTH = 16384;

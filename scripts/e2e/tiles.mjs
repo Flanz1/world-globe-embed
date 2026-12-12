@@ -1,6 +1,6 @@
 // e2e-suite: roots=VIEWER,src/shared/tiers.ts,src/shared/tiles.ts,src/shared/raster.ts weight=16
 /**
- * Browser checks for the tile levels past 8192, in headless Chromium (system Playwright).
+ * Browser checks for the tile levels past 8192, in headless Chromium (Playwright).
  *
  *   npm run e2e -- tiles                                   synthetic 32768 px map
  *   env TILES_MAP=path/to/map.jpg npm run e2e -- tiles     your own map (at least 16384 px wide)
@@ -21,17 +21,17 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { MockGitHub } from "./mock-github.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-import { port } from "./ports.mjs";
-import { copyRepo } from "./fixture.mjs";
+import { port } from "./lib/ports.mjs";
+import { copyRepo } from "./lib/fixture.mjs";
 import { tempDir } from "./temp.mjs";
 import { processImage } from "../lib/process.ts";
 import { contentPaths } from "../lib/paths.ts";
-import { launchBrowser, recorder, serveDir } from "./harness.mjs";
-import { newMap } from "./regions-ui.mjs";
+import { launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { newMap } from "./lib/regions-ui.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 const { devices } = require("playwright");

@@ -2,7 +2,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # / covers .github/workflows; the composite actions in .github/actions pin actions too.
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
     groups:
@@ -13,6 +14,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # typescript stays on 6.0.x: typescript-eslint (npm run lint) supports TypeScript below 6.1 only. Lift this together
+    # with fantasy-timeline once it supports a newer version (.claude/agents/devops.md).
+    ignore:
+      - dependency-name: typescript
+        versions: [">= 6.1.0"]
     groups:
       dev:
         dependency-type: development

@@ -1,11 +1,12 @@
 /**
  * The landing page (index.html): one card per slot with a small live globe, the title, and three actions (Open, Copy
- * embed code, Browse the atlas), and a quiet link to the admin page. Static, unindexed, in the admin page's look
+ * embed code, Browse the atlas), and a button to the admin page in the top right. Static, unindexed, in the admin page's look
  * (public-style.ts). The embed code is built here with a placeholder for the site's address, which the page swaps for
  * its own when the button is pressed, so one build works on any domain.
  */
 import { createHash } from "node:crypto";
 import { escapeHtml } from "../../src/shared/page.ts";
+import { EMBED_FRAME_STYLE } from "../../src/shared/embed.ts";
 import type { Content } from "./content.ts";
 import { BASE_CSS, COPY_JS, publicCsp, themeCss } from "./public-style.ts";
 
@@ -14,8 +15,9 @@ export const LANDING_SITE_TOKEN = "https://site.invalid/";
 
 const CSS = `${themeCss()}
 ${BASE_CSS}
-main{max-width:72rem;margin:0 auto;padding:32px 16px 16px}
-h1{font-size:28px;line-height:1.2;font-weight:600;margin:0 0 6px}
+main{max-width:72rem;margin:0 auto;padding:32px 16px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 6px}
+h1{font-size:28px;line-height:1.2;font-weight:600;margin:0}
 .lede{margin:0 0 24px;max-width:60ch;color:var(--md-sys-color-on-surface-variant)}
 .cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:16px}
 .card{display:flex;flex-direction:column;gap:12px;min-width:0;background:var(--md-sys-color-surface-container-low);border:1px solid var(--md-sys-color-outline-variant);border-radius:16px;padding:12px}
@@ -26,9 +28,6 @@ h1{font-size:28px;line-height:1.2;font-weight:600;margin:0 0 6px}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
 .empty{background:var(--md-sys-color-surface-container-low);border:1px solid var(--md-sys-color-outline-variant);border-radius:12px;padding:16px;max-width:36rem}
 .empty p{margin:0 0 12px}
-footer{max-width:72rem;margin:0 auto;padding:24px 16px 32px;font-size:13px}
-footer a{display:inline-flex;align-items:center;min-height:32px;color:var(--md-sys-color-on-surface-variant)}
-@media (pointer:coarse){footer a{min-height:44px}}
 @media (max-width:420px){main{padding-top:20px}h1{font-size:24px}}`;
 
 /** Runs in the page: the Copy embed code buttons. */
@@ -48,7 +47,7 @@ export function renderLanding({ slots, maps, regions }: Content): string {
       const n = atlas ? [...regions.values()].filter((r) => r.properties.slot === slug).length : 0;
       const code =
         `<iframe src="${LANDING_SITE_TOKEN}v/${slug}/" width="100%" height="480" ` +
-        `style="border:0;border-radius:8px;background:transparent" loading="lazy" allow="fullscreen" ` +
+        `style="${EMBED_FRAME_STYLE}" loading="lazy" allow="fullscreen" ` +
         `title="${escapeHtml(`${title} ${s.view === "flat" ? "map" : "globe"}`)}"></iframe>`;
       return `<li class="card">
 <div class="view"><iframe src="v/${slug}/" title="${escapeHtml(`${title} ${s.view === "flat" ? "map" : "globe"}`)}" loading="lazy" allow="fullscreen"></iframe></div>
@@ -62,11 +61,10 @@ export function renderLanding({ slots, maps, regions }: Content): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${publicCsp(hash)}"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>World globe embeds</title><link rel="icon" href="favicon.svg" type="image/svg+xml"><style>${CSS}</style></head>
-<body><main><h1>World globe embeds</h1>
+<body><main><header><h1>World globe embeds</h1><a class="btn ghost" href="admin/">Admin page</a></header>
 <p class="lede">Live maps to put in your notes. Open one, or copy its embed code and paste it into a note.</p>
 ${body}
 <p class="sr" role="status" id="status"></p></main>
-<footer><a href="admin/">Admin page</a></footer>
 <script>${LANDING_JS}</script></body></html>
 `;
 }

@@ -1,10 +1,10 @@
 // e2e-suite: roots=ADMIN,VIEWER weight=20
 /**
- * Browser checks for regions, in headless Chromium (system Playwright, like `npm run measure`).
+ * Browser checks for regions, in headless Chromium (Playwright, like `npm run measure`).
  *
  *   npm run e2e -- regions
  *
- * 1. Builds a throwaway copy of the repo with test content (scripts/e2e/fixture.mjs), with the admin
+ * 1. Builds a throwaway copy of the repo with test content (scripts/e2e/lib/fixture.mjs), with the admin
  *    page pointed at the branch test/region-overlays.
  * 2. Embeds: loads region embeds in a cross-origin iframe and checks rendering, the label, the lock,
  *    the motion model, the fallback for unknown ids, and that view=flat never loads Three.js.
@@ -19,14 +19,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { makeFixture, PROVINCES, SLOT, edTab } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
+import { makeFixture, PROVINCES, SLOT, edTab } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { checkGeometry } from "../../src/shared/geo.ts";
 
-import { port } from "./ports.mjs";
-import { pickRegion, openFolderMore, partAct, openPartRow, newMap, tickRegion, selectionAct } from "./regions-ui.mjs";
-import { launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { port } from "./lib/ports.mjs";
+import { pickRegion, openFolderMore, partAct, openPartRow, newMap, tickRegion, selectionAct } from "./lib/regions-ui.mjs";
+import { launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 
@@ -58,7 +58,7 @@ const host = createServer((req, res) => {
   const src = new URL(req.url, "http://x").searchParams.get("src") ?? "";
   res.writeHead(200, { "Content-Type": "text/html" });
   res.end(`<!doctype html><html><body style="margin:0;background:#202020;font:14px system-ui;color:#ddd">
-<p style="padding:8px;height:300px">Host page on another origin (stand-in for Obsidian Publish)</p>
+<p style="padding:8px;height:300px">Host page on another origin (stand-in for the wiki)</p>
 <iframe id="embed" src="${SITE}/${src.replace(/"/g, "")}" width="800" height="480" style="border:0;border-radius:8px;background:transparent;display:block;margin-left:40px" allow="fullscreen" title="map"></iframe>
 <div style="height:2400px"></div></body></html>`);
 }).listen(port(4180), "127.0.0.1");

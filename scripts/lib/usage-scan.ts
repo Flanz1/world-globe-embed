@@ -1,12 +1,16 @@
 /**
- * Reads the published Obsidian notes and finds the embeds of this site in them (the part of scripts/embed-usage.ts that talks to
- * the network; `fetch` is a parameter so the tests use a fake Publish site).
+ * Reads the wiki's published notes and finds the embeds of this site in them (the part of scripts/embed-usage.ts that talks to
+ * the network; `fetch` is a parameter so the tests use a fake wiki).
  *
- * How Obsidian Publish serves a site (the endpoints its own pages load, so they are as stable as the sites themselves):
- *  - The site's page has `window.siteInfo = { uid, host, customurl, … }`: the site's id and the host that serves its files.
- *  - `https://<host>/cache/<uid>` is the file list: a JSON object keyed by every published path (notes end in .md).
- *  - `https://<host>/access/<uid>/<path>` is one file; for a note it is the rendered HTML, with the iframes in it.
- * Requests go one after another (a few at a time), with a generic User-Agent, and the CDN caches all of them.
+ * The wiki is a Quartz site, built from the public repository LoopSimon/Garmeley (read only for us):
+ *  - `<site>/static/contentIndex.json` lists every published note (`slug`, `filePath`, `title`), after Quartz's ignore
+ *    patterns and drafts. Its `content` is the note's text with the HTML taken out, so the `<iframe>`s aren't in it.
+ *  - So each listed note is read as it is written: `https://raw.githubusercontent.com/<repo>/<ref>/<filePath>`, the
+ *    Markdown with its iframes, from GitHub's CDN (the default branch unless a ref is given).
+ *  - A note's address on the wiki is `<site>/<slug>`.
+ *  - Folder pages (`<folder>/index.md`) that Quartz makes itself aren't in the repository, so a 404 there is skipped. A 404 on any
+ *    other note counts as a failure: a renamed or private repository must fail the scan, not publish an empty usage.json.
+ * Requests go a few at a time, with a generic User-Agent.
  */
 import { findEmbeds, noteTitle, noteUrl, parseUsage, type UsageFile, type UsageNote } from "../../src/shared/usage.ts";
 
@@ -14,56 +18,61 @@ export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
 export const USER_AGENT = "embed-usage-scan/1.0";
 
+/** The wiki's source repository, where the notes' Markdown is read. */
+export const WIKI_REPO = "LoopSimon/Garmeley";
+
 /** `fetcher`, giving up on each request (body included) after `ms`, so a stalled server can never hold up a deploy. */
 export const withTimeout =
   (fetcher: Fetcher, ms: number): Fetcher =>
   (url, init = {}) =>
     fetcher(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms) });
 
-export interface PublishSite {
-  uid: string;
-  /** Origin that serves the site's files (https://publish-01.obsidian.md). */
-  files: string;
-  /** Where the site's notes are read by people. */
-  base: string;
+/** One published note: where it is on the wiki (`slug`), its file in the repository (`path`) and its title. */
+export interface WikiNote {
+  slug: string;
+  path: string;
+  title: string;
 }
 
-/** The site's id and hosts, from the `window.siteInfo` line of its page (following redirects to a custom domain). */
-export async function resolveSite(siteUrl: string, fetcher: Fetcher): Promise<PublishSite> {
-  const r = await fetcher(siteUrl, { headers: { "User-Agent": USER_AGENT, Accept: "text/html" }, redirect: "follow" });
-  if (!r.ok) throw new Error(`The site answered ${r.status}`);
-  const html = await r.text();
-  const m = /window\.siteInfo\s*=\s*(\{[^;]*?\});/.exec(html);
-  if (!m) throw new Error("The page has no Obsidian Publish site info (is it a Publish site?)");
-  const info = JSON.parse(m[1]) as { uid?: unknown; host?: unknown; customurl?: unknown };
-  if (typeof info.uid !== "string" || !/^[0-9a-f]{8,64}$/i.test(info.uid)) throw new Error("The site info has no site id");
-  const host = typeof info.host === "string" && /^[a-z0-9.-]+$/i.test(info.host) ? info.host : "publish.obsidian.md";
-  const custom = typeof info.customurl === "string" && /^[a-z0-9.-]+$/i.test(info.customurl) ? `https://${info.customurl}` : null;
-  const landed = r.url && /^https?:\/\//.test(r.url) ? r.url : siteUrl;
-  return { uid: info.uid, files: `https://${host}`, base: (custom ?? landed).replace(/\/+$/, "") };
-}
-
-/** The published notes (paths ending in .md), from the site's file list. */
-export async function listNotes(site: PublishSite, fetcher: Fetcher): Promise<string[]> {
-  const r = await fetcher(`${site.files}/cache/${site.uid}`, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
-  if (!r.ok) throw new Error(`The file list answered ${r.status}`);
-  const files = (await r.json()) as unknown;
-  if (!files || typeof files !== "object" || Array.isArray(files)) throw new Error("The file list isn't what Obsidian Publish serves");
-  return Object.keys(files).filter((p) => /\.md$/i.test(p)).sort();
+/** The published notes (Markdown files only), from the wiki's content index, sorted by path. */
+export async function listNotes(siteUrl: string, fetcher: Fetcher): Promise<WikiNote[]> {
+  const base = siteUrl.replace(/\/+$/, "");
+  const r = await fetcher(`${base}/static/contentIndex.json`, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+  if (!r.ok) throw new Error(`The wiki's content index answered ${r.status}`);
+  let index: unknown;
+  try {
+    index = await r.json();
+  } catch {
+    throw new Error("The wiki's content index isn't JSON (is it a Quartz site?)");
+  }
+  if (!index || typeof index !== "object" || Array.isArray(index)) throw new Error("The wiki's content index isn't what Quartz writes");
+  const notes: WikiNote[] = [];
+  for (const [key, v] of Object.entries(index)) {
+    const e = (v ?? {}) as { slug?: unknown; filePath?: unknown; title?: unknown };
+    const path = typeof e.filePath === "string" ? e.filePath : "";
+    if (!/\.md$/i.test(path) || path.split("/").some((s) => s === ".." || s === "")) continue;
+    const slug = typeof e.slug === "string" ? e.slug : key;
+    notes.push({ slug, path, title: typeof e.title === "string" && e.title.trim() ? e.title : noteTitle(path) });
+  }
+  return notes.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 const encodePath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
-/** One note's text (HTML as served), or null when it is gone (404). */
-export async function readNote(site: PublishSite, path: string, fetcher: Fetcher): Promise<string | null> {
-  const r = await fetcher(`${site.files}/access/${site.uid}/${encodePath(path)}`, { headers: { "User-Agent": USER_AGENT } });
+/** One note's Markdown from the wiki's repository, or null when it isn't there (404). */
+export async function readNote(repo: string, ref: string, path: string, fetcher: Fetcher): Promise<string | null> {
+  const r = await fetcher(`https://raw.githubusercontent.com/${repo}/${encodeURIComponent(ref)}/${encodePath(path)}`, { headers: { "User-Agent": USER_AGENT } });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`${path}: answered ${r.status}`);
   return r.text();
 }
 
 export interface ScanOptions {
+  /** The wiki (https://wiki.garmeley.com). */
   siteUrl: string;
+  /** Its source repository (default WIKI_REPO) and the branch, tag or commit to read (default HEAD, its default branch). */
+  repo?: string;
+  ref?: string;
   fetcher: Fetcher;
   /** Notes read at the same time (default 3: polite, and the CDN has them cached). */
   concurrency?: number;
@@ -79,48 +88,75 @@ export interface ScanOptions {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** A folder's page (`Politics/index.md`, or the home page): Quartz may make it without a file in the repository. */
+const isFolderPage = (path: string) => /(^|\/)index\.md$/i.test(path);
+
 /** Reads every published note and returns the usage file; throws when the site can't be read (or too many notes fail). */
 export async function scanSite(o: ScanOptions): Promise<UsageFile> {
   const log = o.log ?? (() => {});
-  const site = await resolveSite(o.siteUrl, o.fetcher);
-  const paths = await listNotes(site, o.fetcher);
-  if (!paths.length) throw new Error("The site has no notes");
-  log(`Reading ${paths.length} notes from ${site.base}`);
+  const base = o.siteUrl.replace(/\/+$/, "");
+  const repo = o.repo ?? WIKI_REPO;
+  const ref = o.ref ?? "HEAD";
   const tries = o.tries ?? 3;
+  const pause = o.pause ?? 500;
+  let list: WikiNote[] = [];
+  for (let t = 1; ; t++) {
+    try {
+      list = await listNotes(base, o.fetcher);
+      break;
+    } catch (e) {
+      if (t >= tries) throw e;
+      log(`Couldn't read the content index (${(e as Error).message}), trying again`);
+      await sleep(pause * 2 ** (t - 1));
+    }
+  }
+  if (!list.length) throw new Error("The wiki's content index lists no notes");
+  const paths = list.map((n) => n.path);
+  log(`Reading ${paths.length} notes of ${base} from ${repo}@${ref}`);
   const limit = o.maxFailures ?? Math.max(3, Math.ceil(paths.length * 0.02));
   const notes: UsageNote[] = [];
   const failed: string[] = [];
+  let missing = 0;
+  let skipped = 0;
   let next = 0;
   let done = 0;
   const worker = async () => {
     for (;;) {
       const i = next++;
       if (i >= paths.length || failed.length > limit) return;
-      const path = paths[i];
+      const note = list[i];
+      const path = note.path;
       let text: string | null = null;
       let ok = false;
       for (let t = 1; t <= tries && !ok; t++) {
         try {
-          text = await readNote(site, path, o.fetcher);
+          text = await readNote(repo, ref, path, o.fetcher);
           ok = true;
         } catch (e) {
           if (t === tries) log(`Couldn't read ${path}: ${(e as Error).message}`);
-          else await sleep((o.pause ?? 500) * 2 ** (t - 1));
+          else await sleep(pause * 2 ** (t - 1));
         }
       }
+      if (ok && text === null && !isFolderPage(path)) {
+        log(`${path} isn't in ${repo}@${ref}`);
+        missing++;
+        ok = false;
+      }
       if (!ok) failed.push(path);
+      else if (text === null) skipped++;
       else {
         const embeds = text ? findEmbeds(text) : [];
-        if (embeds.length) notes.push({ path, title: noteTitle(path), url: noteUrl(site.base, path), embeds });
+        if (embeds.length) notes.push({ path, title: note.title, url: noteUrl(base, note.slug), embeds });
       }
       if (++done % 250 === 0) log(`${done} of ${paths.length} notes read`);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, o.concurrency ?? 3) }, worker));
-  if (failed.length > limit) throw new Error(`Couldn't read ${failed.length} of ${paths.length} notes`);
+  if (failed.length > limit) throw new Error(`Couldn't read ${failed.length} of ${paths.length} notes${missing ? ` (${missing} of them aren't in ${repo}@${ref})` : ""}`);
   if (failed.length) log(`Skipped ${failed.length} notes that couldn't be read`);
+  if (skipped) log(`Skipped ${skipped} folder pages that have no file`);
   notes.sort((a, b) => a.path.localeCompare(b.path));
-  return { version: 1, generated: (o.now?.() ?? new Date()).toISOString(), site: site.base, scanned: paths.length - failed.length, notes };
+  return { version: 1, generated: (o.now?.() ?? new Date()).toISOString(), site: base, scanned: paths.length - failed.length - skipped, notes };
 }
 
 /** The earlier usage file at `url` (the live site's), or null when there is none or it isn't one. */

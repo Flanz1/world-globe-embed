@@ -11,8 +11,8 @@
 import { generateKeyPairSync } from "node:crypto";
 import { handle, resetCaches } from "../../worker/src/handler.ts";
 import { sign } from "../../worker/src/crypto.ts";
-import { ACCOUNTS, mockFetch } from "./mock-github.mjs";
-import { port } from "./ports.mjs";
+import { ACCOUNTS, mockFetch } from "./lib/mock-github.mjs";
+import { port } from "./lib/ports.mjs";
 
 export const ADMIN_API = "https://admin-api.test";
 process.env.VITE_ADMIN_API = ADMIN_API;

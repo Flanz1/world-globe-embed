@@ -8,12 +8,20 @@
  *
  * Where the theme comes from, strongest first:
  *   1. ?theme=dark|light pins the mode; ?accent=, ?panel=, ?text= pin those colours (hex, `#` written as %23).
- *   2. A `{ type: "wge-theme", ... }` message from the page around the iframe (see docs/obsidian-theme.md), so the
- *      embed matches the Obsidian theme exactly and follows it when the reader switches.
- *   3. Otherwise the reader's light/dark setting (prefers-color-scheme).
+ *   2. A `{ type: "wge-theme", ... }` message from the page around the iframe (see docs/wiki-theme.md), so the
+ *      embed matches a host page's theme exactly and follows it when the reader switches.
+ *   3. Otherwise the reader's light/dark setting (prefers-color-scheme), with the wiki's own colours: the DARK and
+ *      LIGHT defaults below come from the wiki's stylesheet through wiki-theme.gen.ts.
  *
  * No DOM here: boot.ts applies what these functions return.
+ *
+ * Hand-kept copy, shared with fantasy-timeline (https://github.com/Flanz1/fantasy-timeline/blob/master/src/shared/embed-theme.ts).
+ * The two copies are kept in step by hand: change both in paired PRs. scripts/check-copies.mjs compares them (comments
+ * left out); last compared at 9c9eafa (fantasy-timeline).
+ * Known difference: this copy adds the DARK and LIGHT defaults (built from wiki-theme.gen.ts, which it imports) and THEME_CSS (the base-token CSS that page.ts inlines). See docs/architecture/02-embed-contract.md, "Hand-kept copies".
  */
+
+import { WIKI_THEME } from "./wiki-theme.gen.ts";
 
 export type EmbedTheme = "auto" | "dark" | "light";
 
@@ -109,22 +117,31 @@ export function parseThemeMessage(d: unknown): { theme?: "dark" | "light"; colou
   return { ...(t === "dark" || t === "light" ? { theme: t } : {}), colours };
 }
 
-/* Defaults: the Rosé Pine colours the Obsidian publish theme sends (docs/obsidian-theme.md): panel --background-primary,
-   text --text-normal, accent --interactive-accent; on-accent is the dark base, which reads better than white on both. */
-const DARK = "--wge-bg:#1f1d2e;--wge-on:#e0def4;--wge-accent:#e6aaa8;--wge-on-accent:#191724";
-const LIGHT = "--wge-bg:#fffaf3;--wge-on:#575279;--wge-accent:#d06c67;--wge-on-accent:#191724";
+/* Defaults: the wiki's own colours (its quartz/styles/custom.scss: panel --background-primary, text --text-normal,
+   accent --interactive-accent; on-accent the darkest background), generated into wiki-theme.gen.ts by
+   scripts/sync-wiki-theme.mjs, which a daily workflow runs so the embeds follow a redesign of the wiki. */
+const tokens = (c: { panel: string; text: string; accent: string; onAccent: string }): string =>
+  `--wge-bg:${c.panel};--wge-on:${c.text};--wge-accent:${c.accent};--wge-on-accent:${c.onAccent}`;
+const DARK = tokens(WIKI_THEME.dark);
+const LIGHT = tokens(WIKI_THEME.light);
 
 /**
  * Base tokens for each mode and the colours mixed from them. html[data-wge-theme] is "dark", "light" or "auto";
  * inline --wge-* properties on <html> (from the URL or the page) win over all of these.
+ *
+ * Text stays at WCAG AA (4.5:1) on what it is really drawn on (tests/embed-contrast.test.ts): secondary text
+ * (--wge-muted) is the full text colour, since the old 72% mix fell below 4.5:1 on the wiki's light panels, so
+ * cards and lists set labels apart by size and weight. The translucent panels are opaque enough for text to keep 4.5:1
+ * over a black backdrop: the wiki's dark map frame behind a light embed, or a dark map. fantasy-timeline's
+ * src/css/tokens.css mixes the same.
  */
 export const THEME_CSS =
   `:root{${DARK};` +
-  "--wge-panel:color-mix(in srgb,var(--wge-bg) 80%,transparent);" +
+  "--wge-panel:color-mix(in srgb,var(--wge-bg) 90%,transparent);" +
   "--wge-solid:color-mix(in srgb,var(--wge-bg) 92%,transparent);" +
-  "--wge-chip:color-mix(in srgb,var(--wge-bg) 66%,transparent);" +
-  "--wge-muted:color-mix(in srgb,var(--wge-on) 72%,var(--wge-bg));" +
-  "--wge-off:color-mix(in srgb,var(--wge-on) 50%,var(--wge-bg));" +
+  "--wge-chip:color-mix(in srgb,var(--wge-bg) 88%,transparent);" +
+  "--wge-muted:var(--wge-on);" +
+  "--wge-off:color-mix(in srgb,var(--wge-on) 80%,var(--wge-bg));" +
   "--wge-hover:color-mix(in srgb,var(--wge-on) 12%,transparent);" +
   "--wge-line:color-mix(in srgb,var(--wge-on) 18%,transparent);" +
   "--wge-pressed:color-mix(in srgb,var(--wge-accent) 24%,transparent);" +

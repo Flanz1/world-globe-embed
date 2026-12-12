@@ -38,12 +38,12 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, parseHex, parseInset } from "../shared/params.ts";
+import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, dragRadPerPx, parseHex } from "../shared/params.ts";
 import { globeToImage, imageToGlobe, polygonsOf, type Position } from "../shared/geo.ts";
-import type { LabelPoint, RegionData } from "../shared/region.ts";
-import type { PaintLayer } from "../shared/raster.ts";
+import type { RegionData } from "../shared/region.ts";
 import { deviceLimit, deviceMemory, nextTier } from "../shared/tiers.ts";
-import { RELOCK_MS, closeImage, decode, isMobileDevice, markHires, setupFullscreen, type Decoded } from "./common.ts";
+import { RELOCK_MS, closeImage, decode, isMobileDevice, loadParts, markHires, setupFullscreen, showInteractive, type Decoded } from "./common.ts";
+import { createGlobeOverlay, OVERLAY_R, spawnOverlayWorker } from "./globe-overlay.ts";
 import { createGlobeTiles } from "./globe-tiles.ts";
 import type { PreviewMessage, StartContext } from "./contract.ts";
 import { uploadChecked } from "./gpu-sync.ts";
@@ -58,12 +58,6 @@ const DEG = Math.PI / 180;
 /** Auto-spin speed in radians per second (about 2 minutes per turn, like the desktop app). */
 const SPIN_RAD_PER_S = 0.055;
 const FADE_MS = 450;
-/**
- * Region overlay sphere: on the globe's surface, not above it. Any height shows as parallax once zoomed in
- * (at 1.005 the outline sat ~15 px off the map near the screen edges), so the overlay sits at radius 1 and
- * skips the depth test instead; front-face culling still hides the far side of the (convex) sphere.
- */
-const OVERLAY_R = 1;
 
 /* ── Device capability, adapted from IS_MOBILE in the visualizer ──
  * The original also treated innerWidth < 768 as mobile. Inside an iframe that is
@@ -119,20 +113,6 @@ function buildGrid(segs: number): Group {
   return group;
 }
 
-/**
- * Starts the region overlay's paint worker (see overlay-worker.ts) without wiring it up yet, so its script loads
- * while the first texture and the region are still on their way. A load error before it is adopted is remembered.
- */
-function spawnOverlayWorker(): { wk: Worker; failed: boolean } | null {
-  if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") return null;
-  try {
-    const early = { wk: new Worker(new URL("./overlay-worker.ts", import.meta.url), { type: "module" }), failed: false };
-    early.wk.onerror = () => void (early.failed = true);
-    return early;
-  } catch {
-    return null;
-  }
-}
 
 export async function start(ctx: StartContext): Promise<void> {
   const { cfg, canvas, gl } = ctx;
@@ -141,12 +121,8 @@ export async function start(ctx: StartContext): Promise<void> {
   const stage = document.getElementById("stage")!;
   // Decodes while the scene is built below; nothing is put on the page until it has worked (see the await further down).
   const firstDecoded = ctx.firstTexture.then((b) => decode(b, true));
-  // The optional parts this embed shows load alongside the first texture (the boot script has preloaded them):
-  // region UI and the overlay worker with a region, pin code when it shows pins (or in the admin preview), the inset when it's wanted.
-  const kitP = R ? import("./region-kit.ts") : null;
-  const pinsP = ctx.firstPins || cfg.slug === "preview" ? import("./pins.ts") : null;
-  const insetP = cfg.slug !== "preview" && (parseInset(location.search) ?? !!R) ? import("./inset.ts") : null;
-  for (const p of [pinsP, insetP]) p?.catch(() => {});
+  // The optional parts this embed shows load alongside the first texture (see loadParts), and the overlay worker with a region.
+  const { kitP, pinsP, insetP } = loadParts(ctx);
   let earlyWorker = R ? spawnOverlayWorker() : null;
   const device = detectDevice();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -210,7 +186,7 @@ export async function start(ctx: StartContext): Promise<void> {
     geo.dispose();
     geo = next;
     setCaps(caps, 1, poleMat, t0, t1, true);
-    if (overlay) buildOverlayGeometry();
+    overlay.buildOverlayGeometry();
   }
 
   let shift = clamp(cfg.shift, -180, 180);
@@ -267,20 +243,8 @@ export async function start(ctx: StartContext): Promise<void> {
   initTimeline(stage, ctx.cfg, R);
 
   /* ── Region overlay: the region rasterised into the same equirectangular UV space as the map,
-   * on a band with the same padding and the same shift offset, so the two line up exactly. ── */
+   * on a band with the same padding and the same shift offset, so the two line up exactly (see globe-overlay.ts). ── */
   let reg: RegionData | null = null;
-  let labelAt: LabelPoint[] = [];
-  let overlay: { mesh: Mesh; canvas: HTMLCanvasElement | null; tex: Texture; mat: MeshPhongMaterial; dimCaps: Group; w: number; worker: Worker | null } | null = null;
-  const dimMat = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false });
-  const dimOn = () => !!R?.dim;
-  function buildOverlayGeometry(): void {
-    if (!overlay) return;
-    const { t0, t1 } = band;
-    overlay.mesh.geometry.dispose();
-    overlay.mesh.geometry = new SphereGeometry(OVERLAY_R, wSegs, rows((t1 - t0) / Math.PI), 0, Math.PI * 2, t0, t1 - t0);
-    setCaps(overlay.dimCaps, OVERLAY_R, dimMat, t0, t1, dimOn());
-    if (dimOn()) overlay.dimCaps.traverse((o) => (o.renderOrder = 1.5));
-  }
   /**
    * Texture width that matches the screen: 2π × the pixels per radian at the point under the camera,
    * so a region embed zoomed in close asks for the 4096 map, and closer still for the 8192 one.
@@ -292,222 +256,31 @@ export async function start(ctx: StartContext): Promise<void> {
     if (want >= 6000 && !device.mobile) return Math.round(want); // 8192, or a tile level (see globe-tiles.ts)
     return want >= 3000 && (!device.mobile || want >= 4500) ? 4096 : 2048;
   }
-  /**
-   * Overlay canvas width. Desktop starts at 4096 (borders were visibly soft at 2048 on a normal screen) and
-   * goes to 8192 once zoomed in close, matching the 8192 map tier. Phones stay at 2048, 4096 when zoomed in.
-   */
-  function overlayWidth(): number {
-    const want = textureWant();
-    if (device.mobile) return want >= 4096 && maxTex >= 4096 ? 4096 : 2048;
-    if (want >= 6000 && texLimit >= 8192) return 8192;
-    return maxTex >= 4096 ? 4096 : 2048;
-  }
   let onZoom = (): void => {};
-  function ensureOverlay(): NonNullable<typeof overlay> {
-    if (overlay) return overlay;
-    const w = overlayWidth();
-    const tex = new Texture();
-    tex.colorSpace = SRGBColorSpace;
-    tex.wrapS = RepeatWrapping;
-    tex.offset.x = -shift / 360;
-    tex.anisotropy = Math.min(8, maxAniso);
-    tex.premultiplyAlpha = true;
-    const mat = new MeshPhongMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, premultipliedAlpha: true, specular: 0x333333, shininess: 15 });
-    const mesh = new Mesh(new SphereGeometry(OVERLAY_R, 8, 4), mat);
-    mesh.renderOrder = 1.5;
-    mesh.visible = false;
-    const dimCaps = new Group();
-    overlay = { mesh, canvas: null, tex, mat, dimCaps, w, worker: adoptOverlayWorker() };
-    buildOverlayGeometry();
-    world.add(mesh, dimCaps);
-    return overlay;
-  }
-  /** Allocates or resizes the main-thread fallback canvas only when worker painting is unavailable or fails. */
-  function ensureOverlayCanvas(o: NonNullable<typeof overlay>, w: number, h: number): HTMLCanvasElement {
-    if (!o.canvas) {
-      const c = document.createElement("canvas");
-      c.width = w;
-      c.height = h;
-      o.canvas = c;
-      o.tex.image = c;
-      o.tex.flipY = true;
-      o.tex.premultiplyAlpha = true;
-      o.tex.dispose();
-      uploadedW = uploadedH = 0;
-    } else if (o.canvas.width !== w || o.canvas.height !== h) {
-      o.canvas.width = w;
-      o.canvas.height = h;
-      o.tex.dispose();
-      uploadedW = uploadedH = 0;
-    }
-    return o.canvas;
-  }
-  /** Border width in texture pixels that shows as FLAT_LINE_PX CSS pixels on screen at the current zoom (same as the flat map). */
-  const FLAT_LINE_PX = 1.2;
-  let drawnLineW = 0;
-  function overlayLineWidth(W: number): number {
-    // At least one pixel tall: a hidden (0-height) embed would make the width Infinity.
-    const fCss = Math.max(1, stage.clientHeight) / 2 / Math.tan((camera.fov * DEG) / 2);
-    const screenPxPerRad = fCss / Math.max(0.05, view.distance - 1);
-    // Never below one texel: a thinner stroke fades out instead of getting thinner once the texture is magnified.
-    return Math.max(1, (FLAT_LINE_PX * (W / (2 * Math.PI))) / screenPxPerRad);
-  }
-  /*
-   * The overlay is painted by a worker (see overlay-worker.ts), so a repaint (new zoom detail, a layer switch,
-   * a live edit) never freezes the page. Without OffscreenCanvas or workers it is painted right here instead.
-   */
-  function adoptOverlayWorker(): Worker | null {
-    const early = earlyWorker ?? spawnOverlayWorker();
-    earlyWorker = null;
-    if (!early) return null;
-    // It failed to load before it was needed: paint on this thread.
-    if (early.failed) {
-      early.wk.terminate();
-      return null;
-    }
-    try {
-      const wk = early.wk;
-      wk.onmessage = (e: MessageEvent<{ id: number; bitmap: ImageBitmap }>) => {
-        if (!overlay || e.data.id !== paintSeq) return e.data.bitmap.close();
-        paintBusy = false;
-        const old = overlay.tex.image;
-        const { width, height } = e.data.bitmap;
-        if (uploadedW && (width !== uploadedW || height !== uploadedH)) overlay.tex.dispose();
-        // An ImageBitmap upload ignores flipY / premultiplyAlpha: the worker paints it upside down, and it is premultiplied already.
-        overlay.tex.image = e.data.bitmap;
-        overlay.tex.flipY = false;
-        overlay.tex.premultiplyAlpha = false;
-        uploadedW = width;
-        uploadedH = height;
-        closeImage(old);
-        overlay.tex.needsUpdate = true;
-        overlay.mesh.visible = true;
-        uploadQueued = true;
-        invalidate();
-        if (paintWanted) requestPaint();
-      };
-      wk.onerror = () => {
-        // The worker failed to start: fall back to a canvas on this thread.
-        if (!overlay || overlay.worker !== wk) return;
-        wk.terminate();
-        overlay.worker = null;
-        const old = overlay.tex.image;
-        closeImage(old);
-        overlay.tex.image = null;
-        overlay.tex.dispose();
-        uploadedW = uploadedH = 0;
-        overlay.mesh.visible = false;
-        paintBusy = false;
-        requestPaint();
-        invalidate();
-      };
-      return wk;
-    } catch {
-      return null;
-    }
-  }
-  let uploadedW = 0;
-  let uploadedH = 0;
-  let paintSeq = 0;
-  let paintBusy = false;
-  let paintWanted = false;
-  let sentLayers: PaintLayer[] | null = null;
-  function requestPaint(): void {
-    const o = overlay;
-    if (!o || !reg || !spec) return;
-    const W = o.w;
-    const H = W / 2;
-    drawnLineW = overlayLineWidth(W);
-    if (!o.worker) {
-      const c = ensureOverlayCanvas(o, W, H);
-      const g = c.getContext("2d")!;
-      g.clearRect(0, 0, W, H);
-      // Map-image frame → texture pixels, exactly like the map texture's own UVs.
-      kit!.paintLayerStack(g, spec, (lon) => ((lon + 180) / 360) * W, (lat) => ((90 - lat) / 180) * H, [-360, 0, 360], { lineWidth: drawnLineW, dim: dimOn() }, { w: W, h: H });
-      o.tex.needsUpdate = true;
-      o.mesh.visible = true;
-      uploadQueued = true;
-      return;
-    }
-    // One paint at a time: while one runs, the latest request waits and the ones before it are dropped.
-    if (paintBusy) {
-      paintWanted = true;
-      return;
-    }
-    paintBusy = true;
-    paintWanted = false;
-    const layers = sentLayers !== spec ? spec : undefined;
-    sentLayers = spec;
-    o.worker.postMessage({ id: ++paintSeq, w: W, h: H, layers, lineWidth: drawnLineW, dim: dimOn() });
-  }
-  function drawRegion(): void {
-    if (!reg || !kit || !visible) return;
-    ensureOverlay();
-    // Clashes are worked out once per region (or live update), not per redraw.
-    const vis = visible.of(reg);
-    if (specFor !== vis) {
-      spec = kit.regionPaintLayers(vis);
-      specFor = vis;
-    }
-    requestPaint();
-    const pts = (R?.label ?? vis.label) ? kit.regionLabelPoints(vis, R?.label === true) : [];
-    labelAt = pts;
-    labels?.set(pts.map((p) => p.text));
-    regionKey?.set(R?.key ? kit.mainLegendRows(vis, visible) : [], vis.legendTitle, !!R?.key && kit.hasContestedLayers(spec!));
-  }
-  /*
-   * Live repaints (the admin editor streams every edit, undo and redo here) wait until the GPU has finished the
-   * previous overlay upload. The overlay is up to 8192×4096, so each repaint uploads 128 MB; with software GL a
-   * burst of edits queued uploads faster than they were consumed and the GPU process grew to many GB, stalling
-   * the page (screenshots and clicks waited minutes). A real GPU finishes within a frame, so this rarely waits.
-   */
-  let uploadQueued = false;
-  let uploadFence: WebGLSync | null = null;
-  let repaintWanted = false;
-  let repaintTimer = 0;
-  const gpuBusy = (): boolean => {
-    if (!uploadFence || !(gl instanceof WebGL2RenderingContext)) return false;
-    if (gl.isContextLost() || gl.getSyncParameter(uploadFence, gl.SYNC_STATUS) === gl.SIGNALED) {
-      gl.deleteSync(uploadFence);
-      uploadFence = null;
-      return false;
-    }
-    return true;
-  };
-  /** After a render that uploaded the overlay: a fence the next live repaint waits for. */
-  function fenceUpload(): void {
-    if (!uploadQueued) return;
-    uploadQueued = false;
-    if (!(gl instanceof WebGL2RenderingContext) || uploadFence) return;
-    uploadFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-  }
-  /** Repaints the overlay with the latest region as soon as the GPU is done with the last upload. */
-  function repaintSoon(): void {
-    repaintWanted = true;
-    if (repaintTimer) return;
-    if (gpuBusy()) {
-      repaintTimer = window.setTimeout(() => {
-        repaintTimer = 0;
-        if (repaintWanted) repaintSoon();
-      }, 50);
-      return;
-    }
-    repaintWanted = false;
-    drawRegion();
-    invalidate();
-  }
-  /** Which stacked regions are shown (region embeds); the pins and routes of a region that is switched off hide with it. */
-  const visible = kit?.makeVisibility() ?? null;
+  const overlay = createGlobeOverlay({
+    stage,
+    camera,
+    gl,
+    world,
+    kit,
+    R,
+    device,
+    maxTex,
+    maxAniso,
+    wSegs,
+    rows,
+    setCaps,
+    band: () => band,
+    shift: () => shift,
+    texLimit: () => texLimit,
+    distance: () => view.distance,
+    reg: () => reg,
+    textureWant,
+    earlyWorker: { get: () => earlyWorker, set: (w) => void (earlyWorker = w) },
+    invalidate,
+  });
+  const { visible, labels, regionKey, drawRegion, repaintSoon } = overlay;
   const regionOff = (id: string) => !!visible?.hidden.has(id);
-  let spec: PaintLayer[] | null = null;
-  let specFor: RegionData | null = null;
-  const labels = kit ? kit.makeLabels(stage) : null;
-  const regionKey = kit ? kit.makeLegend(stage) : null;
-  regionKey?.onLayout(invalidate);
-  // The legend opening, collapsing or resizing changes what labels must stay clear of: lay them out again.
-  const keyBox = stage.querySelector(".rstack");
-  if (keyBox) new ResizeObserver(() => invalidate()).observe(keyBox);
   const tmpV = new Vector3();
   /** The stage's CSS size, read once per frame (and on resize) rather than for every point projected. */
   let stageW = stage.clientWidth;
@@ -533,7 +306,7 @@ export async function start(ctx: StartContext): Promise<void> {
   };
   function placeLabel(): void {
     if (!labels || !kit) return;
-    labelAt.forEach((pt, i) => {
+    overlay.labelAt().forEach((pt, i) => {
       // One projection of the label point gives both where it goes and whether it faces the camera.
       const { x, y, facing, fit } = kit.labelOnScreen(pt, toScreen);
       labels.place(i, x, y, facing, fit);
@@ -744,7 +517,7 @@ export async function start(ctx: StartContext): Promise<void> {
           if (!contextLost) root.classList.add("ready");
         });
       }
-      fenceUpload();
+      overlay.fenceUpload();
       stageW = stage.clientWidth;
       stageH = stage.clientHeight;
       placeLabel();
@@ -790,14 +563,14 @@ export async function start(ctx: StartContext): Promise<void> {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     lastT = 0;
-    uploadFence = null; // belonged to the lost context
+    overlay.dropFence(); // belonged to the lost context
     root.classList.remove("ready");
     root.dataset.context = "lost";
   });
   canvas.addEventListener("webglcontextrestored", () => {
     // three.js rebuilt its GL state; meshes and textures upload again from the images they keep on the next render.
     contextLost = false;
-    uploadFence = null;
+    overlay.dropFence();
     delete root.dataset.context;
     resize();
     // Shown once a frame has actually rendered (an embed scrolled off-screen renders only when it's back).
@@ -832,8 +605,9 @@ export async function start(ctx: StartContext): Promise<void> {
     const p = pointers.get(e.pointerId);
     if (!p) return;
     if (pointers.size === 1) {
-      const k = 0.005 * (view.distance / BASE_DISTANCE);
-      view.yaw += (e.clientX - p.x) * k;
+      const k = dragRadPerPx(view.distance, stageH, camera.fov);
+      // Yaw turns about the polar axis, which moves the centre less at higher latitudes (capped near the poles).
+      view.yaw += ((e.clientX - p.x) * k) / Math.max(0.2, Math.cos(view.pitch));
       view.pitch = clamp(view.pitch + (e.clientY - p.y) * k, -Math.PI / 2, Math.PI / 2);
     }
     p.x = e.clientX;
@@ -885,7 +659,7 @@ export async function start(ctx: StartContext): Promise<void> {
     buildBand(Number(d.north) || 0, Number(d.south) || 0);
     if (typeof d.shift === "number" && Number.isFinite(d.shift)) {
       shift = clamp(d.shift, -180, 180);
-      for (const t of [globeMat.map, fade?.mat.map, overlay?.tex]) if (t) t.offset.x = -shift / 360;
+      for (const t of [globeMat.map, fade?.mat.map, overlay.texture()]) if (t) t.offset.x = -shift / 360;
       tiles?.relayout();
     }
     const pole = parseHex(d.pole);
@@ -969,16 +743,15 @@ export async function start(ctx: StartContext): Promise<void> {
   dirty = true;
   frame(performance.now());
   // Show the canvas on the frame after the first real render, so the poster crossfade has pixels to reveal.
-  requestAnimationFrame(() => {
-    if (!contextLost) root.classList.add("ready"); // otherwise webglcontextrestored shows it
-    if (root.dataset.state !== "hires") root.dataset.state = "interactive"; // a texture upgrade may already have finished
-    performance.mark("wge-interactive");
-    void insetP
-      ?.then((m) => {
-        inset = m.setupInset({ stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame: mapFrame, view: () => ({ kind: "globe", yaw: view.yaw, pitch: view.pitch, distance: view.distance, w: stageW, h: stageH }) });
-        invalidate();
-      })
-      .catch(() => {});
+  showInteractive({
+    root,
+    contextLost: () => contextLost,
+    insetP,
+    inset: { stage, canvas, cfg, region: R, firstTexture: ctx.firstTexture, frame: mapFrame, view: () => ({ kind: "globe", yaw: view.yaw, pitch: view.pitch, distance: view.distance, w: stageW, h: stageH }) },
+    onInset: (i) => {
+      inset = i;
+      invalidate();
+    },
   });
 
   /* Then a sharper texture to match what's on screen: 2048, or 4096 when zoomed in or on a large, dense
@@ -1072,17 +845,8 @@ export async function start(ctx: StartContext): Promise<void> {
     clearTimeout(zoomTimer);
     zoomTimer = window.setTimeout(() => {
       void upgradeTexture();
-      // A region overlay re-rasterised to match the zoom (never smaller than it already is, to avoid flapping).
-      if (overlay && reg && overlayWidth() > overlay.w) {
-        overlay.w = overlayWidth();
-        drawRegion();
-        if (!overlay.worker) invalidate();
-      } else if (overlay && reg && Math.abs(overlayLineWidth(overlay.w) / drawnLineW - 1) > 0.3) {
-        // Keep the borders about the same on-screen thickness as the flat map. (A repaint of a big overlay is
-        // expensive, so it waits for a clear change rather than following every zoom step.)
-        drawRegion();
-        invalidate();
-      }
+      // A region overlay re-rasterised to match the zoom.
+      overlay.zoomed();
     }, 250);
   };
 }

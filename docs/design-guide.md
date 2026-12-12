@@ -1,42 +1,40 @@
 # Design guide
 
-How the admin page, the map and pin editors and the embed should look and behave. New UI follows these rules;
-the design review checks plans and PRs against them.
+How the admin page, the map and pin editors, the public pages and the embed should look and behave. New UI follows
+these rules; the design review checks plans and PRs against them.
+
+The rules shared with the timeline and the wiki (palette and roles, type, buttons, touch, focus, contrast, motion, how
+an embed gets its theme, how to check a change) are in [design-core.md](design-core.md). This guide adds what is specific
+to the globe editor, the admin page and the embed; read both.
 
 ## Principles
 - **Calm and familiar.** One look across tabs: the same feature has the same name, control and place everywhere.
 - **The embed stays simple.** No settings in `/v/<slot>/`; only the small corner buttons (lock, ruler, view, grid,
   fullscreen) and the legend. Slot settings live on the slot settings page (`#maps/slot/<slug>`), saved with
   *Save to slot*; *Preview* is only for base maps. The embed's UI colours come from the URL (`theme`, `accent`,
-  `panel`, `text`) or the page around it, never from a control.
+  `panel`, `text`), the page around it or the bundled defaults, never from a control.
 - **Always live.** No static image exports of maps: an embed must keep following the map.
 - **Works at 375 px.** Nothing on the admin page scrolls sideways at phone width.
 
 ## Colours and type
-- Material You (M3) colour roles, built in our own CSS (never @material/web). Every UI colour uses a role token from
-  `src/admin/css/tokens.css` `:root`: `--md-sys-color-primary`, `on-primary`, `primary-container`, `on-primary-container`,
-  `secondary(-container)`, `on-secondary(-container)`, `surface`, `surface-container-lowest|low|(none)|high|highest`,
-  `on-surface`, `on-surface-variant`, `outline`, `outline-variant`, `error(-container)`, `on-error(-container)`, plus
-  project roles `--app-warn(-container)`, `--app-on-warn(-container)`, `--app-ok`. Values come from `schemeFromSeed()`
-  in `src/shared/hct.ts` (default: the Rosé Pine `DEFAULT_SCHEME`, seed #d06c67); never hard-code a UI colour or add a `var()` fallback.
-- Old names (`--bg --fg --muted --card --line --accent --err --ok --warn`) are aliases for one release only: don't use
-  them in new rules.
-- Where things sit: page `surface`; header and editor toolbar `surface-container`; cards `surface-container-low`
-  (with an `outline-variant` hairline); items inside cards `surface-container-high`; dialogs and floating panels
-  `surface-container-high`; menus `surface-container`. Selected/pressed = `secondary-container` + a tick or outline.
+The palette, the role list, where things sit (page, bars, cards, dialogs, menus), the type scale and the contrast rules
+are in [design-core.md](design-core.md). Specific to the editor and admin page:
+- Every UI colour uses a role token from `src/admin/css/tokens.css` `:root`. Values come from `schemeFromSeed()` in
+  `src/shared/hct.ts`; the default is the Rosé Pine `DEFAULT_SCHEME` (seed #d06c67, light primary `#9d4441`). Never
+  hard-code a UI colour or add a `var()` fallback. The old names (`--bg --fg --muted --card --line --accent --err --ok
+  --warn`) are aliases for one release only: don't use them in new rules.
 - Themes: light/dark follow the system; `[data-theme=light|dark]` on `<html>` overrides it. Each account picks its
-  own accent seed (header swatch menu: 8 presets + Custom…) and mode (sun/moon button; System in the menu), saved
-  per account via the Worker `/prefs` (#135). Map, pin and base map colours are never themed; the embed's UI follows its own theme (see Embed).
+  own accent seed (header swatch menu) and mode (sun/moon button; System in the menu), saved per account via the
+  Worker `/prefs` (#135). The swatch menu lists **nine presets** (`PRESETS` in `src/shared/theme-prefs.ts`: Rosé Pine,
+  the default, then Gold, Sea, Moss, Ember, Rose, Violet, Slate, Sand) and *Custom…*. Map, pin and base map colours are
+  never themed; the embed's UI follows its own theme (see Embed).
 - Map/canvas backgrounds use `--app-map-bg` (#14120f) in both themes. Map, pin and base map colours are data.
-- Native controls follow the accent (`accent-color`).
-- System UI font. Text 15 px; buttons and labels 13–14 px weight 500; tiny hints 12 px (`.small`). Card titles
-  16 px, dialog titles 20 px, weight 600.
-- Contrast WCAG AA (tests/theme.test.ts checks every on-colour). Never show state by colour alone.
+- The 12 px hint is `.small`. Contrast: `tests/theme.test.ts` checks every on-colour of the default and of every
+  preset, light and dark, and that no UI colour is hard-coded outside the theme block.
 
 ## Spacing and shape
-- Gaps: 4 px inside a control group, 6–8 px between buttons, 10–12 px between rows, 16 px between cards.
 - Radius: 16 px cards, 12 px nested boxes (map cards, folders, panels), 8 px text fields, thumbnails and menus,
-  28 px dialogs, buttons are pills; the editor page has no radius.
+  28 px dialogs, buttons are pills; the editor page has no radius. Gaps are in [design-core.md](design-core.md).
 
 ## Buttons
 - **Filled** (plain `<button>`, primary): one per view, the main action (Save, Upload, New map, Place a pin).
@@ -44,12 +42,13 @@ the design review checks plans and PRs against them.
 - **Outlined** (`.ghost`): the default for everything else.
 - **Text** (`.text`): low emphasis: More…, Recently deleted…, and all folder-head actions.
 - **Danger**: `ghost danger` (error text) in rows; filled `danger` only in the confirm dialog.
-- Sizes: 40 px; 32 px in card rows, folder heads and the editor; 28 px `.tiny`. State layers: hover 8%, focus and
-  pressed 10% of the content colour, plus the 2 px focus ring.
+- Sizes: 40 px; 32 px in card rows, folder heads and the editor; 28 px `.tiny`. State layers and the focus ring:
+  [design-core.md](design-core.md).
 - **Pressed toggles** (tools, Snap, Grid, layer buttons) use `aria-pressed`, `secondary-container` and a tick, never
   the primary fill. The editor's drawing tools are one connected segmented button.
-- **Button rows** sit flush left on one line. When there's no room, the row scrolls sideways inside itself; buttons
-  never wrap their text and never push the page wider (#119).
+- **Button rows** in the admin page and editor sit flush left on one line. When there's no room, the row scrolls
+  sideways inside itself; buttons never wrap their text and never push the page wider (#119). The generated public
+  pages are the exception: their card actions wrap (see [Public pages](#public-pages)).
 - Rows with many actions keep the 2–3 common ones visible and put the rest in **More…** (a menu button, keyboard
   operable, Delete last and separated).
 - Labels: verb first, sentence case. A trailing `…` means it opens a dialog or menu. `+ X` adds a thing to the list.
@@ -107,17 +106,22 @@ Code: `src/admin/maps-keys.ts`; the list a person reads: `src/admin/shortcuts-he
 - Jump-to (Ctrl+K) is not built; a Ctrl / Alt / Meta combination is left to the browser.
 
 ## Touch
-On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed). The editor toolbar uses 40 px.
+On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed). **One exception: the editor's tool
+palette uses 40 px.** The four tool-group buttons above it (860 px and below), the pin-kind chips (a 36 px chip with a
+44 px hit area) and every other editor control keep the general 44 px.
 
 ## Embed
 - One `.rstack` panel column holds every "what's shown" panel: the legend (layers inside it), then pin filters.
   Background `var(--wge-panel)`; the ruler panel uses it too (#169).
 - Colours: every embed UI colour is a `--wge-*` token from `src/shared/embed-theme.ts` (`--wge-panel`, `--wge-solid`
   for cards and tooltips, `--wge-chip` for labels, `--wge-on`, `--wge-muted`, `--wge-hover`, `--wge-line`,
-  `--wge-accent`, `--wge-on-accent`, `--wge-pressed`, `--wge-off`). Never hard-code one. Dark is the old gold-on-brown
-  look; light is its counterpart. `?theme=auto` (default) follows `prefers-color-scheme` until the page sends a
-  `wge-theme` message ([obsidian-theme.md](obsidian-theme.md)). Things drawn on the map (pins, ruler line, highlight)
-  keep their own colours.
+  `--wge-accent`, `--wge-on-accent`, `--wge-pressed`, `--wge-off`). Never hard-code one. The embed does not use the
+  editor's palette: its dark and light defaults are the wiki's Rosé Pine colours (dark = main, light = Dawn),
+  generated from the wiki's stylesheet ([wiki-theme.md](wiki-theme.md)); they replace the old gold-on-brown look.
+  Where a colour comes from, strongest first (URL, a host's `wge-theme` message, these defaults) and why a host-less
+  panel can differ from a live one: [design-core.md](design-core.md#embeds-and-theme). `?theme=auto` (default) follows
+  `prefers-color-scheme` until the page sends a `wge-theme` message; the wiki does. Things drawn on the map (pins, ruler
+  line, highlight) keep their own colours.
 - Placement: left edge, vertically centred at ≥768 px; top-left on phones. When the embed is under 480 px wide or
   360 px tall the legend starts folded to a chip (its title and row count, 44 px touch size); a tap opens it as a
   panel that scrolls inside itself, and a tap outside closes it.
@@ -206,6 +210,18 @@ On `(pointer: coarse)` every control has a 44 px hit area (admin, editor, embed)
 - Selection bar: count and Done on the first row, actions scroll below it; the page gets bottom padding so
   nothing hides behind the bar.
 
+## Public pages
+The home page (`/`, the gallery: one card per slot with a lazy live globe, *Open*, *Copy embed code*, *Browse the
+atlas*) and the atlas (`v/<slot>/atlas/`: tiles with *Load live view* and *Copy embed code*) are generated at build time
+(`scripts/lib/landing.ts`, `atlas.ts`, `public-style.ts`). They use the admin page's role tokens in light and dark by
+system setting and the same `.btn` buttons (32 px, 40 px for `.big`, 44 px on touch), but they are not app screens:
+- **Card actions wrap.** A card's action row (`.row`) wraps onto more lines when it runs out of room. The one-line,
+  scroll-inside rule for button rows applies to the admin page and the editor only. Button text still never wraps, and
+  nothing scrolls the page sideways at 375 px.
+- With reduced motion enabled, scrolling and opening folders happen without animation.
+- Newly copied iframe code follows the wiki's embed conventions. Existing notes keep their inline styles.
+  See [Embedding in the wiki](manual.md#embedding-in-the-wiki).
+
 ## Forms and dialogs
 - Label above the input (`label` grid). Inputs shrink rather than overflow.
 - Dialogs: title and Close in the header; the main action in a footer that stays visible (`.dlg-foot`), primary on the
@@ -226,7 +242,18 @@ banner for errors with no inline home).
 - Everything reachable by keyboard with a visible focus ring (`:focus-visible`, 2 px accent outline), including the
   editor and pin canvases.
 - Icon-only buttons have `aria-label` and `title`. Live status text uses `aria-live="polite"`.
+- **Motion.** Respect reduced motion in CSS and JavaScript. This includes camera moves, scrolling, card
+  transitions, disclosure arrows and status indicators. Keep status text available when animation stops.
 
 ## Checking a UI change
-Screenshots at 375, 768 and 1440 px in light and dark, before and after, in the PR. No element wider than the screen
-at 375 px. Editor changes run the full CI including e2e.
+Screenshots before and after in the PR at 375 px (mobile) and 1440 px (desktop) in the primary theme. When touching
+responsive layout or theme tokens add 768 px (tablet), **1024 px** (the layouts between the 860 px sheet breakpoint and
+a wide desktop: docked inspector, full-width Maps list) and both light and dark. Check touch targets, local scrolling,
+visible focus and reduced motion at each. No element wider than the screen at 375 px. For embeds also check no host
+message, the wiki, and explicit URL overrides, changing mode and accent after load
+([design-core.md](design-core.md#checking-a-change)).
+
+Tests: `tests/theme.test.ts` (every on-colour of the default and each preset, no hard-coded UI colours),
+`tests/embed-theme.test.ts` (URL and message parsing, text readable on both built-in panels) and
+`tests/wiki-theme.test.ts` (the generated colours). A change that lets small text use a mixed `--wge-*` colour adds a case
+for it on the final panel colour. Editor changes must pass full CI including e2e on the PR.

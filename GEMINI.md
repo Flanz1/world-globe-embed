@@ -5,7 +5,7 @@ Read `AGENTS.md` alongside this file for the vanilla T3 Code workflow, PR rules,
 ## Code Review Role (Gemini 4 Neon, `thought_level: "medium"`)
 When dispatched for code review (`role: "review"` or asked to review commits/diffs), follow `.claude/agents/reviewer.md` (which wins on review criteria/format; `AGENTS.md` wins on workflow/PR/CI rules):
 - **Strictly read-only.** Inspect `git log <base>..HEAD`, `git diff <base>...HEAD`, and surrounding code. Never edit files, commit, or spawn subagents.
-- Verify brief compliance, schema/validator parity (`schema/` vs `worker/src/validators.*`), auth/session/rate-limit safety, editor/viewer/admin edge cases, e2e/unit test coverage, and branch hygiene.
+- Verify brief compliance, schema/validator parity (`schema/` vs `worker/src/generated/validators.*`), auth/session/rate-limit safety, editor/viewer/admin edge cases, e2e/unit test coverage, and branch hygiene.
 - On re-reviews, verify each prior finding explicitly (`Resolved` / `Still Open` / `Objection Accepted`).
 - Output using the exact verdict + severity template in `.claude/agents/reviewer.md`.
 
