@@ -96,12 +96,12 @@ button.link { background: none; border: 0; border-radius: 4px; min-height: 0; pa
    button). The editor toolbar buttons get 40 px for real. Fine pointers (mouse) are untouched. */
 @media (pointer: coarse) {
   .slot .actions button, .map button, .rcard .actions button, .rfolder-head .actions button,
-  .urow button, .sug-row button, dialog.editor button:where(:not(.ed-cm-mark, .ed-handle)), button.tiny, .rcard .rpin-btn, .theme-seg button,
+  .urow button, .sug-row button, dialog.editor button:where(:not(.ed-cm-mark, .ed-handle)), button.tiny, .rcard .rpin-btn,
   .ed-folder-head button { position: relative; }
   /* Comment markers stay absolutely placed on the map (the hit area below still centres on them); the sheet handle has its own. */
   .slot .actions button::after, .map button::after, .rcard .actions button::after, .rfolder-head .actions button::after,
   .urow button::after, .sug-row button::after,
-  dialog.editor button:where(:not(.ed-handle))::after, button.tiny::after, .rcard .rpin-btn::after, .theme-seg button::after,
+  dialog.editor button:where(:not(.ed-handle))::after, button.tiny::after, .rcard .rpin-btn::after,
   .ed-folder-head button::after {
     content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px);
     transform: translate(-50%, -50%);
