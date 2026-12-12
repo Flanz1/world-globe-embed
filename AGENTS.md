@@ -18,6 +18,7 @@ Canonical instructions for `Flanz1/world-globe-embed` in vanilla T3 Code (Claude
 - Work on your feature/fix branch in your worktree. Never commit or merge directly to `main`, switch branches, force-push, or delete others' branches.
 - **PR workflow (own repo only — always PR & ask to merge):** Once code edits (and pre-PR review for non-trivial changes) are done, **always** commit, push your branch to `origin`, and open a PR targeting **`Flanz1/world-globe-embed`** (`gh pr create --repo Flanz1/world-globe-embed --base <main-or-base-branch>`) so GitHub Actions automatically runs CI—never leave finished work uncommitted or without a PR. Once CI is green, **explicitly ask the user for confirmation to merge** (never merge without explicit user confirmation).
 - No Claude-Session trailers or internal session links in commits, PRs, or release notes.
+- **No AI attribution, ever:** never add Claude, Anthropic or any other AI as author, co-author or contributor. No `Co-Authored-By:` trailers for an AI, no "Generated with …" lines, no AI bylines in commits, PR titles or bodies, comments or release notes. Commits are authored by the repo owner only. Delegated agents must be told this in their brief, and before any push run `git log --format=%B <base>..HEAD | grep -iE "claude|anthropic|co-authored"` and strip anything it finds.
 - Never log, commit, or print auth tokens, session tokens, API keys, Cloudflare secrets, or GitHub tokens.
 
 ## Subagents & Code Review
