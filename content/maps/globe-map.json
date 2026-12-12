@@ -3,16 +3,16 @@
   "id": "globe-map",
   "name": "Globe Map",
   "uploadedBy": "LoopSimon",
-  "date": "2026-12-04T18:28:01.862Z",
+  "date": "2026-12-12T15:45:20.022Z",
   "aspect": 1.732,
   "width": 32768,
   "height": 18923,
-  "hash": "450cf5c22a2e",
+  "hash": "e1aa33773ad7",
   "sizes": {
-    "1024": "maps/globe-map/450cf5c22a2e-1024.webp",
-    "2048": "maps/globe-map/450cf5c22a2e-2048.webp",
-    "4096": "maps/globe-map/450cf5c22a2e-4096.webp",
-    "8192": "maps/globe-map/450cf5c22a2e-8192.webp"
+    "1024": "maps/globe-map/e1aa33773ad7-1024.webp",
+    "2048": "maps/globe-map/e1aa33773ad7-2048.webp",
+    "4096": "maps/globe-map/e1aa33773ad7-4096.webp",
+    "8192": "maps/globe-map/e1aa33773ad7-8192.webp"
   },
   "tiles": {
     "16384": {
@@ -21,7 +21,7 @@
       "size": 2048,
       "cols": 8,
       "rows": 5,
-      "url": "maps/globe-map/450cf5c22a2e-16384"
+      "url": "maps/globe-map/e1aa33773ad7-16384"
     },
     "32768": {
       "w": 32768,
@@ -29,9 +29,9 @@
       "size": 2048,
       "cols": 16,
       "rows": 10,
-      "url": "maps/globe-map/450cf5c22a2e-32768"
+      "url": "maps/globe-map/e1aa33773ad7-32768"
     }
   },
-  "coast": "maps/globe-map/450cf5c22a2e-coast.bin",
-  "lqip": "data:image/webp;base64,UklGRqgBAABXRUJQVlA4IJwBAACwBwCdASowABwAPtFgpU8oJaMiJWzJABoJQBYeAY+0Zty3/8V3dil6M1TjSdBCFP47KEyBjeJT4fUSt4YCmG4JKUvQ/RgAAP7qOmasm4eM8i9T7V6wZIed/CnxQfNbjqhiklAm1ZuGf5uv7/e6n+OhXxXM26s/FdubddwWSsQzt003mIfxESNRwk2Vs+3Apw4Fk5RLw3BdG7M1Wwy58L3g3C/eBNf/bVIVO5M4N6Rr/0INoGzyyNj6XtR5q04FaRJapH67ebTCFYYdDUSraZwfJ/XzD7HcYTA4+Eacbc7zkcbX4ytCDf4NEc9iZ0qDgTf1vxvW6sUJhIpydoav/r6WMOqW1fQXSQ/iEErotjlVJOVECm9+m10JF5l5e5dkpHhyE5OHzFAX6RKP0J7SDbcxzsbVxZNUOiAqqZAnGHelF/ZH04pjgZUWfkL6GsrN1UXCrjZIPTRpmqB8LZu6/E1m+ZIE+ApzQ2x+Y2yN2jC+TRcSwRgRi74EGeX8n9Manrebm1Atcf014hK7SOrNR4921dn7mS7Vez6oAAAA"
+  "coast": "maps/globe-map/e1aa33773ad7-coast.bin",
+  "lqip": "data:image/webp;base64,UklGRqYBAABXRUJQVlA4IJoBAABQBwCdASowABwAPtFip1AoJSMipWmZABoJQBZwgV2x0tFX+m4xyY6SDIpKeuioC8gORnf0bMz4awnGSSQmzKFn3X2AAP7dv+zLfCZ+s6KzUvoJYKO09iu5fxU7sMmxgsrPShNxoxv7MVd3t0rkO+9m2pJuc/uUqOyxTyYfxc1I4Qw7sOwAGke0AnupTiUHZss8HJjuNFGdSlh5n78aLZWetkujLNxvoll299ngVsVhblRaks8oQce1q2sm9Bas/UYzifPrrMX4Ta5+vwkJRwi8Q9bcqw3l/YB6RJtY4mOZmz1Sek/VwNEN25irwoWS5Jb1xN0w4Cke3LO3T/VO3U7f8tYwJyWcnyrXxmCQM4YQSuGHencMP6vMzVX/nt8cICfUeqs4YQ6CI1lSEn3WzMmvtU84rlAz05HZ9SkCWv1Lsr/GBBUb1LzdokpiRiGewQ8BcQNS6orOBBLF65rp+d+B8H/5qbuI+047dCIfNjEUrHutn1zh7Ks59RR2C6epQVEMyOTT6/OykEA591Ksx89c5QaigYxRXwAAAA=="
 }
