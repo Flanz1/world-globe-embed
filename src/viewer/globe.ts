@@ -38,7 +38,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, parseHex } from "../shared/params.ts";
+import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, dragRadPerPx, parseHex } from "../shared/params.ts";
 import { globeToImage, imageToGlobe, polygonsOf, type Position } from "../shared/geo.ts";
 import type { RegionData } from "../shared/region.ts";
 import { deviceLimit, deviceMemory, nextTier } from "../shared/tiers.ts";
@@ -605,7 +605,7 @@ export async function start(ctx: StartContext): Promise<void> {
     const p = pointers.get(e.pointerId);
     if (!p) return;
     if (pointers.size === 1) {
-      const k = 0.005 * (view.distance / BASE_DISTANCE);
+      const k = dragRadPerPx(view.distance, stageH, camera.fov);
       view.yaw += (e.clientX - p.x) * k;
       view.pitch = clamp(view.pitch + (e.clientY - p.y) * k, -Math.PI / 2, Math.PI / 2);
     }

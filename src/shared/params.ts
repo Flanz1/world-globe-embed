@@ -137,6 +137,13 @@ export const distanceForZoom = (zoom: number): number =>
 export const diameterFraction = (distance: number): number =>
   Math.tan(Math.asin(1 / distance)) / Math.tan((FOV_DEG / 2) * (Math.PI / 180));
 
+/**
+ * Globe radians per CSS pixel of drag that keep the surface at the centre of the view under the pointer,
+ * for a viewport `height` pixels tall with a vertical field of view of `fov` degrees.
+ */
+export const dragRadPerPx = (distance: number, height: number, fov: number): number =>
+  ((distance - 1) * 2 * Math.tan((fov / 2) * (Math.PI / 180))) / Math.max(1, height);
+
 /** CSS values that place the LQIP poster inside the padded band, matching the 3D globe. */
 export function posterVars(v: { lon: number; north: number; south: number; shift?: number }): Record<string, string> {
   const { north, south } = clampPadding(v.north, v.south);
