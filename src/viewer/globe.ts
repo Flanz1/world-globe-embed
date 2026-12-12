@@ -606,7 +606,8 @@ export async function start(ctx: StartContext): Promise<void> {
     if (!p) return;
     if (pointers.size === 1) {
       const k = dragRadPerPx(view.distance, stageH, camera.fov);
-      view.yaw += (e.clientX - p.x) * k;
+      // Yaw turns about the polar axis, which moves the centre less at higher latitudes (capped near the poles).
+      view.yaw += ((e.clientX - p.x) * k) / Math.max(0.2, Math.cos(view.pitch));
       view.pitch = clamp(view.pitch + (e.clientY - p.y) * k, -Math.PI / 2, Math.PI / 2);
     }
     p.x = e.clientX;
