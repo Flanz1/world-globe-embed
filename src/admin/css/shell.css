@@ -102,34 +102,53 @@ button.account-btn { font-weight: 700; font-size: 15px; }
 .act-filters { gap: 12px 18px; flex-wrap: wrap; }
 .act-pager { justify-content: center; gap: 8px; align-items: center; }
 .act-gone { text-decoration: line-through; color: var(--md-sys-color-on-surface-variant); }
-/* ── Account colour theme: sun/moon switch and colour menu in the header (src/admin/theme.ts) ── */
-.theme-ctl { display: inline-flex; align-items: center; gap: 8px; }
+/* ── Account colour theme: sun/moon switch and colour menu in the header (src/admin/theme.ts). Look and spacing follow
+   the Garmeley wiki's colour theme menu (.quartz-plugins/wiki-theme/src/style.css), in this app's tokens. ── */
+.theme-ctl { display: inline-flex; align-items: center; gap: 4px; }
 .theme-ctl[hidden] { display: none; }
 .theme-colour { display: inline-flex; }
 /* Outlined like .ghost, but not named ghost: the editor's tests (and Close) look for `.pv-head button.ghost`. */
-button.theme-mode, button.theme-swatch, button.account-btn { background-color: transparent; color: var(--md-sys-color-primary); border-color: var(--md-sys-color-outline); }
+button.account-btn { background-color: transparent; color: var(--md-sys-color-primary); border-color: var(--md-sys-color-outline); }
 button.icon { width: 40px; padding: 0; display: inline-grid; place-items: center; flex: 0 0 auto; }
 button.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-button.theme-mode[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
-.theme-swatch .dot, .theme-item .dot { width: 20px; height: 20px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
-.theme-swatch .dot { background: var(--md-sys-color-primary); box-shadow: 0 0 0 2px var(--md-sys-color-surface), 0 0 0 3px var(--md-sys-color-outline); }
-.theme-menu, .account-menu { position: fixed; inset: auto; margin: 0; width: 248px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow: auto; padding: 4px 0; border: 0; border-radius: 12px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
+/* The switch and the swatch: plain round icon buttons, as in the wiki's toolbar (the icon shows the state). */
+button.theme-mode, button.theme-swatch { border-radius: 50%; background-color: transparent; color: var(--md-sys-color-on-surface); border-color: transparent; }
+button.theme-swatch[aria-expanded="true"] { background-color: var(--md-sys-color-secondary-container); }
+/* The size of the 20 px icons beside it, with one hairline so a pale accent still shows on a pale header. */
+.theme-swatch .dot { width: 20px; height: 20px; border-radius: 50%; background: var(--md-sys-color-primary); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-sys-color-on-surface) 25%, transparent); }
+.account-menu { position: fixed; inset: auto; margin: 0; width: 248px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow: auto; padding: 4px 0; border: 0; border-radius: 12px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
+.theme-menu { position: fixed; inset: auto; margin: 0; width: 248px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow-y: auto; padding: 8px 0; border: 0; border-radius: 8px; background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); font-size: 14px; }
 .theme-menu:popover-open, .account-menu:popover-open { display: flex; flex-direction: column; }
-.theme-head { padding: 8px 16px 4px; }
+.theme-head { padding: 10px 16px 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
 .theme-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 16px; font-size: 14px; text-align: left; justify-content: flex-start; border-radius: 0; color: var(--md-sys-color-on-surface); }
 button.theme-item.ghost.text { color: var(--md-sys-color-on-surface); font-weight: 400; padding: 0 16px; }
 .theme-item:focus-visible, .theme-menu button:focus-visible, .account-menu button:focus-visible { outline-offset: -2px; }
-.theme-item[aria-checked="true"]::after { content: ""; margin-left: auto; width: 16px; height: 16px; background: currentColor; mask: var(--app-tick) center / contain no-repeat; -webkit-mask: var(--app-tick) center / contain no-repeat; }
-.theme-custom { cursor: pointer; }
+/* Checked: the secondary container, bold, and a tick as well (never colour alone). */
+.theme-item[aria-checked="true"], button.theme-item.ghost.text[aria-checked="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 600; }
+.theme-item[aria-checked="true"]::after { content: ""; margin-left: auto; width: 16px; height: 16px; flex: 0 0 auto; background: currentColor; mask: var(--app-tick) center / contain no-repeat; -webkit-mask: var(--app-tick) center / contain no-repeat; }
+/* Each preset's dot is that preset's primary in the mode showing (theme.ts), with a hairline for pale ones. */
+.theme-item .dot { width: 18px; height: 18px; border-radius: 50%; display: inline-block; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); }
+/* Custom…: the label lines up with the preset names (16 + 18 dot + 12 gap); the colour well (the current accent) sits on
+   the right, the tick after it when checked. */
+.theme-custom { cursor: pointer; padding-left: 46px; }
 .theme-custom:hover { background-image: var(--app-hover); }
-.theme-custom input[type=color] { margin-left: auto; width: 36px; height: 28px; padding: 2px; border-radius: 8px; }
-.theme-custom[aria-checked="true"] input { margin-left: auto; }
+.theme-custom input[type=color] { margin: 0 0 0 auto; width: 36px; height: 28px; padding: 2px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 8px; background: var(--md-sys-color-surface-container-high); cursor: pointer; }
+.theme-custom input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.theme-custom input[type=color]::-webkit-color-swatch { border: none; border-radius: 5px; }
+.theme-custom input[type=color]::-moz-color-swatch { border: none; border-radius: 5px; }
 .theme-custom[aria-checked="true"]::after { margin-left: 8px; }
-.theme-seg { margin: 4px 16px 8px; }
-.theme-seg button { min-height: 32px; padding: 0 8px; white-space: nowrap; font-size: 13px; flex: 1; justify-content: center; }
+/* Light / Dark / System: one outlined pill split in three. */
+.theme-seg.seg { display: flex; margin: 4px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; overflow: hidden; }
+.theme-seg.seg button { flex: 1 1 0; min-height: 36px; margin: 0; padding: 0 8px; border: 0; border-left: 1px solid var(--md-sys-color-outline); border-radius: 0; white-space: nowrap; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; }
+.theme-seg.seg button:first-child { border-left: 0; }
 /* The mode buttons are menu items, so checked rather than pressed: the same look as base.css's .seg button[aria-pressed]. */
 .theme-seg button[aria-checked="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.theme-seg button[aria-checked="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 6px -3px -4px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
+.theme-seg button[aria-checked="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 6px 0 -4px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
+/* Touch: real 44 px targets, as on the wiki (the pill clips, so no invisible hit area outside it). */
+@media (pointer: coarse) {
+  button.theme-mode, button.theme-swatch { width: 44px; min-height: 44px; }
+  .theme-item, .theme-seg.seg button { min-height: 44px; }
+}
 .head-sep { align-self: stretch; width: 1px; margin: 4px 4px; background: var(--md-sys-color-outline-variant); }
 /* ── Snackbar and error banner ── */
 .snackbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; min-height: 48px; max-width: min(560px, calc(100vw - 32px)); width: max-content; padding: 6px 8px 6px 16px; border-radius: 8px; background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); box-shadow: var(--app-shadow); font-size: 14px; }
