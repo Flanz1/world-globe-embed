@@ -4,7 +4,7 @@
  * routes.test.ts; ?inset= in inset.test.ts.)
  */
 import { describe, expect, it } from "vitest";
-import { BASE_DISTANCE, MAX_DISTANCE, MAX_PAD, MIN_DISTANCE, ZOOM_MAX, ZOOM_MIN, applyParams, clamp, clampPadding, diameterFraction, distanceForZoom, parseHex, parseView, posterVars } from "../src/shared/params.ts";
+import { BASE_DISTANCE, MAX_DISTANCE, MAX_PAD, MIN_DISTANCE, ZOOM_MAX, ZOOM_MIN, applyParams, clamp, clampPadding, diameterFraction, distanceForZoom, dragRadPerPx, parseHex, parseView, posterVars } from "../src/shared/params.ts";
 import { DEFAULT_VIEW } from "../src/shared/types.ts";
 
 describe("colours", () => {
@@ -82,5 +82,15 @@ describe("camera framing", () => {
     expect(posterVars({ lon: 0, north: 10, south: 30 })).toMatchObject({ "--ph": "60.00%", "--py": "25.00%" });
     // Padding past MAX_PAD is clamped as in the viewer.
     expect(posterVars({ lon: 0, north: 90, south: 0 })["--ph"]).toBe(`${(100 - MAX_PAD).toFixed(2)}%`);
+  });
+
+  it("dragRadPerPx keeps the point under the pointer on it", () => {
+    for (const distance of [MIN_DISTANCE, BASE_DISTANCE, MAX_DISTANCE]) {
+      const [height, fov] = [900, 50];
+      const a = 10 * dragRadPerPx(distance, height, fov);
+      // Where the surface point that faced the camera lands after turning by `a`, in pixels from the centre.
+      const px = ((height / 2 / Math.tan((fov / 2) * (Math.PI / 180))) * Math.sin(a)) / (distance - Math.cos(a));
+      expect(px).toBeCloseTo(10, 1);
+    }
   });
 });
