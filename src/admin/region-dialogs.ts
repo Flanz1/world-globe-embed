@@ -159,7 +159,7 @@ export function openEmbedDialog(t: EmbedTarget): void {
       switchRow("Own accent colour", ownAccent),
     ),
     code,
-    h("p", { className: "muted small", textContent: "“Follow the page” matches the reader's light or dark setting, and the Obsidian theme's own colours once the site's publish.js sends them." }),
+    h("p", { className: "muted small", textContent: "“Follow the page” matches the reader's light or dark setting, in the wiki's own colours, or a page's theme if the page sends one." }),
     h("p", { className: "muted small", textContent: "Paste this into an Obsidian note. Changing the map's id (More… → Change id…) or deleting the map breaks this embed." }),
   );
   m.foot.append(

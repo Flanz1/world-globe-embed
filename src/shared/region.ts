@@ -1,42 +1,22 @@
 /** Region types and helpers shared by the build, the viewer and the admin page. */
 import type { PinLegend, LegendsByMap } from "./pins.ts";
 import type { LayerGroup, LegendGroup } from "./groups.ts";
-import { BASE_DISTANCE, FOV_DEG, ZOOM_MAX, ZOOM_MIN, clamp } from "./params.ts";
 import { largestPart, partPlacement, type LabelPlacement } from "./label-place.ts";
 import {
-  MAX_VERTICES,
-  angleBetween,
-  boundingCap,
-  geometryBounds,
-  imageToGlobe,
-  lonBounds,
-  toLonLat,
-  toVec,
-  mapGeometry,
   polygonsOf,
   sphericalCentroid,
-  type GlobeFrame,
   type Position,
   type RegionGeometry,
   type Ring,
 } from "./geo.ts";
 import type { Account } from "./access.ts";
 import { isYear } from "./timeline.ts";
+import { DEFAULT_FILL_OPACITY, LEGEND_LABEL_MAX, OWN_COLOUR, PART_LABEL_MAX, PROVINCE_BORDER_MAX, REGION_ID, isFill } from "./region-limits.ts";
+import { parseProvinceBorders } from "./region-parse.ts";
 
-export const REGION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
-/** #rgb or #rrggbb, nothing else (so it can never break out of a CSS or style context). */
-export const REGION_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-export const DEFAULT_FILL_OPACITY = 0.35;
-export const NAME_MAX = 80;
-/** Most legend entries per region, and the longest legend label. */
-export const LEGEND_MAX = 96;
-export const LEGEND_LABEL_MAX = 60;
-export const LEGEND_TITLE_MAX = 40;
-/** What the region's own colour is called until it's given a label of its own. */
-export const DEFAULT_COLOUR_NAME = "Default colour";
-export const PART_LABEL_MAX = 80;
-/** partLegend value for a part drawn in the region's own colour. */
-export const OWN_COLOUR = -1;
+/* Ids, colours and the size limits (region-limits.ts), and parsing untrusted data (region-parse.ts). */
+export { DEFAULT_COLOUR_NAME, DEFAULT_FILL_OPACITY, LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, NAME_MAX, OWN_COLOUR, PART_LABEL_MAX, PROVINCE_BORDER_MAX, REGION_COLOR, REGION_ID } from "./region-limits.ts";
+export { parseGeometry, parseProvinceBorders, parseRegionData } from "./region-parse.ts";
 
 /** A linked combined region's own legend names: they replace the linked regions' ones in this region only. */
 export interface LinkedNames {
@@ -237,9 +217,6 @@ export interface RegionData {
   underClipped?: boolean;
 }
 
-/** Most positions in a region's province borders, all lines together. */
-export const PROVINCE_BORDER_MAX = 5000;
-
 /** Inlined per region into its slot page so the poster can face it before anything loads. */
 export interface RegionIndexEntry {
   /** Globe-frame [lon, lat] the camera faces. */
@@ -274,9 +251,6 @@ export interface RegionIndexEntry {
   e?: string;
 }
 
-/** Whether `v` is a usable fill opacity (a number from 0 to 1). */
-const isFill = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
-
 export function regionData(f: RegionFeature): RegionData {
   const p = f.properties;
   const n = polygonsOf(f.geometry).length;
@@ -301,19 +275,6 @@ export function regionData(f: RegionFeature): RegionData {
     ...(isYear(p.from) ? { from: p.from } : {}),
     ...(isYear(p.to) ? { to: p.to } : {}),
   };
-}
-
-/** Province borders from outside the page: lines of at least 2 positions in range, PROVINCE_BORDER_MAX in all; else null. */
-export function parseProvinceBorders(v: unknown): Position[][] | null {
-  if (!Array.isArray(v) || v.length > 500) return null;
-  const budget = { n: PROVINCE_BORDER_MAX };
-  const out: Position[][] = [];
-  for (const l of v) {
-    const line = parseRing(l, budget);
-    if (!line || line.length < 2) return null;
-    out.push(line);
-  }
-  return out;
 }
 
 /**
@@ -506,291 +467,7 @@ export function regionLayers(r: Pick<RegionData, "color" | "legend" | "parts" | 
     .map(([k, coordinates]) => ({ color: k === OWN_COLOUR ? r.color : r.legend[k].color, geometry: { type: "MultiPolygon" as const, coordinates } }));
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+/* ── Framing and ids live in their own modules ── */
 
-function parseRing(v: unknown, budget: { n: number }): Ring | null {
-  if (!Array.isArray(v) || v.length > MAX_VERTICES + 1 || v.length > budget.n) return null;
-  const out: Ring = [];
-  for (const p of v) {
-    if (!Array.isArray(p) || p.length !== 2) return null;
-    const [x, y] = p as unknown[];
-    if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return null;
-    if (x < -180 || x > 180 || y < -90 || y > 90) return null;
-    if (--budget.n < 0) return null;
-    out.push([x, y]);
-  }
-  return out;
-}
-
-function parsePolygon(v: unknown, budget: { n: number }): Ring[] | null {
-  if (!Array.isArray(v) || !v.length || v.length > 1000) return null;
-  const out: Ring[] = [];
-  for (const r of v) {
-    const ring = parseRing(r, budget);
-    if (!ring) return null;
-    out.push(ring);
-  }
-  return out;
-}
-
-/** Geometry from untrusted data: right shape, finite numbers in range, and within the vertex cap. */
-export function parseGeometry(v: unknown): RegionGeometry | null {
-  if (!isObj(v)) return null;
-  // Positions, closing ones included: at most the vertex cap plus one closing position per ring.
-  const budget = { n: MAX_VERTICES * 2 };
-  if (v.type === "Polygon") {
-    const c = parsePolygon(v.coordinates, budget);
-    return c ? { type: "Polygon", coordinates: c } : null;
-  }
-  if (v.type === "MultiPolygon") {
-    // An empty MultiPolygon (a map with no parts, only pins) is allowed everywhere: saved files, the editor's preview and the embed.
-    if (!Array.isArray(v.coordinates) || v.coordinates.length > 1000) return null;
-    const polys: Ring[][] = [];
-    for (const p of v.coordinates) {
-      const poly = parsePolygon(p, budget);
-      if (!poly) return null;
-      polys.push(poly);
-    }
-    return { type: "MultiPolygon", coordinates: polys };
-  }
-  return null;
-}
-
-/**
- * Validates region data from outside the page (a fetched regions/<id>.json, or a postMessage from the
- * admin page). Everything is checked and copied; anything unexpected gives null. Strings are only ever
- * used as text.
- */
-export function parseRegionData(v: unknown): RegionData | null {
-  if (!isObj(v)) return null;
-  const { id, slot, name, color, colorLabel, fillOpacity, layerFill, label, geometry, legend, legendTitle, parts, labels, occupied, provinceBorders, nationalBorders, labelHidden, from, to } = v;
-  if (typeof id !== "string" || !REGION_ID.test(id)) return null;
-  if (typeof slot !== "string" || !REGION_ID.test(slot)) return null;
-  if (typeof name !== "string" || name.length > NAME_MAX) return null;
-  if (typeof color !== "string" || !REGION_COLOR.test(color)) return null;
-  if (typeof fillOpacity !== "number" || !Number.isFinite(fillOpacity) || fillOpacity < 0 || fillOpacity > 1) return null;
-  if (typeof label !== "boolean") return null;
-  const g = parseGeometry(geometry);
-  if (!g) return null;
-  if (colorLabel !== undefined && (typeof colorLabel !== "string" || colorLabel.length > LEGEND_LABEL_MAX)) return null;
-  if (legendTitle !== undefined && (typeof legendTitle !== "string" || legendTitle.length > LEGEND_TITLE_MAX)) return null;
-  const lg: LegendEntry[] = [];
-  if (legend !== undefined) {
-    if (!Array.isArray(legend) || legend.length > LEGEND_MAX) return null;
-    for (const e of legend) {
-      if (!isObj(e) || typeof e.label !== "string" || e.label.length > LEGEND_LABEL_MAX) return null;
-      if (typeof e.color !== "string" || !REGION_COLOR.test(e.color)) return null;
-      lg.push({ label: e.label, color: e.color });
-    }
-  }
-  const n = polygonsOf(g).length;
-  if (parts !== undefined) {
-    if (!Array.isArray(parts) || parts.length !== n) return null;
-    if (!parts.every((k) => typeof k === "number" && Number.isInteger(k) && k >= OWN_COLOUR && k < lg.length)) return null;
-  }
-  if (labels !== undefined) {
-    if (!Array.isArray(labels) || labels.length !== n) return null;
-    if (!labels.every((t) => typeof t === "string" && t.length <= PART_LABEL_MAX)) return null;
-  }
-  if (occupied !== undefined && (!Array.isArray(occupied) || occupied.length !== n || !occupied.every((b) => typeof b === "boolean"))) return null;
-  if (labelHidden !== undefined) {
-    if (!Array.isArray(labelHidden) || labelHidden.length !== n || !labelHidden.every((b) => typeof b === "boolean")) return null;
-  }
-  return {
-    id,
-    slot,
-    name,
-    color,
-    colorLabel: colorLabel ?? "",
-    fillOpacity,
-    // Not a fill in range: dropped (automatic).
-    ...(isFill(layerFill) ? { layerFill } : {}),
-    label,
-    legendTitle: legendTitle ?? "",
-    legend: lg,
-    parts: parts ? [...(parts as number[])] : new Array<number>(n).fill(OWN_COLOUR),
-    labels: labels ? [...(labels as string[])] : new Array<string>(n).fill(""),
-    ...(occupied && (occupied as boolean[]).some(Boolean) ? { occupied: [...(occupied as boolean[])] } : {}),
-    ...(labelHidden && (labelHidden as boolean[]).some(Boolean) ? { labelHidden: [...(labelHidden as boolean[])] } : {}),
-    // Fields from older builds are ignored: `contested` (zones, now `occupied` parts) and `clash` (overlaps
-    // with other regions: regions are separate maps and never mark each other).
-    geometry: g,
-    // Malformed province borders are dropped (the region still loads).
-    ...(provinceBorders !== undefined && parseProvinceBorders(provinceBorders)?.length ? { provinceBorders: parseProvinceBorders(provinceBorders)! } : {}),
-    ...(nationalBorders === true ? { nationalBorders: true } : {}),
-    // Dates that aren't dates (shared/timeline.ts isYear) are dropped (the region then always shows).
-    ...(isYear(from) ? { from } : {}),
-    ...(isYear(to) ? { to } : {}),
-  };
-}
-
-/* ── Framing ── */
-
-/** Fraction of the view's shorter side the region's bounding cap should fill. */
-export const FIT_FRACTION = 0.6;
-
-/** Zoom at which a bounding cap of `radiusDeg` fills FIT_FRACTION of the view. */
-export function zoomForCap(radiusDeg: number): number {
-  const r = clamp(radiusDeg, 0.05, 180) * (Math.PI / 180);
-  if (r >= Math.PI / 2) return ZOOM_MIN;
-  // A cap point at angle r from the centre, seen from distance d: tan α = sin r / (d − cos r).
-  const d = Math.cos(r) + Math.sin(r) / (FIT_FRACTION * Math.tan(((FOV_DEG / 2) * Math.PI) / 180));
-  return clamp(BASE_DISTANCE / d, ZOOM_MIN, ZOOM_MAX);
-}
-
-const r2 = (v: number) => Math.round(v * 100) / 100;
-
-/** Where the globe should face, and how far in, to frame the region (globe frame, after padding and shift). A region without parts is framed zoomed all the way out. */
-export function regionFit(g: RegionGeometry, frame: GlobeFrame): { lon: number; lat: number; zoom: number; centre: Position; radius: number } {
-  if (!polygonsOf(g).length) return { lon: 0, lat: 0, zoom: ZOOM_MIN, centre: [0, 0], radius: 180 };
-  const onGlobe = mapGeometry(g, (p) => imageToGlobe(p, frame));
-  const { centre, radius } = boundingCap(onGlobe);
-  return { lon: r2(centre[0]), lat: r2(centre[1]), zoom: Math.round(zoomForCap(radius) * 1000) / 1000, centre, radius };
-}
-
-/** Least angular radius (degrees) a pins-only region is framed at, so one pin (or two close ones) doesn't zoom in to the limit. */
-export const PINS_FIT_MIN_RADIUS = 12;
-/** Least width and height (degrees of the map image) a pins-only region's flat bounds have, for the same reason. */
-export const PINS_FIT_MIN_SPAN = 20;
-
-/**
- * Where the globe should face, and how far in, to frame some pins ([lon, lat] in the map image's frame): the middle of
- * the pins and the cap that holds them, never tighter than PINS_FIT_MIN_RADIUS. No pins: the whole globe.
- */
-export function pinsFit(pins: readonly Position[], frame: GlobeFrame): { lon: number; lat: number; zoom: number } {
-  if (!pins.length) return { lon: 0, lat: 0, zoom: ZOOM_MIN };
-  const vs = pins.map((p) => toVec(imageToGlobe(p, frame)));
-  const sum = vs.reduce<[number, number, number]>((a, v) => [a[0] + v[0], a[1] + v[1], a[2] + v[2]], [0, 0, 0]);
-  // Pins that cancel out (opposite sides of the globe): face the first one and zoom all the way out.
-  const centre = Math.hypot(...sum) > 1e-9 ? toLonLat(sum) : toLonLat(vs[0]);
-  // A loop, not Math.max(...): a map framed on its layers' outlines can bring tens of thousands of points.
-  let radius = PINS_FIT_MIN_RADIUS;
-  for (const v of vs) radius = Math.max(radius, angleBetween(centre, toLonLat(v)));
-  return { lon: r2(centre[0]), lat: r2(centre[1]), zoom: Math.round(zoomForCap(radius) * 1000) / 1000 };
-}
-
-/** Flat bounds [west, south, east, north] (east may exceed 180) around some pins, at least PINS_FIT_MIN_SPAN wide and high. No pins: the whole map. */
-export function pinsBounds(pins: readonly Position[]): [number, number, number, number] {
-  if (!pins.length) return [-180, -90, 180, 90];
-  let [west, east] = lonBounds(pins.map((p) => p[0]));
-  let south = Infinity;
-  let north = -Infinity;
-  for (const p of pins) {
-    south = Math.min(south, p[1]);
-    north = Math.max(north, p[1]);
-  }
-  const padLon = Math.max(0, PINS_FIT_MIN_SPAN - (east - west)) / 2;
-  const padLat = Math.max(0, PINS_FIT_MIN_SPAN - (north - south)) / 2;
-  west -= padLon;
-  east += padLon;
-  south = Math.max(-90, south - padLat);
-  north = Math.min(90, north + padLat);
-  return [r2(west), r2(south), r2(east), r2(north)];
-}
-
-/**
- * The inline index entry of a region. A region without parts is framed on `ownPins` ([lon, lat] in the map image's
- * frame: its own pins, and the outlines and pins of its layers when it has some), and with none of those on `whole`
- * (the slot's own view; the whole map when not given).
- */
-export function regionIndexEntry(g: RegionGeometry, frame: GlobeFrame, ownPins: readonly Position[] = [], whole?: { lon: number; lat: number; zoom: number }): RegionIndexEntry {
-  if (!polygonsOf(g).length) {
-    if (!ownPins.length) {
-      const w = whole ?? { lon: 0, lat: 0, zoom: ZOOM_MIN };
-      return { c: [w.lon, w.lat], z: w.zoom, b: [-180, -90, 180, 90] };
-    }
-    const fit = pinsFit(ownPins, frame);
-    return { c: [fit.lon, fit.lat], z: fit.zoom, b: pinsBounds(ownPins) };
-  }
-  const fit = regionFit(g, frame);
-  const b = geometryBounds(g).map(r2) as [number, number, number, number];
-  return { c: [fit.lon, fit.lat], z: fit.zoom, b };
-}
-
-/* ── Flat view framing, shared by the boot script's poster and the flat renderer so they line up ── */
-
-export const FLAT_MARGIN = 0.15;
-/** Most screen pixels per degree of longitude in the flat view. */
-export const FLAT_K_MAX = 60;
-
-export interface FlatView {
-  /** Map-image-frame lon/lat at the centre of the screen (lon may leave ±180; the map repeats). */
-  cx: number;
-  cy: number;
-  /** Screen pixels per degree of longitude. Latitude uses k * 2 / aspect, so the image keeps its proportions. */
-  k: number;
-}
-
-/** Smallest k that still shows the whole map. */
-export const flatMinK = (aspect: number, vw: number, vh: number): number => Math.min(vw / 360, vh / (180 * (2 / aspect)));
-
-/** Frames the bounds [west, south, east, north] with FLAT_MARGIN on every side. */
-export function flatFit(b: [number, number, number, number], aspect: number, vw: number, vh: number): FlatView {
-  const ky = 2 / aspect;
-  const bw = Math.max(0.5, b[2] - b[0]) * (1 + 2 * FLAT_MARGIN);
-  const bh = Math.max(0.5, b[3] - b[1]) * (1 + 2 * FLAT_MARGIN);
-  const k = clamp(Math.min(vw / bw, vh / (bh * ky)), flatMinK(aspect, vw, vh), FLAT_K_MAX);
-  return { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k };
-}
-
-/* ── Ids ── */
-
-export function slugify(s: string): string {
-  return s
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64)
-    .replace(/-+$/g, "");
-}
-
-/** A free id for a new region based on `base` (e.g. from its name). */
-export function uniqueId(base: string, taken: Set<string>): string {
-  const b = slugify(base) || "region";
-  if (!taken.has(b)) return b;
-  for (let i = 2; ; i++) {
-    const suffix = `-${i}`;
-    const id = b.slice(0, 64 - suffix.length).replace(/-+$/, "") + suffix;
-    if (!taken.has(id)) return id;
-  }
-}
-
-/** "kindly-lords" → "Kindly lords": the name shown for a region that has no name of its own. */
-export const nameFromId = (id: string): string => {
-  const t = id.replace(/-+/g, " ").trim();
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
-
-/** What a region is called: its name as typed (capitals kept), else its id made readable. */
-export const displayName = (p: { name?: string } | undefined, id: string): string => (typeof p?.name === "string" && p.name.trim()) || nameFromId(id);
-
-const RANDOM_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
-
-/** `region-k3x9q2`: an id for a region nobody named, free among `taken`. `rand` is Math.random unless a test passes its own. */
-export function randomId(prefix: string, taken: Set<string>, rand: () => number = Math.random): string {
-  for (;;) {
-    let t = "";
-    for (let i = 0; i < 6; i++) t += RANDOM_ALPHABET[Math.floor(rand() * RANDOM_ALPHABET.length)];
-    const id = `${prefix}-${t}`;
-    if (!taken.has(id)) return id;
-  }
-}
-
-/**
- * The permanent id for a new item called `name`: the name slugified ("Kindly Lords" → "kindly-lords") and made free
- * with -2, -3, … ; a random one (`region-k3x9q2`) when the name has nothing usable in it.
- */
-export function idFromName(name: string, taken: Set<string>, prefix = "region", rand?: () => number): string {
-  return slugify(name) ? uniqueId(name, taken) : randomId(prefix, taken, rand);
-}
-
-/** `<id>-copy`, `<id>-copy-2`, … */
-export function copyId(id: string, taken: Set<string>): string {
-  for (let i = 1; ; i++) {
-    const suffix = i === 1 ? "-copy" : `-copy-${i}`;
-    const c = id.slice(0, 64 - suffix.length).replace(/-+$/, "") + suffix;
-    if (!taken.has(c)) return c;
-  }
-}
+export * from "./region-frame.ts";
+export * from "./region-id.ts";

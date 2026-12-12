@@ -12,6 +12,7 @@ import { icon, type IconName } from "./icons.ts";
  */
 export type SheetSection = { id: string; title: string; icon: IconName; children: (Node | null | false)[]; head?: HTMLElement; foot?: HTMLElement };
 import { SNAPS, nearestSnap, snapHeights, startTab, type SnapName } from "./sheet-math.ts";
+import { tryStorage } from "../../shared/storage.ts";
 const SHEET_KEY = "wge-ed-sheet";
 const TAB_KEY = "wge-ed-tab";
 const FOLD_KEY = "wge-ed-insp";
@@ -20,20 +21,11 @@ export const SHEET_QUERY = "(max-width: 860px)";
 /** The docked inspector's width: what it starts at, and how narrow and wide it can be dragged. */
 export const INSPECTOR_WIDTH = { start: 360, min: 280, max: 560 } as const;
 
-const read = (s: Storage, k: string): string | null => {
-  try {
-    return s.getItem(k);
-  } catch {
-    return null;
-  }
-};
-const write = (s: Storage, k: string, v: string): void => {
-  try {
-    s.setItem(k, v);
-  } catch {
-    /* private window or blocked storage: the panel just doesn't remember */
-  }
-};
+/** Reading `sessionStorage` or `localStorage` can itself throw, so the store is named, not passed. */
+const store = (s: "local" | "session"): Storage => (s === "local" ? localStorage : sessionStorage);
+const read = (s: "local" | "session", k: string): string | null => tryStorage(() => store(s).getItem(k), null);
+// Private window or blocked storage: the panel just doesn't remember.
+const write = (s: "local" | "session", k: string, v: string): void => tryStorage(() => store(s).setItem(k, v), undefined);
 
 export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; sections: SheetSection[]; centre?: () => void; onLayout?: () => void; start?: string }): {
   el: HTMLElement;
@@ -46,9 +38,9 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   const mq = matchMedia(SHEET_QUERY);
   // No visible title: the header row is the tabs. The panel keeps its name for screen readers.
   const el = h("div", { className: "ed-side", role: "region", ariaLabel: "Inspector" });
-  let snap: SnapName = (SNAPS as string[]).includes(read(sessionStorage, SHEET_KEY) ?? "") ? (read(sessionStorage, SHEET_KEY) as SnapName) : "peek";
+  let snap: SnapName = (SNAPS as string[]).includes(read("session", SHEET_KEY) ?? "") ? (read("session", SHEET_KEY) as SnapName) : "peek";
   // Wide screens open on opts.start (Parts; Region for a new region, which needs its id). The bottom sheet remembers its tab.
-  let active = startTab(mq.matches ? read(sessionStorage, TAB_KEY) : null, opts.start, opts.sections.map((s) => s.id));
+  let active = startTab(mq.matches ? read("session", TAB_KEY) : null, opts.start, opts.sections.map((s) => s.id));
 
   const handle = h("button", { type: "button", className: "ed-handle", ariaLabel: "Resize panel", title: "Resize panel: drag, or press the arrow keys" });
   handle.setAttribute("role", "slider");
@@ -88,10 +80,10 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   });
 
   // Wide screens: the inspector is docked beside the map and folds to the icon strip.
-  let folded = read(localStorage, FOLD_KEY) === "folded";
+  let folded = read("local", FOLD_KEY) === "folded";
   const setFolded = (f: boolean, save = true): void => {
     folded = f;
-    if (save) write(localStorage, FOLD_KEY, f ? "folded" : "open");
+    if (save) write("local", FOLD_KEY, f ? "folded" : "open");
     el.dataset.folded = String(f);
     foldBtn.setAttribute("aria-expanded", String(!f));
     if (save) opts.onLayout?.();
@@ -108,13 +100,13 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   grip.setAttribute("aria-label", "Inspector width");
   grip.setAttribute("aria-valuemin", String(INSPECTOR_WIDTH.min));
   grip.setAttribute("aria-valuemax", String(INSPECTOR_WIDTH.max));
-  const stored = Number(read(localStorage, WIDTH_KEY));
+  const stored = Number(read("local", WIDTH_KEY));
   let width: number = stored >= INSPECTOR_WIDTH.min && stored <= INSPECTOR_WIDTH.max ? stored : INSPECTOR_WIDTH.start;
   const setWidth = (px: number, save = true): void => {
     width = Math.round(Math.max(INSPECTOR_WIDTH.min, Math.min(INSPECTOR_WIDTH.max, px)));
     el.style.setProperty("--ed-insp-w", `${width}px`);
     grip.setAttribute("aria-valuenow", String(width));
-    if (save) write(localStorage, WIDTH_KEY, String(width));
+    if (save) write("local", WIDTH_KEY, String(width));
   };
   setWidth(width, false);
   let gripDrag: { x: number; w0: number } | null = null;
@@ -180,7 +172,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   };
   const setSnap = (n: SnapName, save = true): void => {
     snap = n;
-    if (save) write(sessionStorage, SHEET_KEY, n);
+    if (save) write("session", SHEET_KEY, n);
     applyHeight(snapHeights(total())[n]);
     handle.setAttribute("aria-valuenow", String(SNAPS.indexOf(n)));
     handle.setAttribute("aria-valuetext", n);
@@ -189,7 +181,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   const visible = (x: (typeof secs)[number]): boolean => [...x.body.children].some((c) => !(c as HTMLElement).hidden);
   const show = (id: string): void => {
     active = id;
-    if (mq.matches) write(sessionStorage, TAB_KEY, id);
+    if (mq.matches) write("session", TAB_KEY, id);
     for (const x of secs) {
       const on = x.s.id === id;
       x.tab.setAttribute("aria-selected", String(on));

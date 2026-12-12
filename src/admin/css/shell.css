@@ -51,6 +51,7 @@ button.strip { position: relative; display: inline-flex; align-items: center; ga
 .strip-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .strip-branch { flex: 0 0 auto; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; line-height: 18px; }
 .strip-chev { flex: 0 0 auto; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+@media (prefers-reduced-motion: reduce) { .strip-chev { transition: none; } }
 .strip[aria-expanded="true"] .strip-chev { transform: rotate(180deg); }
 @media (pointer: coarse) { button.strip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } }
 .strip-pop { position: fixed; inset: auto; margin: 0; width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 120px); overflow: auto; padding: 16px; border: 0; border-radius: 16px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }

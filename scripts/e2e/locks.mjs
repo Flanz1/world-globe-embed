@@ -4,7 +4,7 @@
  *
  *   npm run e2e -- locks
  *
- * Builds the e2e fixture (scripts/e2e/fixture.mjs) plus a two-part region whose first part is saved
+ * Builds the e2e fixture (scripts/e2e/lib/fixture.mjs) plus a two-part region whose first part is saved
  * locked, opens it in the editor against the mocked GitHub API and checks that a locked part can't be
  * dragged, nudged or moved with the whole region, while its vertices and midpoints still edit; that the
  * Lock button and the L key toggle it (every part starts locked; only an explicit false in the saved
@@ -17,13 +17,13 @@ import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { SLOT, MAP, makeFixture } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
+import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 
-import { port } from "./ports.mjs";
-import { pickRegion, partAct, openPartRow } from "./regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { port } from "./lib/ports.mjs";
+import { pickRegion, partAct, openPartRow } from "./lib/regions-ui.mjs";
+import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 
 const OUT = path.resolve(".e2e/locks");
 const BRANCH = "test/locks";

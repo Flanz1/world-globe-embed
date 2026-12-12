@@ -8,6 +8,7 @@
 import { DEFAULT_SEED, ROLES, schemeFromSeed } from "../shared/hct.ts";
 import { CACHE_KEY, DEFAULT_PREFS, PRESETS, isSeed, parsePrefs, roleProperty, themeVars, type Mode, type Prefs } from "../shared/theme-prefs.ts";
 import { h, svg } from "./dom.ts";
+import { tryStorage } from "../shared/storage.ts";
 
 export { CACHE_KEY, DEFAULT_PREFS, PRESETS, isSeed, parsePrefs, roleProperty, themeVars, type Mode, type Prefs };
 
@@ -53,12 +54,9 @@ function paint(): void {
 }
 
 function cache(): void {
-  try {
-    // Both modes, so public/admin-theme-boot.js can paint before any script runs and pick by the system setting itself.
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...current, vars: { light: themeVars(current.seed, false), dark: themeVars(current.seed, true) } }));
-  } catch {
-    /* Private window or blocked storage: the theme just isn't remembered between loads. */
-  }
+  // Both modes, so public/admin-theme-boot.js can paint before any script runs and pick by the system setting itself.
+  // With blocked storage the theme just isn't remembered between loads.
+  tryStorage(() => localStorage.setItem(CACHE_KEY, JSON.stringify({ ...current, vars: { light: themeVars(current.seed, false), dark: themeVars(current.seed, true) } })), undefined);
 }
 
 /** Show a theme without saving it anywhere but the local cache (what the account holds, or the cache at start-up). */
@@ -70,12 +68,7 @@ export function adopt(p: Prefs | null): void {
 
 /** Start-up: paint from the cache (public/admin-theme-boot.js already did, before this module loaded). */
 export function initTheme(): void {
-  let cached: Prefs | null = null;
-  try {
-    cached = parsePrefs(JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null"));
-  } catch {
-    /* nothing cached */
-  }
+  const cached = tryStorage(() => parsePrefs(JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null")), null);
   current = cached ?? { ...DEFAULT_PREFS };
   paint();
   darkQuery?.addEventListener("change", () => current.mode === "system" && paint());
@@ -101,11 +94,7 @@ export function connectAccount(save: ((p: Prefs) => Promise<unknown>) | null, on
 /** Forget this browser's theme (sign-out), so the next person to sign in here doesn't see it. */
 export function forgetTheme(): void {
   clearTimeout(timer);
-  try {
-    localStorage.removeItem(CACHE_KEY);
-  } catch {
-    /* nothing to forget */
-  }
+  tryStorage(() => localStorage.removeItem(CACHE_KEY), undefined);
 }
 
 /* ── Controls ── */
@@ -130,7 +119,7 @@ export function modeButton(): HTMLButtonElement {
 }
 
 /**
- * The round swatch button and its menu: the presets, Custom…, and Light / Dark / System. Built, labelled and keyed
+ * The round swatch button and its menu: 9 presets, Custom…, and Light / Dark / System. Built, labelled and keyed
  * like the Garmeley wiki's colour theme menu (its .quartz-plugins/wiki-theme/src/client.ts), which was ported from
  * this one: same presets in the same order, same names, the same focus and arrow-key handling.
  */

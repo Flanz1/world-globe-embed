@@ -1,0 +1,24 @@
+name: Set up Node and dependencies
+description: >-
+  The setup every job repeats after its checkout: Node 22 with the npm cache, then npm ci.
+  Check out the repository first (a local action is read from the checkout).
+
+inputs:
+  install-args:
+    description: Extra arguments for npm ci, e.g. "--ignore-scripts --no-audit --no-fund"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+        cache: npm
+    - name: Install dependencies
+      shell: bash
+      env:
+        ARGS: ${{ inputs.install-args }}
+      # ARGS is unquoted on purpose: it is a list of flags.
+      run: npm ci $ARGS

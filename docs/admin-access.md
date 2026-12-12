@@ -4,7 +4,7 @@ The admin page doesn't use personal GitHub tokens any more. People **sign in wit
 save goes through the **admin API**, a small Cloudflare Worker in `worker/`. The API is the only thing
 that can write to the repository: it checks each change against `content/access.json` and then commits
 it as the site's **GitHub App**. Hiding tabs and buttons on the page is only a convenience; the rules
-are enforced in the API (`src/shared/access.ts`, tested in `tests/admin-api.test.ts`).
+are enforced in the API (`src/shared/access.ts`, tested in `tests/worker-review.test.ts`).
 
 ## Permissions
 
@@ -57,7 +57,7 @@ Suggestions are kept in Cloudflare KV (the `PROPOSALS` binding if present, other
 1. **Users** tab → type their GitHub username → choose a preset → **Add person** → **Save changes**.
 2. Send them the admin page link. They click **Sign in with GitHub**. That's all they need: a free GitHub account, no token, no repository invite.
 
-If someone signs in before they're added, they're told they're waiting, and they appear under **Asked for access** in the Users tab, where you can approve them in one click. Removing someone takes effect on their next save, even while they're still signed in. Sessions last 12 hours and only live in that browser tab.
+If someone signs in before they're added, they're told they're waiting, and they appear under **Asked for access** in the Users tab, where you can approve them in one click. Removing someone takes effect on their next save, even while they're still signed in. A session lasts 12 hours and only lives in that browser tab, or, with **Keep me signed in** ticked, 30 days in that browser, renewed as they keep using the page.
 
 Each account's colour theme (the accent colour and light/dark/system choice from the header) is one small KV value, key `pref:<GitHub account id>` (the `PREFS` binding if present, otherwise the waiting list's namespace). The sign-in check (`GET /session`) returns it, which costs one KV read per sign-in, and `PUT /prefs` replaces it (schema `schema/prefs.schema.json`); the page sends it a moment after the last change and the Worker skips the write when nothing changed, so a few dozen writes a day at most against the free plan's 1,000.
 
@@ -65,7 +65,7 @@ While a region is open in the editor, that tab keeps a WebSocket open to the adm
 
 ## One-time setup (repository owner)
 
-You do this once. Until it's done, the Admin API workflow skips its deploy and the admin page says sign-in isn't set up.
+You do this once. Until it's done, the Admin API workflow skips its deploy with a notice (it checks all four secrets and three variables of step 3) and the admin page says sign-in isn't set up.
 
 ### 1. Cloudflare
 
@@ -116,6 +116,7 @@ Variables:
 | `APP_ID` | the App ID |
 | `APP_CLIENT_ID` | the Client ID |
 | `ADMIN_API_URL` | `https://admin-api.garmeley.com` |
+| `API_DEPLOY_REQUIRED` | `true` once the API is live: `admin-api.yml` then fails on `main` when a secret or variable above is missing, instead of skipping its deploy with a notice. Optional |
 
 ### 4. Site address (editor.garmeley.com)
 
@@ -129,7 +130,7 @@ Old `https://flanz1.github.io/world-globe-embed/...` links, including iframes al
 
 ### 5. Deploy
 
-**Actions → Admin API → Run workflow**, then **Actions → Deploy → Run workflow** (so the admin page is rebuilt with `ADMIN_API_URL`). Open the admin page and sign in.
+**Actions → Admin API → Run workflow** (on `main`: a run on another branch only tests), then **Actions → Deploy → Run workflow** (so the admin page is rebuilt with `ADMIN_API_URL`). Open the admin page and sign in.
 
 ### 6. Lock it down
 
@@ -140,7 +141,7 @@ Once you've signed in through the new page:
 
 ## Running the API locally or in tests
 
-`tests/admin-api.test.ts` runs the real handler in Node against the in-memory GitHub in `scripts/e2e/mock-github.mjs`, through the admin page's own client. The browser checks (`npm run e2e:*`) do the same inside Playwright. The schema validators the Worker uses are generated: after changing `schema/region.schema.json` or `schema/access.schema.json`, run `npm run worker:validators` (a test fails if you forget).
+`tests/worker-*.test.ts` (one file per Worker module, setup in `tests/worker-harness.ts`) run the real handler in Node against the in-memory GitHub in `scripts/e2e/lib/mock-github.mjs`, through the admin page's own client. The browser checks (`npm run e2e:*`) do the same inside Playwright. The schema validators the Worker uses are generated: after changing `schema/region.schema.json` or `schema/access.schema.json`, run `npm run worker:validators` (a test fails if you forget).
 
 ## Trash (Recently deleted)
 

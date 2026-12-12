@@ -98,6 +98,7 @@ dialog.small-dlg.bm-preview { width: min(900px, calc(100vw - 32px)); }
 .sp-more > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; list-style: none; }
 .sp-more > summary::-webkit-details-marker { display: none; }
 .sp-more > summary::after { content: ""; flex: 0 0 auto; width: 7px; height: 7px; margin: 0 4px 0 2px; border-right: 2px solid var(--md-sys-color-on-surface-variant); border-bottom: 2px solid var(--md-sys-color-on-surface-variant); transform: rotate(-45deg); transition: transform .15s; }
+@media (prefers-reduced-motion: reduce) { .sp-more > summary::after { transition: none; } }
 .sp-more[open] > summary::after { transform: rotate(45deg); }
 .sp-more > summary:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; border-radius: 8px; }
 .sp-state { margin-left: auto; font-size: 13px; color: var(--md-sys-color-on-surface-variant); text-align: right; }

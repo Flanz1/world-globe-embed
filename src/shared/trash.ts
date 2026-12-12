@@ -7,6 +7,7 @@
  */
 import { GROUPS_MAX, GROUP_NAME_MAX, GROUP_REGIONS_MAX, groupRegionIds, regionGroups, type LayerGroup } from "./groups.ts";
 import type { HistoryEntry } from "./history.ts";
+import { ID_PATTERN } from "./ids.ts";
 
 export const TRASH_DAYS = 3;
 const DAY = 86_400_000;
@@ -99,7 +100,7 @@ export function convertOldPin(f: { properties?: Record<string, unknown> } & Reco
 /** A route file from before pin maps became maps: converted like a pin (see convertOldPin). */
 export const convertOldRoute = (f: { properties?: Record<string, unknown> } & Record<string, unknown>, mapExists: (id: string) => boolean) => convertOldPin(f, mapExists, "route");
 
-const MAP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const MAP_ID = ID_PATTERN;
 
 /**
  * A region file from before pin maps became maps can show pin maps on its embed: `pinGroups` (named groups of pin map

@@ -20,6 +20,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
@@ -29,11 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       # The script writes the job summary itself; --fail makes it exit 3 when a "problem" was found (content that
       # fails to load also exits 3, with its errors in the report). Any other non-zero code is the script crashing:
       # that fails the job (and so the PR check) and never reaches the issue as a "report".
@@ -53,6 +50,7 @@ jobs:
     needs: check
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       issues: write
     steps:
@@ -65,7 +63,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           TITLE="Content health: problems found"
-          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\") | .number][0] // empty")
           if [ "$PROBLEMS" = true ]; then
             { echo "$REPORT" | base64 -d; echo; echo "_From the weekly [content health run]($RUN_URL)._"; } > body.md
             if [ -n "$NUM" ]; then gh issue edit "$NUM" --body-file body.md; echo "Updated #$NUM"

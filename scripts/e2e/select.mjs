@@ -19,6 +19,7 @@ import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reach } from "../lib/import-graph.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const HERE = path.join(ROOT, "scripts/e2e");
@@ -31,10 +32,10 @@ export const GROUPS = {
   WORKER: ["worker/src/handler.ts", "worker/src/index.ts"],
 };
 /**
- * Files the editor imports but that the editor suites don't test (the Regions tab, sign-in session,
+ * Files the editor imports but that the editor suites don't test (the Maps tab and its store, sign-in session,
  * categories): changes there don't select them. Roots keep the path from the entry; these are cut.
  */
-const EDITOR_CUT = ["src/admin/regions.ts", "src/admin/session.ts", "src/admin/categories.ts", "src/admin/github.ts", "src/shared/access.ts", "src/shared/categories.ts"];
+const EDITOR_CUT = ["src/admin/regions.ts", "src/admin/regions-store.ts", "src/admin/session.ts", "src/admin/categories.ts", "src/admin/github.ts", "src/shared/access.ts", "src/shared/categories.ts"];
 
 /**
  * The suite registry. A suite is any scripts/e2e/<name>.mjs whose first line is a header like
@@ -87,15 +88,19 @@ const CUTS = Object.fromEntries(SUITES.map((s) => [s.name, s.cut]));
 const RULES = [
   [/^(docs|tests|content)\//, []],
   [/\.md$/, []],
-  [/^scripts\/e2e\/select\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts
+  [/^scripts\/(e2e\/select|lib\/import-graph)\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts and tests/layers.test.ts
+  [/^scripts\/check-diagrams\.mjs$/, []], // checks docs/architecture only (its own workflow, diagrams.yml)
   [/^scripts\/e2e\/run\.mjs$/, ["view", "ring-select"]], // a quick smoke of the runner
   [/^scripts\/e2e\/shards\.mjs$/, ["view", "ring-select"]], // e2e.yml builds its job matrix with it: a quick smoke of that
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
-  [/^scripts\/e2e\/(fixture|ports|mock-github|admin-api|ci-timeouts|regions-ui|harness|temp)\.(mjs|d\.mts)$/, ALL],
+  [/^\.github\/actions\//, ["view", "ring-select"]], // the setup action, which e2e runs inside the Playwright container
+  [/^scripts\/e2e\/(lib\/.*|(admin-api|temp)\.(mjs|d\.mts))$/, ALL], // the helpers every suite shares
   // A suite's own file runs that suite, unless only the `weight=` in its header changed.
   [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m, f, ctx) => (!ALL.includes(m[1]) || weightOnly(f, ctx) ? [] : [m[1]])],
   // Lint config only affects `npm run lint` (in check).
   [/^eslint\.config\.js$/, []],
+  // The hand-kept copies check only compares source text with the other repository (its own workflow, copies.yml).
+  [/^scripts\/(check-copies\.(mjs|d\.mts)|hand-kept-copies\.json)$|^\.github\/workflows\/copies\.yml$/, []],
   // Dependencies: only changes to packages the build, the pages or the suites use (see dependencySuites).
   [/^package(-lock)?\.json$/, (m, f, ctx) => dependencySuites(f, ctx)],
   [/^(vite\.config\.ts|tsconfig\.json)$/, ALL],
@@ -105,7 +110,7 @@ const RULES = [
   [/^src\/admin\/routes\.css$/, () => [...new Set([...EDITOR_SUITES, "routes"])]],
   [/^(src\/admin\/.*\.css|admin\/.*)$/, ["regions", "roles"]],
   [/^src\/(viewer|shared)\/.*\.css$/, ["view", "regions"]],
-  [/^(schema\/|scripts\/build-worker-validators)/, ["regions", "roles"]],
+  [/^(schema\/|scripts\/build-worker-validators|scripts\/lib\/schemas\.ts$)/, ["regions", "roles"]],
   // Worker code (including the generated validators.js) goes through the import graph; the rest (wrangler.toml…) runs roles.
   [/^worker\/(?!src\/.*\.(ts|js)$)/, ["roles"]],
   [/^scripts\/(process-maps|import-map|coast)\.ts$|^scripts\/lib\/(process|coast)/, ["tiers", "tiles", "upload", "coast"]],
@@ -116,8 +121,8 @@ const RULES = [
 let graph;
 /**
  * suite → Set of repo-relative files its entries import. Built once with esbuild.
- * The cut is applied by walking the metafile's import edges rather than through esbuild's `external`,
- * which doesn't match absolute paths on Windows (so the cut silently did nothing there).
+ * The cut is applied by walking the metafile's import edges (reach, scripts/lib/import-graph.mjs) rather than through
+ * esbuild's `external`, which doesn't match absolute paths on Windows (so the cut silently did nothing there).
  */
 function importGraph() {
   if (graph) return graph;
@@ -139,19 +144,8 @@ function importGraph() {
     });
     const norm = (f) => f.replace(/\\/g, "/");
     const inputs = Object.fromEntries(Object.entries(r.metafile.inputs).map(([f, v]) => [norm(f), v]));
-    const cut = new Set(CUTS[suite]);
-    const seen = new Set();
-    const todo = entries.filter((e) => !cut.has(e));
-    while (todo.length) {
-      const f = todo.pop();
-      if (seen.has(f)) continue;
-      seen.add(f);
-      for (const imp of inputs[f]?.imports ?? []) {
-        const p = norm(imp.path);
-        if (!imp.external && p in inputs && !cut.has(p) && !seen.has(p)) todo.push(p);
-      }
-    }
-    graph[suite] = seen;
+    const next = (f) => (inputs[f]?.imports ?? []).filter((imp) => !imp.external).map((imp) => norm(imp.path)).filter((p) => p in inputs);
+    graph[suite] = reach(entries, next, new Set(CUTS[suite]));
   }
   return graph;
 }
@@ -203,7 +197,8 @@ function weightOnly(file, ctx) {
 /**
  * Packages only `npm run check` uses (typecheck, lint, unit tests). Nothing the e2e suites build or run
  * loads them, so a change that only touches these (and what only they depend on) needs no e2e.
- * Playwright isn't in package.json: the workflow pins it (a change there runs the workflow smoke).
+ * Playwright is a devDependency the suites load, so a bump runs every suite (and moves the e2e container's image:
+ * scripts/playwright-version.mjs).
  */
 const CHECK_ONLY = /^(typescript|eslint|@eslint\/.+|@eslint-community\/.+|typescript-eslint|@typescript-eslint\/.+|globals|vitest|@vitest\/.+|@types\/.+)$/;
 const DEP_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];

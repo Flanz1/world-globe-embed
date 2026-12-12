@@ -1,4 +1,5 @@
 import type { ViewDefaults } from "./types.ts";
+import { ID_PATTERN } from "./ids.ts";
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
@@ -85,7 +86,7 @@ export interface RouteSelection {
   maps: Set<string>;
 }
 
-const ROUTE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const ROUTE_NAME = ID_PATTERN;
 const OFF = ["0", "false", "no"];
 const ALL = ["1", "true", "all"];
 // `region:<id>` names a map the same way a bare id does (see shared/pins.ts selectionIds).
@@ -135,6 +136,13 @@ export const distanceForZoom = (zoom: number): number =>
  */
 export const diameterFraction = (distance: number): number =>
   Math.tan(Math.asin(1 / distance)) / Math.tan((FOV_DEG / 2) * (Math.PI / 180));
+
+/**
+ * Globe radians per CSS pixel of drag that keep the surface at the centre of the view under the pointer,
+ * for a viewport `height` pixels tall with a vertical field of view of `fov` degrees.
+ */
+export const dragRadPerPx = (distance: number, height: number, fov: number): number =>
+  ((distance - 1) * 2 * Math.tan((fov / 2) * (Math.PI / 180))) / Math.max(1, height);
 
 /** CSS values that place the LQIP poster inside the padded band, matching the 3D globe. */
 export function posterVars(v: { lon: number; north: number; south: number; shift?: number }): Record<string, string> {

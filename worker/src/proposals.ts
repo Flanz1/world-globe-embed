@@ -15,7 +15,8 @@
  * The value is the proposal (JSON); the key's metadata is a short summary for lists.
  */
 import { canEditRegion, type Actor } from "../../src/shared/access.ts";
-import type { KV } from "./handler.ts";
+import { ID_PATTERN } from "../../src/shared/ids.ts";
+import type { KV } from "./types.ts";
 
 export interface ProposalKV extends KV {
   get(key: string): Promise<string | null>;
@@ -54,7 +55,7 @@ const NOTE_MAX_JSON_BYTES = 220;
 const REASON_MAX = 120;
 const REASON_MAX_JSON_BYTES = 180;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}~\d{1,15}$/;
-const REGION = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const REGION = ID_PATTERN;
 const enc = new TextEncoder();
 
 /** A refusal with an HTTP status, thrown by this module and comments.ts (handler.ts turns it into the response). */
@@ -62,6 +63,8 @@ export class StoreError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** More fields for the response body (the schema errors of a refused suggestion). */
+    public extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -75,7 +78,8 @@ export interface ProposalCtx {
   /** The region as it is on the branch now: its blob SHA and creator's id, or null when there is none. */
   region: (id: string) => Promise<{ sha: string; owner: number } | null>;
   /** The reason a region file doesn't match its schema, or null. */
-  schemaProblem: (data: unknown) => string | null;
+  /** Null when the map matches its schema; otherwise the message and every schema error (worker/src/http.ts schemaError). */
+  schemaProblem: (data: unknown) => { message: string; errors: string[] } | null;
 }
 
 /** The key-value store, or a 501 when the Worker has none (the message says which feature needs it). */
@@ -208,7 +212,7 @@ export async function propose(c: ProposalCtx, body: { region?: unknown; feature?
   const f = body.feature as { id?: unknown } | null;
   if (!f || typeof f !== "object" || f.id !== body.region) throw new StoreError(422, `The suggested map must have the id "${body.region}".`);
   const bad = c.schemaProblem(f);
-  if (bad) throw new StoreError(422, `The suggestion doesn't match the map schema: ${bad}`);
+  if (bad) throw new StoreError(422, `The suggestion doesn't match the map schema: ${bad.message}`, { schemaErrors: bad.errors });
   const cur = await c.region(body.region);
   if (!cur) throw new StoreError(404, `There's no map "${body.region}" to suggest changes to.`);
   const id = `${body.region}~${c.actor.id}`;

@@ -6,10 +6,9 @@ Many feature branches are open at the same time. These habits keep them merging 
 
 ```sh
 npm run preflight            # behind main? conflicts? generated validators fresh? which e2e suites?
-npm run e2e -- --changed     # run only the e2e suites your changes need
 ```
 
-`npm run preflight -- --fix` regenerates `worker/src/generated/validators.js` if it is stale.
+`npm run preflight -- --fix` regenerates `worker/src/generated/validators.js` (and its `validators.d.ts`) if it is stale. Leave `e2e` to the PR's GitHub Actions (run `npm run e2e -- <name>` locally only when debugging a specific suite, subject to the `AGENTS.md` idle gate).
 
 ## Generated files
 
@@ -30,7 +29,9 @@ Create `scripts/e2e/<name>.mjs` with this first line, and you're done:
 - `cut`: optional files where the import graph stops for this suite (changes there don't select it), for a
   suite that loads a page but tests only part of it. See `pins.mjs`.
 
-There's no shared list to edit, so two branches that each add a suite don't conflict. Run a suite with
+There's no shared list to edit, so two branches that each add a suite don't conflict. Only files directly in
+`scripts/e2e/` can be suites: the helpers they share (`makeFixture()`, the browser harness, the in-memory GitHub, ports,
+Regions-tab steps) are in `scripts/e2e/lib/`, and a change there runs every suite. Run a suite with
 `npm run e2e -- <name>` (package.json has no per-suite `e2e:<name>` scripts). A browser check that
 is only run by hand starts with `// e2e-tool: <why>` instead, and says in its head comment how to run it.
 
@@ -41,7 +42,9 @@ same way; lint refuses `mkdtempSync`.
 ## Hot files
 
 These files are touched by most features, so a change to them conflicts most often: `src/viewer/globe.ts`,
-`src/viewer/flat.ts`, `src/admin/main.ts`, `admin/index.html`, `worker/src/handler.ts`. The admin stylesheet is one file
+`src/viewer/flat.ts`, `src/admin/main.ts`, `src/admin/editor/editor.ts`, `admin/index.html`, `worker/src/handler.ts`. The admin stylesheet is one file
 per area under `src/admin/css/` (`admin.css` only imports them), so put a screen's rules in its own area's file.
 Keep the edits there small (an import and a one-line hook call) and put the feature's code in its own module.
+`worker/src/handler.ts` is only the route table since the G3 split: put a route's code in its module (`auth.ts`,
+`account.ts`, `collab.ts`, `review.ts`, `gh-proxy.ts`, …; see [modules.md](modules.md)) and add one line there.
 When two open PRs touch the same hot file, they merge one at a time, and the second rebases before it merges.

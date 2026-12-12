@@ -1,28 +1,28 @@
 /**
- * Screenshots for README.md, written to docs/img/: the Maps list (with two maps ticked), the map editor (desktop and
+ * Screenshots for the user manual (docs/manual.md), written to docs/img/: the Maps list (with two maps ticked), the map editor (desktop and
  * phone), a slot's settings page, the Health tab, a map embed (desktop and phone) and the atlas.
  *
  *   node --import tsx scripts/readme-shots.mjs
  *
  * It takes the repository's real content: copies this repo to a temporary folder, builds the site there and drives it in
  * headless Chromium, against the same in-memory GitHub and admin API the browser suites use (scripts/e2e). Nothing is
- * pushed and no token is needed; the signed-in account is the owner the suites use. Needs playwright (not a dependency
- * of this repo): `npm install --no-save playwright@1.63.0` and `npx playwright install chromium` if it is not there.
+ * pushed and no token is needed; the signed-in account is the owner the suites use. Needs playwright (a devDependency:
+ * `npm ci`) and `npx playwright install chromium` if the browser is not there.
  *
  * Not a suite: it has no e2e-suite header, so `npm run e2e` and CI never run it. Run it by hand when the UI changes and
- * the README pictures should follow. Look at every PNG afterwards: a picture of a loading state or an error is no use.
+ * the manual's pictures should follow. Look at every PNG afterwards: a picture of a loading state or an error is no use.
  */
 import "./e2e/admin-api.mjs"; // first: it sets VITE_ADMIN_API, which the build below reads
 import { execFileSync } from "node:child_process";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { copyRepo } from "./e2e/fixture.mjs";
+import { copyRepo } from "./e2e/lib/fixture.mjs";
 import { tempDir } from "./e2e/temp.mjs";
-import { MockGitHub } from "./e2e/mock-github.mjs";
-import { port } from "./e2e/ports.mjs";
-import { pickRegion, selectPartRow, tickRegion } from "./e2e/regions-ui.mjs";
-import { adminPages, launchBrowser, ready, serveDir } from "./e2e/harness.mjs";
+import { MockGitHub } from "./e2e/lib/mock-github.mjs";
+import { port } from "./e2e/lib/ports.mjs";
+import { pickRegion, selectPartRow, tickRegion } from "./e2e/lib/regions-ui.mjs";
+import { adminPages, launchBrowser, ready, serveDir } from "./e2e/lib/harness.mjs";
 import { useAdminApi } from "./e2e/admin-api.mjs";
 
 const OUT = path.resolve("docs/img");
@@ -37,9 +37,9 @@ const TICKED = ["zuhurist-holy-sites", "faiginism"];
 const EMBED_MAP = "vas-ira";
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
-/** Set in the browser context: the README pictures are light theme. */
+/** Set in the browser context: the manual's pictures are light theme. */
 const LIGHT = "light";
-/** A file over this size is re-encoded with a smaller palette (the README wants each picture under about 400 KB). */
+/** A file over this size is re-encoded with a smaller palette (the manual wants each picture under about 400 KB). */
 const LIMIT = 380 * 1024;
 
 const sharp = createRequire(import.meta.url)("sharp");

@@ -8,6 +8,7 @@
 import { lonDelta } from "../shared/geo.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
 import { leftStack } from "./stack.ts";
+import type { PinsMessage, PinsWantedMessage, Unchecked } from "./contract.ts";
 import { activeAt, hasDates } from "../shared/timeline.ts";
 import { currentYear, onYear, register } from "./timeline.ts";
 import { PIN_ID, PIN_KINDS, kindInfo, cleanLegends, kindLabel, legendTitle, markerSize, resolveLegend, selectionIds, type LegendsByMap, parsePinsFile, parsePinsParam, pinColor, pinShown, safeLink, type PinData } from "../shared/pins.ts";
@@ -37,11 +38,12 @@ const CSS = `
 .wpin[aria-expanded=true]{box-shadow:0 0 0 3px rgba(255,255,255,.55),0 1px 4px rgba(0,0,0,.55);z-index:2}
 .wpin::after{content:attr(data-name);position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);padding:2px 7px;border-radius:5px;background:var(--wge-solid);color:var(--wge-on);font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .12s}
 .wpin:hover::after,.wpin:focus-visible::after{opacity:1}
+@media (prefers-reduced-motion:reduce){.wpin::after{transition:none}}
 .wpin:hover,.wpin:focus-visible{z-index:2}
 .wpin-card{position:absolute;left:8px;bottom:8px;z-index:3;box-sizing:border-box;width:min(300px,calc(100% - 16px));max-height:60%;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--wge-solid);color:var(--wge-on);font:13px/1.4 system-ui,sans-serif;pointer-events:auto}
 .wpin-card[hidden]{display:none}
 .wpin-card h3{margin:0 24px 2px 0;font:700 14px/1.3 system-ui,sans-serif;overflow-wrap:anywhere}
-.wpin-card .kind{margin:0 0 6px;font-size:11px;opacity:.7}
+.wpin-card .kind{margin:0 0 6px;font-size:11px;letter-spacing:.02em;color:var(--wge-muted)}
 .wpin-card p{margin:0 0 8px;overflow-wrap:anywhere}
 .wpin-card a{display:inline-block;padding:4px 10px;border-radius:6px;background:var(--wge-accent);color:var(--wge-on-accent);font-weight:600;text-decoration:none}
 .wpin-card a:focus-visible,.wpin-card .x:focus-visible{outline:2px solid var(--wge-on);outline-offset:2px}
@@ -62,14 +64,14 @@ const CSS = `
 .wpl-group{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;padding:0 4px 0 6px;cursor:pointer}
 .wpl-group span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wpl-chip{all:unset;box-sizing:border-box;display:flex;align-items:center;min-height:28px;cursor:pointer}
-.wpl-pill{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--wge-on) 45%,transparent);background:color-mix(in srgb,var(--wge-on) 16%,transparent);white-space:nowrap}
+.wpl-pill{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--wge-on) 45%,transparent);background:color-mix(in srgb,var(--wge-on) 8%,transparent);white-space:nowrap}
 .wpl-pill i{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%}
 .wpl-pill span{overflow:hidden;text-overflow:ellipsis}
-.wpl-pill .n{margin-left:auto;padding-left:8px;opacity:.75;text-decoration:none}
+.wpl-pill .n{margin-left:auto;padding-left:8px;font-size:11px;font-variant-numeric:tabular-nums;text-decoration:none}
 .wpl-pill::after{content:"✓";flex:none;width:12px;text-align:center}
 .wpl-chip[aria-pressed=false] .wpl-pill{background:none;border-color:color-mix(in srgb,var(--wge-on) 30%,transparent)}
 .wpl-chip[aria-pressed=false] .wpl-pill::after{content:""}
-.wpl-chip[aria-pressed=false] .wpl-pill span:not(.n){text-decoration:line-through;opacity:.8}
+.wpl-chip[aria-pressed=false] .wpl-pill span:not(.n){text-decoration:line-through}
 .wpl-chip:focus-visible .wpl-pill,.wpl-head:focus-visible{outline:2px solid var(--wge-on);outline-offset:1px}
 .wpl-head:focus-visible{outline-offset:-2px}
 @media (pointer:coarse){.wpl-chips{max-height:none;gap:0}.wpl-chip,.wpl-group{min-height:44px}}
@@ -106,7 +108,7 @@ export async function setupPins(stage: HTMLElement, canvas: HTMLElement, slug: s
  */
 export function watchPreviewPins(stage: HTMLElement, canvas: HTMLElement, set: (layer: PinLayer | null) => void, zoomTo?: ZoomTo, regionOff?: (id: string) => boolean): void {
   let layer: PinLayer | null = null;
-  window.addEventListener("message", (e: MessageEvent) => {
+  window.addEventListener("message", (e: MessageEvent<Unchecked<PinsMessage> | null>) => {
     if (e.origin !== location.origin || e.source !== window.parent || e.data?.type !== "wge-pins") return;
     layer?.destroy();
     const sel = parsePinsParam(typeof e.data.show === "string" ? e.data.show : null);
@@ -114,7 +116,7 @@ export function watchPreviewPins(stage: HTMLElement, canvas: HTMLElement, set: (
     set(layer);
   });
   // The viewer starts after the page has loaded, so the admin page can't know when it's listening: ask for the pins.
-  if (window.parent !== window) window.parent.postMessage({ type: "wge-pins-wanted" }, location.origin);
+  if (window.parent !== window) window.parent.postMessage({ type: "wge-pins-wanted" } satisfies PinsWantedMessage, location.origin);
 }
 
 function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typeof parsePinsFile>, sel: NonNullable<ReturnType<typeof parsePinsParam>>, zoomTo?: ZoomTo, legends?: LegendsByMap, order: string[] = [], regionOff?: (id: string) => boolean): PinLayer | null {

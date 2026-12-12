@@ -7,7 +7,7 @@
  * Serves dist/ on http://localhost:4173 (gzipped where a static host would, so byte counts are what readers download)
  * and a host page on http://127.0.0.1:4180 (different origin), then loads the host page in fresh browser contexts.
  * Records first paint, the viewer's wge-interactive and wge-hires marks, long tasks (main-thread stalls) and bytes.
- * Uses the system Playwright + Chromium (not a project dependency).
+ * Uses Playwright (a devDependency) and its Chromium (`npx playwright install chromium`).
  */
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -50,7 +50,7 @@ const site = createServer(async (req, res) => {
 const host = createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/html" });
   res.end(`<!doctype html><html><body style="margin:0;background:#202020;font:14px system-ui;color:#ddd">
-<p style="padding:8px">Host page on another origin (stand-in for Obsidian Publish, dark theme)</p>
+<p style="padding:8px">Host page on another origin (stand-in for the wiki, dark theme)</p>
 <iframe src="http://localhost:4173/v/${SLUG}/?${QUERY || "grid=1"}" width="100%" height="480"
  style="border:0;border-radius:8px;background:transparent" allow="fullscreen" title="globe"></iframe></body></html>`);
 }).listen(4180, "127.0.0.1");

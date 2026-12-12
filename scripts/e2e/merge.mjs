@@ -4,7 +4,7 @@
  *
  *   npm run e2e -- merge
  *
- * Builds the e2e fixture (scripts/e2e/fixture.mjs) plus a region with parts that overlap, nearly touch
+ * Builds the e2e fixture (scripts/e2e/lib/fixture.mjs) plus a region with parts that overlap, nearly touch
  * (a small gap), stand apart, and an old-style contested zone (now a plain part), then drives the editor
  * against the mocked GitHub API:
  * - Combine (C) picks the selected part and the parts touching it, fills the gap, keeps colour and
@@ -19,14 +19,14 @@ import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { SLOT, MAP, makeFixture } from "./fixture.mjs";
-import { MockGitHub } from "./mock-github.mjs";
+import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
+import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { checkGeometry, pointInRing, polygonsOf } from "../../src/shared/geo.ts";
 
-import { port } from "./ports.mjs";
-import { pickRegion } from "./regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./harness.mjs";
+import { port } from "./lib/ports.mjs";
+import { pickRegion } from "./lib/regions-ui.mjs";
+import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
 
 const OUT = path.resolve(".e2e/merge");
 const BRANCH = "test/merge";

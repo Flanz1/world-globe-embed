@@ -7,6 +7,12 @@
  *    Worker instance. Optional: without it only the second layer applies.
  *  - A small fixed-window counter per Worker instance, always on. It's weaker (each instance counts for
  *    itself) but needs no setup and is what the tests exercise.
+ *
+ * Hand-kept copy, shared with fantasy-timeline (https://github.com/Flanz1/fantasy-timeline/blob/master/worker/src/ratelimit.ts).
+ * The two copies are kept in step by hand: change both in paired PRs. scripts/check-copies.mjs compares them (comments
+ * left out); last compared at 9c9eafa (fantasy-timeline).
+ * Known difference: the header wording only. GENERAL is 900 requests a minute in both (the timeline's 300 was drift, raised to
+ * 900 in its paired PR). See docs/architecture/02-embed-contract.md, "Hand-kept copies".
  */
 
 export interface RateLimiter {

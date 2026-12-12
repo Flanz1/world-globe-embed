@@ -26,6 +26,8 @@ permissions:
 jobs:
   process:
     runs-on: ubuntu-latest
+    # One upload takes 1 to 2 minutes; large maps with tiles take longer.
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:
@@ -38,12 +40,7 @@ jobs:
           fetch-depth: 50
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
+      - uses: ./.github/actions/setup
 
       - name: Process uploaded images
         run: npm run process-maps
@@ -75,6 +72,8 @@ jobs:
     needs: process
     if: needs.process.outputs.changed == 'true'
     runs-on: ubuntu-latest
+    # Includes up to five rebase-and-push retries.
+    timeout-minutes: 10
     permissions:
       contents: write
     outputs:
@@ -169,3 +168,59 @@ jobs:
       actions: read # Deploy reads its own past runs to find the last deployed commit
       pages: write
       id-token: write
+      issues: write # Deploy's report job opens an issue when the deploy fails
+
+  # A failed upload or push otherwise only shows as a red run nobody is watching (the upload came from the
+  # admin page). Open an issue, or comment on the open one, and close it once a later run processes and pushes. A
+  # failed deploy is reported by Deploy's own report job (it runs inside this run), so it is not repeated here. A
+  # push skipped because nothing changed neither fails nor passes. No checkout and no npm next to the token that can
+  # write issues.
+  report:
+    needs: [process, push]
+    # Every run on main that wasn't cancelled as a whole (a newer push replacing a waiting run) reports. A job that
+    # hits its timeout-minutes ends "cancelled", not "failure", so it counts as failed.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      TITLE: "Process maps failed"
+      SHA: ${{ github.sha }}
+      # What "went through" means for this workflow.
+      PASSED: ${{ needs.push.result == 'success' }}
+    steps:
+      - name: Describe the failure
+        env:
+          PROCESS: ${{ needs.process.result }}
+          PUSH: ${{ needs.push.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The [Process maps run]($RUN_URL) for \`$SHA\` failed: the uploads in \`content/incoming/\` were not processed or not pushed, so the site was not updated."
+            echo
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| process | $PROCESS |"
+            echo "| push | $PUSH |"
+            echo
+            echo "Check the run's log, fix the upload or re-run the failed jobs. This issue closes itself when a later run processes the maps."
+          } > body.md
+      # The same step as in deploy.yml / process-maps.yml (tests/failure-issue.test.ts keeps them equal): a failed run
+      # opens the issue or comments on the open one; a run that went through closes it, as health.yml does.
+      - name: Open, comment on or close the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\") | .number][0] // empty")
+          if [ "$FAILED" = true ]; then
+            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file body.md; echo "Commented on #$NUM"
+            else gh issue create --title "$TITLE" --body-file body.md; fi
+          elif [ "$PASSED" = true ] && [ -n "$NUM" ]; then
+            gh issue close "$NUM" --comment "Fixed: the [latest run]($RUN_URL) for \`$SHA\` went through."
+          else
+            echo "Nothing to report."
+          fi
