@@ -138,9 +138,11 @@ button.theme-item.ghost.text { color: var(--md-sys-color-on-surface); font-weigh
 .theme-custom input[type=color]::-moz-color-swatch { border: none; border-radius: 5px; }
 .theme-custom[aria-checked="true"]::after { margin-left: 8px; }
 /* Light / Dark / System: one outlined pill split in three. */
-.theme-seg.seg { display: flex; margin: 4px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; overflow: hidden; }
+/* flex: none: in a short menu the pill would otherwise shrink to its border (overflow: hidden) and hide the buttons; the menu scrolls instead. */
+.theme-seg.seg { display: flex; flex: none; margin: 4px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; overflow: hidden; }
 .theme-seg.seg button { flex: 1 1 0; min-height: 36px; margin: 0; padding: 0 8px; border: 0; border-left: 1px solid var(--md-sys-color-outline); border-radius: 0; white-space: nowrap; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; }
-.theme-seg.seg button:first-child { border-left: 0; }
+.theme-seg.seg button:first-child { border-left: 0; border-radius: 999px 0 0 999px; }
+.theme-seg.seg button:last-child { border-radius: 0 999px 999px 0; }
 /* The mode buttons are menu items, so checked rather than pressed: the same look as base.css's .seg button[aria-pressed]. */
 .theme-seg button[aria-checked="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .theme-seg button[aria-checked="true"]::before { content: ""; display: inline-block; width: 16px; height: 16px; margin: 0 6px 0 -4px; background: currentColor; -webkit-mask: var(--app-tick) center / contain no-repeat; mask: var(--app-tick) center / contain no-repeat; }
