@@ -24,7 +24,7 @@ const darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-
 /** Whether the page is dark right now (the choice, or the system's when following it). */
 export const isDark = (): boolean => (current.mode === "system" ? !!darkQuery?.matches : current.mode === "dark");
 
-/** Set (or, for the default Gold, clear) the colour roles on <html>. Custom properties set through the CSSOM pass the page's strict CSP. */
+/** Set (or, for the default Rosé Pine, clear) the colour roles on <html>. Custom properties set through the CSSOM pass the page's strict CSP. */
 function setVars(vars: Record<string, string> | null): void {
   const st = document.documentElement.style;
   for (const r of ROLES) {
@@ -46,7 +46,7 @@ function paint(): void {
   const root = document.documentElement;
   if (current.mode === "system") root.removeAttribute("data-theme");
   else root.dataset.theme = current.mode;
-  // Gold is what css/tokens.css already declares for both modes; any other seed is set for the mode that shows now.
+  // Rosé Pine is what css/tokens.css already declares for both modes; any other seed is set for the mode that shows now.
   setVars(current.seed === DEFAULT_SEED ? null : themeVars(current.seed, isDark()));
   pruneViews();
   views.forEach((v) => v.sync());
@@ -129,15 +129,20 @@ export function modeButton(): HTMLButtonElement {
   return b;
 }
 
-/** The round swatch button and its menu: 8 presets, Custom…, and Light / Dark / System. Keyboard operable like the More… menu. */
+/**
+ * The round swatch button and its menu: the presets, Custom…, and Light / Dark / System. Built, labelled and keyed
+ * like the Garmeley wiki's colour theme menu (its .quartz-plugins/wiki-theme/src/client.ts), which was ported from
+ * this one: same presets in the same order, same names, the same focus and arrow-key handling.
+ */
 export function colourMenu(): HTMLElement {
   const menu = h("div", { className: "theme-menu", role: "menu", ariaLabel: "Colour theme", id: "theme-menu" });
   menu.setAttribute("popover", "auto");
-  const swatch = h("button", { type: "button", className: "icon theme-swatch", ariaLabel: "Accent colour", title: "Colour theme" });
+  const swatch = h("button", { type: "button", className: "icon theme-swatch", ariaLabel: "Colour theme", title: "Colour theme" });
   swatch.dataset.action = "theme-colour";
   swatch.setAttribute("aria-haspopup", "menu");
   swatch.setAttribute("aria-expanded", "false");
-  swatch.append(h("span", { className: "dot" }));
+  swatch.setAttribute("aria-controls", "theme-menu");
+  swatch.append(h("span", { className: "dot", ariaHidden: "true" }));
 
   const items: { el: HTMLElement; sync: () => void }[] = [];
   const dots: { el: HTMLElement; seed: string }[] = [];
@@ -154,10 +159,15 @@ export function colourMenu(): HTMLElement {
     });
     return el;
   };
-  const head = (text: string) => h("div", { className: "theme-head small muted", role: "presentation", textContent: text });
+  const head = (text: string) => h("div", { className: "theme-head", role: "presentation", textContent: text });
 
   const custom = h("input", { type: "color", ariaLabel: "Custom colour", value: current.seed });
-  custom.addEventListener("input", () => choose({ seed: custom.value.toLowerCase() }));
+  // The theme follows the picker live while it is dragged, once a frame (as on the wiki).
+  let frame = 0;
+  custom.addEventListener("input", () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => choose({ seed: custom.value.toLowerCase() }));
+  });
   const isPreset = () => PRESETS.some((p) => p.seed === current.seed);
   // The row itself is the menu item (focusable, checked or not); the colour well inside is only for the mouse, and
   // Enter or Space on the row opens it.
@@ -196,7 +206,7 @@ export function colourMenu(): HTMLElement {
   const nameOf = () => (isPreset() ? PRESETS.find((p) => p.seed === current.seed)!.name : "Custom");
   const sync = () => {
     items.forEach((i) => i.sync());
-    swatch.setAttribute("aria-label", `Accent colour: ${nameOf()}`);
+    swatch.setAttribute("aria-label", `Colour theme: ${nameOf()}`);
     swatch.title = `Colour theme (${nameOf()})`;
     // Each dot is that preset's primary for the mode showing now, so what you pick is what you get.
     for (const d of dots) d.el.style.background = schemeFromSeed(d.seed, isDark()).primary;
@@ -212,15 +222,17 @@ export function colourMenu(): HTMLElement {
   menu.addEventListener("beforetoggle", (ev) => {
     if ((ev as ToggleEvent).newState !== "open") return;
     const r = swatch.getBoundingClientRect();
-    menu.style.top = `${Math.round(r.bottom + 4)}px`;
-    // Right edge under the swatch, kept on screen (on a phone the header wraps and the swatch can sit anywhere).
     const w = Math.min(MENU_WIDTH, window.innerWidth - 16);
-    menu.style.left = `${Math.max(8, Math.round(Math.min(r.right - w, window.innerWidth - w - 8)))}px`;
+    menu.style.width = `${w}px`;
+    menu.style.top = `${Math.round(r.bottom + 4)}px`;
+    // Under the swatch from its left edge, as on the wiki, kept on screen (near the right edge it lines up there).
+    menu.style.left = `${Math.max(8, Math.round(Math.min(r.left, window.innerWidth - w - 8)))}px`;
   });
   menu.addEventListener("toggle", (ev) => {
     const open = (ev as ToggleEvent).newState === "open";
     swatch.setAttribute("aria-expanded", String(open));
     if (open) {
+      sync();
       (menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? focusable()[0])?.focus();
       window.addEventListener("resize", close);
     } else {
@@ -232,8 +244,8 @@ export function colourMenu(): HTMLElement {
     const live = focusable();
     const at = live.indexOf(document.activeElement as HTMLElement);
     const go = (n: number) => (ev.preventDefault(), live[(n + live.length) % live.length]?.focus());
-    if (ev.key === "ArrowDown") go(at + 1);
-    else if (ev.key === "ArrowUp") go(at < 0 ? -1 : at - 1);
+    if (ev.key === "ArrowDown" || ev.key === "ArrowRight") go(at + 1);
+    else if (ev.key === "ArrowUp" || ev.key === "ArrowLeft") go(at < 0 ? -1 : at - 1);
     else if (ev.key === "Home") go(0);
     else if (ev.key === "End") go(live.length - 1);
     else if (ev.key === "Tab") menu.hidePopover();

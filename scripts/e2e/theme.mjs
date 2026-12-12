@@ -67,8 +67,8 @@ await step(T, "default, picking a preset, and the switch", async () => {
   const { ctx, page, api, errors } = await open("Flanz1");
   await page.goto(ADMIN);
   await signedIn(page);
-  check(T, "the header has the colour swatch and the dark-mode switch", (await page.locator('.theme-swatch[aria-label^="Accent colour"]').count()) === 1 && (await page.locator('.theme-mode[aria-label="Dark mode"]').count()) === 1);
-  check(T, "the swatch's name includes the current choice", (await page.getAttribute(".theme-swatch", "aria-label")) === "Accent colour: Rosé Pine");
+  check(T, "the header has the colour swatch and the dark-mode switch", (await page.locator('.theme-swatch[aria-label^="Colour theme"]').count()) === 1 && (await page.locator('.theme-mode[aria-label="Dark mode"]').count()) === 1);
+  check(T, "the swatch's name includes the current choice", (await page.getAttribute(".theme-swatch", "aria-label")) === "Colour theme: Rosé Pine");
   check(T, "an account that never chose has the default and follows the system (light here)", (await token(page, "--md-sys-color-primary")) === DEFAULT.primary && (await page.getAttribute(".theme-mode", "aria-pressed")) === "false");
   await page.click(".theme-swatch");
   check(T, "the menu lists 9 presets, Custom… and the three modes as one segmented control", (await page.locator('.theme-menu [data-group="seed"]').count()) === 9 && (await page.locator(".theme-custom").count()) === 1 && (await page.locator('.theme-menu .theme-seg [data-group="mode"]').count()) === 3);
