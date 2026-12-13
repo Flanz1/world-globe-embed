@@ -96,7 +96,10 @@ export function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbo
       openEditor({ gh: deps.gh(), maps: deps.maps(), slots: deps.slots(), neighbourMeta: overlayMeta(), takenIds: new Set(entries.map((x) => x.id)), afterCommit: deps.afterCommit, ...o });
     },
     // A lost connection, or the site was redeployed since this page loaded and the old chunk is gone.
-    () => alertBox("Couldn't open the editor", "Check your connection, then reload the page and try again."),
+    () => {
+      if (mine !== asked || place() !== from) return;
+      alertBox("Couldn't open the editor", "Check your connection, then reload the page and try again.");
+    },
   ).finally(() => {
     if (opening === done) opening = null;
   });

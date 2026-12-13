@@ -182,12 +182,13 @@ function attempt(): void {
   if (part.startsWith("_") || !openByIdRef(part)) navigate("#regions", { replace: true });
   else {
     const wait = openingRef();
-    if (wait) void wait.finally(() => leaveUnopened(part));
+    if (wait) void wait.finally(() => leaveUnopened(part, wait));
     else leaveUnopened(part);
   }
 }
 
 /** No editor opened (this person may not edit the map, or it failed to load): the address leaves /edit for the map in the list. */
-function leaveUnopened(part: string): void {
-  if (!open && isEdit(currentRoute()) && currentRoute().parts[0] === part) navigate(routeHash("regions", part), { replace: true });
+function leaveUnopened(part: string, waited?: Promise<void>): void {
+  const cur = openingRef();
+  if (!open && (!cur || cur === waited) && isEdit(currentRoute()) && currentRoute().parts[0] === part) navigate(routeHash("regions", part), { replace: true });
 }

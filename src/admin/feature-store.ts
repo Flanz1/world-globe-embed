@@ -33,7 +33,7 @@ export interface FeatureStoreOptions<F> {
   /** How the save of a new one is named: "Place" (a pin), "Draw" (a route). */
   createVerb: string;
   gh: () => GitHub;
-  /** A file's JSON as a feature; throws when it isn't one. */
+  /** Whether a parsed JSON object has the feature's shape (type, geometry, properties). */
   isShape: (feature: F) => boolean;
   /** The save rules; the first problem is shown. */
   check: (feature: F) => string[];

@@ -10,7 +10,9 @@ g.location = location;
 afterAll(() => Object.assign(g, saved));
 
 const openEditor = vi.fn<(o: EditorOptions) => void>();
+const alertBox = vi.fn();
 vi.mock("../src/admin/editor/editor.ts", () => ({ openEditor }));
+vi.mock("../src/admin/region-dialogs.ts", () => ({ alertBox, confirmBox: vi.fn() }));
 
 const { editorOpening, openIn } = await import("../src/admin/regions-open.ts");
 const { setDeps } = await import("../src/admin/regions-state.ts");
@@ -55,5 +57,38 @@ describe("opening the editor", () => {
     location.hash = "#regions/kingdom";
     await done;
     expect(slots()).toEqual(["a"]);
+  });
+});
+
+describe("when loading the editor fails", () => {
+  beforeEach(() => {
+    alertBox.mockClear();
+    location.hash = "";
+    vi.resetModules();
+    vi.doMock("../src/admin/editor/editor.ts", () => {
+      throw new Error("offline");
+    });
+  });
+
+  afterAll(() => {
+    vi.doUnmock("../src/admin/editor/editor.ts");
+  });
+
+  it("alerts once when two opens are in flight", async () => {
+    const mod = await import("../src/admin/regions-open.ts");
+    const first = mod.openIn({ slot: "a", sha: null, isNew: true, neighbours: [] });
+    const second = mod.openIn({ slot: "b", sha: null, isNew: true, neighbours: [] });
+    await Promise.all([first, second]);
+    expect(alertBox).toHaveBeenCalledTimes(1);
+    expect(mod.editorOpening()).toBeNull();
+  });
+
+  it("stays silent if the person navigated away before the load failed", async () => {
+    const mod = await import("../src/admin/regions-open.ts");
+    location.hash = "#regions/kingdom/edit";
+    const done = mod.openIn({ slot: "a", sha: null, isNew: true, neighbours: [] });
+    location.hash = "#regions";
+    await done;
+    expect(alertBox).not.toHaveBeenCalled();
   });
 });
