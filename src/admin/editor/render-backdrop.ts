@@ -1,30 +1,18 @@
 /** What the editor paints on its cached background layer (render.ts) besides the map: the grid and the coastline. */
 import { globeToImage } from "../../shared/geo.ts";
 import { wrapsRound } from "./coast.ts";
-import type { SnapPrefs } from "./snap-prefs.ts";
-import type { ViewState } from "./view-state.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 /** The map's coastline, drawn while coast snapping is on. */
 const COAST_COLOUR = "rgba(255,196,64,.8)";
-
-export interface RenderBackdropOptions {
-  size: () => { w: number; h: number; vw: number };
-  /** The slot's padding and shift. */
-  frame: { north: number; south: number; shift: number };
-  sy: (lat: number) => number;
-  sx: (lon: number) => number;
-  prefs: SnapPrefs;
-  cam: ViewState;
-  nearest: (lon: number, near: number) => number;
-}
 
 export interface RenderBackdrop {
   drawCoast: (g: CanvasRenderingContext2D, offs: number[]) => void;
   drawGrid: (g: CanvasRenderingContext2D, offs: number[]) => void;
 }
 
-export function createRenderBackdrop(host: RenderBackdropOptions): RenderBackdrop {
-  const { size, frame, sy, sx, prefs, cam, nearest } = host;
+export function createRenderBackdrop(c: EditorCtx): RenderBackdrop {
+  const { size, frame, sy, sx, prefs, cam, nearest } = c;
   /** The grid, on the background layer g. */
   function drawGrid(g: CanvasRenderingContext2D, offs: number[]): void {
     const { w } = size();

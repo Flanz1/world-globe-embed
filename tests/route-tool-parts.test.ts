@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { displayLine, edgeMid, near } from "../src/admin/editor/route-geometry.ts";
 import { createRouteState, prefs } from "../src/admin/editor/route-state.ts";
-import type { RouteToolOptions } from "../src/admin/editor/route-tool.ts";
+import type { EditorCtx } from "../src/admin/editor/ctx.ts";
 import type { GlobeFrame, Position } from "../src/shared/geo.ts";
 import type { RouteFeature } from "../src/shared/routes.ts";
 
@@ -71,7 +71,7 @@ describe("the Route tool's save refuses before it commits", () => {
     st.selected = "new";
     st.lines = lines;
     st.drawing = drawing;
-    const save = createRouteSave({ st, o: {} as RouteToolOptions, state: () => "", render: () => {}, savedOf: () => null, close: () => {} });
+    const save = createRouteSave({ st, c: {} as EditorCtx, state: () => "", render: () => {}, savedOf: () => null, close: () => {} });
     const err = { textContent: "" } as HTMLElement;
     return { save, err, st };
   }

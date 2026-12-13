@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { History, type EditorState, type Parts } from "../src/admin/editor/model.ts";
+import type { EditorCtx } from "../src/admin/editor/ctx.ts";
 import type { ToolState } from "../src/admin/editor/tool-state.ts";
 import type { Position } from "../src/shared/geo.ts";
 
@@ -25,12 +26,9 @@ const clashesOf = (hist: History) => {
   return createRenderClashes({
     hist,
     parts: () => hist.state.parts,
-    asGeometry: (p) => ({ type: "MultiPolygon", coordinates: p }),
     partColour: () => props.color,
-    clashList: unused,
-    clashChip: unused as HTMLButtonElement,
-    overlapsBox: unused,
-  });
+    ui: { clashList: unused, clashChip: unused as HTMLButtonElement, overlapsBox: unused },
+  } as unknown as EditorCtx);
 };
 
 describe("the overlaps between the parts (render-clashes.ts)", () => {
@@ -78,16 +76,16 @@ describe("part colours and badges (render-badges.ts)", () => {
   const badgesOf = (hist: History, preview: Parts | null = null) =>
     createRenderBadges({
       hist,
-      simplifyPreview: () => preview,
-      wx: (x) => x,
-      sx: (lon) => lon,
-      nearest: (lon) => lon,
-      sy: (lat) => lat,
-      g: {} as CanvasRenderingContext2D,
+      simp: { preview },
+      wx: (x: number) => x,
+      sx: (lon: number) => lon,
+      nearest: (lon: number) => lon,
+      sy: (lat: number) => lat,
+      mainCtx: {} as CanvasRenderingContext2D,
       parts: () => hist.state.parts,
       size: () => ({ w: 100, h: 100, vw: 100 }),
       tsel: { hoverPart: -1, selPart: -1 } as ToolState,
-    });
+    } as Partial<EditorCtx> as EditorCtx);
 
   it("each part is drawn in the map's colour until it has a style of its own", () => {
     const hist = new History(st([[square(0, 0)], [square(20, 20)]]));

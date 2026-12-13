@@ -13,27 +13,10 @@ import type { MapComment } from "../github.ts";
 import { addComment, commentsFor, deleteComment, loadComments, onCommentsChange, openCountFor, setCommentStatus } from "../comments.ts";
 import { confirmBox } from "../region-dialogs.ts";
 import { canEditCreatedBy, currentUser } from "../session.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 export const COMMENT_MAX = 240;
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-
-export interface CommentToolOptions {
-  canvas: HTMLCanvasElement;
-  /** The region being edited, or null when it isn't saved yet (then the tool is switched off with `why`; see setRegion). */
-  region: string | null;
-  why: string;
-  local: (e: PointerEvent) => { x: number; y: number };
-  lonLat: (x: number, y: number) => [number, number];
-  toScreen: (lon: number, lat: number) => [number, number];
-  /** vw: the width left visible beside the floating inspector; popovers keep inside it when they fit. */
-  size: () => { w: number; h: number; vw?: number };
-  offsets: () => number[];
-  view: { pan: (dxPx: number, dyPx: number) => void; zoom: (factor: number, x: number, y: number) => void };
-  /** Optional async gate before turning comments on (e.g. closing an active pin draft). */
-  beforeOn?: () => Promise<boolean>;
-  /** The tool turned on or off (the editor switches the other tools off). */
-  onToggle: (on: boolean) => void;
-}
 
 export interface CommentTool {
   button: HTMLButtonElement;
@@ -55,8 +38,10 @@ export interface CommentTool {
   setRegion: (id: string) => void;
 }
 
-export function createCommentTool(o: CommentToolOptions): CommentTool {
-  let region = o.region;
+export function createCommentTool(c: EditorCtx): CommentTool {
+  /** The region being edited, or null when it isn't saved yet (then the tool is switched off with `why`; see setRegion). */
+  let region = c.o.isNew || c.o.live ? null : (c.o.feature?.id ?? null);
+  const why = c.o.live ? "Comments belong to one map: open it on its own to comment." : "Save the map first, then comment on it.";
   let on = false;
   let showResolved = false;
   /** The comment open in the popover, or a new one being written at `at`. */
@@ -88,7 +73,7 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     count.hidden = !n;
     button.setAttribute("aria-label", n ? `Comments, ${n} open` : "Comments");
     button.disabled = !region;
-    button.title = region ? "Comments: click the map to leave a comment at that spot, click a numbered marker to read it" : o.why;
+    button.title = region ? "Comments: click the map to leave a comment at that spot, click a numbered marker to read it" : why;
   }
 
   const dirty = () => !sel && !!at && text.trim().length > 0;
@@ -100,7 +85,7 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
   }
 
   function close(): void {
-    if (popover.contains(document.activeElement)) o.canvas.focus();
+    if (popover.contains(document.activeElement)) c.canvas.focus();
     sel = null;
     at = null;
     text = "";
@@ -146,11 +131,11 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
       popover.style.left = popover.style.top = "";
       return;
     }
-    const { h: hh } = o.size();
-    const [px, py] = nearest(a[0], a[1]) ?? o.toScreen(a[0], a[1]);
+    const { h: hh } = c.size();
+    const [px, py] = nearest(a[0], a[1]) ?? c.toScreen(a[0], a[1]);
     const pw = popover.offsetWidth;
     const ph = popover.offsetHeight;
-    const w = popoverWidth(o.size(), pw);
+    const w = popoverWidth(c.size(), pw);
     const gap = 22;
     let x = px + gap;
     if (x + pw > w - 8) x = px - gap - pw;
@@ -162,9 +147,9 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
 
   /** Screen position of a spot in the world copy that is on screen, if any. */
   function nearest(lon: number, lat: number): [number, number] | null {
-    const { w } = o.size();
-    for (const off of o.offsets()) {
-      const [x, y] = o.toScreen(lon + off, lat);
+    const { w } = c.size();
+    for (const off of c.offsets()) {
+      const [x, y] = c.toScreen(lon + off, lat);
       if (x >= -12 && x <= w + 12) return [x, y];
     }
     return null;
@@ -326,17 +311,17 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     e.stopImmediatePropagation();
     return true;
   };
-  o.canvas.addEventListener(
+  c.canvas.addEventListener(
     "pointerdown",
     (e) => {
       if (!own(e) || e.button !== 0) return;
-      o.canvas.focus();
+      c.canvas.focus();
       try {
-        o.canvas.setPointerCapture(e.pointerId);
+        c.canvas.setPointerCapture(e.pointerId);
       } catch {
         /* not an active pointer: carry on */
       }
-      const { x, y } = o.local(e);
+      const { x, y } = c.local(e);
       pts.set(e.pointerId, { x, y });
       if (pts.size === 2) {
         const [a, b] = [...pts.values()];
@@ -345,12 +330,12 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     },
     true,
   );
-  o.canvas.addEventListener(
+  c.canvas.addEventListener(
     "pointermove",
     (e) => {
       if (!on || !gesture) return;
       e.stopImmediatePropagation();
-      const { x, y } = o.local(e);
+      const { x, y } = c.local(e);
       const pt = pts.get(e.pointerId);
       if (pt) {
         pt.x = x;
@@ -362,14 +347,14 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
         const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
-        o.view.pan(mx - gesture.mx, my - gesture.my);
-        o.view.zoom(d / gesture.d, mx, my);
+        c.panBy(mx - gesture.mx, my - gesture.my);
+        c.zoomAt(d / gesture.d, mx, my);
         gesture = { kind: "pinch", d, mx, my };
         return;
       }
       if (!gesture.moved && Math.hypot(x - gesture.x, y - gesture.y) < 4) return;
       gesture.moved = true;
-      o.view.pan(x - gesture.x, y - gesture.y);
+      c.panBy(x - gesture.x, y - gesture.y);
       gesture.x = x;
       gesture.y = y;
     },
@@ -389,29 +374,29 @@ export function createCommentTool(o: CommentToolOptions): CommentTool {
     }
     gesture = null;
     if (g?.kind === "map" && !g.moved && e.type === "pointerup") {
-      const [lon, lat] = o.lonLat(g.x, g.y);
+      const [lon, lat] = c.lonLat(g.x, g.y);
       void openNew(lon, lat);
     }
   };
-  o.canvas.addEventListener("pointerup", up, true);
-  o.canvas.addEventListener("pointercancel", up, true);
-  o.canvas.addEventListener("dblclick", (e) => void own(e), true);
+  c.canvas.addEventListener("pointerup", up, true);
+  c.canvas.addEventListener("pointercancel", up, true);
+  c.canvas.addEventListener("dblclick", (e) => void own(e), true);
 
   async function toggle(v = !on): Promise<boolean> {
     if (v && !region) return false;
     if (v === on) return true;
-    if (v && o.beforeOn && !(await o.beforeOn())) return false;
+    if (v && !(await c.otherToolsOff("comment"))) return false;
     if (!v && dirty() && !(await okToLeave())) return false;
     if (v === on) return true;
     on = v;
     pts.clear();
     gesture = null;
     button.setAttribute("aria-pressed", String(on));
-    o.canvas.style.cursor = on ? "crosshair" : "";
+    c.canvas.style.cursor = on ? "crosshair" : "";
     if (on) void loadComments();
     else close();
     paintMarkers(true);
-    o.onToggle(on);
+    c.placeToolToggled(on);
     return true;
   }
   button.addEventListener("click", () => void toggle());

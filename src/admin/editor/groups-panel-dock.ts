@@ -2,10 +2,11 @@
 import { h } from "../dom.ts";
 import { OWN_COLOUR } from "../../shared/region.ts";
 import { isOccupied } from "./model.ts";
-import type { GroupsPanelOptions } from "./groups-panel.ts";
+import type { EditorCtx } from "./ctx.ts";
 
-export function createPartDock(o: GroupsPanelOptions) {
-  const { hist, dock, dockBadge, dockTitle, dockLive, dockColour, dockOwner, dockCentre, dockOcc, dockLock, dockDel, dockLabelIn, pickedNow, dockPart, partColour, entryName } = o;
+export function createPartDock(c: EditorCtx) {
+  const { hist, pickedNow, dockPart } = c;
+  const { dock, dockBadge, dockTitle, dockLive, dockColour, dockOwner, dockCentre, dockOcc, dockLock, dockDel, dockLabelIn } = c.ui;
   /** The dock follows the selected part: its name, colour (and region), the state of Contested, Lock and its label. */
   let dockShown = -1;
   function syncDock(): void {
@@ -15,10 +16,10 @@ export function createPartDock(o: GroupsPanelOptions) {
     const keys = [OWN_COLOUR, ...s.props.legend.map((_, i) => i)];
     if (dockColour.options.length !== keys.length) dockColour.replaceChildren(...keys.map((k) => h("option", { value: String(k) })));
     keys.forEach((k, i) => {
-      const o = dockColour.options[i];
-      o.value = String(k);
-      const t = entryName(k);
-      if (o.textContent !== t) o.textContent = t;
+      const opt = dockColour.options[i];
+      opt.value = String(k);
+      const t = c.entryName(k);
+      if (opt.textContent !== t) opt.textContent = t;
     });
     dock.hidden = p < 0;
     if (p < 0) {
@@ -36,7 +37,7 @@ export function createPartDock(o: GroupsPanelOptions) {
       dockLive.textContent = `Part ${p + 1}${label ? `, ${label}` : ""}: its actions are at the bottom of the panel.`;
     }
     dockBadge.textContent = String(p + 1);
-    dockBadge.style.borderColor = partColour(p);
+    dockBadge.style.borderColor = c.partColour(p);
     dockColour.dataset.part = String(p);
     dockColour.setAttribute("aria-label", many ? `Colour of the ${picks.length} picked parts` : `Colour of part ${p + 1}`);
     if (document.activeElement !== dockColour) dockColour.value = String(s.styles[p] ?? OWN_COLOUR);

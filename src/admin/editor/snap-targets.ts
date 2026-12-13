@@ -11,39 +11,41 @@ import { SNAP_PREF, KEEP_OPEN_PREF } from "./snap-prefs.ts";
 import { vkey, type VRef } from "./model.ts";
 import { thinTrace } from "./coast.ts";
 import { CLOSE_R } from "./render.ts";
-import type { RegionFeature } from "../../shared/region.ts";
-import type { History, Parts } from "./model.ts";
-import type { OverlayFilter } from "./overlay-filter.ts";
-import type { ViewState } from "./view-state.ts";
-import type { ToolState } from "./tool-state.ts";
-import type { GestureState } from "./gesture-state.ts";
 import type { SnapPrefs } from "./snap-prefs.ts";
+import type { EditorCtx } from "./ctx.ts";
 
-export interface SnapTargetsHost {
-  ky: number;
-  neighbours: RegionFeature[];
-  hist: History;
-  overlays: OverlayFilter;
-  keepOpenBtn: HTMLInputElement;
-  cam: ViewState;
-  sx: (lon: number) => number;
-  sy: (lat: number) => number;
-  wx: (x: number) => number;
-  nearest: (lon: number, near: number) => number;
-  tsel: ToolState;
-  gest: GestureState;
-  prefs: SnapPrefs;
-  parts: () => Parts;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  partName: (p: number) => string;
-  draw: () => void;
-  changed: (only?: "panel") => void;
-  lineTarget: () => boolean;
-  coastActive: () => boolean;
+export interface SnapTargets {
+  toggleSnap: () => void;
+  toggleKeepOpen: () => void;
+  /** Which vertices are attached to others (cached per history version). */
+  glue: () => SnapPrefs["glueCache"];
+  /** Whether a click at screen (x, y) would close the outline on its first point. */
+  closesAt: (x: number, y: number) => boolean;
+  /** What the polygon tool would add on the next click (for the preview), and whether it follows a border. */
+  pendingTail: () => { pts: Position[]; traced: boolean } | null;
+  /** What a snap is on, for the status line. */
+  snapName: (sn: Snap, rings: readonly SnapRing[]) => string;
+  /** The neighbours switched on in the "Other regions" panel, as snap targets. */
+  shownNbRings: () => SnapRing[];
+  coastRings: (tol?: number) => SnapRing[];
+  lineRings: () => SnapRing[];
+  /** `refs` with the vertices attached to them. */
+  glued: (refs: VRef[]) => VRef[];
+  /** The nearest snap to `pos` (by default among every target). */
+  snapAt: (pos: Position, rings?: readonly SnapRing[], skip?: (ring: number) => boolean) => Snap | null;
+  /** The border vertices to add between the last drawn point and `next`, when both snapped to the same ring. */
+  traceTo: (next: Snap | null, from?: Snap | null) => Snap[];
+  /** Every snap target for the current parts. */
+  snapRings: () => SnapRing[];
+  scale: () => { k: number; ky: number };
+  snapIn: (rings: readonly SnapRing[], pos: Position, skip?: (ring: number) => boolean) => Snap | null;
+  /** Extending a part: its own outline isn't a snap target. */
+  extendSkip: (ri: number) => boolean;
 }
 
-export function createSnapTargets(host: SnapTargetsHost) {
-  const { ky, neighbours, hist, overlays, keepOpenBtn, cam, sx, sy, wx, nearest, tsel, gest, prefs, parts, setMsg, partName, draw, changed, lineTarget, coastActive } = host;
+export function createSnapTargets(c: EditorCtx): SnapTargets {
+  const { ky, neighbours, hist, overlays, cam, sx, sy, wx, nearest, tsel, gest, prefs, parts, setMsg, changed, coastActive } = c;
+  const { keepOpenBtn } = c.ui;
   /** The neighbours' rings, as snap targets (they never change while the editor is open). */
   const nbSnapRings: SnapRing[] = neighbours.flatMap((f, n) =>
     polygonsOf(f.geometry).flatMap((poly) => poly.map((r, ri) => snapRing(borderLoop(openRing(unwrapRing(r))), { kind: "neighbour", n, r: ri }))),
@@ -88,7 +90,7 @@ export function createSnapTargets(host: SnapTargetsHost) {
     const src = rings[sn.ring]?.src;
     if (!src) return "";
     const what = sn.kind === "vertex" ? "vertex" : "line";
-    if (src.kind === "part") return `${what} of ${src.r ? `a hole in ${partName(src.p)}` : partName(src.p)}`;
+    if (src.kind === "part") return `${what} of ${src.r ? `a hole in ${c.partName(src.p)}` : c.partName(src.p)}`;
     if (src.kind === "line") return `${what} of province border ${src.l + 1}`;
     if (src.kind === "coast") return "the coast";
     return `${what} of map ${neighbourName(src.n)}`;
@@ -98,7 +100,7 @@ export function createSnapTargets(host: SnapTargetsHost) {
     if (!prefs.snapOn) gest.snapHint = null;
     tryStorage(() => localStorage.setItem(SNAP_PREF, prefs.snapOn ? "on" : "off"), undefined);
     setMsg(prefs.snapOn ? "Snapping on: points snap to other parts' and maps' vertices and lines. Hold Ctrl to place one freely." : "Snapping off.");
-    draw();
+    c.draw();
   }
   function toggleKeepOpen(): void {
     prefs.keepOpen = !prefs.keepOpen;
@@ -140,7 +142,7 @@ export function createSnapTargets(host: SnapTargetsHost) {
   }
   /** Whether a click at screen (x, y) would close the outline on its first point. */
   // (In the copy of the first point nearest the pointer: an outline drawn once round the globe closes on the start's next copy.)
-  const closesAt = (x: number, y: number) => !!gest.drawing && !lineTarget() && gest.drawing.length >= 3 && Math.hypot(sx(nearest(gest.drawing[0][0], wx(x))) - x, sy(gest.drawing[0][1]) - y) <= CLOSE_R;
+  const closesAt = (x: number, y: number) => !!gest.drawing && !c.lineTarget() && gest.drawing.length >= 3 && Math.hypot(sx(nearest(gest.drawing[0][0], wx(x))) - x, sy(gest.drawing[0][1]) - y) <= CLOSE_R;
   /** What the polygon tool would add on the next click (for the preview), and whether it follows a border. */
   function pendingTail(): { pts: Position[]; traced: boolean } | null {
     if (!gest.drawing || !gest.cursor || tsel.tool !== "polygon") return null;

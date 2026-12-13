@@ -1,32 +1,15 @@
 /** The inspector's Pins and Routes tabs: this map's own pins and routes listed (search, Select to tick several, Move to another map…, Delete…), with their badges and empty states. */
 import { h } from "../dom.ts";
+import { legendDialog } from "../legend-names.ts";
 import { Selection, bulkDeleteDialog, bulkMoveDialog } from "../bulk.ts";
 import { deletePins, movePinsToRegion, ownPins, pinsWhy } from "../pins.ts";
 import { deleteRoutes, moveRoutesToRegion, ownRoutes, routesWhy } from "../routes.ts";
 import { pinIcon, inkFor } from "../../shared/pin-icons.ts";
 import { kindInfo, pinColor, type PinFeature } from "../../shared/pins.ts";
-import { routeColor, routeKindInfo, type RouteFeature } from "../../shared/routes.ts";
+import { linesOf, routeColor, routeKindInfo, type RouteFeature } from "../../shared/routes.ts";
+import { REGION_ID, pinsBounds } from "../../shared/region.ts";
 import { lineSample } from "../../shared/route-draw.ts";
-import type { PinTool } from "./pin-tool.ts";
-import type { RouteTool } from "./route-tool.ts";
-
-export interface ListsPanelOptions {
-  slotName: string;
-  /** The editor's plain button maker. */
-  btn: (text: string, title: string, onclick: () => void, data?: string) => HTMLButtonElement;
-  /** Legend names…, the last of the Pins tab's tools (the editor owns it: it edits the map). */
-  legendBtn: HTMLButtonElement;
-  /** The maps whose pins and routes are this map's own. */
-  ownSet: () => Set<string>;
-  /** The maps the ticked pins or routes can move to: [id, label]. */
-  moveTargets: () => [string, string][];
-  showPin: (f: PinFeature) => Promise<void>;
-  showRoute: (f: RouteFeature) => Promise<void>;
-  setMsg: (text: string, kind: "muted" | "error" | "ok") => void;
-  side: () => { badge: (id: string, text: string) => void };
-  pinTool: () => Pick<PinTool, "toggle">;
-  routeTool: () => Pick<RouteTool, "toggle">;
-}
+import type { EditorCtx } from "./ctx.ts";
 
 export interface ListsPanel {
   pinsBox: HTMLFieldSetElement;
@@ -35,10 +18,29 @@ export interface ListsPanel {
   ownRoutesNow: () => RouteFeature[];
   renderPinsList: () => void;
   renderRoutesList: () => void;
+  /** The Legend names button follows whether this map has words of its own. */
+  syncLegendBtn: () => void;
 }
 
-export function createListsPanel(o: ListsPanelOptions): ListsPanel {
-  const { slotName, btn, legendBtn } = o;
+export function createListsPanel(c: EditorCtx): ListsPanel {
+  const { slotName, live, review, neighbours, hist, doc, cam, nearest, btn, setProp, setMsg, changed } = c;
+  // This map's own words for its pin legend (`pinLegend`): part of the map, so they save with Save and undo like its other settings.
+  const legendBtn = h("button", { type: "button", className: "text tiny lg-open", dataset: { action: "legend-names" } });
+  legendBtn.addEventListener("click", () =>
+    legendDialog(hist.state.props.pinLegend, "For this map's pins, on its embed and on the embeds that show it as a layer. Saved with the map (Save).", (legend) => {
+      setProp("pinLegend", legend, "Legend names");
+      changed();
+    }),
+  );
+  function syncLegendBtn(): void {
+    const set = !!hist.state.props.pinLegend;
+    legendBtn.textContent = set ? "Legend names ✓" : "Legend names…";
+    legendBtn.title = "Change what this map's pin legend calls the panel and each kind of pin";
+    legendBtn.ariaLabel = set ? "Legend names, custom names set" : "Legend names";
+    // Editing several regions together: each keeps its own words.
+    legendBtn.hidden = !!live;
+  }
+  syncLegendBtn();
   /* The Pins section: this map's own pins (hidden while it has none). Clicking one opens it in the Pin tool; Select ticks several to move or delete. */
   const pinsSearch = h("input", { type: "search", placeholder: "Name or kind", autocomplete: "off", ariaLabel: "Search this map's pins", name: "ed-pins-search" });
   const pinsSelectBtn = btn("Select", "Tick pins to move or delete several at once", () => setPinsSelecting(!pinSel.on), "pins-select");
@@ -55,7 +57,7 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
     "div",
     { className: "empty ed-empty-tab", hidden: true, dataset: { empty: "pins" } },
     h("p", { textContent: "No pins on this map yet. Pick the Pin tool (I) and click the map to place one; pins save on their own, as soon as you place them." }),
-    h("button", { type: "button", className: "tonal", textContent: "Place a pin", dataset: { act: "pins-first" }, onclick: () => void o.pinTool().toggle(true) }),
+    h("button", { type: "button", className: "tonal", textContent: "Place a pin", dataset: { act: "pins-first" }, onclick: () => void c.pinTool.toggle(true) }),
   );
   const pinsBox = h("fieldset", { className: "ed-pins" }, h("legend", { textContent: "Pins on this map" }), pinsEmpty, pinsIntro, pinsTools, pinsBulk, pinsRows);
   /* The Routes section: this map's own routes (hidden while it has none). Clicking one opens it in the Route tool; Select ticks several to move or delete. */
@@ -73,15 +75,45 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
     "div",
     { className: "empty ed-empty-tab", hidden: true, dataset: { empty: "routes" } },
     h("p", { textContent: "No routes on this map yet. Pick the Route tool (R), click the map to add points and double-click (or Enter) to finish; routes save on their own." }),
-    h("button", { type: "button", className: "tonal", textContent: "Draw a route", dataset: { act: "routes-first" }, onclick: () => void o.routeTool().toggle(true) }),
+    h("button", { type: "button", className: "tonal", textContent: "Draw a route", dataset: { act: "routes-first" }, onclick: () => void c.routeTool.toggle(true) }),
   );
   const routesBox = h("fieldset", { className: "ed-pins ed-routes" }, h("legend", { textContent: "Routes on this map" }), routesEmpty, routesIntro, routesTools, routesBulk, routesRows);
+
+  /** Centres the map on a pin and opens it in the Pin tool. */
+  async function showPin(f: PinFeature): Promise<void> {
+    const [lon, lat] = f.geometry.coordinates;
+    cam.view.cx = nearest(lon, cam.view.cx);
+    cam.view.cy = lat;
+    cam.touched = true;
+    c.draw();
+    await c.pinTool.edit(f);
+  }
+  /** Centres the map on a route and opens it in the Route tool. */
+  async function showRoute(f: RouteFeature): Promise<void> {
+    const pts = linesOf(f.geometry).flat();
+    if (pts.length) {
+      const [w, s_, e, n] = pinsBounds(pts);
+      cam.view.cx = nearest((w + e) / 2, cam.view.cx);
+      cam.view.cy = (s_ + n) / 2;
+      cam.touched = true;
+      c.draw();
+    }
+    await c.routeTool.edit(f);
+  }
+  /** The maps the ticked pins can move to: the slot's other regions (editing several: those in the view too). */
+  function moveTargets(): [string, string][] {
+    const seen = new Set<string>();
+    return [...(live ? live.map((x) => x.feature) : []), ...neighbours]
+      .filter((f) => f.properties.slot === slotName && REGION_ID.test(f.id) && f.id !== (review ? "current" : "") && (live || f.id !== doc.id) && !seen.has(f.id) && (seen.add(f.id), true))
+      .map((f): [string, string] => [f.id, f.properties.name?.trim() ? `${f.properties.name.trim()} (${f.id})` : f.id])
+      .sort((a, b) => a[1].localeCompare(b[1]));
+  }
 
   /* ── The Pins section: this map's own pins ── */
   const pinSel = new Selection();
   /** This map's own pins (editing several regions: all of theirs), by name. */
   const ownPinsNow = (): PinFeature[] =>
-    [...o.ownSet()]
+    [...doc.ownSet]
       .flatMap((rid) => ownPins(rid).map((e) => e.feature))
       .filter((f) => f.properties.slot === slotName)
       .sort((a, b) => a.properties.name.localeCompare(b.properties.name) || a.id.localeCompare(b.id));
@@ -105,7 +137,7 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
           h("span", { className: "muted small", textContent: kindInfo(p.kind).label }),
         );
         row.addEventListener("click", () => {
-          if (!pinSel.on) return void o.showPin(f);
+          if (!pinSel.on) return void showPin(f);
           pinSel.toggle(f.id);
           renderPinsList();
         });
@@ -129,7 +161,7 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
     pinsMoveBtn.title = moveWhy || "Move the ticked pins to another map of this slot";
     pinsDeleteBtn.disabled = !!delWhy;
     pinsDeleteBtn.title = delWhy || "Delete the ticked pins";
-    o.side().badge("pins", all.length ? String(all.length) : "");
+    c.side.badge("pins", all.length ? String(all.length) : "");
     // Always there; with no pins it says how to add the first one.
     pinsEmpty.hidden = !!all.length;
     for (const el of [pinsIntro, pinsTools, pinsRows]) el.hidden = !all.length;
@@ -144,8 +176,8 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
   function movePinsDialog(): void {
     const ids = [...pinSel.ids];
     if (!ids.length || pinsWhy.move(ids)) return;
-    const options = o.moveTargets();
-    if (!options.length) return o.setMsg("This slot has no other map to move the pins to.", "error");
+    const options = moveTargets();
+    if (!options.length) return setMsg("This slot has no other map to move the pins to.", "error");
     bulkMoveDialog({ title: "Move to another map", ids, noun: "pin", where: "map", field: "bulk-region", options, perSave: 16, run: (rid) => void (rid && movePinsToRegion(ids, rid).then(() => setPinsSelecting(false))) });
   }
   function deletePinsDialog(): void {
@@ -158,7 +190,7 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
   /* ── The Routes section: this map's own routes ── */
   const routeSel = new Selection();
   const ownRoutesNow = (): RouteFeature[] =>
-    [...o.ownSet()]
+    [...doc.ownSet]
       .flatMap((rid) => ownRoutes(rid).map((e) => e.feature))
       .filter((f) => f.properties.slot === slotName)
       .sort((a, b) => a.properties.name.localeCompare(b.properties.name) || a.id.localeCompare(b.id));
@@ -179,7 +211,7 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
           h("span", { className: "muted small", textContent: routeKindInfo(p.kind).label }),
         );
         row.addEventListener("click", () => {
-          if (!routeSel.on) return void o.showRoute(f);
+          if (!routeSel.on) return void showRoute(f);
           routeSel.toggle(f.id);
           renderRoutesList();
         });
@@ -203,7 +235,7 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
     routesMoveBtn.title = moveWhy || "Move the ticked routes to another map of this slot";
     routesDeleteBtn.disabled = !!delWhy;
     routesDeleteBtn.title = delWhy || "Delete the ticked routes";
-    o.side().badge("routes", all.length ? String(all.length) : "");
+    c.side.badge("routes", all.length ? String(all.length) : "");
     routesEmpty.hidden = !!all.length;
     for (const el of [routesIntro, routesTools, routesRows]) el.hidden = !all.length;
   }
@@ -217,8 +249,8 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
   function moveRoutesDialog(): void {
     const ids = [...routeSel.ids];
     if (!ids.length || routesWhy.move(ids)) return;
-    const options = o.moveTargets();
-    if (!options.length) return o.setMsg("This slot has no other map to move the routes to.", "error");
+    const options = moveTargets();
+    if (!options.length) return setMsg("This slot has no other map to move the routes to.", "error");
     bulkMoveDialog({ title: "Move to another map", ids, noun: "route", where: "map", field: "bulk-region", options, perSave: 16, run: (rid) => void (rid && moveRoutesToRegion(ids, rid).then(() => setRoutesSelecting(false))) });
   }
   function deleteRoutesDialog(): void {
@@ -227,5 +259,5 @@ export function createListsPanel(o: ListsPanelOptions): ListsPanel {
     bulkDeleteDialog({ ids, noun: "route", perSave: 16, effect: "They disappear once the site has rebuilt.", run: (x) => void deleteRoutes(x).then(() => setRoutesSelecting(false)) });
   }
   routesSearch.addEventListener("input", () => renderRoutesList());
-  return { pinsBox, routesBox, ownPinsNow, ownRoutesNow, renderPinsList, renderRoutesList };
+  return { pinsBox, routesBox, ownPinsNow, ownRoutesNow, renderPinsList, renderRoutesList, syncLegendBtn };
 }

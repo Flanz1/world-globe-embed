@@ -1,12 +1,12 @@
 /** The Route tool's popover (route-tool.ts): the instructions while a line is drawn, else the open route's form (name, kind, colour, description, link, years), and where the popover sits. */
-import { formatLength } from "../../shared/measure.ts";
+import { formatLength, validRadius } from "../../shared/measure.ts";
 import { lineSample } from "../../shared/route-draw.ts";
 import { ROUTE_DESCRIPTION_MAX, ROUTE_KINDS, ROUTE_NAME_MAX, routeColor, routeKindInfo, routeLengthKm, routeVertexCount, type RouteFeature } from "../../shared/routes.ts";
 import { applyDates, datesFields } from "../dates.ts";
 import { h, switchRow } from "../dom.ts";
 import { canDelete } from "../session.ts";
 import { prefs, type RouteState } from "./route-state.ts";
-import type { RouteToolOptions } from "./route-tool.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 /** The width a popover keeps inside: beside the floating inspector when it fits there, else the whole canvas. */
 function popoverWidth(s: { w: number; vw?: number }, pw: number): number {
@@ -15,7 +15,7 @@ function popoverWidth(s: { w: number; vw?: number }, pw: number): number {
 
 export interface RouteFormOptions {
   st: RouteState;
-  o: RouteToolOptions;
+  c: EditorCtx;
   popover: HTMLDivElement;
   dirty: () => boolean;
   editable: () => boolean;
@@ -34,13 +34,15 @@ export interface RouteForm {
 }
 
 export function createRouteForm(host: RouteFormOptions): RouteForm {
-  const { st, o, popover, dirty, editable, okToLeave, finish, addSection, embedDialog, commit, remove } = host;
+  const { st, c, popover, dirty, editable, okToLeave, finish, addSection, embedDialog, commit, remove } = host;
+  /** The globe's radius in km, when the slot has one: route lengths are shown then. */
+  const radius = validRadius(c.slot.radius) ? c.slot.radius! : 0;
   const lengthText = (): string => {
     const ls = st.lines.filter((l) => l.length >= 2);
     const n = routeVertexCount(st.lines);
     const pts_ = `${n} point${n === 1 ? "" : "s"}`;
-    if (!o.radius || !ls.length) return pts_;
-    const km = routeLengthKm(ls, o.frame, o.radius);
+    if (!radius || !ls.length) return pts_;
+    const km = routeLengthKm(ls, c.frame, radius);
     return `${pts_} · ${formatLength(km, "km")} (${formatLength(km, "mi")})`;
   };
 
@@ -132,7 +134,7 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the route's note)", autocomplete: "off", ariaLabel: "Link", name: "route-link" });
     const err = h("p", { className: "error small", role: "alert" });
     // The years the route exists (src/admin/dates.ts); only applied while they make sense.
-    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the route", calendar: o.calendar });
+    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the route", calendar: c.slot.timeline });
     const save = h("button", { type: "submit", textContent: "Save route", dataset: { action: "save-route" } });
     const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete route", dataset: { action: "delete-route" } });
     const sync = () => {
@@ -149,7 +151,7 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
       if (!dates.problem()) applyDates(p, dates.read());
       err.textContent = "";
       updateButtons();
-      o.changed();
+      c.draw();
     };
     for (const c of [name, useColor, color, desc, link]) c.addEventListener("input", sync);
     const tools = ok
@@ -214,10 +216,10 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
       popover.style.left = popover.style.top = "";
       return;
     }
-    const { h: hh } = o.size();
+    const { h: hh } = c.size();
     const pw = popover.offsetWidth;
     const ph = popover.offsetHeight;
-    const w = popoverWidth(o.size(), pw);
+    const w = popoverWidth(c.size(), pw);
     if (st.drawing !== null || !st.vertexHandles.length) {
       popover.style.left = `${Math.round(Math.max(8, (w - pw) / 2))}px`;
       popover.style.top = `${Math.round(Math.max(8, hh - ph - 56))}px`;

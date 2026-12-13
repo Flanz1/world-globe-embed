@@ -4,13 +4,13 @@ import { drawArrows, strokeCasing, strokeRuns } from "../../shared/route-draw.ts
 import { lineStyle, linesOf, routeColor, wrapCopies, type RouteFeature } from "../../shared/routes.ts";
 import { displayLine, edgeMid, near } from "./route-geometry.ts";
 import type { Pt, RouteState } from "./route-state.ts";
-import type { RouteToolOptions } from "./route-tool.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 /** How strongly other maps' routes are drawn: the same as their pins. */
 const OTHER_ALPHA = 0.45;
 
 export interface RouteLayerOptions {
-  o: RouteToolOptions;
+  c: EditorCtx;
   st: RouteState;
   editable: () => boolean;
 }
@@ -20,20 +20,20 @@ export interface RouteLayer {
 }
 
 export function createRouteLayer(host: RouteLayerOptions): RouteLayer {
-  const { o, st, editable } = host;
+  const { c, st, editable } = host;
   function draw(g: CanvasRenderingContext2D): void {
-    const frame = o.frame;
-    const { w } = o.size();
-    const span = 360 * o.zoom();
-    const cx = o.centreLon();
+    const frame = c.frame;
+    const { w } = c.size();
+    const span = 360 * c.cam.view.k;
+    const cx = c.wx(c.size().vw / 2);
     st.drawn = new Map();
     st.vertexHandles = [];
     st.midHandles = [];
     const items: { id: string; f: RouteFeature; ls: Position[][]; own: boolean }[] = [];
-    for (const r of o.routes()) {
-      if (r.properties.slot !== o.slot) continue;
+    for (const r of c.slotRoutes()) {
+      if (r.properties.slot !== c.slotName) continue;
       if (r.id === st.selected && st.draft) items.push({ id: r.id, f: st.draft, ls: st.lines, own: true });
-      else if (o.own(r) || o.others()) items.push({ id: r.id, f: r, ls: linesOf(r.geometry), own: o.own(r) });
+      else if (c.doc.ownSet.has(r.properties.region) || c.pinsLayer.on()) items.push({ id: r.id, f: r, ls: linesOf(r.geometry), own: c.doc.ownSet.has(r.properties.region) });
     }
     if (st.draft && st.selected === "new") items.push({ id: "new", f: st.draft, ls: st.lines, own: true });
     const runsOf = (ls: Position[][]): Pt[][] => {
@@ -42,7 +42,7 @@ export function createRouteLayer(host: RouteLayerOptions): RouteLayer {
         if (l.length < 2) continue;
         const line = displayLine(l, frame);
         const shift = near(line[0][0], cx) - line[0][0];
-        const run = line.map(([lon, lat]) => ({ x: o.sx(lon + shift), y: o.sy(lat) }));
+        const run = line.map(([lon, lat]) => ({ x: c.sx(lon + shift), y: c.sy(lat) }));
         const xs = run.map((p) => p.x);
         for (const dx of wrapCopies(Math.min(...xs) - 20, Math.max(...xs) + 20, span, w)) out.push(dx ? run.map((p) => ({ x: p.x + dx, y: p.y })) : run);
       }
@@ -74,7 +74,7 @@ export function createRouteLayer(host: RouteLayerOptions): RouteLayer {
     const at = (p: Position): Pt => {
       const lon = near(p[0], ref);
       ref = lon;
-      return { x: o.sx(lon), y: o.sy(p[1]) };
+      return { x: c.sx(lon), y: c.sy(p[1]) };
     };
     st.lines.forEach((l, li) => {
       // Each section starts in the copy nearest the centre, as its line is drawn (runsOf), not where the last one ended.
@@ -88,7 +88,7 @@ export function createRouteLayer(host: RouteLayerOptions): RouteLayer {
         g.lineWidth = 1.5;
         g.strokeStyle = "rgba(255,255,255,.85)";
         g.beginPath();
-        band.forEach(([lon, lat], i) => (i ? g.lineTo(o.sx(lon + shift), o.sy(lat)) : g.moveTo(o.sx(lon + shift), o.sy(lat))));
+        band.forEach(([lon, lat], i) => (i ? g.lineTo(c.sx(lon + shift), c.sy(lat)) : g.moveTo(c.sx(lon + shift), c.sy(lat))));
         g.stroke();
         g.setLineDash([]);
       }
@@ -105,8 +105,8 @@ export function createRouteLayer(host: RouteLayerOptions): RouteLayer {
       if (!canEditIt || st.drawing !== null) return;
       for (let i = 1; i < l.length; i++) {
         const m = edgeMid(l[i - 1], l[i], frame);
-        const x = o.sx(near(m[0], (o.lonLat(pts[i].x, 0)[0] + o.lonLat(pts[i - 1].x, 0)[0]) / 2));
-        const y = o.sy(m[1]);
+        const x = c.sx(near(m[0], (c.lonLat(pts[i].x, 0)[0] + c.lonLat(pts[i - 1].x, 0)[0]) / 2));
+        const y = c.sy(m[1]);
         // Too close to its ends to grab: leave it out.
         if (Math.hypot(x - pts[i].x, y - pts[i].y) < 14) continue;
         st.midHandles.push({ li, i, x, y, at: m });

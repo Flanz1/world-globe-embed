@@ -64,7 +64,7 @@ of which reaches the editor. "Opens the editor" counts indirect paths: `regions.
   `images`, `editing`, `comments`, `bulk`, plus `routes.css`.
 - `admin/editor → viewer`: [`region-dialogs.ts`](../../src/admin/region-dialogs.ts),
   [`slot-settings.ts`](../../src/admin/slot-settings.ts), [`preview-pins.ts`](../../src/admin/preview-pins.ts) and the
-  editor's [`preview-sync.ts`](../../src/admin/editor/preview-sync.ts), all `import type` from
+  editor's [`globe-preview.ts`](../../src/admin/editor/globe-preview.ts), all `import type` from
   [`src/viewer/contract.ts`](../../src/viewer/contract.ts).
 - `worker → shared`: `access` (7, one per split-out handler module), `ids` (4), `history` (2), `categories`,
   `content-rules`, `schema-errors`, `theme-prefs`, `timeline`.

@@ -1,38 +1,40 @@
 /**
- * What the editor's globe preview shows: the region as it would be stored (the legend squeezed to what one region may
- * show, province borders within their cap), the pins the embed would show by default and their legend words, and the
- * sync that sends them to the preview page (preview-sync.ts).
+ * The editor's globe preview: what it shows (the region as it would be stored, the legend squeezed to what one region
+ * may show, province borders within their cap; the pins the embed would show by default and their legend words), and
+ * sending them to the preview iframe (one update per frame, or when a drag rests), which it also loads.
  */
-import { LEGEND_LABEL_MAX, LEGEND_TITLE_MAX, PART_LABEL_MAX, PROVINCE_BORDER_MAX, REGION_ID, type RegionData, type RegionFeature } from "../../shared/region.ts";
+import { LEGEND_LABEL_MAX, LEGEND_TITLE_MAX, PART_LABEL_MAX, PROVINCE_BORDER_MAX, REGION_ID, regionData, underFill, type RegionData, type RegionFeature } from "../../shared/region.ts";
 import { round, wrapLon, type Position } from "../../shared/geo.ts";
-import { groupRegionIds, type LayerGroup } from "../../shared/groups.ts";
-import type { LegendsByMap, PinLegend } from "../../shared/pins.ts";
-import type { Slot } from "../../shared/types.ts";
-import { keepPinsSent, regionPinShow } from "../preview-pins.ts";
+import { flatUnder, groupRegionIds } from "../../shared/groups.ts";
+import type { LegendsByMap } from "../../shared/pins.ts";
+import type { RegionMessage } from "../../viewer/contract.ts";
+import { pinEntries } from "../pins.ts";
+import { keepPinsSent, regionPinShow, sendPins } from "../preview-pins.ts";
+import { previewUrl, sendRegion } from "../region-dialogs.ts";
+import type { EditorCtx } from "./ctx.ts";
 import { previewLegend } from "./live.ts";
-import { toStyledGeometry, type History, type Parts } from "./model.ts";
-import { createPreviewSync } from "./preview-sync.ts";
-import type { DocState } from "./doc-state.ts";
-import type { PanelState } from "./panel-state.ts";
+import { toStyledGeometry } from "./model.ts";
 
-export interface GlobePreviewHost {
-  slotName: string;
-  slot: Slot;
-  neighbours: RegionFeature[];
-  live: { id: string; sha: string; feature: RegionFeature }[] | null;
-  hist: History;
-  doc: DocState;
-  panel: PanelState;
-  frameEl: HTMLIFrameElement;
-  parts: () => Parts;
-  groupsNow: () => LayerGroup[];
-  keptPinLegend: (fid: string) => PinLegend | undefined;
+export interface GlobePreview {
+  /** Sends the region to the preview (centred on it, or on part `focus`, when `centre`). */
+  sendPreview: (centre?: boolean, focus?: number) => void;
+  sendPinsPreview: (force?: boolean) => void;
+  /** The region as the preview (and the embed) gets it. */
+  regionNow: () => RegionData;
+  /** The pins the embed shows by default. */
+  pinShow: () => string;
+  /** The pin legend words by map id. */
+  legendsNow: () => LegendsByMap | undefined;
+  /** Province borders as stored: wrapped and rounded, within the position cap. */
+  storedLines: (lines: Position[][]) => Position[][];
+  /** The editor is closing: no update left pending. */
+  stopPreview: () => void;
 }
 
-export function createGlobePreview(host: GlobePreviewHost) {
-  const { slotName, slot, neighbours, live, hist, doc, panel, frameEl, parts, groupsNow, keptPinLegend } = host;
+export function createGlobePreview(c: EditorCtx): GlobePreview {
+  const { slotName, slot, neighbours, live, hist, doc, panel, parts, groupsNow } = c;
+  const { frameEl } = c.ui;
   const previewId = () => (REGION_ID.test(doc.id) ? doc.id : "new-region");
-  /** Province borders as stored: wrapped and rounded, within the position cap. */
   const storedLines = (lines: Position[][]): Position[][] => {
     let n = 0;
     return lines
@@ -71,7 +73,7 @@ export function createGlobePreview(host: GlobePreviewHost) {
   const legendsNow = (): LegendsByMap | undefined => {
     const out: LegendsByMap = {};
     for (const rid of doc.ownSet) {
-      const l = live ? keptPinLegend(rid) : hist.state.props.pinLegend;
+      const l = live ? c.keptPinLegend(rid) : hist.state.props.pinLegend;
       if (l) out[rid] = l;
     }
     for (const rid of groupRegionIds(groupsNow())) {
@@ -81,25 +83,85 @@ export function createGlobePreview(host: GlobePreviewHost) {
     return Object.keys(out).length ? out : undefined;
   };
   const stopPinsSent = keepPinsSent(frameEl, slotName, pinShow, legendsNow);
-  const globeSync = createPreviewSync({
-    frame: frameEl,
-    slot,
-    slotName,
-    hist,
-    neighbours,
-    regionNow,
-    previewId,
-    groupsNow: () => groupsNow(),
-    pinShow,
-    legendsNow,
-    pinsVersion: () => panel.pinsVersion,
-    routesVersion: () => panel.routesVersion,
-  });
+  let previewRaf = 0;
+  let previewTimer = 0;
+  let lastSent = -1;
+  /** While dragging, the globe updates only once the pointer rests this long (and again on drop). */
+  const PREVIEW_REST_MS = 300;
+  /** The underlays for the globe preview, only when they changed since the last send (the regions can be big). */
+  let underSig = "";
+  function underFor(force = false): RegionMessage["under"] {
+    const p = hist.state.props;
+    const groups = groupsNow().filter((g) => g.regions.length);
+    const list = flatUnder(groups);
+    const sig = JSON.stringify([groups, p.underClip, p.layerLabel, p.ownToggle]);
+    if (!force && sig === underSig) return undefined;
+    underSig = sig;
+    const regions = list.flatMap((e) => {
+      const n = neighbours.find((x) => x.id === e.id);
+      if (!n) return [];
+      const d = underData(n);
+      const fill = underFill(e.fill);
+      return [fill === undefined ? d : { ...d, fillOpacity: fill }];
+    });
+    return {
+      regions,
+      clip: p.underClip !== false,
+      hidden: list.filter((e) => !e.on).map((e) => e.id),
+      names: { [previewId()]: p.layerLabel ?? "" },
+      title: "",
+      groups: groups.filter((g) => g.name.trim()).map((g) => ({ n: g.name.trim(), ids: g.regions.map((e) => e.id) })),
+      own: p.ownToggle === true,
+    };
+  }
+  const underData = (() => {
+    const cache = new Map<string, RegionData>();
+    return (n: RegionFeature): RegionData => cache.get(n.id) ?? (cache.set(n.id, regionData(n)), cache.get(n.id)!);
+  })();
   function sendPreview(centre = false, focus?: number): void {
-    globeSync.sendPreview(centre, focus);
+    sendPinsPreview();
+    if (centre) return sendRegion(frameEl, regionNow(), true, focus, underFor());
+    if (lastSent === hist.version) return;
+    const send = () => {
+      previewRaf = 0;
+      previewTimer = 0;
+      if (lastSent === hist.version) return;
+      lastSent = hist.version;
+      sendRegion(frameEl, regionNow(), false, undefined, underFor());
+    };
+    if (hist.dragging) {
+      // Every globe update repaints the region onto the globe's large overlay texture and uploads it to the GPU.
+      // Doing that mid-drag, even a few times a second, is what made dragging stutter (also with one small part),
+      // so a drag only updates the globe when the pointer rests, and when it ends.
+      window.clearTimeout(previewTimer);
+      previewTimer = window.setTimeout(send, PREVIEW_REST_MS);
+      return;
+    }
+    window.clearTimeout(previewTimer);
+    previewTimer = 0;
+    // At most one update per animation frame.
+    if (!previewRaf) previewRaf = requestAnimationFrame(send);
   }
-  function sendPinsPreview(): void {
-    globeSync.sendPinsPreview();
+  let pinsSig = "";
+  function sendPinsPreview(force = false): void {
+    const show = pinShow();
+    const sig = `${show}|${pinEntries().length}|${panel.pinsVersion}|${panel.routesVersion}|${JSON.stringify(legendsNow() ?? null)}`;
+    if (!force && sig === pinsSig) return;
+    pinsSig = sig;
+    sendPins(frameEl, slotName, show, legendsNow());
   }
-  return { sendPreview, sendPinsPreview, regionNow, pinShow, legendsNow, storedLines, stopPinsSent, globeSync };
+  frameEl.addEventListener("load", () => {
+    lastSent = -1;
+    sendRegion(frameEl, regionNow(), true, undefined, underFor(true));
+    sendPinsPreview(true);
+  });
+  frameEl.src = previewUrl(slot, { region: previewId(), lock: "0" });
+  function stopPreview(): void {
+    stopPinsSent();
+    if (previewRaf) cancelAnimationFrame(previewRaf);
+    previewRaf = 0;
+    window.clearTimeout(previewTimer);
+    previewTimer = 0;
+  }
+  return { sendPreview, sendPinsPreview, regionNow, pinShow, legendsNow, storedLines, stopPreview };
 }

@@ -5,10 +5,11 @@ import { plural } from "../helpers.ts";
 import { pinEntries } from "../pins.ts";
 import { LEGEND_LABEL_MAX, UNDER_FILL_MIN, underFill, DEFAULT_FILL_OPACITY, type RegionFeature } from "../../shared/region.ts";
 import { GROUPS_MAX, GROUP_NAME_MAX, GROUP_REGIONS_MAX, groupRegionIds, type LayerGroup } from "../../shared/groups.ts";
-import type { GroupsPanelOptions } from "./groups-panel.ts";
+import type { EditorCtx } from "./ctx.ts";
 
-export function createLayerGroups(o: GroupsPanelOptions) {
-  const { hist, live, link, neighbours, btn, lgList, underClipIn, ownToggleIn, layerLabelIn, layerFillIn, layerFillOut, layerFillAuto, layerFillBox, underSec, ownSec, ownBox, groupsNow, setProp, setMsg, changed, typed } = o;
+export function createLayerGroups(c: EditorCtx) {
+  const { hist, doc, live, link, neighbours, btn, groupsNow, setProp, setMsg, changed, typed } = c;
+  const { lgList, underClipIn, ownToggleIn, layerLabelIn, layerFillIn, layerFillOut, layerFillAuto, layerFillBox, underSec, ownSec, ownBox } = c.ui;
   const regionTitle = (rid: string) => neighbours.find((n) => n.id === rid)?.properties.name || rid;
   const n0 = (rid: string | undefined) => neighbours.find((x) => x.id === rid);
   let underKey = "";
@@ -119,7 +120,7 @@ export function createLayerGroups(o: GroupsPanelOptions) {
   function renderRegionGroups(lg: LayerGroup[]): void {
     const used = new Set(groupRegionIds(lg));
     const total = used.size;
-    const free = neighbours.filter((n) => n.id !== o.id() && !used.has(n.id));
+    const free = neighbours.filter((n) => n.id !== doc.id && !used.has(n.id));
     const colourCount = (n: RegionFeature | undefined) => {
       const q = n?.properties;
       return (q?.colorLabel?.trim() ? 1 : 0) + (q?.legend ?? []).filter((e) => e.label.trim()).length;

@@ -1,23 +1,8 @@
 /** The editor's part badges (render.ts): each part's colour, the numbered badges with their padlocks, and which badge a click hits. */
 import type { Position } from "../../shared/geo.ts";
 import { partColours } from "../../shared/region-paint.ts";
-import { partAnchor, type History, type Parts } from "./model.ts";
-import type { ToolState } from "./tool-state.ts";
-
-export interface RenderBadgesOptions {
-  hist: History;
-  /** The Simplify preview, or null. */
-  simplifyPreview: () => Parts | null;
-  wx: (x: number) => number;
-  sx: (lon: number) => number;
-  nearest: (lon: number, near: number) => number;
-  sy: (lat: number) => number;
-  /** The canvas's context. */
-  g: CanvasRenderingContext2D;
-  parts: () => Parts;
-  size: () => { w: number; h: number; vw: number };
-  tsel: ToolState;
-}
+import { partAnchor } from "./model.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 export interface RenderBadges {
   clearBadges: () => void;
@@ -26,8 +11,9 @@ export interface RenderBadges {
   partColour: (p: number) => string;
 }
 
-export function createRenderBadges(host: RenderBadgesOptions): RenderBadges {
-  const { hist, simplifyPreview, wx, sx, nearest, sy, g, parts, size, tsel } = host;
+export function createRenderBadges(c: EditorCtx): RenderBadges {
+  const { hist, wx, sx, nearest, sy, parts, size, tsel } = c;
+  const g = c.mainCtx;
   /** Each part's colour, worked out once per change of the colours or the parts (badges ask for it per part per frame). */
   let colours: { color: string; legend: unknown; styles: unknown; n: number; at: string[] } | null = null;
   /** The colour part p is drawn in. */
@@ -48,7 +34,7 @@ export function createRenderBadges(host: RenderBadgesOptions): RenderBadges {
   }
   function hitBadge(x: number, y: number): number {
     // badgeAt is empty when no badges are drawn; a single part has one when it is locked.
-    if (simplifyPreview()) return -1;
+    if (c.simp.preview) return -1;
     const cl = wx(x);
     for (let p = badgeAt.length - 1; p >= 0; p--) {
       const a = badgeAt[p];

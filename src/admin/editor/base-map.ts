@@ -2,43 +2,40 @@
  * The editor's base map under the parts: the map image (2048, then a sharper tier as the view zooms in) and the
  * close-up tiles past 8192, only those under the view.
  */
-import { TEXTURE_WIDTHS, type MapMeta, type TextureWidth } from "../../shared/types.ts";
+import { TEXTURE_WIDTHS, type TextureWidth } from "../../shared/types.ts";
 import { deviceLimit, nextTier } from "../../shared/tiers.ts";
 import { loadMapImage } from "../images.ts";
 import { SITE } from "../dom.ts";
 import { flatTiles } from "../../shared/flat-tiles.ts";
 import { TILE_LEVELS, levelFor, type TileLevel } from "../../shared/tiles.ts";
-import type { ViewState } from "./view-state.ts";
-import type { BaseMapState } from "./base-map-state.ts";
+import type { EditorCtx } from "./ctx.ts";
 
-export interface BaseMapHost {
-  map: MapMeta | undefined;
-  dlg: HTMLDialogElement;
-  cam: ViewState;
-  baseMap: BaseMapState;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  draw: () => void;
+export interface BaseMap {
+  /** The close-up tiles past 8192, only those under the view. */
+  tiles: ReturnType<typeof flatTiles<HTMLImageElement>>;
+  /** Loads a sharper tier of the map image when the view needs one. */
+  maybeUpgrade: () => void;
 }
 
-/** Starts loading the map image and sets up the tiles; maybeUpgrade loads a sharper tier when the view needs one. */
-export function createBaseMap(host: BaseMapHost) {
-  const { map, dlg, cam, baseMap, setMsg, draw } = host;
+/** Starts loading the map image and sets up the tiles (made once the dialog exists: the tiles report their state on it). */
+export function createBaseMap(c: EditorCtx): BaseMap {
+  const { map, cam, baseMap, setMsg } = c;
   /* ── Map image: 2048, then 4096 when zoomed far in, then 8192 when zoomed in further (then tiles) ── */
   if (map)
     void loadMapImage(map, 2048).then(
       (i) => {
         // A sharper image that came first (zoomed in at open) stays.
-        if (!dlg.isConnected || baseMap.imgW > 2048) return;
+        if (!c.dlg.isConnected || baseMap.imgW > 2048) return;
         baseMap.img = i;
         baseMap.imgW = 2048;
-        draw();
+        c.draw();
       },
       () => {
-        if (dlg.isConnected) setMsg("The base map image isn't deployed yet; you can still draw.", "error");
+        if (c.dlg.isConnected) setMsg("The base map image isn't deployed yet; you can still draw.", "error");
       },
     );
   function maybeUpgrade(): void {
-    if (!map || baseMap.upgrading || !dlg.isConnected) return;
+    if (!map || baseMap.upgrading || !c.dlg.isConnected) return;
     const need = 360 * cam.view.k * (window.devicePixelRatio || 1);
     const want = need >= 6000 ? 8192 : need >= 3000 ? 4096 : 2048;
     const pick = nextTier(TEXTURE_WIDTHS.filter((w) => map.sizes[`${w}`]).map((w) => ({ w, url: "" })), baseMap.imgW, want, deviceLimit(false));
@@ -48,10 +45,10 @@ export function createBaseMap(host: BaseMapHost) {
     void loadMapImage(map, w).then(
       (i) => {
         baseMap.upgrading = false;
-        if (!dlg.isConnected) return;
+        if (!c.dlg.isConnected) return;
         baseMap.img = i;
         baseMap.imgW = w;
-        draw();
+        c.draw();
         maybeUpgrade(); // 8192 after 4096, if still zoomed in that far
       },
       () => {}, // keep the current image and stop upgrading
@@ -76,12 +73,12 @@ export function createBaseMap(host: BaseMapHost) {
     // Once any tile level is wanted, go all the way to the finest one (16384 shows while 32768 loads),
     // whatever the screen: tracing borders wants the sharpest map, not the one that just fills the pixels.
     want: () => (tileLevels.length && baseMap.imgW >= 8192 && levelFor(tileLevels, 360 * cam.view.k * Math.min(2, window.devicePixelRatio || 1)) ? tileLevels[tileLevels.length - 1] : undefined),
-    stateEl: dlg,
+    stateEl: c.dlg,
     repaint: () => {
       baseMap.tileVersion++;
-      draw();
+      c.draw();
     },
-    alive: () => dlg.isConnected,
+    alive: () => c.dlg.isConnected,
   });
   return { tiles, maybeUpgrade };
 }

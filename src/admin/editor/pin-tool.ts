@@ -7,7 +7,6 @@
  */
 import { h, switchRow } from "../dom.ts";
 import { applyDates, datesFields } from "../dates.ts";
-import type { Calendar } from "../../shared/timeline.ts";
 import { hex6 } from "../../shared/combine.ts";
 import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
@@ -15,38 +14,7 @@ import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, isPinKind, kindInfo, type
 import { confirmBox } from "../region-dialogs.ts";
 import { canDelete, canEdit, can } from "../session.ts";
 import { deletePinById, savePinFrom } from "../pins.ts";
-import type { PinsLayer } from "./pins-layer.ts";
-
-export interface PinToolOptions {
-  canvas: HTMLCanvasElement;
-  pins: PinsLayer;
-  slot: string;
-  /** The slot's timeline, when it has one: its calendar writes the dates typed in the form. */
-  calendar?: Calendar | null;
-  /** The slot's map id (saved in each pin). */
-  mapId: string;
-  /** The open map (region) new pins belong to, or why pins can't be placed on it yet (it was never saved). */
-  home: () => { id: string; name: string } | { why: string };
-  /** Shows why a pin can't be placed (the editor's message line). */
-  refuse: (why: string) => void;
-  /** A pin was saved or deleted from here. */
-  onSaved?: () => void;
-  /** Canvas CSS pixels of a pointer event. */
-  local: (e: PointerEvent) => { x: number; y: number };
-  /** Longitude and latitude at canvas CSS pixels. */
-  lonLat: (x: number, y: number) => [number, number];
-  /** Canvas CSS pixels of a longitude and latitude. */
-  toScreen: (lon: number, lat: number) => [number, number];
-  /** The canvas's CSS size. */
-  /** vw: the width left visible beside the floating inspector; popovers keep inside it when they fit. */
-  size: () => { w: number; h: number; vw?: number };
-  offsets: () => number[];
-  view: { get: () => { cx: number; cy: number; k: number }; pan: (dxPx: number, dyPx: number) => void; zoom: (factor: number, x: number, y: number) => void };
-  /** Optional async gate before turning the pin tool on (e.g. closing an active comment draft). */
-  beforeOn?: () => Promise<boolean>;
-  /** The pin tool turned on or off (the editor drops other tools' half-finished work). */
-  onToggle: (on: boolean) => void;
-}
+import type { EditorCtx } from "./ctx.ts";
 
 export interface PinTool {
   button: HTMLButtonElement;
@@ -66,7 +34,7 @@ export interface PinTool {
 /** The kind of the last pin, so placing several in a row doesn't mean choosing it each time. */
 let lastKind: PinKind = "city";
 
-export function createPinTool(o: PinToolOptions): PinTool {
+export function createPinTool(c: EditorCtx): PinTool {
   let on = false;
   let draft: PinFeature | null = null;
   let isNew = false;
@@ -96,28 +64,28 @@ export function createPinTool(o: PinToolOptions): PinTool {
   }
 
   function closePopover(): void {
-    if (popover.contains(document.activeElement)) o.canvas.focus();
+    if (popover.contains(document.activeElement)) c.canvas.focus();
     draft = null;
     coordEl = null;
     saveBtn = null;
     datesBad = () => false;
     popover.hidden = true;
     popover.replaceChildren();
-    o.pins.setDraft(null);
+    c.pinsLayer.setDraft(null);
   }
 
   /** Opens the form for a saved pin, or for a new one at `at`. */
   async function open(f: PinFeature | null, at?: [number, number]): Promise<void> {
     if (draft && draft.id === f?.id && !isNew && f) return;
     if (!(await okToLeave())) return;
-    const home = o.home();
-    if (!f && "why" in home) return o.refuse(home.why);
+    const home = c.toolHome("pin");
+    if (!f && "why" in home) return c.setMsg(home.why, "error");
     isNew = !f;
     draft = f
       ? structuredClone(f)
-      : { $schema: "../../schema/pin.schema.json", type: "Feature", id: "", properties: { slot: o.slot, map: o.mapId, name: "", kind: lastKind, region: "id" in home ? home.id : "" }, geometry: { type: "Point", coordinates: at! } };
+      : { $schema: "../../schema/pin.schema.json", type: "Feature", id: "", properties: { slot: c.slotName, map: (c.map?.id ?? ""), name: "", kind: lastKind, region: "id" in home ? home.id : "" }, geometry: { type: "Point", coordinates: at! } };
     snapshot = state(draft);
-    o.pins.setDraft(draft);
+    c.pinsLayer.setDraft(draft);
     render();
     popover.hidden = false;
     reposition();
@@ -131,12 +99,12 @@ export function createPinTool(o: PinToolOptions): PinTool {
       popover.style.left = popover.style.top = "";
       return;
     }
-    const { h: hh } = o.size();
+    const { h: hh } = c.size();
     const [lon, lat] = draft.geometry.coordinates;
-    const [px, py] = o.toScreen(lon, lat);
+    const [px, py] = c.toScreen(lon, lat);
     const pw = popover.offsetWidth;
     const ph = popover.offsetHeight;
-    const w = popoverWidth(o.size(), pw);
+    const w = popoverWidth(c.size(), pw);
     const gap = 22;
     let x = px + gap;
     if (x + pw > w - 8) x = px - gap - pw;
@@ -187,7 +155,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the place's note)", autocomplete: "off", ariaLabel: "Link", name: "pin-link" });
     const err = h("p", { className: "error small", role: "alert" });
     // The years the pin exists (src/admin/dates.ts); only applied while they make sense.
-    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the place", calendar: o.calendar });
+    const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the place", calendar: c.slot.timeline });
     const save = h("button", { type: "submit", textContent: "Save pin", dataset: { act: "pin-save" } });
     const del = h("button", { type: "button", className: "ghost danger", textContent: "Delete pin", dataset: { act: "pin-delete" } });
     const sync = () => {
@@ -206,7 +174,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
       if (!dates.problem()) applyDates(p, dates.read());
       err.textContent = "";
       save.disabled = !dirty() || !!dates.problem();
-      o.pins.setDraft(f);
+      c.pinsLayer.setDraft(f);
     };
     for (const c of [name, desc, link, useColor, color]) c.addEventListener("input", sync);
     const cancel = h("button", { type: "button", className: "ghost", textContent: "Cancel", dataset: { act: "pin-close" } });
@@ -273,8 +241,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
     }
     lastKind = isPinKind(f.properties.kind) ? f.properties.kind : lastKind;
     if (draft === f) closePopover();
-    o.pins.refresh();
-    o.onSaved?.();
+    c.pinsLayer.refresh();
+    c.lists.renderPinsList();
   }
 
   async function remove(err: HTMLElement): Promise<void> {
@@ -295,8 +263,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
       return;
     }
     if (draft === f) closePopover();
-    o.pins.refresh();
-    o.onSaved?.();
+    c.pinsLayer.refresh();
+    c.lists.renderPinsList();
   }
 
   /* ── The map ── */
@@ -309,17 +277,17 @@ export function createPinTool(o: PinToolOptions): PinTool {
     e.stopImmediatePropagation();
     return true;
   };
-  o.canvas.addEventListener(
+  c.canvas.addEventListener(
     "pointerdown",
     (e) => {
       if (!mine(e) || e.button !== 0) return;
-      o.canvas.focus();
+      c.canvas.focus();
       try {
-        o.canvas.setPointerCapture(e.pointerId);
+        c.canvas.setPointerCapture(e.pointerId);
       } catch {
         /* not an active pointer: carry on */
       }
-      const { x, y } = o.local(e);
+      const { x, y } = c.local(e);
       pts.set(e.pointerId, { x, y });
       if (pts.size === 2) {
         const [a, b] = [...pts.values()];
@@ -327,7 +295,7 @@ export function createPinTool(o: PinToolOptions): PinTool {
         return;
       }
       if (pts.size > 2) return;
-      const hit = o.pins.pinAt(x, y, o.offsets());
+      const hit = c.pinsLayer.pinAt(x, y, c.offsets());
       if (hit) {
         if (hit !== draft && dirty()) {
           gesture = null;
@@ -341,13 +309,13 @@ export function createPinTool(o: PinToolOptions): PinTool {
     },
     true,
   );
-  o.canvas.addEventListener(
+  c.canvas.addEventListener(
     "pointermove",
     (e) => {
       if (!on) return;
       if (!gesture) return; // hover tooltips etc. carry on as usual
       e.stopImmediatePropagation();
-      const { x, y } = o.local(e);
+      const { x, y } = c.local(e);
       const pt = pts.get(e.pointerId);
       if (pt) {
         pt.x = x;
@@ -359,8 +327,8 @@ export function createPinTool(o: PinToolOptions): PinTool {
         const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
-        o.view.pan(mx - gesture.mx, my - gesture.my);
-        o.view.zoom(d / gesture.d, mx, my);
+        c.panBy(mx - gesture.mx, my - gesture.my);
+        c.zoomAt(d / gesture.d, mx, my);
         gesture = { kind: "pinch", d, mx, my };
         return;
       }
@@ -368,15 +336,15 @@ export function createPinTool(o: PinToolOptions): PinTool {
       gesture.moved = true;
       if (gesture.kind === "pin") {
         if (!gesture.editable || !draft || draft.id !== gesture.id) return;
-        let [lon, lat] = o.lonLat(x, y);
+        let [lon, lat] = c.lonLat(x, y);
         lon = wrapLonHalfOpen(lon);
         lat = Math.max(-90, Math.min(90, lat));
         draft.geometry.coordinates = [round(lon), round(lat)];
-        o.pins.setDraft(draft);
+        c.pinsLayer.setDraft(draft);
         if (coordEl) coordEl.textContent = coordText(draft, true);
         if (saveBtn) saveBtn.disabled = !dirty() || datesBad();
       } else {
-        o.view.pan(x - gesture.x, y - gesture.y);
+        c.panBy(x - gesture.x, y - gesture.y);
         gesture.x = x;
         gesture.y = y;
       }
@@ -398,31 +366,31 @@ export function createPinTool(o: PinToolOptions): PinTool {
     gesture = null;
     if (g?.kind === "pin" && g.moved && draft && draft.id === g.id) reposition();
     if (g?.kind === "map" && !g.moved && e.type === "pointerup" && can("regions")) {
-      const home = o.home();
-      if ("why" in home) return o.refuse(home.why);
-      let [lon, lat] = o.lonLat(g.x, g.y);
+      const home = c.toolHome("pin");
+      if ("why" in home) return c.setMsg(home.why, "error");
+      let [lon, lat] = c.lonLat(g.x, g.y);
       lon = wrapLonHalfOpen(lon);
       lat = Math.max(-90, Math.min(90, lat));
       void open(null, [round(lon), round(lat)]);
     }
   };
-  o.canvas.addEventListener("pointerup", up, true);
-  o.canvas.addEventListener("pointercancel", up, true);
-  o.canvas.addEventListener("dblclick", (e) => void mine(e), true);
+  c.canvas.addEventListener("pointerup", up, true);
+  c.canvas.addEventListener("pointercancel", up, true);
+  c.canvas.addEventListener("dblclick", (e) => void mine(e), true);
 
   async function toggle(v = !on): Promise<boolean> {
     if (v === on) return true;
-    if (v && o.beforeOn && !(await o.beforeOn())) return false;
+    if (v && !(await c.otherToolsOff("pin"))) return false;
     if (!v && dirty() && !(await okToLeave())) return false;
     if (v === on) return true;
     on = v;
     pts.clear();
     gesture = null;
     button.setAttribute("aria-pressed", String(on));
-    o.pins.force(on);
-    o.canvas.style.cursor = on ? "crosshair" : "";
+    c.pinsLayer.force(on);
+    c.canvas.style.cursor = on ? "crosshair" : "";
     if (!on) closePopover();
-    o.onToggle(on);
+    c.placeToolToggled(on);
     return true;
   }
   button.addEventListener("click", () => void toggle());

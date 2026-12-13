@@ -1,28 +1,19 @@
 /** The regions the editor shows under this one (render.ts): painted once per view and underlay change into their own layer, then cut to the region's outline. */
 import { closeRing, normalizeWinding, type RegionGeometry } from "../../shared/geo.ts";
-import { flatUnder, type LayerGroup } from "../../shared/groups.ts";
+import { flatUnder } from "../../shared/groups.ts";
 import { paintLayerStack, traceGeometry, type PaintLayer } from "../../shared/raster.ts";
 import { regionPaintLayers, type LayersShown } from "../../shared/region-paint.ts";
-import { regionData, underFill, type RegionFeature, type UnderEntry } from "../../shared/region.ts";
-import type { History, Parts } from "./model.ts";
-
-export interface RenderUnderlaysOptions {
-  groupsNow: () => LayerGroup[];
-  neighbours: RegionFeature[];
-  canvas: HTMLCanvasElement;
-  sx: (lon: number) => number;
-  sy: (lat: number) => number;
-  /** The canvas's context. */
-  g: CanvasRenderingContext2D;
-  hist: History;
-}
+import { regionData, underFill, type UnderEntry } from "../../shared/region.ts";
+import type { Parts } from "./model.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 export interface RenderUnderlays {
   drawUnder: (p: Parts, offs: number[], viewKey: string) => LayersShown;
 }
 
-export function createRenderUnderlays(host: RenderUnderlaysOptions): RenderUnderlays {
-  const { groupsNow, neighbours, canvas, sx, sy, g, hist } = host;
+export function createRenderUnderlays(c: EditorCtx): RenderUnderlays {
+  const { groupsNow, neighbours, canvas, sx, sy, hist } = c;
+  const g = c.mainCtx;
   /* ── Underlays: the regions shown under this one, cut to its outline, painted under it (its own offscreen layer, repainted only when the view or the underlays change) ── */
   const underLayerCache = new Map<string, PaintLayer>();
   const underOn = (): UnderEntry[] => flatUnder(groupsNow()).filter((e) => e.on);
@@ -46,13 +37,13 @@ export function createRenderUnderlays(host: RenderUnderlaysOptions): RenderUnder
     if (!layers.length || !p.length) return "none";
     const key = `${viewKey}|${underOn().map((e) => `${e.id}:${e.fill ?? ""}`).join(",")}`;
     if (!underBg || underBg.key !== key) {
-      const c = underBg?.canvas ?? document.createElement("canvas");
-      c.width = canvas.width;
-      c.height = canvas.height;
-      const u = c.getContext("2d")!;
+      const layer = underBg?.canvas ?? document.createElement("canvas");
+      layer.width = canvas.width;
+      layer.height = canvas.height;
+      const u = layer.getContext("2d")!;
       u.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintLayerStack(u, layers, sx, sy, offs, { lineWidth: 2 }, { w: canvas.width / dpr, h: canvas.height / dpr });
-      underBg = { key, canvas: c };
+      underBg = { key, canvas: layer };
     }
     g.save();
     if (hist.state.props.underClip !== false) {

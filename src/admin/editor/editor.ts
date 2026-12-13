@@ -5,13 +5,11 @@
  * Coordinates are [lon, lat] in the map image's frame; see model.ts. Every edit goes through the
  * History command stack (undo/redo), and a drag is one step. Saving is one commit of
  * content/regions/<id>.json, refused if the file changed on GitHub since it was opened.
+ *
+ * openEditor builds the dialog, the state objects and the edit hub into one context (ctx.ts) and hands it to each part
+ * it creates, in the order their listeners always registered.
  */
-import {
-  MAX_VERTICES,
-  geometryBounds,
-  type Position,
-} from "../../shared/geo.ts";
-import { validRadius } from "../../shared/measure.ts";
+import { MAX_VERTICES, geometryBounds } from "../../shared/geo.ts";
 import {
   LEGEND_LABEL_MAX,
   LEGEND_MAX,
@@ -30,20 +28,17 @@ import {
   randomId,
   slugify,
   uniqueId,
-  type RegionFeature,
 } from "../../shared/region.ts";
 import { clampPadding } from "../../shared/params.ts";
-import type { MapMeta, SlotsFile } from "../../shared/types.ts";
 import { h, switchRow } from "../dom.ts";
 import { showHelp as showShortcutHelp } from "./shortcuts.ts";
 import { icon, iconify, withIcon, type IconName } from "./icons.ts";
 import { SHEET_QUERY, sidePanel } from "./sheet.ts";
-import { type GitHub } from "../github.ts";
 import { SITE } from "../dom.ts";
-import { createOverlayFilter, type OverlayCategory, type OverlayMeta } from "./overlay-filter.ts";
+import { createOverlayFilter } from "./overlay-filter.ts";
 import { alertBox, confirmBox, openEmbedDialog, openRegionPreview } from "../region-dialogs.ts";
 import { openHistory } from "../region-history.ts";
-import { NO_FILE, enterEditor, focusMapRow, type EditorAddress } from "../editor-route.ts";
+import { NO_FILE, enterEditor, focusMapRow } from "../editor-route.ts";
 import { routeHash } from "../router.ts";
 import { topBar } from "./topbar.ts";
 import { hintBar } from "./hint.ts";
@@ -64,26 +59,15 @@ import { editingNote, startPresence } from "./presence.ts";
 import { type MergeResult } from "./merge.ts";
 import { LINKED_MAX } from "../../shared/combine.ts";
 import { MAX_LIVE, applyLinkedNames, liveState, revertLinkedNames, splitLive, type LiveSource } from "./live.ts";
-import {
-  History,
-  stateOf,
-  planMove,
-  cloneState,
-  OCCUPIED,
-  toGeometry,
-  type EditorState,
-  type Parts,
-  type VRef,
-} from "./model.ts";
+import { History, stateOf, planMove, cloneState, OCCUPIED, toGeometry, type EditorState, type Parts, type VRef } from "./model.ts";
 import { regionGroups, type LayerGroup } from "../../shared/groups.ts";
-import { legendDialog } from "../legend-names.ts";
-import { type PinFeature } from "../../shared/pins.ts";
-import { onPinsChange, pinEntries } from "../pins.ts";
+import { pinEntries } from "../pins.ts";
+import { onPinsChange } from "../pins.ts";
 import { createPinsLayer } from "./pins-layer.ts";
 import { createPinTool } from "./pin-tool.ts";
 import { createRouteTool } from "./route-tool.ts";
 import { onRoutesChange, routeEntries } from "../routes.ts";
-import { linesOf, type RouteFeature } from "../../shared/routes.ts";
+import { linesOf } from "../../shared/routes.ts";
 import { createCommentTool } from "./comments.ts";
 import { createListsPanel } from "./lists-panel.ts";
 import { createCombineTool } from "./combine-tool.ts";
@@ -99,84 +83,21 @@ import { createSnapTargets } from "./snap-targets.ts";
 import { createPartActions } from "./part-actions.ts";
 import { createEdits } from "./edits.ts";
 import { createGlobePreview } from "./globe-preview.ts";
-import { lineCarry, type LineCarry, partRings, type SnapRing } from "./snap.ts";
+import { lineCarry, partRings, type SnapRing } from "./snap.ts";
 import { eraPanel } from "./era.ts";
-import { spotView, type SpotFocus } from "./spot.ts";
+import { spotView } from "./spot.ts";
 import { createSpotBar } from "./spot-ui.ts";
 import { tryStorage } from "../../shared/storage.ts";
 import { ZOOM_STEP, attachKeys } from "./keys.ts";
 import { attachPointer } from "./pointer.ts";
 import { createHitTest } from "./hit-test.ts";
 import { createDrawTools } from "./draw-tools.ts";
+import type { EditorBase, EditorCtx, EditorOptions, EditorUi, LegendSection, MsgKind, PlaceTool } from "./ctx.ts";
 
-export interface EditorOptions {
-  gh: GitHub;
-  maps: MapMeta[];
-  slots: SlotsFile;
-  /** Region to edit (or the copy to start from when duplicating). */
-  feature?: RegionFeature;
-  /** Slot for a new region. */
-  slot?: string;
-  /** Blob SHA of the file when it was opened; null for a new region. */
-  sha: string | null;
-  isNew: boolean;
-  /** Other regions (the ones on the same slot are drawn as grey outlines and are snap targets). */
-  neighbours: RegionFeature[];
-  /** For the "Other regions" panel: creator, category and dates of the regions in `neighbours`. Without it the panel just lists ids. */
-  neighbourMeta?: { meta: Map<string, OverlayMeta>; categories: OverlayCategory[]; meId: number | undefined };
-  takenIds: Set<string>;
-  /** Open with the Comment tool on (the Regions tab's "N comments" link). */
-  openComments?: boolean;
-  /** Open centred on a gap or sliver the Health tab found, with a marker and Snap to neighbour (spot.ts). Not with `live`. */
-  spot?: SpotFocus;
-  afterCommit: (sha: string) => Promise<void>;
-  /**
-   * Suggested changes. "propose": the person can't edit this region, so Save sends their version to the people who can
-   * (the region itself isn't written). "review": `feature` is someone's suggestion; the current region is drawn as an
-   * outline for comparison, and Save is the reviewer's accept (an ordinary save of the region).
-   */
-  suggest?:
-    | { kind: "propose"; send: (feature: RegionFeature, note: string) => Promise<void>; note?: string }
-    | {
-        kind: "review";
-        by: string;
-        note: string;
-        /** Something to know before accepting (e.g. the region changed since it was sent). */
-        warning?: string;
-        /** The region as it is on the branch now. */
-        current: RegionFeature;
-        commitMessage: string;
-        /** Called after the region was saved. */
-        accepted: () => Promise<void>;
-        /** Asks for a reason and declines; true when it was declined. */
-        decline: () => Promise<boolean>;
-      };
-  /**
-   * Edit several saved regions together (live.ts): every region's parts load into this editor, and
-   * saving writes each changed region back to its own file, in one commit. `feature` is the first one.
-   */
-  live?: {
-    /** The regions in the view, first one first; `current` = unsaved changes to start from (else as saved). */
-    sources: { id: string; feature: RegionFeature; sha: string; current?: EditorState }[];
-    /** Regions that may be added to the view: on this slot and editable by the user (the ones in the view too). */
-    pool: () => { id: string; feature: RegionFeature; sha: string }[];
-    /** The other regions (outlines and snap targets) when `ids` are the ones being edited. */
-    neighboursFor: (ids: Set<string>) => RegionFeature[];
-    /** Where the map was looking (kept when regions are added or taken out). */
-    view?: { cx: number; cy: number; k: number };
-    /**
-     * A linked combined region made of these regions (shared/combine.ts resolveLinked): saving also writes
-     * its file (its link list and a snapshot). `sha` null: it's new, created by the first save.
-     */
-    link?: { id: string; sha: string | null; feature: RegionFeature };
-  };
-}
-
-
+export type { EditorOptions } from "./ctx.ts";
 
 /** How long after the last change the local draft is written (a closed tab flushes it at once). */
 const DRAFT_DELAY_MS = 800;
-
 
 export function openEditor(o: EditorOptions): void {
   const slotName = o.feature?.properties.slot ?? o.slot!;
@@ -189,48 +110,11 @@ export function openEditor(o: EditorOptions): void {
   const frame = { north: pad.north, south: pad.south, shift: slot.shift ?? 0 };
   const review = o.suggest?.kind === "review" ? o.suggest : null;
   const propose = o.suggest?.kind === "propose" ? o.suggest : null;
-  const neighbours = [...o.neighbours.filter((n) => n.properties.slot === slotName), ...(review ? [{ ...review.current, id: "current" }] : [])];
   // Other regions are hidden until switched on in the "Other regions" panel (top right of the map).
-  /** The part the map selection is on: the selected part, else the one part the selected vertices belong to. */
-  function layerBarPart(): number {
-    if (tsel.selPart >= 0 && tsel.selPart < parts().length) return tsel.selPart;
-    const ps = new Set([...tsel.selection.values()].map((v) => v.p));
-    return ps.size === 1 ? [...ps][0] : -1;
-  }
-  function layerBarMove(dir: 1 | -1): void {
-    const p = layerBarPart();
-    if (p >= 0) moveLayer(p, dir);
-  }
-  /** Other maps opens below the view switches, and below the Layer order bar (and what sits above it at the map's top left), never over them. */
-  function placeOverlayPanel(): void {
-    const pn = overlays.panel;
-    if (pn.hidden) return;
-    const sw = viewSw.el;
-    let top = Math.round(sw.offsetTop + sw.offsetHeight + 8);
-    if (!layerBar.el.hidden) {
-      const tl = layerBar.el.parentElement as HTMLElement;
-      top = Math.max(top, Math.round(tl.offsetTop + layerBar.el.offsetTop + layerBar.el.offsetHeight + 8));
-    }
-    pn.style.top = `${top}px`;
-    pn.style.maxHeight = `min(70vh, 520px, calc(100% - ${top + 40}px))`;
-  }
-  function syncLayerBar(): void {
-    const p = layerBarPart();
-    // Shown while Other regions is open too (that panel moves down below it): the part rows have no Forward/Back of their own.
-    const show = p >= 0;
-    layerBar.el.hidden = !show;
-    placeOverlayPanel();
-    if (!show) return;
-    const n = parts().length;
-    layerBar.label.textContent = `Part ${p + 1} of ${n}`;
-    layerBar.fwd.disabled = p >= n - 1;
-    layerBar.back.disabled = p <= 0;
-  }
+  const neighbours = [...o.neighbours.filter((n) => n.properties.slot === slotName), ...(review ? [{ ...review.current, id: "current" }] : [])];
   /** A spot from the Health tab: the other regions it involves are drawn (and are snap targets) from the start. */
   const spot = o.spot && !o.live ? o.spot : null;
   const spotNb = new Set(spot ? neighbours.flatMap((n, i) => (spot.regions.includes(n.id as string) ? [i] : [])) : []);
-  const spotBar = spot ? createSpotBar(spot, { snap: () => snapToSpot(), onHide: () => draw() }) : null;
-  spotBar?.setSnap(spotNb.size ? "" : "The other map isn't on this slot, so there is nothing to snap to.");
 
   /** Editing several regions together: each one as saved, and its file's blob SHA (to notice changes on GitHub). */
   const live = o.live?.sources.length ? o.live.sources.map((x) => ({ id: x.id, sha: x.sha, feature: x.feature })) : null;
@@ -279,19 +163,93 @@ export function openEditor(o: EditorOptions): void {
     newOwner: live ? live[0].id : "",
   });
   const dirty = () => JSON.stringify(hist.state) !== doc.saved;
+
+  /* ── State: where the map looks (view-state.ts), the tool and selection (tool-state.ts), the gesture in progress
+     (gesture-state.ts), snapping and the drawing aids (snap-prefs.ts), the Simplify preview, the panel's timers and
+     counters (panel-state.ts) and the base map (base-map-state.ts) ── */
+  const cam = createViewState();
+  const tsel = createToolState();
+  const gest = createGestureState();
+  const prefs = createSnapPrefs();
+  const simp = createSimplifyState();
+  const panel = createPanelState();
+  const baseMap = createBaseMapState();
+  const pointers = new Map<number, { x: number; y: number }>();
+
+  /* ── View: screen pixels ↔ [lon, lat] ── */
+  const measure = () => {
+    const w = Math.max(1, canvas.clientWidth);
+    // The inspector is docked beside the map (or a sheet under it), so the whole canvas is visible.
+    cam.cssSize = { w, h: Math.max(1, canvas.clientHeight), vw: w };
+  };
+  const size = () => cam.cssSize;
+  const sx = (lon: number) => (lon - cam.view.cx) * cam.view.k + size().vw / 2;
+  const sy = (lat: number) => (cam.view.cy - lat) * cam.view.k * ky + size().h / 2;
+  const wx = (x: number) => cam.view.cx + (x - size().vw / 2) / cam.view.k;
+  const wy = (y: number) => cam.view.cy - (y - size().h / 2) / (cam.view.k * ky);
+  const lonLat = (x: number, y: number): [number, number] => [wx(x), wy(y)];
+  const toScreen = (lon: number, lat: number): [number, number] => [sx(lon), sy(lat)];
+  const nearest = (lon: number, near: number) => lon + 360 * Math.round((near - lon) / 360);
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const kLimits = () => {
+    const { w, h: hh } = size();
+    return [flatMinK(aspect, w, hh) * 0.5, 400] as const;
+  };
+  function fitView(): void {
+    const { vw, h: hh } = size();
+    // A map with no parts is framed on its own pins and routes, or shows the whole map when it has none either.
+    const own = hist.state.parts.length ? [] : [...c.lists.ownPinsNow().map((f) => f.geometry.coordinates), ...c.lists.ownRoutesNow().flatMap((f) => linesOf(f.geometry).flat())];
+    const b: [number, number, number, number] = hist.state.parts.length ? geometryBounds(toGeometry(hist.state.parts)) : own.length ? pinsBounds(own) : [-180, -90, 180, 90];
+    const v = flatFit(b, aspect, vw, hh);
+    cam.view = { cx: v.cx, cy: v.cy, k: v.k };
+  }
+  /** Fit (the zoom controls' button, or 0): the map's parts in view. */
+  function fitNow(): void {
+    fitView();
+    cam.touched = true;
+    c.maybeUpgrade();
+    c.combineTool.soon();
+    c.draw();
+  }
+  function zoomAt(f: number, x: number, y: number): void {
+    const lon = wx(x);
+    const lat = wy(y);
+    const [lo, hi] = kLimits();
+    cam.view.k = Math.min(hi, Math.max(lo, cam.view.k * f));
+    cam.view.cx = lon - (x - size().vw / 2) / cam.view.k;
+    cam.view.cy = lat + (y - size().h / 2) / (cam.view.k * ky);
+    cam.view.cy = Math.max(-90, Math.min(90, cam.view.cy));
+    cam.touched = true;
+    c.maybeUpgrade();
+    c.combineTool.soon();
+    c.draw();
+  }
+  /** The Pin, Comment and Route tools' pan: moves the map by (dx, dy) screen pixels. */
+  function panBy(dx: number, dy: number): void {
+    cam.view.cx -= dx / cam.view.k;
+    cam.view.cy = Math.max(-90, Math.min(90, cam.view.cy + dy / (cam.view.k * ky)));
+    cam.touched = true;
+    c.draw();
+  }
+
+  /** The slot's pins and routes. */
+  const slotPins = () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : []));
+  const slotRoutes = () => routeEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : []));
   /** Which maps' pins are this map's own (drawn at full strength, listed in the Pins section): a new region has none until it's saved. */
   const syncOwn = (redraw = true): void => {
     doc.ownSet = new Set(ownIds(doc, live));
     if (redraw) pinsLayer.refresh();
   };
   // Made after `doc`: the layer reads which pins are this map's own as it is made (none yet: syncOwn below).
-  // The slot's pins, painted on the canvas under the region's handles (positions come from the view helpers below).
-  const pinPos = { sx: (lon: number) => lon * 0, sy: (lat: number) => lat * 0 };
+  // The slot's pins, painted on the canvas under the region's handles.
   const pinsLayer = createPinsLayer({
-    pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : [])),
-    sx: (lon) => pinPos.sx(lon),
-    sy: (lat) => pinPos.sy(lat),
-    changed: () => draw(),
+    pins: slotPins,
+    sx,
+    sy,
+    changed: () => c.draw(),
     own: (p) => !!p.properties.region && doc.ownSet.has(p.properties.region),
   });
   // The layer switches of the Other regions panel (the Comment tool adds its own below).
@@ -314,11 +272,13 @@ export function openEditor(o: EditorOptions): void {
     pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
     onChange: () => {
       prefs.ringCache.version = -1;
-      draw();
+      c.draw();
     },
   });
   // Not drawn yet: the canvas comes below (the layer is refreshed once the editor is up).
   syncOwn(false);
+  const spotBar = spot ? createSpotBar(spot, { snap: () => c.snapToSpot(), onHide: () => c.draw() }) : null;
+  spotBar?.setSnap(spotNb.size ? "" : "The other map isn't on this slot, so there is nothing to snap to.");
 
   /* ── Crash recovery: a local copy of unsaved work (draft.ts) ── */
   /**
@@ -396,8 +356,6 @@ export function openEditor(o: EditorOptions): void {
   const hint = hintBar();
   /** What the palette needs to dim tools, updated in updateStatus. */
   const toolFacts: ToolFacts = { parts: 0, selected: false, picked: 0, saved: true };
-  /** The timers that wait for edits to pause and the counters the globe preview watches (panel-state.ts). */
-  const panel = createPanelState();
   const msg = h("p", { className: "ed-msg", role: "status", ariaLive: "polite" });
   /** "Ann has this region open too": filled by the presence beat. */
   const editingBanner = h("p", { className: "ed-editing", role: "status", ariaLive: "polite", hidden: true });
@@ -406,7 +364,7 @@ export function openEditor(o: EditorOptions): void {
   const tip = h("div", { className: "ed-tip", hidden: true });
 
   const toolBtn = (t: Tool, text: string, key: string, more = "") =>
-    h("button", { type: "button", className: "ghost tool", textContent: text, title: `${text} (${key})${more}`, dataset: { tool: t }, onclick: () => setTool(t) });
+    h("button", { type: "button", className: "ghost tool", textContent: text, title: `${text} (${key})${more}`, dataset: { tool: t }, onclick: () => c.setTool(t) });
   const btn = (text: string, title: string, onclick: () => void, data = "") =>
     h("button", { type: "button", className: "ghost", textContent: text, title, onclick, dataset: data ? { act: data } : {} });
   /** Top right of the map while a part is selected (or its vertices): send it forward or backward. */
@@ -418,20 +376,55 @@ export function openEditor(o: EditorOptions): void {
     for (const t of ["pointerdown", "mousedown", "wheel"] as const) el.addEventListener(t, (e) => e.stopPropagation());
     return { el, label, fwd, back };
   })();
-  const undoBtn = iconify(btn("Undo", "Undo (Ctrl+Z)", () => undo(), "undo"), "undo", false);
+  /** The part the map selection is on: the selected part, else the one part the selected vertices belong to. */
+  function layerBarPart(): number {
+    if (tsel.selPart >= 0 && tsel.selPart < parts().length) return tsel.selPart;
+    const ps = new Set([...tsel.selection.values()].map((v) => v.p));
+    return ps.size === 1 ? [...ps][0] : -1;
+  }
+  function layerBarMove(dir: 1 | -1): void {
+    const p = layerBarPart();
+    if (p >= 0) c.moveLayer(p, dir);
+  }
+  /** Other maps opens below the view switches, and below the Layer order bar (and what sits above it at the map's top left), never over them. */
+  function placeOverlayPanel(): void {
+    const pn = overlays.panel;
+    if (pn.hidden) return;
+    const sw = viewSw.el;
+    let top = Math.round(sw.offsetTop + sw.offsetHeight + 8);
+    if (!layerBar.el.hidden) {
+      const tl = layerBar.el.parentElement as HTMLElement;
+      top = Math.max(top, Math.round(tl.offsetTop + layerBar.el.offsetTop + layerBar.el.offsetHeight + 8));
+    }
+    pn.style.top = `${top}px`;
+    pn.style.maxHeight = `min(70vh, 520px, calc(100% - ${top + 40}px))`;
+  }
+  function syncLayerBar(): void {
+    const p = layerBarPart();
+    // Shown while Other regions is open too (that panel moves down below it): the part rows have no Forward/Back of their own.
+    const show = p >= 0;
+    layerBar.el.hidden = !show;
+    placeOverlayPanel();
+    if (!show) return;
+    const n = parts().length;
+    layerBar.label.textContent = `Part ${p + 1} of ${n}`;
+    layerBar.fwd.disabled = p >= n - 1;
+    layerBar.back.disabled = p <= 0;
+  }
+  const undoBtn = iconify(btn("Undo", "Undo (Ctrl+Z)", () => c.undo(), "undo"), "undo", false);
   const histTitles = (): void => {
     undoBtn.title = hist.canUndo ? "Undo (Ctrl+Z)" : "Nothing to undo";
     redoBtn.title = hist.canRedo ? "Redo (Ctrl+Shift+Z or Ctrl+Y)" : "Nothing to redo";
   };
-  const redoBtn = iconify(btn("Redo", "Redo (Ctrl+Shift+Z or Ctrl+Y)", () => redo(), "redo"), "redo", false);
+  const redoBtn = iconify(btn("Redo", "Redo (Ctrl+Shift+Z or Ctrl+Y)", () => c.redo(), "redo"), "redo", false);
   const gridBtn = iconify(btn("Grid", "Show the globe's 15° grid (G)", () => toggleGrid(), "grid"), "grid", true);
   const snapBtn = iconify(btn(
     "Snap",
     "Snap to the vertices and lines of other parts and maps while drawing and dragging, so borders are shared exactly (S). Hold Ctrl to place a point freely.",
-    () => toggleSnap(),
+    () => c.toggleSnap(),
     "snap",
   ), "snap", true);
-  const keepOpenBtn = h("input", { type: "checkbox", title: "Don't close the shape when you lift the pen. Tap the first point or press Enter to close. (K)", dataset: { act: "keep-open" }, onchange: () => toggleKeepOpen() });
+  const keepOpenBtn = h("input", { type: "checkbox", title: "Don't close the shape when you lift the pen. Tap the first point or press Enter to close. (K)", dataset: { act: "keep-open" }, onchange: () => c.toggleKeepOpen() });
   /** Top left of the map while Freehand is active: its option, so the toolbar row never changes. */
   const optBar = h("div", { className: "ed-opt-bar", hidden: true, role: "toolbar", ariaLabel: "Freehand option" }, switchRow("Open line", keepOpenBtn, { word: true }));
   const coastBtn = iconify(btn(
@@ -441,8 +434,8 @@ export function openEditor(o: EditorOptions): void {
     "coast",
   ), "coast", true);
   coastBtn.hidden = true;
-  const simplifyBtn = iconify(btn("Simplify…", "Fewer vertices, same shape", () => toggleSimplify(), "simplify"), "simplify", false);
-  const smoothBtn = iconify(btn("Smooth", "Round the corners (one Chaikin pass; doubles the vertices)", () => smooth(), "smooth"), "smooth", false);
+  const simplifyBtn = iconify(btn("Simplify…", "Fewer vertices, same shape", () => c.toggleSimplify(), "simplify"), "simplify", false);
+  const smoothBtn = iconify(btn("Smooth", "Round the corners (one Chaikin pass; doubles the vertices)", () => c.smooth(), "smooth"), "smooth", false);
 
   const nameIn = h("input", { type: "text", maxLength: NAME_MAX, autocomplete: "off", value: hist.state.props.name ?? "", name: "name", placeholder: "e.g. Kingdom of Aerthos" });
   const idLine = h("p", { className: "muted small ed-id", dataset: { role: "region-id" } });
@@ -499,7 +492,6 @@ export function openEditor(o: EditorOptions): void {
   );
   /** The Legend tab's sections fold; each remembers being open or closed while the editor is open. */
   const legendOpen = new Map<string, boolean>();
-  type LegendSection = { el: HTMLElement; title: HTMLElement; count: HTMLElement; body: HTMLElement; open: () => void; sync: () => void };
   function legendSection(key: string, title: string, add: HTMLButtonElement | null, body: (Node | null)[], openAtFirst: () => boolean): LegendSection {
     const bodyId = `ed-lsec-${key}`;
     const count = h("span", { className: "ed-lsec-count" });
@@ -520,7 +512,7 @@ export function openEditor(o: EditorOptions): void {
   const underSec: LegendSection = legendSection(
     "region",
     "Map groups",
-    groupNewBtn("region", "Make a group of maps (a religion map, culture…) that readers switch on and off together", "group-new", () => addGroup(), () => underSec),
+    groupNewBtn("region", "Make a group of maps (a religion map, culture…) that readers switch on and off together", "group-new", () => c.addGroup(), () => underSec),
     [
       h("p", { className: "muted small", textContent: "Other maps drawn under this one; each group is one legend switch." }),
       lgList,
@@ -566,7 +558,7 @@ export function openEditor(o: EditorOptions): void {
       hist.apply("Dates", { ...hist.state, props: { ...hist.state.props, from: d.from, to: d.to } }, "prop:dates");
       changed("panel");
     },
-    newEra: () => void newEra(),
+    newEra: () => void c.newEra(),
     why: () => (doc.isNew ? "Save the map first." : live || link ? "Not while editing several maps together." : propose || review ? "Not in a suggestion." : ""),
   });
   const stats = h("p", { className: "muted small ed-stats" });
@@ -580,7 +572,7 @@ export function openEditor(o: EditorOptions): void {
     title: "Fold every colour's parts away",
     dataset: { act: "fold-all" },
   });
-  const addKeyBtn = btn("+ Colour", "Add a colour (a new folder) for parts", () => addLegendEntry(), "key-add");
+  const addKeyBtn = btn("+ Colour", "Add a colour (a new folder) for parts", () => c.addLegendEntry(), "key-add");
   addKeyBtn.classList.add("tiny");
   /** A "?" button that shows or hides a short explanation (the panel `box`) in place. */
   const helpBtn = (label: string, box: HTMLElement): HTMLButtonElement => {
@@ -622,7 +614,9 @@ export function openEditor(o: EditorOptions): void {
     clashChip.setAttribute("aria-expanded", String(!overlapsBox.hidden));
   });
   /* The dock: the selected part's colour (and region), Centre, Contested, Lock, Delete and its label switch, always in one place. */
-  const dockPart = (): number => (tsel.selPart >= 0 && tsel.selPart < parts().length ? tsel.selPart : -1);
+  function dockPart(): number {
+    return tsel.selPart >= 0 && tsel.selPart < parts().length ? tsel.selPart : -1;
+  }
   const onDock = (fn: (p: number) => void) => () => {
     const p = dockPart();
     if (p >= 0) fn(p);
@@ -637,15 +631,15 @@ export function openEditor(o: EditorOptions): void {
   /** Says which part the dock now acts on, once per change of part (not on every keystroke in its label). */
   const dockLive = h("span", { className: "visually-hidden", ariaLive: "polite" });
   const dockColour = h("select", { name: "part-colour", title: "Move this part to another colour", dataset: { part: "" } });
-  dockColour.addEventListener("change", onDock((p) => setPartStyle(p, Number(dockColour.value))));
+  dockColour.addEventListener("change", onDock((p) => c.setPartStyle(p, Number(dockColour.value))));
   // Editing together: which region the part belongs to (and is saved to). Changing it moves the part.
   const dockOwner = live ? h("select", { name: "part-owner", title: "The map this part belongs to; pick another to move the part there", dataset: { partOwner: "" } }, ...live.map((x) => h("option", { value: x.id, textContent: x.id }))) : null;
-  dockOwner?.addEventListener("change", onDock((p) => setPartOwner(p, dockOwner.value)));
-  const dockCentre = dockBtn("Centre", "centre", "part-centre", (p) => centrePart(p));
-  const dockOcc = dockBtn("Contested", "contested", "part-occupied", (p) => togglePartOccupied(p));
-  const dockLock = dockBtn("Lock", "lock", "part-lock", (p) => togglePartLock(p), " ed-lock");
-  const dockDel = dockBtn("Delete", "trash", "part-delete", (p) => void askDeletePart(p), " danger");
-  const dockLabelIn = h("input", { type: "checkbox", dataset: { act: "part-label" }, onchange: onDock((p) => togglePartLabel(p)) });
+  dockOwner?.addEventListener("change", onDock((p) => c.setPartOwner(p, dockOwner.value)));
+  const dockCentre = dockBtn("Centre", "centre", "part-centre", (p) => c.centrePart(p));
+  const dockOcc = dockBtn("Contested", "contested", "part-occupied", (p) => c.togglePartOccupied(p));
+  const dockLock = dockBtn("Lock", "lock", "part-lock", (p) => c.togglePartLock(p), " ed-lock");
+  const dockDel = dockBtn("Delete", "trash", "part-delete", (p) => void c.askDeletePart(p), " danger");
+  const dockLabelIn = h("input", { type: "checkbox", dataset: { act: "part-label" }, onchange: onDock((p) => c.togglePartLabel(p)) });
   const dock = h(
     "div",
     { className: "ed-dock", hidden: true, role: "group" },
@@ -657,12 +651,12 @@ export function openEditor(o: EditorOptions): void {
   dock.setAttribute("aria-labelledby", dockTitle.id);
   const partsFoot = h("div", { className: "ed-parts-foot" }, dock, overlapsBox, h("div", { className: "ed-foot-line" }, stats, clashChip));
   const saveBtn = h("button", { type: "button", textContent: review ? "Accept suggestion" : propose ? "Send suggestion" : "Save", className: "ed-save" });
-  const dropDraftAndClose = (): void => {
+  function dropDraftAndClose(): void {
     doc.draftHold = true;
     window.clearTimeout(doc.draftTimer);
     void clearDraft(draftName());
     close();
-  };
+  }
   // One decline at a time, and not while the suggestion is being accepted; a failure is said, not lost.
   const decline = (): void => {
     if (!review || doc.saving) return;
@@ -690,73 +684,33 @@ export function openEditor(o: EditorOptions): void {
     { className: "ed-simplify", hidden: true },
     h("label", {}, "Tolerance", simpRange),
     simpInfo,
-    h("div", { className: "row" }, btn("Apply", "Apply the simplification (one undo step)", () => applySimplify(), "simplify-apply"), btn("Cancel", "", () => toggleSimplify(false))),
+    h("div", { className: "row" }, btn("Apply", "Apply the simplification (one undo step)", () => c.applySimplify(), "simplify-apply"), btn("Cancel", "", () => c.toggleSimplify(false))),
   );
 
-  /* The Combine parts mode (combine-tool.ts). */
-  const combineTool = createCombineTool({
-    canvas,
-    hist,
-    ky,
-    vertexCap,
-    btn,
-    dlg: () => dlg,
-    view: () => cam.view,
-    parts: () => parts(),
-    drawing: () => gest.drawing,
-    tool: () => tsel.tool,
-    // Made by the drawing tools further down (draw-tools.ts): called only on a user action.
-    setTool: (t) => setTool(t),
-    selPart: () => tsel.selPart,
-    setSelPart: (p) => (tsel.selPart = p),
-    pickedNow: () => pickedNow(),
-    setPicked: (p) => (tsel.picked = p),
-    selection: () => tsel.selection,
-    sx: (lon) => sx(lon),
-    sy: (lat) => sy(lat),
-    partLabel: (p) => partLabel(p),
-    tryMerge,
-    toggleSimplify: (...a) => toggleSimplify(...a),
-    selectPart,
-    setMsg,
-    // Made by the renderer further down: called only once the editor is up.
-    draw: () => draw(),
-    changed,
-  });
-  const combPanel = combineTool.panel;
-
-  /* The Pins and Routes tabs (lists-panel.ts). */
-  // This map's own words for its pin legend (`pinLegend`): part of the map, so they save with Save and undo like its other settings.
-  const legendBtn = h("button", { type: "button", className: "text tiny lg-open", dataset: { action: "legend-names" } });
-  legendBtn.addEventListener("click", () =>
-    legendDialog(hist.state.props.pinLegend, "For this map's pins, on its embed and on the embeds that show it as a layer. Saved with the map (Save).", (legend) => {
-      setProp("pinLegend", legend, "Legend names");
-      changed();
-    }),
-  );
-  const syncLegendBtn = (): void => {
-    const set = !!hist.state.props.pinLegend;
-    legendBtn.textContent = set ? "Legend names ✓" : "Legend names…";
-    legendBtn.title = "Change what this map's pin legend calls the panel and each kind of pin";
-    legendBtn.ariaLabel = set ? "Legend names, custom names set" : "Legend names";
-    // Editing several regions together: each keeps its own words.
-    legendBtn.hidden = !!live;
+  /* ── The context every part is handed (ctx.ts): the parts below add themselves to it as they are made ── */
+  const ui: EditorUi = {
+    msg, ctxMenu, frameEl, undoBtn, redoBtn, gridBtn, snapBtn, coastBtn, keepOpenBtn, optBar, saveBtn, simplifyBtn, simpRange, simpInfo, simpPanel,
+    nameIn, eraUi, lgList, underClipIn, ownToggleIn, layerLabelIn, layerFillIn, layerFillOut, layerFillAuto, layerFillBox, underSec, ownSec, ownBox,
+    colorIn, colorLabelIn, folders, foldAllBtn, partsSum, addKeyBtn, dock, dockBadge, dockTitle, dockLive, dockColour, dockOwner, dockCentre, dockOcc,
+    dockLock, dockDel, dockLabelIn, stats, clashChip, clashList, overlapsBox,
   };
-  syncLegendBtn();
-  const lists = createListsPanel({
-    slotName,
-    btn,
-    legendBtn,
-    ownSet: () => doc.ownSet,
-    moveTargets,
-    showPin,
-    showRoute,
-    setMsg,
-    side: () => side,
-    pinTool: () => pinTool,
-    routeTool: () => routeTool,
-  });
-  const { pinsBox, routesBox } = lists;
+  const base: EditorBase = {
+    o, slotName, slot, map, aspect, ky, frame, review, propose, neighbours, spot, live, link, liveSources, liveMax, legendCap, vertexCap,
+    hist, doc, cam, tsel, gest, prefs, simp, panel, baseMap, pointers,
+    canvas, mainCtx, ui, toolFacts, pinsLayer, overlays, hint, spotBar, btn,
+    size, sx, sy, wx, wy, lonLat, toScreen, nearest, local, panBy, zoomAt, fitNow,
+    parts, setParts, setProp, moveSet, pickedNow, partLabel, tryMerge, selectPart, togglePick, clearPicks, setHoverPart, dockPart, groupsNow,
+    setMsg, changed, typed, syncPanel, syncLayerBar, histTitles, renderId, syncOwn,
+    regionName, idFor, dirty, splitNow, draftName, draftSync, dropDraftAndClose,
+    toggleGrid, toggleCoast, coastActive, lineBase, dragSnap,
+    toolHome, otherToolsOff, placeToolToggled, slotPins, slotRoutes,
+    showHelp, tryClose, close, openEditor,
+  };
+  const c = base as EditorCtx;
+
+  /* The Combine parts mode (combine-tool.ts), and the Pins and Routes tabs (lists-panel.ts). */
+  c.combineTool = createCombineTool(c);
+  c.lists = createListsPanel(c);
 
   /* The inspector: tabbed sections (Map, Parts, Pins, Routes, Legend), docked beside the map (wide) or a bottom sheet (phones, tablets). */
   const side = sidePanel({
@@ -788,182 +742,61 @@ export function openEditor(o: EditorOptions): void {
         foot: partsFoot,
         children: [h("fieldset", { className: "ed-colours" }, h("legend", { textContent: "Colours and parts" }), folders)],
       },
-      { id: "pins", title: "Pins", icon: "pin", children: [pinsBox] },
-      { id: "routes", title: "Routes", icon: "route", children: [routesBox] },
+      { id: "pins", title: "Pins", icon: "pin", children: [c.lists.pinsBox] },
+      { id: "routes", title: "Routes", icon: "route", children: [c.lists.routesBox] },
       // Everything that changes the embed's legend. ("Layers" keeps one meaning in the editor: the stacking order of parts.)
       { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, ownBox] },
     ],
-    centre: () => sendPreview(true),
+    centre: () => c.sendPreview(true),
     start: o.isNew ? "region" : "parts",
     // Folding the inspector (or crossing into the bottom sheet) changes the map's size: re-measure it.
     onLayout: () => {
       measure();
-      draw();
+      c.draw();
     },
   });
-  /** The Pin, Comment and Route tools' view.pan: moves the map by (dx, dy) screen pixels. */
-  const panBy = (dx: number, dy: number): void => {
-    cam.view.cx -= dx / cam.view.k;
-    cam.view.cy = Math.max(-90, Math.min(90, cam.view.cy + dy / (cam.view.k * ky)));
-    cam.touched = true;
-    draw();
-  };
+  c.side = side;
   /** Where a new pin or route goes: the open map (editing several: the region new parts go to), once it has been saved. */
-  const toolHome = (noun: "pin" | "route"): { id: string; name: string } | { why: string } =>
-    live
+  function toolHome(noun: "pin" | "route"): { id: string; name: string } | { why: string } {
+    return live
       ? { id: doc.newOwner, name: regionName(doc.newOwner) }
       : doc.isNew
         ? { why: `Save the map first: a ${noun} belongs to a saved map, and this one gets its id when you save it (it can be saved with just a name).` }
         : { id: doc.id, name: hist.state.props.name?.trim() || doc.id };
+  }
+  /** The Pin, Comment and Route tools are on one at a time: turning one on turns the others off first (each may refuse). */
+  async function otherToolsOff(on: PlaceTool): Promise<boolean> {
+    const tools = { pin: c.pinTool, comment: c.commentTool, route: c.routeTool };
+    for (const [k, t] of Object.entries(tools)) if (k !== on && t.active() && !(await t.toggle(false))) return false;
+    return true;
+  }
+  /** One of them turned on or off: drawing and Combine stop while one is on. */
+  function placeToolToggled(on: boolean): void {
+    if (on) {
+      gest.drawing = null;
+      c.combineTool.close(true);
+    }
+    canvas.style.cursor = on ? "crosshair" : tsel.tool === "select" ? "default" : "crosshair";
+    changed();
+  }
   // The Pin tool: place, edit and move pins on this map (they save on their own, apart from the region).
-  const pinTool = createPinTool({
-    canvas,
-    pins: pinsLayer,
-    slot: slotName,
-    calendar: slot.timeline,
-    mapId: map?.id ?? "",
-    home: () => toolHome("pin"),
-    refuse: (why) => setMsg(why, "error"),
-    onSaved: () => renderPinsList(),
-    local: (e) => local(e),
-    lonLat: (x, y) => [wx(x), wy(y)],
-    toScreen: (lon, lat) => [sx(lon), sy(lat)],
-    size: () => size(),
-    offsets: () => offsets(),
-    view: {
-      get: () => cam.view,
-      zoom: (f, x, y) => zoomAt(f, x, y),
-      pan: panBy,
-    },
-    beforeOn: async () => (!commentTool.active() || (await commentTool.toggle(false))) && (!routeTool.active() || (await routeTool.toggle(false))),
-    onToggle: (on) => {
-      if (on) {
-        gest.drawing = null;
-        closeCombine(true);
-      }
-      canvas.style.cursor = on ? "crosshair" : tsel.tool === "select" ? "default" : "crosshair";
-      changed();
-    },
-  });
+  c.pinTool = createPinTool(c);
   // The Comment tool: leave a comment at a spot on this region (kept by the admin API, apart from the region file).
-  const commentTool = createCommentTool({
-    canvas,
-    region: o.isNew || o.live ? null : (o.feature?.id ?? null),
-    why: o.live ? "Comments belong to one map: open it on its own to comment." : "Save the map first, then comment on it.",
-    local: (e) => local(e),
-    lonLat: (x, y) => [wx(x), wy(y)],
-    toScreen: (lon, lat) => [sx(lon), sy(lat)],
-    size: () => size(),
-    offsets: () => offsets(),
-    view: {
-      zoom: (f, x, y) => zoomAt(f, x, y),
-      pan: panBy,
-    },
-    beforeOn: async () => (!pinTool.active() || (await pinTool.toggle(false))) && (!routeTool.active() || (await routeTool.toggle(false))),
-    onToggle: (on) => {
-      if (on) {
-        gest.drawing = null;
-        closeCombine(true);
-      }
-      canvas.style.cursor = on ? "crosshair" : tsel.tool === "select" ? "default" : "crosshair";
-      changed();
-    },
-  });
-  layerRows.append(commentTool.row);
+  c.commentTool = createCommentTool(c);
+  layerRows.append(c.commentTool.row);
   // The Route tool: draw and edit this map's routes (they save on their own, apart from the region, like pins).
-  const routeTool = createRouteTool({
-    canvas,
-    slot: slotName,
-    calendar: slot.timeline,
-    mapId: map?.id ?? "",
-    frame,
-    radius: validRadius(slot.radius) ? slot.radius! : 0,
-    routes: () => routeEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName ? [e.feature] : [])),
-    own: (r) => doc.ownSet.has(r.properties.region),
-    // Other maps' routes go with their pins: the "Show other pins" switch.
-    others: () => pinsLayer.on(),
-    pins: () => pinEntries().flatMap((e) => (e.feature && e.feature.properties.slot === slotName && (pinsLayer.on() || pinsLayer.isOwn(e.feature)) ? [e.feature] : [])),
-    home: () => toolHome("route"),
-    refuse: (why) => setMsg(why, "error"),
-    onSaved: () => renderRoutesList(),
-    local: (e) => local(e),
-    lonLat: (x, y) => [wx(x), wy(y)],
-    sx: (lon) => sx(lon),
-    sy: (lat) => sy(lat),
-    centreLon: () => wx(size().vw / 2),
-    zoom: () => cam.view.k,
-    size: () => size(),
-    view: {
-      zoom: (f, x, y) => zoomAt(f, x, y),
-      pan: panBy,
-    },
-    beforeOn: async () => (!pinTool.active() || (await pinTool.toggle(false))) && (!commentTool.active() || (await commentTool.toggle(false))),
-    onToggle: (on) => {
-      if (on) {
-        gest.drawing = null;
-        closeCombine(true);
-      }
-      canvas.style.cursor = on ? "crosshair" : tsel.tool === "select" ? "default" : "crosshair";
-      changed();
-    },
-    changed: () => draw(),
-  });
-
-  /* ── The Pins section: this map's own pins (the list: lists-panel.ts) ── */
-  function renderPinsList(): void {
-    lists.renderPinsList();
-  }
-  function ownPinsNow(): PinFeature[] {
-    return lists.ownPinsNow();
-  }
-  /** Centres the map on a pin and opens it in the Pin tool. */
-  async function showPin(f: PinFeature): Promise<void> {
-    const [lon, lat] = f.geometry.coordinates;
-    cam.view.cx = nearest(lon, cam.view.cx);
-    cam.view.cy = lat;
-    cam.touched = true;
-    draw();
-    await pinTool.edit(f);
-  }
-  /** The maps the ticked pins can move to: the slot's other regions (editing several: those in the view too). */
-  function moveTargets(): [string, string][] {
-    const seen = new Set<string>();
-    return [...(live ? live.map((x) => x.feature) : []), ...neighbours]
-      .filter((f) => f.properties.slot === slotName && REGION_ID.test(f.id) && f.id !== (review ? "current" : "") && (live || f.id !== doc.id) && !seen.has(f.id) && (seen.add(f.id), true))
-      .map((f): [string, string] => [f.id, f.properties.name?.trim() ? `${f.properties.name.trim()} (${f.id})` : f.id])
-      .sort((a, b) => a[1].localeCompare(b[1]));
-  }
+  c.routeTool = createRouteTool(c);
   const stopPinsWatch = onPinsChange(() => {
     panel.pinsVersion++;
     pinsLayer.refresh();
-    renderPinsList();
-    sendPinsPreview();
+    c.lists.renderPinsList();
+    c.sendPinsPreview();
   });
-
-  /* ── The Routes section: this map's own routes (the list: lists-panel.ts) ── */
-  function renderRoutesList(): void {
-    lists.renderRoutesList();
-  }
-  function ownRoutesNow(): RouteFeature[] {
-    return lists.ownRoutesNow();
-  }
-  /** Centres the map on a route and opens it in the Route tool. */
-  async function showRoute(f: RouteFeature): Promise<void> {
-    const pts = linesOf(f.geometry).flat();
-    if (pts.length) {
-      const [w, s_, e, n] = pinsBounds(pts);
-      cam.view.cx = nearest((w + e) / 2, cam.view.cx);
-      cam.view.cy = (s_ + n) / 2;
-      cam.touched = true;
-      draw();
-    }
-    await routeTool.edit(f);
-  }
   const stopRoutesWatch = onRoutesChange(() => {
     panel.routesVersion++;
-    renderRoutesList();
-    draw();
-    sendPinsPreview();
+    c.lists.renderRoutesList();
+    c.draw();
+    c.sendPinsPreview();
   });
   /** A view switch on the map: outlined, tonal while on. Not .ghost: Back is the top bar's first .ghost button. */
   const onHead = <T extends HTMLButtonElement>(b: T, plain = false): T => {
@@ -979,16 +812,16 @@ export function openEditor(o: EditorOptions): void {
       polygon: iconify(toolBtn("polygon", "Polygon", "P", ": click points to draw a part; double-click or click the first point to close it"), "polygon", true),
       freehand: iconify(toolBtn("freehand", "Freehand", "F", ": drag to draw a part freehand"), "freehand", true),
       fill: iconify(toolBtn("fill", "Fill", "B", ": click inside an area (an island, a province between borders) to trace it out to the coast and to the borders of other parts and maps"), "fill", true),
-      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => startDraw("part", () => ((tsel.newPartStyle = OWN_COLOUR), (tsel.newPartOccupied = false), (doc.newPartOwner = null))), "add-part"), "add-part", false),
-      cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => startDraw("cut"), "cut-hole"), "cut", false),
-      split: iconify(btn("Split", "Draw a line right across a part to split it into separate parts", () => startDraw("split"), "split"), "split", false),
-      combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => openCombineParts(), "combine"), "combine", false),
-      extend: iconify(btn("Extend", "Draw a shape that touches the selected part to add it to that part (E)", () => startExtend(), "extend"), "extend", false),
+      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => c.startDraw("part", () => ((tsel.newPartStyle = OWN_COLOUR), (tsel.newPartOccupied = false), (doc.newPartOwner = null))), "add-part"), "add-part", false),
+      cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => c.startDraw("cut"), "cut-hole"), "cut", false),
+      split: iconify(btn("Split", "Draw a line right across a part to split it into separate parts", () => c.startDraw("split"), "split"), "split", false),
+      combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => c.combineTool.open(), "combine"), "combine", false),
+      extend: iconify(btn("Extend", "Draw a shape that touches the selected part to add it to that part (E)", () => c.startExtend(), "extend"), "extend", false),
       border: iconify(
         btn(
           "Province border",
           "Draw a province border inside the map: a dashed line in the embed, shown only inside the parts. It doesn't change the parts. Click a border to select it; Delete removes it.",
-          () => startDraw("border"),
+          () => c.startDraw("border"),
           "province-border",
         ),
         "province-border",
@@ -996,9 +829,9 @@ export function openEditor(o: EditorOptions): void {
       ),
       simplify: simplifyBtn,
       smooth: smoothBtn,
-      pin: iconify(pinTool.button, "pin", true),
-      route: iconify(routeTool.button, "route", true),
-      comment: withIcon(commentTool.button, "comment"),
+      pin: iconify(c.pinTool.button, "pin", true),
+      route: iconify(c.routeTool.button, "route", true),
+      comment: withIcon(c.commentTool.button, "comment"),
     },
     refuse: (name, why) => hint.note(name, why),
   });
@@ -1046,13 +879,13 @@ export function openEditor(o: EditorOptions): void {
     { className: "ed-canvas-wrap" },
     canvas,
     pinsLayer.tip,
-    commentTool.markers,
-    pinTool.popover,
-    routeTool.popover,
-    commentTool.popover,
+    c.commentTool.markers,
+    c.pinTool.popover,
+    c.routeTool.popover,
+    c.commentTool.popover,
     viewSw.el,
     overlays.panel,
-    h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, combPanel),
+    h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, c.combineTool.panel),
     ctxMenu,
     tip,
     side.minimap,
@@ -1060,6 +893,7 @@ export function openEditor(o: EditorOptions): void {
     mapBR,
   );
   const dlg = h("dialog", { className: "editor", ariaLabel: "Map editor" }, top.el, h("div", { className: "ed-body" }, palette.el, canvasWrap, side.el));
+  Object.assign(c, { palette, viewSw, zoomCtl, top, dlg });
   // Phones and tablets: the group tabs and the tools of one group sit at the top of the bottom sheet, above its tabs; wide screens: the palette on the left.
   const sheetQuery = matchMedia(SHEET_QUERY);
   const placeRail = (): void => {
@@ -1099,83 +933,27 @@ export function openEditor(o: EditorOptions): void {
         `Editing ${live.length} maps together: ${live.map((x) => x.id).join(", ")}. Each part belongs to one of them (its Map menu in the Parts list), and Save writes every map that changed, in one commit. Each map keeps its own fill, description${link ? "" : ", legend title"} and province borders.${link ? " The legend heading and the colour names you set here belong to the linked map only: the maps keep theirs." : ""}`,
       ),
       h("label", {}, "New parts go to", ownerIn),
-      h("div", { className: "row" }, btn("Maps…", "Add maps to this view or take them out", () => openLiveRegions(), "live-regions")),
+      h("div", { className: "row" }, btn("Maps…", "Add maps to this view or take them out", () => c.openLiveRegions(), "live-regions")),
     );
   }
 
-  /* ── View ── */
-  /** Where the map looks, the canvas size and the status line's measures (view-state.ts). */
-  const cam = createViewState();
-  const measure = () => {
-    const w = Math.max(1, canvas.clientWidth);
-    // The inspector is docked beside the map (or a sheet under it), so the whole canvas is visible.
-    cam.cssSize = { w, h: Math.max(1, canvas.clientHeight), vw: w };
-  };
-  const size = () => cam.cssSize;
-  const sx = (lon: number) => (lon - cam.view.cx) * cam.view.k + size().vw / 2;
-  const sy = (lat: number) => (cam.view.cy - lat) * cam.view.k * ky + size().h / 2;
-  pinPos.sx = sx;
-  pinPos.sy = sy;
-  const wx = (x: number) => cam.view.cx + (x - size().vw / 2) / cam.view.k;
-  const wy = (y: number) => cam.view.cy - (y - size().h / 2) / (cam.view.k * ky);
-  const nearest = (lon: number, near: number) => lon + 360 * Math.round((near - lon) / 360);
-  const kLimits = () => {
-    const { w, h: hh } = size();
-    return [flatMinK(aspect, w, hh) * 0.5, 400] as const;
-  };
-  function fitView(): void {
-    const { vw, h: hh } = size();
-    // A map with no parts is framed on its own pins and routes, or shows the whole map when it has none either.
-    const own = hist.state.parts.length ? [] : [...ownPinsNow().map((f) => f.geometry.coordinates), ...ownRoutesNow().flatMap((f) => linesOf(f.geometry).flat())];
-    const b: [number, number, number, number] = hist.state.parts.length ? geometryBounds(toGeometry(hist.state.parts)) : own.length ? pinsBounds(own) : [-180, -90, 180, 90];
-    const v = flatFit(b, aspect, vw, hh);
-    cam.view = { cx: v.cx, cy: v.cy, k: v.k };
-  }
-  /** Fit (the zoom controls' button, or 0): the map's parts in view. */
-  function fitNow(): void {
-    fitView();
-    cam.touched = true;
-    maybeUpgrade();
-    combineSoon();
-    draw();
-  }
-  function zoomAt(f: number, x: number, y: number): void {
-    const lon = wx(x);
-    const lat = wy(y);
-    const [lo, hi] = kLimits();
-    cam.view.k = Math.min(hi, Math.max(lo, cam.view.k * f));
-    cam.view.cx = lon - (x - size().vw / 2) / cam.view.k;
-    cam.view.cy = lat + (y - size().h / 2) / (cam.view.k * ky);
-    cam.view.cy = Math.max(-90, Math.min(90, cam.view.cy));
-    cam.touched = true;
-    maybeUpgrade();
-    combineSoon();
-    draw();
-  }
-
   /* ── The base map: its image and close-up tiles (base-map.ts) ── */
-  const baseMap = createBaseMapState();
   // The coastline, for coast snapping (the Coast button shows once it's here).
   void loadCoast(map?.coast ? new URL(map.coast, SITE).href : null).then((data) => {
     if (!data || !dlg.isConnected) return;
     prefs.coast = new Coast(data, ky);
     coastBtn.hidden = false;
     prefs.ringCache.version = -1;
-    draw();
+    c.draw();
   });
-  const { tiles, maybeUpgrade } = createBaseMap({ map, dlg, cam, baseMap, setMsg, draw: () => draw() });
+  Object.assign(c, createBaseMap(c));
 
-  /* ── State ── */
-  /** The tool and the selection (tool-state.ts), the gesture in progress (gesture-state.ts), and snapping and the drawing aids (snap-prefs.ts). */
-  const tsel = createToolState();
-  const gest = createGestureState();
-  const prefs = createSnapPrefs();
-  const simp = createSimplifyState();
-  const pointers = new Map<number, { x: number; y: number }>();
-
-  const parts = () => hist.state.parts;
+  /* ── The parts, the selection and the status line ── */
+  function parts(): Parts {
+    return hist.state.parts;
+  }
   /** Geometry edits. `styles`, `labels`, `contested` and `locked` must be given whenever parts are removed (added parts start locked). */
-  const setParts = (
+  function setParts(
     label: string,
     next: Parts,
     merge?: string,
@@ -1185,7 +963,7 @@ export function openEditor(o: EditorOptions): void {
     locked = hist.state.locked,
     labelHidden = hist.state.labelHidden,
     owners = hist.state.owners,
-  ) =>
+  ): void {
     hist.apply(
       label,
       {
@@ -1200,11 +978,12 @@ export function openEditor(o: EditorOptions): void {
       },
       merge,
     );
+  }
   function setHoverPart(p: number): void {
     if (p === tsel.hoverPart) return;
     tsel.hoverPart = p;
     folders.querySelectorAll<HTMLElement>(".ed-part-row").forEach((row) => row.classList.toggle("hot", Number(row.dataset.row) === p));
-    draw();
+    c.draw();
   }
   function selectPart(p: number, hint = ""): void {
     const was = tsel.selPart;
@@ -1217,8 +996,8 @@ export function openEditor(o: EditorOptions): void {
       row.classList.toggle("sel", on);
       row.classList.toggle("pick", tsel.picked.includes(Number(row.dataset.row)));
     });
-    syncDock();
-    draw();
+    c.syncDock();
+    c.draw();
   }
   /** Shift+click: adds part p to the picked parts, or takes it out. The selected part counts as picked from the first Shift+click. */
   function togglePick(p: number): void {
@@ -1230,93 +1009,29 @@ export function openEditor(o: EditorOptions): void {
     if (tsel.picked.length > 1) setMsg(`${tsel.picked.length} parts picked (Shift+click adds or removes). Press C or Combine to merge them.`);
   }
   /** The picked parts, or none if an edit made the picks stale. */
-  const pickedNow = (): number[] => (tsel.pickedVersion === hist.version ? tsel.picked.filter((q) => q < parts().length) : []);
+  function pickedNow(): number[] {
+    return tsel.pickedVersion === hist.version ? tsel.picked.filter((q) => q < parts().length) : [];
+  }
   function clearPicks(): void {
     if (!tsel.picked.length) return;
     tsel.picked = [];
     selectPart(tsel.selPart);
   }
-  /**
-   * The parts a move of part p (or the whole region, null) takes along, or why a lock refuses the move.
-   */
-  const moveSet = (p: number | null) => {
+  /** The parts a move of part p (or the whole region, null) takes along, or why a lock refuses the move. */
+  function moveSet(p: number | null): { parts: number[] | null } | { refused: string } {
     const s = hist.state;
     return planMove(s.locked, s.labels, s.parts.length, p, p === null ? [] : [p]);
-  };
-
-  function setMsg(text: string, kind: "muted" | "error" | "ok" = "muted"): void {
+  }
+  function setMsg(text: string, kind: MsgKind = "muted"): void {
     msg.textContent = text;
     msg.className = `ed-msg ${kind}`;
     // Saving, reloading and restoring all end with a message: the chip catches up then.
     chipSoon();
   }
 
-  /* ── Rendering ── */
-  const renderer = createRender({
-    doc,
-    hist,
-    cam,
-    tsel,
-    gest,
-    prefs,
-    live,
-    neighbours,
-    slot,
-    aspect,
-    ky,
-    frame,
-    spot,
-    dlg,
-    canvas,
-    mainCtx,
-    size,
-    sx,
-    sy,
-    wx,
-    nearest,
-    baseMap,
-    tiles,
-    parts,
-    pickedNow,
-    simplifyPreview: () => simp.preview,
-    // Declared further down (const): read only while painting.
-    groupsNow: () => groupsNow(),
-    glue: () => glue(),
-    lineTarget: () => lineTarget(),
-    closesAt: (x, y) => closesAt(x, y),
-    pendingTail: () => pendingTail(),
-    snapName: (sn, rings) => snapName(sn, rings),
-    coastActive: () => coastActive(),
-    combineTool,
-    commentTool,
-    pinTool,
-    routeTool,
-    pinsLayer,
-    overlays,
-    palette,
-    spotBar,
-    side,
-    hint,
-    zoomCtl,
-    toolFacts,
-    syncLayerBar,
-    histTitles,
-    undoBtn,
-    redoBtn,
-    gridBtn,
-    snapBtn,
-    coastBtn,
-    keepOpenBtn,
-    optBar,
-    stats,
-    clashChip,
-    clashList,
-    overlapsBox,
-  });
-  const { draw, offsets, clashState, beginClashDrag, endClashDrag, hitBadge, partColour, partName, updateStatus, stop: stopRender } = renderer;
-
-  /* ── Live globe preview ── */
-  const { sendPreview, sendPinsPreview, regionNow, pinShow, legendsNow, storedLines, stopPinsSent, globeSync } = createGlobePreview({ slotName, slot, neighbours, live, hist, doc, panel, frameEl, parts, groupsNow: () => groupsNow(), keptPinLegend: (rid) => keptPinLegend(rid) });
+  /* ── Rendering (render.ts) and the live globe preview (globe-preview.ts) ── */
+  Object.assign(c, createRender(c));
+  Object.assign(c, createGlobePreview(c));
 
   /* ── Side panel ↔ state ── */
   function syncPanel(): void {
@@ -1327,12 +1042,12 @@ export function openEditor(o: EditorOptions): void {
     labelIn.checked = s.label;
     borderIn.checked = s.nationalBorders === true;
     eraUi.sync(s);
-    renderGroups();
-    syncLegendBtn();
+    c.renderGroups();
+    c.lists.syncLegendBtn();
     if (document.activeElement !== descIn) descIn.value = s.description;
     if (document.activeElement !== keyTitleIn) keyTitleIn.value = s.legendTitle;
     if (document.activeElement !== colorLabelIn) colorLabelIn.value = s.colorLabel;
-    syncColours();
+    c.syncColours();
     if (document.activeElement !== nameIn) nameIn.value = s.name ?? "";
     if (doc.isNew && !o.feature && !live && !link) doc.id = idFor(s.name ?? "");
     renderId();
@@ -1347,8 +1062,9 @@ export function openEditor(o: EditorOptions): void {
     else if (doc.isNew && !name) top.setTitle("", "New map", true);
     else top.setTitle(`${doc.isNew ? "New map" : "Edit map"}: `, name || doc.id, true);
   }
-  const setProp = <K extends keyof EditorState["props"]>(k: K, v: EditorState["props"][K], label: string) =>
+  function setProp<K extends keyof EditorState["props"]>(k: K, v: EditorState["props"][K], label: string): void {
     hist.apply(label, { ...hist.state, props: { ...hist.state.props, [k]: v } }, `prop:${k}`);
+  }
   // The name is free text (capitals kept). Only a new region's id follows it, and only until the first save.
   nameIn.addEventListener("input", () => {
     setProp("name", nameIn.value.slice(0, NAME_MAX), "Name");
@@ -1363,74 +1079,17 @@ export function openEditor(o: EditorOptions): void {
   colorLabelIn.addEventListener("input", () => (setProp("colorLabel", colorLabelIn.value.slice(0, LEGEND_LABEL_MAX), "Colour label"), typed()));
   opacityIn.addEventListener("input", () => (setProp("fillOpacity", Number(opacityIn.value), "Fill opacity"), changed()));
   labelIn.addEventListener("change", () => (setProp("label", labelIn.checked, "Label"), changed()));
-  const groupsNow = (): LayerGroup[] => hist.state.props.layerGroups ?? [];
+  function groupsNow(): LayerGroup[] {
+    return hist.state.props.layerGroups ?? [];
+  }
   /* The Legend tab's groups and the Parts tab's colour folders, part rows and dock (groups-panel.ts). */
-  const groupsPanel = createGroupsPanel({
-    hist,
-    live,
-    link,
-    neighbours,
-    legendCap,
-    btn,
-    lgList,
-    underClipIn,
-    ownToggleIn,
-    layerLabelIn,
-    layerFillIn,
-    layerFillOut,
-    layerFillAuto,
-    layerFillBox,
-    underSec,
-    ownSec,
-    ownBox,
-    colorIn,
-    colorLabelIn,
-    folders,
-    foldAllBtn,
-    partsSum,
-    addKeyBtn,
-    dock,
-    dockBadge,
-    dockTitle,
-    dockLive,
-    dockColour,
-    dockOwner,
-    dockCentre,
-    dockOcc,
-    dockLock,
-    dockDel,
-    dockLabelIn,
-    id: () => doc.id,
-    selPart: () => tsel.selPart,
-    hoverPart: () => tsel.hoverPart,
-    setPicked: (p) => (tsel.picked = p),
-    setNewPartStyle: (k) => (tsel.newPartStyle = k),
-    setNewPartOwner: (owner) => (doc.newPartOwner = owner),
-    setNewPartOccupied: (on) => (tsel.newPartOccupied = on),
-    pickedNow,
-    dockPart,
-    partColour,
-    // Declared further down (const): read only when the panel is synced.
-    entryName: (k) => entryName(k),
-    groupsNow,
-    setProp,
-    // Made by the drawing tools further down (draw-tools.ts): called only on a user action.
-    setTool: (t) => setTool(t),
-    startDraw: (t, setup) => startDraw(t, setup),
-    selectPart,
-    togglePick,
-    setHoverPart,
-    setMsg,
-    changed,
-    typed,
-  });
-  const { addGroup, addLegendEntry, renderGroups, syncColours, syncDock } = groupsPanel;
+  Object.assign(c, createGroupsPanel(c));
   borderIn.addEventListener("change", () => (setProp("nationalBorders", borderIn.checked, "National borders"), changed()));
   descIn.addEventListener("input", () => (setProp("description", descIn.value, "Description"), changed("panel")));
   keyTitleIn.addEventListener("input", () => (setProp("legendTitle", keyTitleIn.value.slice(0, LEGEND_TITLE_MAX), "Legend title"), typed()));
 
-  /* ── Colours and legend ── */
-  const { moveLayer, setPartStyle, setPartOwner, centrePart, togglePartOccupied, togglePartLock, togglePartLabel, entryName } = createPartActions({ aspect, live, hist, cam, size, tsel, parts, selectPart, pickedNow, setMsg, clashState, partName, draw, sendPreview, changed, setTool: (...a) => setTool(...a) });
+  /* ── Colours and legend (part-actions.ts) ── */
+  Object.assign(c, createPartActions(c));
 
   /**
    * After an edit made by typing (a name, a title): only the buttons now; the map, the side panel and the globe catch up
@@ -1467,10 +1126,10 @@ export function openEditor(o: EditorOptions): void {
     chipSoon();
     if (only === "panel") {
       // An edit that neither moves nor recolours anything (the description): skip the map redraw and the globe update.
-      if (combineTool.state && combineTool.state.version !== hist.version) closeCombine(true);
+      if (c.combineTool.state && c.combineTool.state.version !== hist.version) c.combineTool.close(true);
       undoBtn.disabled = !hist.canUndo;
       redoBtn.disabled = !hist.canRedo;
-    histTitles();
+      histTitles();
       return;
     }
     // Drop selections that no longer exist.
@@ -1479,51 +1138,24 @@ export function openEditor(o: EditorOptions): void {
     if (tsel.selLine >= (hist.state.lines ?? []).length) tsel.selLine = -1;
     if (tsel.target !== "extend" || gest.extendTarget >= parts().length) gest.extendTarget = -1;
     // Any other edit while combining (undo, a delete in the Parts list…) makes the picked parts stale.
-    if (combineTool.state && combineTool.state.version !== hist.version) closeCombine(true);
+    if (c.combineTool.state && c.combineTool.state.version !== hist.version) c.combineTool.close(true);
     // Mid-drag only the map and the globe change; the side panel (colour folders, part rows, buttons) is
     // brought up to date once, when the drag ends. With a hundred parts it costs more than the drawing.
     if (!hist.dragging) syncPanel();
     undoBtn.disabled = !hist.canUndo;
     redoBtn.disabled = !hist.canRedo;
     histTitles();
-    draw();
-    sendPreview();
+    c.draw();
+    c.sendPreview();
   }
 
-  /* ── Tools ── */
-  const { closeOpenLine, closedAt, deleteBorder, deleteLinePoint, endDraw, fillAt, finishLine, finishRing, lineDragSnap, lineTarget, setTool, startDraw, startExtend } = createDrawTools({
-    tsel,
-    pinTool,
-    routeTool,
-    commentTool,
-    gest,
-    prefs,
-    canvas,
-    toggleSimplify: (...a) => toggleSimplify(...a),
-    closeCombine,
-    changed,
-    parts,
-    setMsg,
-    nearest,
-    ky,
-    draw,
-    vertexCap,
-    hist,
-    doc,
-    live,
-    setParts,
-    entryName,
-    cam,
-    shownNbRings: (...a) => shownNbRings(...a),
-    coastRings: (...a) => coastRings(...a),
-    lineRings: (...a) => lineRings(...a),
-    tryMerge,
-    partLabel: (...a) => partLabel(...a),
-    selectPart,
-  });
+  /* ── Tools (draw-tools.ts) ── */
+  Object.assign(c, createDrawTools(c));
 
   /* ── Combine and extend ── */
-  const partLabel = (p: number) => `part ${p + 1}${hist.state.labels[p]?.trim() ? ` (${hist.state.labels[p].trim()})` : ""}`;
+  function partLabel(p: number): string {
+    return `part ${p + 1}${hist.state.labels[p]?.trim() ? ` (${hist.state.labels[p].trim()})` : ""}`;
+  }
   /** combineParts, but a geometry-library failure becomes a message instead of an exception. */
   function tryMerge(f: () => MergeResult | string): MergeResult | string {
     try {
@@ -1533,73 +1165,47 @@ export function openEditor(o: EditorOptions): void {
       return "The shapes are too tangled to merge here. Try a smaller gap, or simplify the parts first.";
     }
   }
-  function openCombineParts(): void {
-    combineTool.open();
-  }
-  function closeCombine(quiet = false): void {
-    combineTool.close(quiet);
-  }
-  function combineSoon(): void {
-    combineTool.soon();
-  }
-  function toggleCombinePart(here: number[], badge: number): void {
-    combineTool.togglePart(here, badge);
-  }
-  function applyCombine(): void {
-    combineTool.apply();
-  }
 
-
-  /* ── Hit testing (screen pixels, nearest copy of each point) ── */
-  const { hitBorder, hitEdge, hitLinePoint, hitMidpoint, hitVertex, pickRing } = createHitTest({
-    hist,
-    tsel,
-    wx,
-    sx,
-    nearest,
-    sy,
-    parts,
-    setMsg,
-  });
-  /* ── Snapping, tracing along borders, attached vertices (see snap.ts) ── */
-  const { toggleSnap, toggleKeepOpen, glue, closesAt, pendingTail, snapName, shownNbRings, coastRings, lineRings, glued, snapAt, traceTo, snapRings, scale, snapIn, extendSkip } = createSnapTargets({ ky, neighbours, hist, overlays, keepOpenBtn, cam, sx, sy, wx, nearest, tsel, gest, prefs, parts, setMsg, partName, draw, changed, lineTarget, coastActive: () => coastActive() });
-
-  /* ── Edits ── */
-  const { snapToSpot, undo, redo, askDeletePart, deleteRefs, nudge } = createEdits({ ky, neighbours, spot, vertexCap, hist, cam, tsel, gest, parts, setParts, moveSet, setMsg, changed, glued, lineBase });
+  /* ── Hit testing (hit-test.ts), snapping (snap-targets.ts, snap.ts) and the edits (edits.ts) ── */
+  Object.assign(c, createHitTest(c));
+  Object.assign(c, createSnapTargets(c));
+  Object.assign(c, createEdits(c));
   /** Whether coast lines are snap targets right now. */
-  const coastActive = () => !!prefs.coast && prefs.coastOn && prefs.snapOn;
+  function coastActive(): boolean {
+    return !!prefs.coast && prefs.coastOn && prefs.snapOn;
+  }
   function toggleCoast(): void {
     if (!prefs.coast) return;
     prefs.coastOn = !prefs.coastOn;
     tryStorage(() => localStorage.setItem(COAST_PREF, prefs.coastOn ? "on" : "off"), undefined);
     prefs.ringCache.version = -1;
     gest.snapHint = null;
-    if (prefs.coastOn && !prefs.snapOn) toggleSnap();
+    if (prefs.coastOn && !prefs.snapOn) c.toggleSnap();
     setMsg(
       prefs.coastOn
         ? "Coast snapping on: points also snap to the coastline (amber) where no part or map is in reach. Click two points on the coast to follow it; hold Ctrl to place a point freely."
         : "Coast snapping off: points snap to parts and maps only.",
     );
-    draw();
-    updateStatus();
+    c.draw();
+    c.updateStatus();
   }
 
   function toggleGrid(): void {
     prefs.gridOn = !prefs.gridOn;
-    draw();
-    updateStatus();
+    c.draw();
+    c.updateStatus();
   }
 
-  const { toggleSimplify, applySimplify, smooth } = createTidyTools({ ky, simplifyBtn, simpRange, simpInfo, simpPanel, cam, simp, parts, setParts, setMsg, draw, changed });
+  Object.assign(c, createTidyTools(c));
 
   /** The lines as they are and what carries them, for a drag that starts from `base` parts. */
-  function lineBase(base: Parts): { baseLines: Position[][]; carry: LineCarry } {
+  function lineBase(base: Parts): ReturnType<EditorBase["lineBase"]> {
     const baseLines = hist.state.lines ?? [];
     return { baseLines, carry: lineCarry(base, baseLines, hist.state.contested) };
   }
   /** Snap targets for dragging `refs`: everything but the rings they belong to (so nothing snaps to itself). */
   function dragSnap(base: Parts, refs: VRef[]): { rings: SnapRing[]; skip: (ring: number) => boolean } {
-    const rings = [...partRings(base), ...lineRings(), ...shownNbRings(), ...coastRings()];
+    const rings = [...partRings(base), ...c.lineRings(), ...c.shownNbRings(), ...c.coastRings()];
     const moving = new Set(refs.map((q) => `${q.p}:${q.r}`));
     return {
       rings,
@@ -1610,122 +1216,9 @@ export function openEditor(o: EditorOptions): void {
     };
   }
 
-  /* ── Pointer input ── */
-  const { hideMenu, local, undoDrawPoint } = attachPointer({
-    canvas,
-    pointers,
-    gest,
-    hist,
-    tsel,
-    endClashDrag,
-    draw,
-    cam,
-    wx,
-    wy,
-    simplifyPreview: () => simp.preview,
-    combineTool,
-    toggleCombinePart,
-    parts,
-    hitBadge,
-    snapAt,
-    closesAt,
-    traceTo,
-    finishRing,
-    closedAt,
-    sx,
-    sy,
-    lineTarget,
-    closeOpenLine,
-    fillAt,
-    hitLinePoint,
-    lineDragSnap,
-    changed,
-    deleteLinePoint,
-    hitVertex,
-    deleteRefs,
-    glued,
-    beginClashDrag,
-    nearest,
-    dragSnap,
-    lineBase,
-    hitMidpoint,
-    glue,
-    vertexCap,
-    setMsg,
-    hitEdge,
-    hitBorder,
-    selectPart,
-    togglePick,
-    pickedNow,
-    moveSet,
-    pinsLayer,
-    offsets,
-    ky,
-    zoomAt,
-    snapRings,
-    setHoverPart,
-    prefs,
-    scale,
-    snapIn,
-    pickRing,
-    coastRings,
-    extendSkip,
-    finishLine,
-    ctxMenu,
-    askDeletePart,
-  });
-
-  /* ── Keyboard ── */
-  attachKeys({
-    dlg,
-    pinTool,
-    routeTool,
-    commentTool,
-    palette,
-    redo,
-    undo,
-    gest,
-    canvas,
-    combineTool,
-    applyCombine,
-    lineTarget,
-    finishLine,
-    finishRing,
-    undoDrawPoint,
-    tsel,
-    draw,
-    parts,
-    askDeletePart,
-    setMsg,
-    deleteRefs,
-    deleteBorder,
-    nudge,
-    setTool,
-    toggleGrid,
-    toggleSnap,
-    toggleKeepOpen,
-    togglePartLock,
-    moveLayer,
-    openCombineParts,
-    startExtend,
-    toggleCoast,
-    zoomAt,
-    size,
-    fitNow,
-    showHelp,
-    hist,
-    endClashDrag,
-    changed,
-    ctxMenu,
-    hideMenu,
-    overlays,
-    viewSw,
-    closeCombine,
-    endDraw,
-    clearPicks,
-    selectPart,
-    tryClose,
-  });
+  /* ── Pointer input (pointer.ts) and the keyboard (keys.ts) ── */
+  Object.assign(c, attachPointer(c));
+  attachKeys(c);
 
   function showHelp(): void {
     showShortcutHelp(dlg);
@@ -1737,7 +1230,7 @@ export function openEditor(o: EditorOptions): void {
   }
   /** Preview: the map's embed as readers will see it, with the unsaved changes. */
   function preview(): void {
-    openRegionPreview(regionNow(), slot, slot.title ?? map?.name ?? slotName, pinShow(), legendsNow());
+    openRegionPreview(c.regionNow(), slot, slot.title ?? map?.name ?? slotName, c.pinShow(), c.legendsNow());
   }
   /** History (⋮): the map's saved versions, to look at. Restoring one is done from the Maps list, with the editor closed. */
   function showHistory(): void {
@@ -1754,73 +1247,9 @@ export function openEditor(o: EditorOptions): void {
     setMsg("Discarded the unsaved changes. Undo (Ctrl+Z) brings them back.", "ok");
   }
 
-  /* ── Save (save.ts) ── */
-  const saver = createSave({
-    o,
-    doc,
-    hist,
-    live,
-    link,
-    slot,
-    slotName,
-    review,
-    propose,
-    eraUi,
-    nameIn,
-    saveBtn,
-    pinTool,
-    routeTool,
-    commentTool,
-    palette,
-    // Made once the dialog is open (below): read only when saving.
-    address: () => address,
-    regionName,
-    storedLines,
-    idFor,
-    dirty,
-    draftName,
-    draftSync,
-    dropDraftAndClose,
-    renderId,
-    renderPinsList,
-    syncOwn,
-    syncPanel,
-    changed,
-    setMsg,
-    // Created next: called only when saving.
-    saveLive: () => liveSave.saveLive(),
-  });
-  const { cleanLayerGroups, featureOf, keptPinLegend, newEra, save } = saver;
-
-  /* ── Editing several regions together (live-save.ts) ── */
-  const liveSave = createLiveSave({
-    o,
-    doc,
-    hist,
-    live,
-    link,
-    liveSources,
-    liveMax,
-    slot,
-    slotName,
-    saveBtn,
-    // Made once the dialog is open (below): read only when saving.
-    address: () => address,
-    view: () => cam.view,
-    splitNow,
-    groupsNow,
-    featureOf,
-    cleanLayerGroups,
-    dirty,
-    draftName,
-    draftSync,
-    dropDraftAndClose,
-    syncPanel,
-    setMsg,
-    close,
-    openEditor,
-  });
-  const { openLiveRegions } = liveSave;
+  /* ── Save (save.ts), and editing several regions together (live-save.ts) ── */
+  Object.assign(c, createSave(c));
+  Object.assign(c, createLiveSave(c));
 
   /* ── Someone else editing the same region ── */
   const presence = startPresence(
@@ -1844,7 +1273,7 @@ export function openEditor(o: EditorOptions): void {
   async function tryClose(): Promise<void> {
     // A commit in flight finishes first: closing now would drop what it reports (a conflict, the new SHA).
     if (doc.saving) return setMsg("Saving… The editor can close once it's done.");
-    if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave()) || !(await commentTool.okToLeave())) return;
+    if (!(await c.pinTool.okToLeave()) || !(await c.routeTool.okToLeave()) || !(await c.commentTool.okToLeave())) return;
     if (dirty() && !(await confirmBox("Unsaved changes", "Leave the editor and lose the changes you haven't saved?", "Discard changes", "Keep editing"))) return;
     // Closed on purpose (saved, or discarded): nothing to recover. (A crash or a closed tab never gets here, so the draft stays.)
     doc.draftHold = true;
@@ -1862,15 +1291,14 @@ export function openEditor(o: EditorOptions): void {
     side.dispose();
     top.dispose();
     viewSw.dispose();
-    stopPinsSent();
     stopPinsWatch();
     stopRoutesWatch();
-    stopRender();
-    globeSync.stop();
+    c.stopRender();
+    c.stopPreview();
     window.clearTimeout(panel.typingTimer);
     panel.typingTimer = 0;
     window.clearTimeout(panel.chipTimer);
-    combineTool.stop();
+    c.combineTool.stop();
     draftFlush();
     presence.stop();
     ro.disconnect();
@@ -1880,22 +1308,22 @@ export function openEditor(o: EditorOptions): void {
     dlg.remove();
     // Back to the Maps list with this map picked (a map with no file yet: just the list), and the keyboard on its row.
     const mine = !live && !doc.isNew && REGION_ID.test(doc.id);
-    address.closed(mine ? routeHash("regions", doc.id) : "#regions");
+    c.address.closed(mine ? routeHash("regions", doc.id) : "#regions");
     if (mine) focusMapRow(doc.id);
   }
-  saveBtn.addEventListener("click", () => void save());
+  saveBtn.addEventListener("click", () => void c.save());
 
   const ro = new ResizeObserver(() => {
     measure();
     if (!cam.touched) fitView();
-    draw();
+    c.draw();
   });
   ro.observe(canvas);
 
-  dlg.addEventListener("close", () => commentTool.dispose());
+  dlg.addEventListener("close", () => c.commentTool.dispose());
   dlg.showModal();
   /** The editor's address (editor-route.ts): `#regions/<id>/edit`, or a placeholder for a map with no file yet. */
-  const address: EditorAddress = enterEditor(live ? NO_FILE.together : doc.isNew ? NO_FILE.new : doc.id, () => tryClose());
+  c.address = enterEditor(live ? NO_FILE.together : doc.isNew ? NO_FILE.new : doc.id, () => tryClose());
   side.refresh();
   measure();
   fitView();
@@ -1908,36 +1336,18 @@ export function openEditor(o: EditorOptions): void {
     cam.touched = true;
   }
   // A new map starts drawing; a saved map without parts (it holds pins) starts on Select, so a click doesn't start an outline.
-  setTool(parts().length || !doc.isNew ? "select" : "freehand");
+  c.setTool(parts().length || !doc.isNew ? "select" : "freehand");
   syncPanel();
   pinsLayer.refresh();
-  renderPinsList();
-  renderRoutesList();
+  c.lists.renderPinsList();
+  c.lists.renderRoutesList();
   if (review) {
     setMsg(`${review.by}: ${review.note ? `“${review.note}”` : "no note"}${review.warning ? ` ${review.warning}` : ""}`);
     msg.title = "The grey outline is the map as it is now. Accept saves this version in its place.";
   } else if (propose) setMsg("Change the map here, then Send suggestion.");
   canvas.focus();
-  if (o.openComments) commentTool.toggle(true);
+  if (o.openComments) c.commentTool.toggle(true);
   void draftOffer();
   // Test hook: lets the browser tests read the editor's state; exposes nothing the page doesn't already have.
-  (dlg as HTMLDialogElement & { wgeEditor?: unknown }).wgeEditor = editorTestHook({
-    hist,
-    view: () => cam.view,
-    setView: (cx, cy, k) => {
-      cam.view = { cx, cy, k };
-      cam.touched = true;
-      draw();
-    },
-    sx,
-    sy,
-    id: () => doc.id,
-    selPart: () => tsel.selPart,
-    selection: () => tsel.selection,
-    clashState,
-    snapOn: () => prefs.snapOn,
-    coast: () => prefs.coast,
-    coastActive,
-    drawing: () => gest.drawing,
-  });
+  (dlg as HTMLDialogElement & { wgeEditor?: unknown }).wgeEditor = editorTestHook(c);
 }

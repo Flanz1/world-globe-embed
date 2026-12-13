@@ -5,10 +5,11 @@ import { icon, type IconName } from "./icons.ts";
 import { LEGEND_LABEL_MAX, LEGEND_MAX, OWN_COLOUR, PART_LABEL_MAX } from "../../shared/region.ts";
 import { removeLiveEntry } from "./live.ts";
 import { isOccupied, moveLegendEntry, nextLegendColour, removeLegendEntry, setLabelsHidden, type EditorState } from "./model.ts";
-import type { GroupsPanelOptions } from "./groups-panel.ts";
+import type { EditorCtx } from "./ctx.ts";
 
-export function createColourFolders(o: GroupsPanelOptions, syncDock: () => void) {
-  const { hist, live, legendCap, btn, colorIn, colorLabelIn, folders, foldAllBtn, partsSum, addKeyBtn, pickedNow, partColour, entryName, setTool, startDraw, selectPart, togglePick, setHoverPart, setMsg, changed, typed } = o;
+export function createColourFolders(c: EditorCtx, syncDock: () => void) {
+  const { hist, doc, tsel, live, legendCap, btn, pickedNow, selectPart, togglePick, setHoverPart, setMsg, changed, typed } = c;
+  const { colorIn, colorLabelIn, folders, foldAllBtn, partsSum, addKeyBtn } = c.ui;
   /* ── Colours and legend: the colour folders and their part rows ── */
   function setLegend(label: string, legend: EditorState["props"]["legend"], merge?: string, typing = false): void {
     hist.apply(label, { ...hist.state, props: { ...hist.state.props, legend } }, merge);
@@ -55,15 +56,15 @@ export function createColourFolders(o: GroupsPanelOptions, syncDock: () => void)
     }
     const n = hist.state.styles.filter((v) => v === k).length;
     hist.apply("Remove colour", live ? removeLiveEntry(hist.state, k) : removeLegendEntry(hist.state, k));
-    setMsg(n ? `Colour removed; its ${n === 1 ? "part goes" : `${n} parts go`} to ${live ? "their map's own colour" : entryName(OWN_COLOUR)}.` : "Colour removed.", "ok");
+    setMsg(n ? `Colour removed; its ${n === 1 ? "part goes" : `${n} parts go`} to ${live ? "their map's own colour" : c.entryName(OWN_COLOUR)}.` : "Colour removed.", "ok");
     changed();
   }
   /** Clicks on a part row (not on its inputs): select that part; Shift or Ctrl/Cmd+click picks several. */
   function rowClick(p: number, ev: MouseEvent): void {
-    setTool("select");
+    c.setTool("select");
     if (ev.shiftKey || ev.ctrlKey || ev.metaKey) togglePick(p);
     else {
-      o.setPicked([]);
+      tsel.picked = [];
       selectPart(p);
     }
   }
@@ -92,7 +93,7 @@ export function createColourFolders(o: GroupsPanelOptions, syncDock: () => void)
     });
     // Keyboard: moving into a part's label field selects that part, so the dock (and the map) follow the focus.
     lbl.addEventListener("focus", () => {
-      if (o.selPart() !== p) selectPart(p);
+      if (tsel.selPart !== p) selectPart(p);
     });
     const st = (ic: IconName, kind: string, text: string): HTMLElement => {
       const e = h("span", { className: "ed-st", role: "img", ariaLabel: text, title: text, hidden: true, dataset: { state: kind } });
@@ -163,10 +164,10 @@ export function createColourFolders(o: GroupsPanelOptions, syncDock: () => void)
       title: "Draw a new part in this colour",
       dataset: { act: "folder-add-part" },
       onclick: () =>
-        startDraw("part", () => {
-          o.setNewPartStyle(k);
-          o.setNewPartOwner(live && !own ? (s.props.legend[k]?.src ?? null) : null);
-          o.setNewPartOccupied(false);
+        c.startDraw("part", () => {
+          tsel.newPartStyle = k;
+          doc.newPartOwner = live && !own ? (s.props.legend[k]?.src ?? null) : null;
+          tsel.newPartOccupied = false;
         }),
     });
     const addOcc = h("button", {
@@ -176,11 +177,11 @@ export function createColourFolders(o: GroupsPanelOptions, syncDock: () => void)
       title: "Draw a contested (occupied) area in this colour: striped and dash-bordered in its colour and the colours under it, which keep their own borders",
       dataset: { act: "folder-add-occupied" },
       onclick: () =>
-        startDraw("part", () => {
-          o.setNewPartStyle(k);
-          o.setNewPartOccupied(true);
-          o.setNewPartOwner(live && !own ? (s.props.legend[k]?.src ?? null) : null);
-          setMsg(`Contested area in ${entryName(k)}: draw its outline (Enter or a double-click finishes it).`);
+        c.startDraw("part", () => {
+          tsel.newPartStyle = k;
+          tsel.newPartOccupied = true;
+          doc.newPartOwner = live && !own ? (s.props.legend[k]?.src ?? null) : null;
+          setMsg(`Contested area in ${c.entryName(k)}: draw its outline (Enter or a double-click finishes it).`);
         }),
     });
     const labelsBtn = switchRow(
@@ -215,7 +216,7 @@ export function createColourFolders(o: GroupsPanelOptions, syncDock: () => void)
       menu.append(
         Object.assign(btn("Move up", "Move this colour up", () => moveFolder(k, -1), "key-up"), { disabled: k === 0 }),
         Object.assign(btn("Move down", "Move this colour down", () => moveFolder(k, 1), "key-down"), { disabled: k === s.props.legend.length - 1 }),
-        Object.assign(btn("Remove colour", `Remove this colour (its parts go to ${entryName(OWN_COLOUR)})`, () => removeFolder(k), "key-remove"), { className: "ghost danger" }),
+        Object.assign(btn("Remove colour", `Remove this colour (its parts go to ${c.entryName(OWN_COLOUR)})`, () => removeFolder(k), "key-remove"), { className: "ghost danger" }),
       );
     body.append(...members.map((p) => partRow(p)));
     if (!members.length) body.append(h("p", { className: "muted small ed-empty", textContent: "No parts yet · + to draw one" }));
@@ -266,12 +267,12 @@ export function createColourFolders(o: GroupsPanelOptions, syncDock: () => void)
       const lbl = row.querySelector<HTMLInputElement>("input[type=text]")!;
       if (document.activeElement !== lbl) lbl.value = s.labels[p] ?? "";
       const badge = row.querySelector(".ed-swatch") as HTMLElement;
-      badge.style.borderColor = partColour(p);
-      row.classList.toggle("hot", p === o.hoverPart());
-      row.classList.toggle("sel", p === o.selPart());
+      badge.style.borderColor = c.partColour(p);
+      row.classList.toggle("hot", p === tsel.hoverPart);
+      row.classList.toggle("sel", p === tsel.selPart);
       // Selecting a part (on the map or here) brings its row into view; the row itself never grows.
-      if (p === o.selPart() && !row.classList.contains("sel-seen")) row.scrollIntoView?.({ block: "nearest" });
-      row.classList.toggle("sel-seen", p === o.selPart());
+      if (p === tsel.selPart && !row.classList.contains("sel-seen")) row.scrollIntoView?.({ block: "nearest" });
+      row.classList.toggle("sel-seen", p === tsel.selPart);
       row.classList.toggle("pick", picks.includes(p));
       const lblOff = s.labelHidden[p] === true;
       const locked = s.locked[p] !== false;

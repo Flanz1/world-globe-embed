@@ -4,10 +4,10 @@ import { MAX_ROUTE_VERTICES, routeVertexCount, type RouteFeature } from "../../s
 import { can } from "../session.ts";
 import { near } from "./route-geometry.ts";
 import { prefs, type Pt, type RouteState } from "./route-state.ts";
-import type { RouteToolOptions } from "./route-tool.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 export interface RoutePointerOptions {
-  o: RouteToolOptions;
+  c: EditorCtx;
   st: RouteState;
   popover: HTMLDivElement;
   refreshForm: () => void;
@@ -23,7 +23,7 @@ export interface RoutePointer {
 }
 
 export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
-  const { o, st, popover, refreshForm, editable, reposition, open, savedOf, finish } = host;
+  const { c, st, popover, refreshForm, editable, reposition, open, savedOf, finish } = host;
   const coarse = () => matchMedia("(pointer: coarse)").matches;
   const reach = () => (coarse() ? 16 : 9);
 
@@ -32,9 +32,9 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     if (prefs.snapPins) {
       let best: Position | null = null;
       let bestD = reach() + 3;
-      for (const p of o.pins()) {
+      for (const p of c.slotPins().filter((f) => c.pinsLayer.on() || c.pinsLayer.isOwn(f))) {
         const [lon, lat] = p.geometry.coordinates;
-        const d = Math.hypot(o.sx(near(lon, o.lonLat(x, y)[0])) - x, o.sy(lat) - y);
+        const d = Math.hypot(c.sx(near(lon, c.lonLat(x, y)[0])) - x, c.sy(lat) - y);
         if (d < bestD) {
           bestD = d;
           best = [lon, lat];
@@ -42,7 +42,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
       }
       if (best) return best;
     }
-    const [lon, lat] = o.lonLat(x, y);
+    const [lon, lat] = c.lonLat(x, y);
     return [round(wrapLonHalfOpen(lon)), round(Math.max(-90, Math.min(90, lat)))];
   }
 
@@ -92,7 +92,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     l.splice(i, 1);
     if (l.length < 2) st.lines.splice(li, 1);
     refreshForm();
-    o.changed();
+    c.draw();
   }
 
   function addPoint(p: Position): void {
@@ -104,7 +104,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     if (last && Math.abs(lonDelta(last[0], p[0])) >= 179.9) return status("That point is half the world away: add one in between first.");
     l.push(p);
     refreshForm();
-    o.changed();
+    c.draw();
   }
 
   const mine = (e: Event) => {
@@ -112,12 +112,12 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     e.stopImmediatePropagation();
     return true;
   };
-  o.canvas.addEventListener(
+  c.canvas.addEventListener(
     "pointerdown",
     (e) => {
       if (!mine(e) || (e.button !== 0 && e.button !== 2)) return;
-      o.canvas.focus();
-      const p = o.local(e);
+      c.canvas.focus();
+      const p = c.local(e);
       // Grabbing (or deleting) the open route's point, or a midpoint to add one.
       if (st.draft && st.drawing === null && editable()) {
         const v = nearest(st.vertexHandles, p.x, p.y);
@@ -131,17 +131,17 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
           if (m) st.lines[m.li].splice(m.i, 0, [round(m.at[0]), round(m.at[1])]);
           st.gesture = m ? { kind: "vertex", li: m.li, i: m.i } : { kind: "vertex", li: v!.li, i: v!.i };
           try {
-            o.canvas.setPointerCapture(e.pointerId);
+            c.canvas.setPointerCapture(e.pointerId);
           } catch {
             /* not an active pointer: carry on */
           }
-          o.changed();
+          c.draw();
           return;
         }
       }
       if (e.button !== 0) return;
       try {
-        o.canvas.setPointerCapture(e.pointerId);
+        c.canvas.setPointerCapture(e.pointerId);
       } catch {
         /* not an active pointer: carry on */
       }
@@ -156,16 +156,16 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     },
     true,
   );
-  o.canvas.addEventListener(
+  c.canvas.addEventListener(
     "pointermove",
     (e) => {
       if (!st.on) return;
-      const p = o.local(e);
+      const p = c.local(e);
       if (!st.gesture) {
         // Hover (the editor's cursor readout carries on): the rubber band to the next point.
         if (st.drawing !== null) {
           st.hoverAt = pointAt(p.x, p.y);
-          o.changed();
+          c.draw();
         }
         return;
       }
@@ -179,7 +179,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
         const l = st.lines[st.gesture.li];
         if (!l || st.gesture.i >= l.length) return void (st.gesture = null);
         l[st.gesture.i] = pointAt(p.x, p.y);
-        o.changed();
+        c.draw();
         return;
       }
       if (st.gesture.kind === "pinch") {
@@ -188,14 +188,14 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
         const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
-        o.view.pan(mx - st.gesture.mx, my - st.gesture.my);
-        o.view.zoom(d / st.gesture.d, mx, my);
+        c.panBy(mx - st.gesture.mx, my - st.gesture.my);
+        c.zoomAt(d / st.gesture.d, mx, my);
         st.gesture = { kind: "pinch", d, mx, my };
         return;
       }
       if (!st.gesture.moved && Math.hypot(p.x - st.gesture.x, p.y - st.gesture.y) < 4) return;
       st.gesture.moved = true;
-      o.view.pan(p.x - st.gesture.x, p.y - st.gesture.y);
+      c.panBy(p.x - st.gesture.x, p.y - st.gesture.y);
       st.gesture.x = p.x;
       st.gesture.y = p.y;
     },
@@ -216,7 +216,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     if (g?.kind === "vertex") {
       refreshForm();
       reposition();
-      o.changed();
+      c.draw();
       return;
     }
     if (g?.kind !== "map" || g.moved || e.type !== "pointerup" || performance.now() - g.t > 900) return;
@@ -229,16 +229,16 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     if (!can("regions")) return;
     void open(null, pointAt(g.x, g.y));
   };
-  o.canvas.addEventListener("pointerup", up, true);
-  o.canvas.addEventListener("pointercancel", up, true);
-  o.canvas.addEventListener(
+  c.canvas.addEventListener("pointerup", up, true);
+  c.canvas.addEventListener("pointercancel", up, true);
+  c.canvas.addEventListener(
     "dblclick",
     (e) => {
       if (!mine(e) || st.drawing === null) return;
       e.preventDefault();
       // The double-click's two clicks each added a point at the same spot: keep one.
       const l = st.lines[st.drawing];
-      const p = o.local(e);
+      const p = c.local(e);
       if (l.length >= 2) {
         const a = st.vertexHandles.filter((v) => v.li === st.drawing);
         const [va, vb] = [a[a.length - 1], a[a.length - 2]];
@@ -248,7 +248,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     },
     true,
   );
-  o.canvas.addEventListener(
+  c.canvas.addEventListener(
     "contextmenu",
     (e) => {
       if (!mine(e)) return;
@@ -268,7 +268,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     if (e.key === "Backspace") {
       st.lines[st.drawing].pop();
       refreshForm();
-      o.changed();
+      c.draw();
       return true;
     }
     return false;
