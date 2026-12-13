@@ -15,6 +15,8 @@ export const CATEGORY_NAME_MAX = 60;
 export const MAX_DEPTH = 5;
 /** Regions one commit may move between folders: the admin API looks up each one's owner (a subrequest each), so the admin page moves a bigger batch in several commits. */
 export const MAX_MOVED_PER_COMMIT = 24;
+/** Most regions edited together: one save writes at most this many region files (the admin API's limit). */
+export const MAX_LIVE = MAX_MOVED_PER_COMMIT;
 /**
  * Region files one commit may change. The admin API checks a commit by reading every changed region (and, for
  * anyone but the owner, what it was before): each read is a subrequest, and a request gets about 50 in all

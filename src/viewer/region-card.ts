@@ -12,7 +12,7 @@ import { pinIcon } from "../shared/pin-icons.ts";
 import { kindInfo, parsePinsParam, pinShown } from "../shared/pins.ts";
 import { REGION_ID, type RegionData } from "../shared/region.ts";
 import { SHEET_QUERY } from "../shared/compact.ts";
-import { watchQuery } from "./compact.ts";
+import { onTap, watchQuery } from "./compact.ts";
 
 export interface RegionCardHost {
   canvas: HTMLCanvasElement;
@@ -230,29 +230,8 @@ export function setupRegionCard(cfg: { radius: number; pins?: string }, host: Re
     });
   }
 
-  // A click is a press and release in nearly the same place, so drags (and pinches) still move the view.
-  const down = new Map<number, { x: number; y: number; t: number }>();
-  let multi = false;
-  host.canvas.addEventListener("pointerdown", (e) => {
-    // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
-    if (e.button !== 0) return;
-    if (down.size) multi = true;
-    down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
-  });
-  // Capture lost without a pointerup (focus loss, a system gesture): drop the press so the next click isn't swallowed.
-  for (const type of ["pointercancel", "lostpointercapture"] as const)
-    host.canvas.addEventListener(type, (e) => {
-      down.delete(e.pointerId);
-      if (!down.size) multi = false;
-    });
-  host.canvas.addEventListener("pointerup", (e) => {
-    const s = down.get(e.pointerId);
-    down.delete(e.pointerId);
-    if (down.size) return;
-    const wasMulti = multi;
-    multi = false;
-    if (!s || wasMulti || e.button > 0 || host.canvas.dataset.ruler === "on") return;
-    if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 6 || performance.now() - s.t > 700) return;
+  onTap(host.canvas, (e) => {
+    if (host.canvas.dataset.ruler === "on") return;
     // The click hit a route line (viewer/routes.ts), which opens its own card.
     if (host.canvas.dataset.routeHit) return close();
     const reg = host.region();

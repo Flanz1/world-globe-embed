@@ -11,11 +11,9 @@
  */
 import { LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, OWN_COLOUR, REGION_COLOR, type LinkedNames } from "../../shared/region.ts";
 import { hex6, ownLabel } from "../../shared/combine.ts";
-import { MAX_MOVED_PER_COMMIT } from "../../shared/categories.ts";
 import { cloneState, OCCUPIED, type EditorLegendEntry, type EditorState } from "./model.ts";
 
-/** Most regions edited together: one save writes at most this many region files (the admin API's limit). */
-export const MAX_LIVE = MAX_MOVED_PER_COMMIT;
+export { MAX_LIVE } from "../../shared/categories.ts";
 
 export interface LiveSource {
   id: string;

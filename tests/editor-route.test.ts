@@ -51,10 +51,11 @@ describe("the editor's address", async () => {
   const { enterEditor, initEditorRoute, NO_FILE } = await import("../src/admin/editor-route.ts");
   const opened: string[] = [];
   let ready = false;
+  let loading: Promise<void> | null = null;
   it("waits for the maps, then opens the map a reload or link names", async () => {
     vi.useFakeTimers();
     go("#regions/kingdom/edit");
-    initEditorRoute((id) => (opened.push(id), id !== "gone"), () => ready);
+    initEditorRoute((id) => (opened.push(id), id !== "gone"), () => ready, () => loading);
     expect(opened).toEqual([]);
     ready = true;
     await vi.advanceTimersByTimeAsync(300);
@@ -210,6 +211,19 @@ describe("the editor's address", async () => {
     expect(opened.at(-1)).toBe("locked");
     expect(location.hash).toBe("#regions/locked");
     vi.useRealTimers();
+  });
+
+  it("keeps /edit while the editor's code loads, and leaves it only if none opened", async () => {
+    let loaded: () => void = () => {};
+    loading = new Promise<void>((r) => (loaded = r));
+    go("#regions");
+    go("#regions/slow/edit");
+    expect(opened.at(-1)).toBe("slow");
+    expect(location.hash).toBe("#regions/slow/edit");
+    loaded();
+    await new Promise((r) => setTimeout(r));
+    expect(location.hash).toBe("#regions/slow");
+    loading = null;
   });
 
   it("a placeholder or a map that is gone lands on the list", async () => {

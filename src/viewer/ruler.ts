@@ -9,6 +9,7 @@
 import type { Position } from "../shared/geo.ts";
 import type { TravelSpeed } from "../shared/types.ts";
 import { cleanTravel, formatArea, formatDuration, formatLength, formatPercent, geodesic, perimeterKm, pathKm, ringAreaKm2, ringSphereFraction, validRadius, distanceKm, type DistUnit } from "../shared/measure.ts";
+import { onTap } from "./compact.ts";
 
 export interface RulerHost {
   /** The viewer's canvas: clicks on it place points (drags still move the view). */
@@ -247,32 +248,14 @@ export function setupRuler(cfg: { radius: number; controls: boolean; travel?: Tr
     if (inPanel && btn && !btn.hidden) btn.focus();
   });
 
-  // A click is a press and release in nearly the same place, so drags (and pinches) still move the view.
-  const down = new Map<number, { x: number; y: number; t: number }>();
-  let multi = false;
-  host.canvas.addEventListener("pointerdown", (e) => {
-    // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
-    if (e.button !== 0) return;
-    if (down.size) multi = true;
-    down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
-  });
-  const release = (e: PointerEvent, click: boolean) => {
-    const s = down.get(e.pointerId);
-    down.delete(e.pointerId);
-    if (down.size) return;
-    const wasMulti = multi;
-    multi = false;
-    if (!click || !s || wasMulti || !on || e.button > 0) return;
-    if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 6 || performance.now() - s.t > 700) return;
+  onTap(host.canvas, (e) => {
+    if (!on) return;
     const r = host.canvas.getBoundingClientRect();
     const p = host.pick(e.clientX - r.left, e.clientY - r.top);
     if (!p) return;
     pts.push(p);
     update();
-  };
-  host.canvas.addEventListener("pointerup", (e) => release(e, true));
-  host.canvas.addEventListener("pointercancel", (e) => release(e, false));
-  host.canvas.addEventListener("lostpointercapture", (e) => release(e, false)); // after pointerup it finds nothing left
+  });
 
   // Admin preview: the radius field above the iframe updates the ruler live.
   window.addEventListener("message", (e: MessageEvent) => {

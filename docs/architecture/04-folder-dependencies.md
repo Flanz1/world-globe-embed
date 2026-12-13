@@ -20,7 +20,7 @@ flowchart TB
   shared["src/shared/<br/>(no imports outside itself)"]
 
   admin -- "141" --> shared
-  admin -- "openEditor + 4 helpers/types (6)" --> editor
+  admin -- "openEditor, loaded on demand + 4 helpers/types (6)" --> editor
   editor -- "158" --> shared
   editor -- "generic admin utilities (85)" --> admin
   viewer -- "85" --> shared
@@ -55,9 +55,10 @@ of which reaches the editor. "Opens the editor" counts indirect paths: `regions.
 
 ## Where the edges are
 
-- `admin → editor`: the Maps tab's [`regions-open.ts`](../../src/admin/regions-open.ts) (`openEditor`,
-  `EditorOptions`, `SpotFocus`, `OverlayMeta`), [`regions-actions.ts`](../../src/admin/regions-actions.ts)
-  (`EditorOptions`, `MAX_LIVE`) and [`regions-render.ts`](../../src/admin/regions-render.ts) (`joinNames`).
+- `admin → editor`: the Maps tab's [`regions-open.ts`](../../src/admin/regions-open.ts) (`openEditor` through
+  `import()`, so the editor is a chunk of its own; `EditorOptions`, `SpotFocus`, `OverlayMeta` as types),
+  [`regions-actions.ts`](../../src/admin/regions-actions.ts) (`EditorOptions`) and
+  [`regions-render.ts`](../../src/admin/regions-render.ts) (`joinNames`).
 - `editor → admin`: mostly [`dom.ts`](../../src/admin/dom.ts) (26), `region-dialogs.ts` (12) and `session.ts` (8),
   then `pins.ts`, `helpers.ts`, `github.ts`, `routes.ts`, `regions-store.ts`, `editor-route.ts`, `dates.ts`,
   `preview-pins.ts`, `more-menu.ts`, and one each from `router`, `region-history`, `region-filter`, `legend-names`,
