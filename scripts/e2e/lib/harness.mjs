@@ -85,7 +85,13 @@ export async function openSuite(name, { grouped = false } = {}) {
   let server, browser;
   async function serve(dist, { port: at = port(4173), gl, args } = {}) {
     server = serveDir(dist, at);
-    browser = await launchBrowser({ gl, args });
+    try {
+      browser = await launchBrowser({ gl, args });
+    } catch (e) {
+      server.close();
+      server = undefined;
+      throw e;
+    }
     return browser;
   }
   async function boot(dir, { branch, ...options } = {}) {
@@ -93,8 +99,13 @@ export async function openSuite(name, { grouped = false } = {}) {
     return { DIST, browser: await serve(DIST, options) };
   }
   async function close() {
-    await browser.close();
-    server.close();
+    const [b, s] = [browser, server];
+    browser = server = undefined;
+    try {
+      await b?.close();
+    } finally {
+      s?.close();
+    }
   }
   async function end(report) {
     await close();

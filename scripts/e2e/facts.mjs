@@ -12,7 +12,6 @@
  *
  * Screenshots and report.json go to .e2e/facts/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
@@ -41,7 +40,6 @@ const pinFile = (id, name, kind, at) => ({
   properties: { slot: SLOT.slug, map: "landmarks", name, kind, region: "east-reach", createdBy: OWNER, created: "2026-11-18T09:00:00Z" },
   geometry: { type: "Point", coordinates: at },
 });
-await mkdir(path.join(dir, "content/pins"), { recursive: true });
 put("content/pins/harbour.json", pinFile("harbour", "Hostile Harbour", "port", [-58, 2]));
 put("content/pins/elsewhere.json", pinFile("elsewhere", "Far Away", "city", [100, 40]));
 editJson(dir, "content/slots.json", (slots) => (slots.slots[SLOT.slug].radius = RADIUS));
