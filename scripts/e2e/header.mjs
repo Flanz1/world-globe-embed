@@ -12,34 +12,23 @@
  *
  * Runs against the mock GitHub and admin API (no live data). Screenshots and report.json go to .e2e/header/.
  */
-import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/header");
+const { OUT, check, step, boot, end } = await openSuite("header");
 const BRANCH = "test/header";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, finish } = recorder();
 
 const dir = await makeFixture({ quiet: true });
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+const { browser } = await boot(dir, { branch: BRANCH });
 
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const openAdmin = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 const adminPage = (as, width = 1440) => openAdmin(as, { viewport: { width, height: width < 600 ? 812 : 900 }, tab: "maps", wait: "#slots .slot" });
 
-try {
+await step("ran to the end", async () => {
   const phone = await adminPage("Flanz1", 375);
   const p = phone.page;
   const vis = (sel) => p.locator(sel).isVisible();
@@ -166,10 +155,6 @@ try {
   check("…Close closes it and focus goes back to the button", (await d.locator("dialog[open]").count()) === 0 && (await d.evaluate(() => document.activeElement?.id)) === "upload-btn");
   check("no errors on the desktop page", desk.errors.length === 0, desk.errors.join(" | "));
   await desk.ctx.close();
-} catch (e) {
-  check("ran to the end", false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-}
+});
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

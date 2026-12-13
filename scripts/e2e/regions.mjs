@@ -15,7 +15,7 @@
  * Screenshots and report.json go to .e2e/regions/. Exits non-zero if any check fails.
  */
 import { createServer } from "node:http";
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -23,36 +23,29 @@ import { makeFixture, PROVINCES, SLOT, edTab } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { checkGeometry } from "../../src/shared/geo.ts";
-
 import { port } from "./lib/ports.mjs";
 import { pickRegion, openFolderMore, partAct, openPartRow, newMap, tickRegion, selectionAct } from "./lib/regions-ui.mjs";
-import { launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, allErrors, dismissDialogs, openSuite, pageErrors } from "./lib/harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 
-const OUT = path.resolve(".e2e/regions");
+const { OUT, results, check, step, boot, close, finish } = await openSuite("regions", { grouped: true });
 const BRANCH = "test/region-overlays";
-const SITE = `http://localhost:${port(4173)}`;
 const HOST = `http://127.0.0.1:${port(4180)}`;
-await mkdir(OUT, { recursive: true });
 // E2E_ONLY=embed,admin,alignment runs some groups only (for debugging).
 const ONLY = (process.env.E2E_ONLY ?? "").split(",").filter(Boolean);
 const want = (g) => !ONLY.length || ONLY.includes(g);
 
-const { results, check, step, finish } = recorder({ grouped: true });
-
 /* ── Build the fixture ── */
 const dir = await makeFixture({ quiet: true });
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH, args: ["--disable-features=IsolateOrigins,site-per-process"] });
 if (process.env.E2E_PROFILE) {
   const env = { ...process.env, VITE_CONTENT_BRANCH: BRANCH };
   execFileSync("npx", ["vite", "build", "--minify", "false"], { shell: process.platform === "win32", cwd: dir, env, stdio: "pipe" });
   execFileSync("npx", ["tsx", "scripts/generate-pages.ts"], { shell: process.platform === "win32", cwd: dir, env, stdio: "pipe" });
 }
-const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 
-const site = serveDir(DIST, port(4173));
 // Host page on another origin, tall enough to scroll, with the embed in the middle (like an Obsidian note).
 const host = createServer((req, res) => {
   const src = new URL(req.url, "http://x").searchParams.get("src") ?? "";
@@ -62,8 +55,6 @@ const host = createServer((req, res) => {
 <iframe id="embed" src="${SITE}/${src.replace(/"/g, "")}" width="800" height="480" style="border:0;border-radius:8px;background:transparent;display:block;margin-left:40px" allow="fullscreen" title="map"></iframe>
 <div style="height:2400px"></div></body></html>`);
 }).listen(port(4180), "127.0.0.1");
-
-const browser = await launchBrowser({ args: ["--disable-features=IsolateOrigins,site-per-process"] });
 
 /* ═════════════ 1. Embeds ═════════════ */
 
@@ -76,9 +67,9 @@ async function openEmbed(query, { touch = false } = {}) {
   const errors = [];
   const requests = [];
   const dialogs = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, errors);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+  dismissDialogs(page, dialogs);
   ctx.on("request", (r) => requests.push(r.url()));
   await page.goto(`${HOST}/?src=${encodeURIComponent(query)}`);
   const frame = page.frames().find((f) => f.url().startsWith(SITE));
@@ -348,10 +339,9 @@ await useAdminApi(ctx, mock, { branch: BRANCH });
 const page = await ctx.newPage();
 const errors = [];
 const dialogs = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
+allErrors(page, errors);
 page.on("response", (r) => r.status() >= 400 && !r.url().startsWith(`${ADMIN_API}/`) && !r.url().endsWith("/usage.json") && errors.push(`${r.status()} ${r.url()}`));
-page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+dismissDialogs(page, dialogs);
 
 const commitsSince = (n) => mock.log.slice(n);
 const waitCommits = async (n, count = 1) => {
@@ -912,7 +902,6 @@ if (want("alignment")) await step("alignment", "landmark on a padded, shifted gl
   check("alignment", "screenshots written (inspect: outline on the landmark edges)", true, OUT);
 });
 
-await browser.close();
-site.close();
+await close();
 host.close();
 await finish(OUT, { fixture: dir, results });

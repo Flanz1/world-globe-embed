@@ -14,29 +14,22 @@
  *
  * Exits non-zero if any check fails. Screenshots go to .e2e/snap/.
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { geometryBounds } from "../../src/shared/geo.ts";
 import { flatFit } from "../../src/shared/region.ts";
-
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
-import { box, editorCall, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminTab, box, editorCall, openSuite, pageErrors } from "./lib/harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 
-const OUT = path.resolve(".e2e/snap");
+const { OUT, check, step, boot, end } = await openSuite("snap", { grouped: true });
 const BRANCH = "test/snap";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const feature = (id, geometry, props) => ({
   $schema: "../../schema/region.schema.json",
@@ -61,28 +54,14 @@ const regions = [
 
 const dir = await makeFixture({ quiet: true });
 for (const r of regions) writeFileSync(path.join(dir, "content/regions", `${r.id}.json`), JSON.stringify(r, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
-
-const DIST = path.join(dir, "dist");
-const server = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 
 /* ═════════════ Editor ═════════════ */
 const A = "editor";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 // Other regions are hidden in the editor until switched on (wge.editor.overlays); these checks snap to this neighbour.
-await ctx.addInitScript(() => localStorage.setItem("wge.editor.overlays", JSON.stringify(["snap-neighbour"])));
-await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-await useAdminApi(ctx, mock, { branch: BRANCH });
-const page = await ctx.newPage();
-const errors = [];
-const dialogs = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+const { ctx, page, errors, dialogs } = await adminTab({ browser, mock, useAdminApi, branch: BRANCH, storage: { "wge.editor.overlays": JSON.stringify(["snap-neighbour"]) } });
 
 const call = editorCall(page);
 const ed = {
@@ -348,8 +327,7 @@ for (const view of ["flat", "globe"]) {
   await step(G, "borders", async () => {
     const c = await browser.newContext({ viewport: { width: 800, height: 480 }, deviceScaleFactor: 1 });
     const p = await c.newPage();
-    const errs = [];
-    p.on("pageerror", (e) => errs.push(String(e)));
+    const errs = pageErrors(p);
     p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
     await p.goto(`${SITE}/v/${SLOT.slug}/?region=borders-test${view === "flat" ? "&view=flat" : ""}`);
     await p.waitForFunction(() => ["hires", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: 30000 });
@@ -377,6 +355,4 @@ for (const view of ["flat", "globe"]) {
   });
 }
 
-await browser.close();
-server.close();
-await finish(OUT);
+await end();

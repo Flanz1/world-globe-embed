@@ -11,24 +11,16 @@
  *
  * Screenshots and report.json go to .e2e/recovery/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, allErrors, box, commitWaiter, dismissDialogs, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/recovery");
+const { OUT, check, step, boot, end } = await openSuite("recovery", { grouped: true });
 const BRANCH = "test/recovery";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const mk = (id, b) => ({
   $schema: "../../schema/region.schema.json",
@@ -40,15 +32,12 @@ const mk = (id, b) => ({
 const dir = await makeFixture({ quiet: true });
 writeFileSync(path.join(dir, "content/regions/rec-a.json"), JSON.stringify(mk("rec-a", [100, -56, 115, -36]), null, 2) + "\n");
 writeFileSync(path.join(dir, "content/regions/rec-b.json"), JSON.stringify(mk("rec-b", [121, -50, 127, -44]), null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
 
-const DIST = path.join(dir, "dist");
-const server = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const A = "recovery";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
+const waitCommit = commitWaiter(mock, { settle: 800 });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
 await useAdminApi(ctx, mock, { branch: BRANCH });
@@ -59,9 +48,8 @@ const dialogs = [];
 async function fresh() {
   if (page) await page.close({ runBeforeUnload: false });
   page = await ctx.newPage();
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-  page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+  allErrors(page, errors);
+  dismissDialogs(page, dialogs);
   await page.goto(`${SITE}/admin/#regions`);
 }
 async function openRegion(id) {
@@ -152,9 +140,7 @@ await step(A, "saving clears the draft", async () => {
   check(A, "restored to save it", lon0(await ed.state()) === BASE + 2);
   const n0 = mock.log.length;
   await page.click("dialog.editor .ed-save");
-  const t0 = Date.now();
-  while (mock.log.length < n0 + 1 && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-  await page.waitForTimeout(800);
+  await waitCommit(page, n0);
   check(A, "saved in one commit", mock.log.length === n0 + 1);
   await openRegion("rec-a");
   check(A, "after a save nothing is offered", (await ed.barText()) === null);
@@ -188,6 +174,4 @@ await step(A, "a draft of a map that changed on GitHub says so", async () => {
 
 check(A, "no errors or dialogs in the admin page", errors.length === 0 && dialogs.length === 0, [...errors, ...dialogs].join(" | ") || "none");
 await ctx.close();
-await browser.close();
-server.close();
-await finish(OUT);
+await end();

@@ -11,30 +11,19 @@
  *
  * Runs against the mock GitHub and admin API (no live data). Screenshots and report.json go to .e2e/snackbar/.
  */
-import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, branchReader, commitWaiter, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/snackbar");
+const { OUT, check, step, boot, end } = await openSuite("snackbar");
 const BRANCH = "test/snackbar";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, finish } = recorder();
 
 const dir = await makeFixture({ quiet: true });
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+const { browser } = await boot(dir, { branch: BRANCH });
 
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const ID = "big-ring";
 const FILE = `content/regions/${ID}.json`;
@@ -42,7 +31,7 @@ const onBranch = branchReader(mock, BRANCH);
 const waitCommit = commitWaiter(mock);
 const adminPage = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 
-try {
+await step("ran to the end", async () => {
   const owner = await adminPage("Flanz1");
   const { page } = owner;
   check("the header badge says it's a test branch", /test\/snackbar/.test((await page.textContent("#branch")) ?? ""));
@@ -82,10 +71,6 @@ try {
   check("the snackbar goes away by itself", await page.locator("#snackbar").isHidden());
   check("no errors in the admin page", owner.errors.length === 0, owner.errors.join(" | "));
   await owner.ctx.close();
-} catch (e) {
-  check("ran to the end", false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-}
+});
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

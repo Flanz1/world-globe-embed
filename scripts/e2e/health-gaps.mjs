@@ -9,22 +9,14 @@
  *
  *   npm run e2e -- health-gaps
  */
-import { mkdir } from "node:fs/promises";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { apiPages, box, editorCall, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { ADMIN, apiPages, box, editJson, editorCall, openSuite, poller } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/health-gaps");
-const PORT = port(4173);
-const ADMIN = `http://localhost:${PORT}/admin/`;
-await mkdir(OUT, { recursive: true });
-
-const { results, check, step, finish } = recorder({ grouped: true });
+const { OUT, results, check, step, boot, end } = await openSuite("health-gaps", { grouped: true });
 
 const dir = await makeFixture({ quiet: true });
 writeFileSync(
@@ -32,10 +24,7 @@ writeFileSync(
   JSON.stringify({ $schema: "../schema/access.schema.json", users: [{ id: 45669787, login: "Flanz1", permissions: ["maps", "regions", "editOthers", "deleteOthers", "users"] }] }, null, 2) + "\n",
 );
 // A world radius, so sizes are in km².
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].radius = 8100;
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
+editJson(dir, "content/slots.json", (slots) => (slots.slots[SLOT.slug].radius = 8100));
 const feature = (id, name, ring, props = {}) => ({
   $schema: "../../schema/region.schema.json",
   type: "Feature",
@@ -56,16 +45,11 @@ const dense = Array.from({ length: 8200 }, (_, i) => [Math.round((-150 + 4 * Mat
 dense.push(dense[0]);
 write(feature("dense-ring", "Dense Ring", dense));
 
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
-const site = serveDir(path.join(dir, "dist"), PORT);
-const browser = await launchBrowser({ gl: false });
+const { browser } = await boot(dir, { gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main"] });
 const openApi = apiPages({ browser, mock, useAdminApi, adminUrl: ADMIN, csp: true });
 const open = (as, { colorScheme = "light", width = 1440 } = {}) => openApi(as, { viewport: { width, height: 900 }, colorScheme });
-const waitFor = async (page, fn, ms = 15000) => {
-  const t0 = Date.now();
-  while (!(await fn()) && Date.now() - t0 < ms) await page.waitForTimeout(100);
-};
+const waitFor = poller(15000);
 const T = "health-gaps";
 const SHOTS = process.env.E2E_SHOTS === "1";
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: path.join(OUT, `${name}.png`) }) : null);
@@ -163,6 +147,4 @@ await step(T, "phone and tablet widths, light and dark", async () => {
   }
 });
 
-await browser.close();
-site.close();
-await finish(OUT, { results });
+await end({ results });

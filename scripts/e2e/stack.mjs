@@ -10,20 +10,12 @@
  *
  * Exits non-zero if any check fails. Screenshots go to .e2e/stack/.
  */
-import { mkdir } from "node:fs/promises";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
+import { SITE, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-import { port } from "./lib/ports.mjs";
-import { launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
-
-const OUT = path.resolve(".e2e/stack");
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, finish } = recorder();
+const { OUT, check, boot, close, finish } = await openSuite("stack");
 
 const dir = await makeFixture({ quiet: true });
 const file = path.join(dir, "content/regions/provinces.json");
@@ -52,12 +44,8 @@ const grouped = structuredClone(f);
 grouped.id = "grouped";
 grouped.properties.layerGroups = [{ name: "Overlays", regions: [{ id: "under-magenta" }, { id: "under-yellow" }], on: true, fill: 0.6 }];
 writeFileSync(path.join(dir, "content/regions/grouped.json"), JSON.stringify(grouped, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+const { browser } = await boot(dir);
 
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const names = (page) => page.locator(".rlayers label span").allTextContents();
 const checked = (page) => page.locator(".rlayers input").evaluateAll((els) => els.map((e) => e.checked));
 
@@ -65,8 +53,7 @@ try {
   for (const view of ["flat", "globe"]) {
     const ctx = await browser.newContext({ viewport: { width: 900, height: 520 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
+    const errors = pageErrors(page);
     await page.goto(`${SITE}/v/${SLOT.slug}/?region=provinces&view=${view}`);
     await ready(page);
     await page.waitForSelector(".rlayers label", { timeout: 15000 });
@@ -91,8 +78,7 @@ try {
 
   const ctx = await browser.newContext({ viewport: { width: 900, height: 520 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const errors = pageErrors(page);
   await page.goto(`${SITE}/v/${SLOT.slug}/?region=grouped&view=flat`);
   await ready(page);
   await page.waitForSelector(".rgroup", { timeout: 15000 });
@@ -144,7 +130,6 @@ try {
   check("no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
 } finally {
-  await browser.close();
-  site.close();
+  await close();
 }
 await finish(OUT);

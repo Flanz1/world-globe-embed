@@ -10,24 +10,16 @@
  *
  * Exits non-zero if any check fails. Screenshots go to .e2e/overlay/.
  */
-import { mkdir } from "node:fs/promises";
 import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
-import { box, editorCall, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminTab, box, editorCall, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/overlay");
+const { OUT, check, step, boot, end } = await openSuite("overlay", { grouped: true });
 const BRANCH = "test/overlay";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const feature = (id, geometry, props) => ({
   $schema: "../../schema/region.schema.json",
@@ -47,26 +39,13 @@ const dir = await makeFixture({ quiet: true });
 for (const f of readdirSync(path.join(dir, "content/regions"))) rmSync(path.join(dir, "content/regions", f));
 for (const r of regions) writeFileSync(path.join(dir, "content/regions", `${r.id}.json`), JSON.stringify(r, null, 2) + "\n");
 writeFileSync(path.join(dir, "content/categories.json"), JSON.stringify({ categories: [{ id: "north", name: "Northern realms", regions: ["ov-alpha", "ov-beta"], createdBy: { id: 12, login: "amy" } }] }, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
-
-const DIST = path.join(dir, "dist");
-const server = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 
 /* ═════════════ Editor ═════════════ */
 const A = "editor";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-await useAdminApi(ctx, mock, { branch: BRANCH });
-const page = await ctx.newPage();
-const errors = [];
-const dialogs = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+const { page, errors, dialogs } = await adminTab({ browser, mock, useAdminApi, branch: BRANCH });
 
 const call = editorCall(page);
 const ed = {
@@ -92,7 +71,6 @@ async function dragPath(pts, mods = []) {
   for (const m of mods) await page.keyboard.up(m);
   await page.waitForTimeout(120);
 }
-
 
 const LS = () => page.evaluate(() => localStorage.getItem("wge.editor.overlays"));
 const rows = () => page.$$eval(".ed-ov-row", (l) => l.map((r) => r.dataset.region));
@@ -196,6 +174,4 @@ await step(A, "remembered next time", async () => {
   check(A, "no errors or dialogs in the admin page", errors.length === 0 && dialogs.length === 0, JSON.stringify([...errors, ...dialogs]));
 });
 
-await browser.close();
-server.close();
-await finish(OUT);
+await end();

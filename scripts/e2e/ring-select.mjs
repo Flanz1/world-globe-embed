@@ -10,24 +10,16 @@
  *
  * Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-
-import { port } from "./lib/ports.mjs";
 import { pickRegion, partAct } from "./lib/regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminTab, box, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/ring-select");
+const { check, step, boot, end } = await openSuite("ring-select", { grouped: true });
 const BRANCH = "test/ring-select";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const OUTER = [100, -56, 115, -36];
 const HOLE = [104, -52, 110, -44];
@@ -41,24 +33,12 @@ const region = {
 
 const dir = await makeFixture({ quiet: true });
 writeFileSync(path.join(dir, "content/regions/ring-test.json"), JSON.stringify(region, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
 
-const DIST = path.join(dir, "dist");
-const server = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const A = "ring-select";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-await useAdminApi(ctx, mock, { branch: BRANCH });
-const page = await ctx.newPage();
-const errors = [];
-const dialogs = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+const { ctx, page, errors, dialogs } = await adminTab({ browser, mock, useAdminApi, branch: BRANCH });
 
 const ed = {
   state: () => page.evaluate(() => document.querySelector("dialog.editor").wgeEditor.state()),
@@ -166,6 +146,4 @@ await step(A, "delete", async () => {
 
 check(A, "no errors or dialogs in the admin page", errors.length === 0 && dialogs.length === 0, [...errors, ...dialogs].join(" | ") || "none");
 await ctx.close();
-await browser.close();
-server.close();
-await finish(OUT);
+await end();

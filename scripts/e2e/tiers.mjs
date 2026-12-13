@@ -14,7 +14,6 @@
  * Screenshots (the region at 4096 and at 8192) and report.json go to .e2e/tiers/. Exits non-zero if any check fails.
  */
 import { readFileSync, writeFileSync, existsSync, statSync, mkdirSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -24,16 +23,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 import { port } from "./lib/ports.mjs";
 import { copyRepo } from "./lib/fixture.mjs";
 import { tempDir } from "./temp.mjs";
-import { launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { editJson, openSuite, pageErrors } from "./lib/harness.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 const { devices } = require("playwright");
 
-const OUT = path.resolve(".e2e/tiers");
+const { OUT, results, check, serve, close, finish } = await openSuite("tiers");
 const SITE = `http://localhost:${port(4174)}`;
-await mkdir(OUT, { recursive: true });
-
-const { results, check, finish } = recorder();
 
 /* ── Fixture: a detailed 8192 map (fine lines and small text, so the stages differ visibly) ── */
 function mapSvg(W, H) {
@@ -64,11 +60,10 @@ check("process-maps: 6000 source stops at 4096", Object.keys(midMeta.sizes).join
 const sizes = {};
 for (const w of Object.keys(bigMeta.sizes)) sizes[w] = statSync(path.join(dir, "public", bigMeta.sizes[w])).size;
 
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots.tiers = { map: "big-map", title: "Tiers test" };
-slots.slots["tiers-mid"] = { map: "mid-map", title: "Tiers test (6000 source)" };
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
+editJson(dir, "content/slots.json", (slots) => {
+  slots.slots.tiers = { map: "big-map", title: "Tiers test" };
+  slots.slots["tiers-mid"] = { map: "mid-map", title: "Tiers test (6000 source)" };
+});
 const regionsDir = path.join(dir, "content/regions");
 if (!existsSync(regionsDir)) mkdirSync(regionsDir, { recursive: true });
 const region = (id, slot, map) => ({
@@ -84,9 +79,7 @@ run("npm", ["run", "build"]);
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 
-const site = serveDir(DIST, port(4174));
-
-const browser = await launchBrowser();
+const browser = await serve(DIST, { port: port(4174) });
 
 /** Opens an embed, waits until the texture upgrades stop, and returns the widths requested and shown in order. */
 async function open(query, { context = {}, maxTex, shots } = {}) {
@@ -103,7 +96,7 @@ async function open(query, { context = {}, maxTex, shots } = {}) {
   const page = await ctx.newPage();
   const errors = [];
   const requested = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, errors);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("request", (r) => {
     const m = /-(\d+)\.webp$/.exec(r.url());
@@ -171,8 +164,7 @@ for (const view of ["globe", "flat"]) {
 const plain = await open("v/tiers/");
 check("globe: plain slot at default zoom stops at 2048", eq(plain.requested, [1024, 2048]), `requested ${plain.requested.join(" → ")}`);
 
-await browser.close();
-site.close();
+await close();
 
 const kb = (b) => `${Math.round(b / 1024)} KB`;
 console.log(`\nTexture sizes for the 8192 test map: ${Object.entries(sizes).map(([w, b]) => `${w}: ${kb(b)}`).join(" · ")}`);

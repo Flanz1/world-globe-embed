@@ -9,44 +9,29 @@
  *
  * Screenshots and report.json go to .e2e/ruler/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
-import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
+import { SITE, commitWaiter, editJson, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-import { port } from "./lib/ports.mjs";
-import { launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
-
-const OUT = path.resolve(".e2e/ruler");
+const { OUT, check, step, boot, end } = await openSuite("ruler", { grouped: true });
 const BRANCH = "test/region-overlays";
-const SITE = `http://localhost:${port(4173)}`;
 const RADIUS = 6371;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const dir = await makeFixture({ quiet: true });
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].view = "flat";
-slots.slots[SLOT.slug].radius = RADIUS;
-slots.slots[SLOT.slug].travel = [
-  { label: "On foot", kmPerDay: 30 },
-  { label: "Sailing ship", kmPerDay: 100 },
-];
-// The radius-less checks use the real "inara" slot, which can get a world size from the admin page at
-// any time: take it off in the fixture so they don't depend on live content.
-delete slots.slots.inara.radius;
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
-
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
+editJson(dir, "content/slots.json", (slots) => {
+  slots.slots[SLOT.slug].view = "flat";
+  slots.slots[SLOT.slug].radius = RADIUS;
+  slots.slots[SLOT.slug].travel = [
+    { label: "On foot", kmPerDay: 30 },
+    { label: "Sailing ship", kmPerDay: 100 },
+  ];
+  // The radius-less checks use the real "inara" slot, which can get a world size from the admin page at
+  // any time: take it off in the fixture so they don't depend on live content.
+  delete slots.slots.inara.radius;
+});
+const { browser } = await boot(dir, { branch: BRANCH });
 
 /** Great-circle distance (km) on a sphere of RADIUS, positions [lon, lat] in degrees. */
 const rad = (d) => (d * Math.PI) / 180;
@@ -70,8 +55,7 @@ const E = "embed";
 await step(E, "ruler button and flat-map measuring", async () => {
   const ctx = await browser.newContext({ viewport: { width: 900, height: 520 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const errors = pageErrors(page);
 
   await page.goto(`${SITE}/v/${SLOT.slug}/`);
   await ready(page.mainFrame());
@@ -164,8 +148,7 @@ const G = "globe";
 await step(G, "picking and measuring on the globe", async () => {
   const ctx = await browser.newContext({ viewport: { width: 700, height: 700 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const errors = pageErrors(page);
   await page.goto(`${SITE}/v/${SLOT.slug}/?view=globe&rotate=0&lat=0&lon=0&controls=1`);
   await ready(page.mainFrame());
   await page.locator("#btn-ruler").click();
@@ -196,14 +179,10 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, d
 await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
 await useAdminApi(ctx, mock, { branch: BRANCH });
 const page = await ctx.newPage();
-const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
+const errors = pageErrors(page);
 const slotsOnBranch = () => JSON.parse(mock.read(BRANCH, "content/slots.json").toString()).slots;
-const waitCommit = async (n) => {
-  const t0 = Date.now();
-  while (mock.log.length <= n && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-  await page.waitForTimeout(300);
-};
+const committed = commitWaiter(mock, { settle: 300 });
+const waitCommit = (n) => committed(page, n);
 const frame = () => page.frame({ url: /\/preview\// });
 /** Settings… on the slot's card opens its page (#maps/slot/<slug>); Back returns to the lists. */
 const openSlotSettings = async (slug) => {
@@ -288,6 +267,4 @@ await step(A, "world radius on the slot settings page", async () => {
   check(A, "no page errors", errors.length === 0, errors.join(" | "));
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

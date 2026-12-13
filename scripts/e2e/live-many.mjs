@@ -9,24 +9,17 @@
  * 22 small regions. A save that changes 20 of them is split into commits the admin API accepts (16 files
  * each for an editor), nothing is lost, and the linked region goes in the last one. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { port } from "./lib/ports.mjs";
 import { pickRegion, selectionAct } from "./lib/regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminTab, box, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/live-many");
+const { check, step, boot, end } = await openSuite("live-many", { grouped: true });
 const BRANCH = "test/live-many";
-const SITE = `http://localhost:${port(4173)}`;
 const E = "many";
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const ME = { id: 5001, login: "e2e-user" };
 const dir = await makeFixture({ quiet: true });
@@ -44,22 +37,11 @@ ids.forEach((id, i) => {
     JSON.stringify({ $schema: "../../schema/region.schema.json", type: "Feature", id, properties: { slot: SLOT.slug, map: MAP.id, color: "#c0392b", fillOpacity: 0.3, label: true, partLabels: [`P ${i}`], created: "2026-11-12T12:00:00Z", createdBy: ME, updated: "2026-11-12T12:00:00Z", updatedBy: ME }, geometry: { type: "Polygon", coordinates: [box(w, s, w + 8, s + 10)] } }, null, 2) + "\n",
   );
 });
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH });
 
-const DIST = path.join(dir, "dist");
-const server = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const mainAtStart = mock.refs.get("main");
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-await useAdminApi(ctx, mock, { branch: BRANCH, as: ME.login });
-const page = await ctx.newPage();
-const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-page.on("dialog", (d) => d.dismiss());
+const { page, errors } = await adminTab({ browser, mock, useAdminApi, branch: BRANCH, as: ME.login });
 
 const read = (id) => JSON.parse(mock.read(BRANCH, `content/regions/${id}.json`) ?? "null");
 const state = () => page.evaluate(() => document.querySelector("dialog.editor").wgeEditor.state());
@@ -136,6 +118,4 @@ await step(E, "linked map over 20 maps", async () => {
 check(E, "main untouched", mock.refs.get("main") === mainAtStart);
 check(E, "no errors in the admin page", errors.length === 0, errors.join(" | ") || "none");
 
-await browser.close();
-server.close();
-await finish(OUT);
+await end();

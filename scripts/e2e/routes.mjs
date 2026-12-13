@@ -17,23 +17,16 @@
  *
  * Screenshots and report.json go to .e2e/routes/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT, DISC, edTab } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { newMap, openRecentlyDeleted, pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, branchReader, commitWaiter, launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, branchReader, commitWaiter, editJson, jsonWriter, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/routes");
+const { OUT, check, step, boot, end } = await openSuite("routes", { grouped: true });
 const BRANCH = "test/routes";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: routes on the alignment slot (one across ±180°) on three maps, a region with one as a layer, a pin to snap to ── */
 const OWNER = { id: 45669787, login: "Flanz1" };
@@ -63,10 +56,7 @@ const map = (id, name, by = OWNER) => ({
   geometry: { type: "MultiPolygon", coordinates: [] },
 });
 const dir = await makeFixture({ quiet: true });
-const put = (rel, data) => {
-  mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-  writeFileSync(path.join(dir, rel), JSON.stringify(data, null, 2) + "\n");
-};
+const put = jsonWriter(dir);
 {
   const sf = path.join(dir, "content/slots.json");
   const slots = JSON.parse(readFileSync(sf, "utf8"));
@@ -89,16 +79,9 @@ for (const r of SEED) put(`content/routes/${r.id}.json`, r);
 put("content/pins/harbour.json", { $schema: "../../schema/pin.schema.json", type: "Feature", id: "harbour", properties: { slot: SLOT.slug, map: "landmarks", name: "Harbour", kind: "port", region: "landmark-disc", createdBy: OWNER, updatedBy: OWNER }, geometry: { type: "Point", coordinates: [DISC.lon, DISC.lat] } });
 // A pin on another map: "Show other pins" (which brings other maps' routes along) is only on offer when the slot has one.
 put("content/pins/camp.json", { $schema: "../../schema/pin.schema.json", type: "Feature", id: "camp", properties: { slot: SLOT.slug, map: "landmarks", name: "Camp", kind: "town", region: "ann-map", createdBy: ANN, updatedBy: ANN }, geometry: { type: "Point", coordinates: [-120, 40] } });
-const accessFile = path.join(dir, "content/access.json");
-const access = JSON.parse(readFileSync(accessFile, "utf8"));
-access.users.push({ id: ANN.id, login: ANN.login, permissions: ["regions"] });
-writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+editJson(dir, "content/access.json", (access) => access.users.push({ id: ANN.id, login: ANN.login, permissions: ["regions"] }));
+const { DIST, browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
-
-const site = serveDir(DIST, port(4173));
-const browser = await launchBrowser();
 
 /* ═════════════ 1. Embeds ═════════════ */
 const E = "embed";
@@ -136,7 +119,7 @@ for (const view of ["flat", "globe"]) {
     const page = await ctx.newPage();
     const errors = [];
     const requests = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
+    pageErrors(page, errors);
     ctx.on("request", (r) => requests.push(r.url()));
 
     await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}`);
@@ -610,6 +593,4 @@ await step(A, "someone who can't delete a route on their map can't delete the ma
   await ctx.close();
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

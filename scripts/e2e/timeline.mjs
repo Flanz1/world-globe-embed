@@ -17,23 +17,16 @@
  *
  * Screenshots (375 / 900 px, light and dark) and report.json go to .e2e/timeline/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { SLOT, MAP, makeFixture, edTab } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
-import { box, launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, allErrors, box, editJson, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/timeline");
+const { OUT, check, step, boot, end } = await openSuite("timeline", { grouped: true });
 const BRANCH = "test/timeline";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const mk = (id, b, props) => ({ $schema: "../../schema/region.schema.json", type: "Feature", id, properties: { slot: SLOT.slug, map: MAP.id, fillOpacity: 1, label: false, updated: "2026-11-11T12:00:00Z", ...props }, geometry: { type: "Polygon", coordinates: [box(...b)] } });
 const dir = await makeFixture({ quiet: true });
@@ -53,21 +46,18 @@ const pin = (id, name, at, extra) =>
 pin("old-fort", "Old Fort", [110, -46], { to: 1150.0314 });
 pin("new-fort", "New Fort", [105, -40], { from: 1150.0314 });
 pin("ever-well", "Ever Well", [95, -55], {});
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-// The world's own calendar (three months) and a timeline of four dates, two of them named.
-slots.slots[SLOT.slug].timeline = {
-  year: 1100,
-  label: "AR",
-  months: [{ name: "Thaw", days: 30 }, { name: "Highsun", days: 30 }, { name: "Frostmoon", days: 30 }],
-  dates: [{ at: 1000, name: "The Founding" }, { at: 1100 }, { at: 1200, name: "The Sundering" }, { at: 1500 }],
-};
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+editJson(dir, "content/slots.json", (slots) => {
+  // The world's own calendar (three months) and a timeline of four dates, two of them named.
+  slots.slots[SLOT.slug].timeline = {
+    year: 1100,
+    label: "AR",
+    months: [{ name: "Thaw", days: 30 }, { name: "Highsun", days: 30 }, { name: "Frostmoon", days: 30 }],
+    dates: [{ at: 1000, name: "The Founding" }, { at: 1100 }, { at: 1200, name: "The Sundering" }, { at: 1500 }],
+  };
+});
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
 
-const server = serveDir(path.join(dir, "dist"), port(4173));
-const browser = await launchBrowser();
 const V = "viewer";
 const E = "eras";
 const A = "editor";
@@ -81,7 +71,7 @@ async function embed(query, { width = W, height = H, colorScheme = "dark" } = {}
   const page = await ctx.newPage();
   const errors = [];
   const requests = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, errors);
   page.on("request", (r) => requests.push(r.url()));
   await page.goto(`${SITE}/v/${SLOT.slug}/?${query}`);
   await ready(page);
@@ -249,9 +239,7 @@ await step(A, "Add this map at another date… in the editor", async () => {
   await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
   await useAdminApi(ctx, mock, { branch: BRANCH });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  const errors = allErrors(page);
   const D = "dialog.editor";
   await page.goto(`${SITE}/admin/#regions`);
   await page.waitForSelector('#regions .rrow[data-region="duchy"]', { timeout: 15000 });
@@ -312,9 +300,7 @@ await step(S, "the slot's calendar and timeline are edited and saved with the sl
   await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
   await useAdminApi(ctx, mock, { branch: BRANCH });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  const errors = allErrors(page);
   await page.goto(`${SITE}/admin/#maps`);
   await page.waitForSelector("#slots .slot", { timeout: 15000 });
   await page.locator(`.slot[data-slug="${SLOT.slug}"]`).getByRole("button", { name: "Settings…" }).click();
@@ -364,6 +350,4 @@ await step(S, "the slot's calendar and timeline are edited and saved with the sl
   await ctx.close();
 });
 
-await browser.close();
-server.close();
-await finish(OUT);
+await end();

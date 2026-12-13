@@ -11,23 +11,16 @@
  *
  * Runs against the mock GitHub and admin API (no live data). Screenshots and report.json go to .e2e/rename/.
  */
-import { mkdir } from "node:fs/promises";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
-import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, branchReader, commitWaiter, editJson, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/rename");
+const { OUT, check, step, boot, end } = await openSuite("rename");
 const BRANCH = "test/rename";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, finish } = recorder();
 
 const dir = await makeFixture({ quiet: true });
 const regionsDir = path.join(dir, "content/regions");
@@ -37,16 +30,9 @@ other.id = "shows-ring";
 other.properties.layerGroups = [{ name: "Rings", regions: [{ id: "big-ring" }] }];
 writeFileSync(path.join(regionsDir, "shows-ring.json"), JSON.stringify(other));
 writeFileSync(path.join(dir, "content/categories.json"), JSON.stringify({ categories: [{ id: "rings", name: "Rings", regions: ["big-ring"] }] }));
-const accessFile = path.join(dir, "content/access.json");
-const access = JSON.parse(readFileSync(accessFile, "utf8"));
-access.users.push({ id: 5002, login: "carto-ann", permissions: ["regions"] });
-writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+editJson(dir, "content/access.json", (access) => access.users.push({ id: 5002, login: "carto-ann", permissions: ["regions"] }));
+const { browser } = await boot(dir, { branch: BRANCH });
 
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const ID = "big-ring";
 const FILE = `content/regions/${ID}.json`;
@@ -54,7 +40,7 @@ const onBranch = branchReader(mock, BRANCH);
 const waitCommit = commitWaiter(mock);
 const adminPage = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 
-try {
+await step("ran to the end", async () => {
   const owner = await adminPage("Flanz1");
   const { page } = owner;
   const card = (id) => page.locator(`#regions .rcard[data-region="${id}"]`);
@@ -161,10 +147,6 @@ try {
   await ann.ctx.close();
   check("no errors in the admin page", owner.errors.length === 0, owner.errors.join(" | "));
   await owner.ctx.close();
-} catch (e) {
-  check("ran to the end", false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-}
+});
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

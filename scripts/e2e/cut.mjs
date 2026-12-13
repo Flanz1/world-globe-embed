@@ -14,25 +14,17 @@
  *
  * Screenshots and report.json go to .e2e/cut/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { SLOT, MAP, makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { checkGeometry, polygonsOf } from "../../src/shared/geo.ts";
-
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminTab, box, commitWaiter, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/cut");
+const { OUT, check, step, boot, end } = await openSuite("cut", { grouped: true });
 const BRANCH = "test/cut";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: one extra region with a coloured part, a label and an old-style contested zone ── */
 const CUT = { A: [100, -56, 120, -36], Z: [116, -50, 126, -42] };
@@ -62,27 +54,16 @@ writeFileSync(
     2,
   ) + "\n",
 );
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
 
-const DIST = path.join(dir, "dist");
-const server = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
+const waitCommit = commitWaiter(mock);
 const mainAtStart = mock.refs.get("main");
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-await useAdminApi(ctx, mock, { branch: BRANCH });
-const page = await ctx.newPage();
+const { page, errors, dialogs } = await adminTab({ browser, mock, useAdminApi, branch: BRANCH });
 // Software GL on a small CI runner can take over a minute for one screenshot (a frame of the big map);
 // the default 30 s then fails a suite that is only slow, so give every action room.
 page.setDefaultTimeout(120000);
-const errors = [];
-const dialogs = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
 
 const ed = {
   state: () => page.evaluate(() => document.querySelector("dialog.editor").wgeEditor.state()),
@@ -132,9 +113,7 @@ async function openRegion(id, cx, cy) {
 async function save(id) {
   const n0 = mock.log.length;
   await page.click("dialog.editor .ed-save");
-  const t0 = Date.now();
-  while (mock.log.length < n0 + 1 && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-  await page.waitForTimeout(400);
+  await waitCommit(page, n0);
   const c = mock.log.slice(n0);
   if (!c.length) console.log("save message:", await ed.msg());
   check(E, `save is one commit of content/regions/${id}.json on the branch`, c.length === 1 && c[0].branch === BRANCH && JSON.stringify(c[0].changes) === JSON.stringify([{ path: `content/regions/${id}.json`, deleted: false }]), JSON.stringify(c));
@@ -305,6 +284,4 @@ await step(E, "closing a polygon or freehand outline is deliberate", async () =>
 check(E, "main untouched", mock.refs.get("main") === mainAtStart);
 check(E, "no errors or dialogs in the admin page", errors.length === 0 && dialogs.length === 0, [...errors, ...dialogs].join(" | ") || "none");
 
-await browser.close();
-server.close();
-await finish(OUT);
+await end();
