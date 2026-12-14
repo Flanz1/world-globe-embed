@@ -196,8 +196,9 @@ async function loadAll(): Promise<void> {
   await routesDone;
   loaded = true;
   contentRead = allRead;
-  // The slot cards were drawn before the content they depend on (Delete) was read.
+  // The slot cards were drawn before the content they depend on (Delete) was read; the base map cards' flagged items link into it.
   renderSlots();
+  renderMaps();
   renderHealth();
 }
 

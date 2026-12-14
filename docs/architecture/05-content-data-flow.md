@@ -11,7 +11,7 @@ flowchart LR
   subgraph repo["Repository (main)"]
     content[("content/<br/>slots.json, maps/*.json,<br/>regions/*.json, pins/*.json,<br/>routes/*.json, categories.json, access.json")]
     images[("public/maps/{map}/<br/>webp sizes, tiles, LQIP, coast")]
-    incoming[("content/incoming/<br/>uploaded images")]
+    incoming[("content/incoming/<br/>uploaded images,<br/>*.align.json sidecars")]
     schema[("schema/*.schema.json")]
   end
 
@@ -33,6 +33,7 @@ flowchart LR
   dist -- "GitHub Pages" --> viewer["Viewer (reader)<br/>config inline; fetches regions, pins,<br/>routes, facts, textures"]
 
   incoming -- "process-maps.yml<br/>scripts/process-maps.ts" --> images
+  incoming -- "re-upload: maps/{id}.json alignments,<br/>regions, pins, routes moved" --> content
 
   subgraph write["Writing (admin page → Admin API)"]
     adminp["Admin page<br/>src/admin/github.ts commit():<br/>blobs → tree → commit"]
@@ -49,9 +50,10 @@ flowchart LR
 
 **Validate.** [`scripts/validate-content.ts`](../../scripts/validate-content.ts) calls `loadContent()` in
 [`scripts/lib/content.ts`](../../scripts/lib/content.ts), which has one loader per kind and runs them in order: maps
-(and that their textures, coast and tiles exist), slots, regions (then eras, linked regions, underlay warnings), pins
+(and that their textures, coast and tiles exist; a missing kept previous image of an `alignments` entry is a warning), slots, regions (then eras, linked regions, underlay warnings), pins
 (and the per-slot cap), routes (and the per-slot cap), the maps that pins and routes name, `access.json`,
-`categories.json`. It returns content only when there are no errors. The schemas it compiles are the table in
+`categories.json`, and the alignment sidecars waiting in `content/incoming/` (schema `align.schema.json`, each next to
+its image). It returns content only when there are no errors. The schemas it compiles are the table in
 [`scripts/lib/schemas.ts`](../../scripts/lib/schemas.ts), the per-file rules are `fileProblems` in
 [`src/shared/content-rules.ts`](../../src/shared/content-rules.ts), schema errors are worded by
 [`src/shared/schema-errors.ts`](../../src/shared/schema-errors.ts), and the one id pattern, `ID_PATTERN`, is in
@@ -74,7 +76,11 @@ click, `facts/{id}.json` ([`region-card.ts`](../../src/viewer/region-card.ts)). 
 **Maps.** Uploads land in `content/incoming/`;
 [`process-maps.yml`](../../.github/workflows/process-maps.yml) runs
 [`scripts/process-maps.ts`](../../scripts/process-maps.ts) ([`scripts/lib/process.ts`](../../scripts/lib/process.ts))
-to make WebP sizes, tiles, an LQIP and the coast file, commits them, then calls `deploy.yml`.
+to make WebP sizes, tiles, an LQIP and the coast file, commits them, then calls `deploy.yml`. A replacement image for an
+existing map id can come with a sidecar, `content/incoming/<image file name>.align.json` (`AlignRequest` in
+[`src/shared/types.ts`](../../src/shared/types.ts), [`schema/align.schema.json`](../../schema/align.schema.json)): where
+the old image sits in the new one (`placement`), or `keep: true`. In the same commit process-maps moves the map's
+regions, pins and routes to the new image and records it in the map file's `alignments` (newest first, at most 10).
 
 **Write.** The admin page builds a Git commit in the browser
 ([`src/admin/github.ts`](../../src/admin/github.ts) `commit()`), through the Worker's `/gh/…` proxy, then asks to move

@@ -17,7 +17,7 @@ import { LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, NAME_MAX, PART_LABEL_MA
 import { MAX_ROUTE_LINES, ROUTE_DESCRIPTION_MAX, ROUTE_KINDS, ROUTE_NAME_MAX } from "../src/shared/routes.ts";
 import { DATE_FORMAT_MAX, DATE_NAME_MAX, DATE_PART_MAX, MONTH_NAME_MAX, MONTHS_MAX, TIMELINE_DATES_MAX, TIMELINE_LABEL_MAX } from "../src/shared/timeline.ts";
 import { TILE_LEVELS } from "../src/shared/tiles.ts";
-import { TEXTURE_WIDTHS } from "../src/shared/types.ts";
+import { ALIGNMENT_HISTORY, TEXTURE_WIDTHS } from "../src/shared/types.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -78,6 +78,13 @@ const TYPES: Record<string, string> = {
   MapSizes: "MapMeta['sizes']",
   MapTiles: "NonNullable<MapMeta['tiles']>",
   TileLevel: "TileLevel",
+  MapAlignment: "MapAlignment",
+  AlignMoved: "MapAlignment['moved']",
+  AlignFlagged: "MapAlignment['flagged'][number]",
+  AlignWhy: "MapAlignment['flagged'][number]['why']",
+  Placement: "Placement",
+  PlacementSource: "PlacementSource",
+  AlignRequest: "AlignRequest",
   CategoriesFile: "CategoriesFile",
   Category: "Category",
   AccessFile: "AccessFile",
@@ -94,7 +101,7 @@ import type { PinLegend, PinKind, PinFeature } from "./src/shared/pins.ts";
 import type { Account, AccessFile, AccessUser, Permission } from "./src/shared/access.ts";
 import type { RegionGeometry } from "./src/shared/geo.ts";
 import type { RouteFeature, RouteKind } from "./src/shared/routes.ts";
-import type { SlotsFile, Slot, ViewMode, TravelSpeed, MapMeta } from "./src/shared/types.ts";
+import type { SlotsFile, Slot, ViewMode, TravelSpeed, MapMeta, MapAlignment, Placement, PlacementSource, AlignRequest } from "./src/shared/types.ts";
 import type { SlotTimeline, CalendarMonth, DateFormats, TimelineDate } from "./src/shared/timeline.ts";
 import type { TileLevel } from "./src/shared/tiles.ts";
 import type { CategoriesFile, Category } from "./src/shared/categories.ts";
@@ -185,6 +192,12 @@ const OBJECTS: [string, string][] = [
   ["slots#/$defs/slot/properties/travel/items", "TravelSpeed"],
   ["map", "MapMeta"],
   ["map#/$defs/tiles", "TileLevel"],
+  ["map#/$defs/alignment", "MapAlignment"],
+  ["map#/$defs/alignment/properties/moved", "AlignMoved"],
+  ["map#/$defs/alignment/properties/flagged/items", "AlignFlagged"],
+  ["map#/$defs/placement", "Placement"],
+  ["align", "AlignRequest"],
+  ["align#/$defs/placement", "Placement"],
   ["categories", "CategoriesFile"],
   ["categories#/properties/categories/items", "Category"],
   ["categories#/properties/categories/items/properties/createdBy", "Account"],
@@ -216,6 +229,8 @@ const ENUMS: [string, readonly (string | number)[] | string, "enum" | "keys"][] 
   ["map#/properties/tiles", TILE_LEVELS.map(String), "keys"],
   ["map#/properties/tiles", "MapTiles", "keys"],
   ["map#/$defs/tiles/properties/w", TILE_LEVELS, "enum"],
+  ["map#/$defs/alignment/properties/source", "PlacementSource", "enum"],
+  ["map#/$defs/alignment/properties/flagged/items/properties/why", "AlignWhy", "enum"],
 ];
 
 /** Schema limit (pointer and keyword) → the constant the code checks against. */
@@ -248,6 +263,7 @@ const LIMITS: [string, "maxLength" | "maxItems" | "maximum", number][] = [
   ["slots#/$defs/slot/properties/travel", "maxItems", MAX_TRAVEL_SPEEDS],
   ["slots#/$defs/slot/properties/travel/items/properties/label", "maxLength", MAX_TRAVEL_LABEL],
   ["categories#/properties/categories/items/properties/name", "maxLength", CATEGORY_NAME_MAX],
+  ["map#/properties/alignments", "maxItems", ALIGNMENT_HISTORY],
 ];
 
 describe("the schemas and the TypeScript types say the same thing", { timeout: 60_000 }, () => {
@@ -285,6 +301,11 @@ describe("the schemas and the TypeScript types say the same thing", { timeout: 6
       return s.keys.includes(key) === t.keys.includes(key) && s.required.includes(key) === t.required.includes(key);
     });
     expect(stale).toEqual([]);
+  });
+
+  it("the map file and the alignment sidecar define a placement the same way", () => {
+    const strip = (n: Json) => Object.fromEntries(Object.entries(n).filter(([k]) => k !== "description"));
+    expect(strip(at("align#/$defs/placement"))).toEqual(strip(at("map#/$defs/placement")));
   });
 
   it.each(LIMITS)("%s %s is the constant", (ref, keyword, value) => {

@@ -1,0 +1,47 @@
+/* ── Self-aligning re-uploads: the Upload dialog's alignment step, the base map card's "Last re-upload" and its Review… dialog ── */
+dialog.small-dlg.al-wide { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.al-step { display: grid; gap: 10px; min-width: 0; padding: 12px; border-radius: 16px; background: var(--md-sys-color-surface-container); border: 1px solid var(--md-sys-color-outline-variant); }
+.al-step h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.al-step p { margin: 0; }
+.al-note { overflow-wrap: anywhere; }
+.al-match { font-weight: 600; }
+.al-match[data-strong="true"]::before { content: "\2713\00a0"; color: var(--app-ok); }
+.al-match[data-strong="false"]::before { content: "\26A0\00a0"; color: var(--app-warn); }
+.al-view { display: grid; gap: 8px; min-width: 0; }
+.al-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.al-slider { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; }
+.al-slider input { flex: 1 1 120px; min-width: 0; width: auto; accent-color: var(--md-sys-color-primary); }
+.al-slider output { min-width: 3.2em; font-variant-numeric: tabular-nums; }
+#upload label.al-slider, #upload label.al-choice, #upload label.al-confirm { display: flex; }
+.al-stage { position: relative; border-radius: 12px; overflow: hidden; background: var(--app-map-bg); line-height: 0; outline: none; }
+.al-stage:focus-visible { box-shadow: 0 0 0 3px var(--md-sys-color-primary); }
+.al-canvas { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.al-canvas.movable { cursor: grab; touch-action: none; }
+.al-nudge, .al-choices { margin: 0; padding: 8px 12px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; min-width: 0; }
+.al-nudge legend, .al-choices legend { padding: 0 6px; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
+.al-pad { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.al-pad button { min-width: 44px; min-height: 36px; padding: 0 10px; }
+.dlg-form .al-pad select { width: auto; max-width: 100%; min-height: 36px; }
+.al-nudge p { margin: 6px 0 0; }
+.al-choice { align-items: flex-start; gap: 8px; padding: 4px 0; cursor: pointer; }
+.al-choice > span { display: grid; gap: 1px; min-width: 0; }
+.dlg-form .al-step input[type="radio"], .dlg-form .al-step input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 2px 0 0; flex: 0 0 auto; accent-color: var(--md-sys-color-primary); }
+.al-confirm { align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--app-warn-container); color: var(--app-on-warn-container); }
+.al-confirm[hidden] { display: none; }
+
+/* The base map card's section. */
+.al-card { display: grid; gap: 4px; margin-top: 4px; padding: 8px; border-radius: 8px; background: var(--md-sys-color-surface-container); }
+.al-title { margin: 0; font-size: 13px; font-weight: 600; }
+.al-facts { margin: 0; color: var(--md-sys-color-on-surface-variant); }
+.al-flags { display: grid; gap: 2px; }
+.al-flags p { margin: 0; }
+.al-flaglist { margin: 0; padding-left: 18px; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.al-history summary { cursor: pointer; }
+.al-old { display: grid; gap: 2px; padding: 6px 0; border-top: 1px solid var(--md-sys-color-outline-variant); margin-top: 6px; }
+.wp-auto-note { max-width: 34ch; }
+@media (max-width: 600px) {
+  dialog.small-dlg.al-wide { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .al-step { padding: 8px; }
+  .wp-auto-note { max-width: none; flex-basis: 100%; }
+}
+@media (pointer: coarse) { .al-pad button, .al-pad select { min-height: 44px; } }

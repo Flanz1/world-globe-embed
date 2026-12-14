@@ -12,3 +12,4 @@ export const validateMap: ValidateFn;
 export const validatePin: ValidateFn;
 export const validateRoute: ValidateFn;
 export const validatePrefs: ValidateFn;
+export const validateAlign: ValidateFn;

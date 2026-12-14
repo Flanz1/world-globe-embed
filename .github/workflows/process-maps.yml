@@ -2,13 +2,17 @@ name: Process maps
 
 # Runs when someone drops an image into content/incoming/ (web UI upload or the admin page).
 # Validates it, makes 1024/2048/4096 WebPs (plus 8192 for sources at least 8192 wide) + LQIP + metadata, deletes the original,
-# commits the result back to main and then deploys the site.
+# commits the result back to main and then deploys the site. A replacement image for a map that has regions, pins or routes
+# also moves them onto the new image (content/regions, pins, routes, slots.json; see content/incoming/README.md).
 #
 # Two jobs, so the uploaded image is never decoded while a write token is around:
 #  - process: npm ci + sharp on the upload, with a read-only token and no stored git credentials.
-#    It hands the changed files over as an artifact.
+#    It hands the changed files over as an artifact, and the SHA of main it processed.
 #  - push: no npm, no image decoding. Mints the App token (contents: write only), applies the
 #    files and pushes. A bug in an image decoder can't reach a token that can push to main.
+#    It refuses (without committing) when a file it would write or delete changed on main after that SHA: moved
+#    regions, pins and routes are computed from the content at that SHA, so they would overwrite an edit made
+#    through the admin page in the meantime.
 on:
   push:
     branches: [main]
@@ -32,6 +36,8 @@ jobs:
       contents: read
     outputs:
       changed: ${{ steps.collect.outputs.changed }}
+      # The commit of main the upload was processed on (the content moved is computed from it).
+      base: ${{ steps.collect.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +66,7 @@ jobs:
           fi
           tar -cf "$out/written.tar" --null -T "$out/written.lst"
           echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.collect.outputs.changed == 'true'
@@ -103,18 +110,42 @@ jobs:
 
       - name: Commit processed maps
         id: commit
+        env:
+          # The commit of main the maps were processed on.
+          BASE: ${{ needs.process.outputs.base }}
         run: |
           in="$RUNNER_TEMP/processed"
-          # Only map output and the incoming folder may change; refuse anything else.
+          # Only map output, the incoming folder and the content a re-upload moves (regions, pins, routes, slot views) may change; refuse anything else.
           ok() {
             case "$1" in
               /*|*\\*|*$'\n'*|*$'\r'*|..|../*|*/../*|*/..) return 1 ;;
-              content/maps/*|content/incoming/*|public/maps/*) return 0 ;;
+              content/maps/*|content/incoming/*|public/maps/*|content/regions/*|content/pins/*|content/routes/*|content/slots.json) return 0 ;;
               *) return 1 ;;
             esac
           }
+          # Moved content was computed from main at $BASE. If any file this run writes or deletes changed on main since (an edit
+          # made through the admin page meanwhile), pushing would overwrite that edit with stale content: stop without committing.
+          guard() {
+            git fetch -q --no-tags --depth=1 origin main || { echo "::error::Could not fetch main to check for newer edits."; return 1; }
+            latest=$(git rev-parse FETCH_HEAD)
+            [ "$latest" = "$BASE" ] && return 0
+            git fetch -q --no-tags --depth=1 origin "$BASE" || { echo "::error::Could not fetch $BASE to check for newer edits."; return 1; }
+            # Paths were checked by ok() (no newlines), so a line per path is safe; match whole lines, literally.
+            cat "$in/written.lst" "$in/deleted.lst" | tr '\0' '\n' > "$in/paths.txt"
+            changed=$(git diff --name-only -z "$BASE" "$latest" | tr '\0' '\n' | grep -Fx -f "$in/paths.txt" || true)
+            if [ -n "$changed" ]; then
+              echo "::error::Files this run would write or delete changed on main after it was processed ($BASE), so pushing would overwrite those edits. Nothing was committed. Re-run all jobs of this workflow run to process the upload again on the current main."
+              echo "$changed" | head -20 | sed 's/^/  changed on main: /'
+              return 1
+            fi
+          }
+          if ! [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The process job did not report the commit it processed."
+            exit 1
+          fi
           while IFS= read -r -d '' f; do ok "$f" || { echo "::error::Unexpected path from processing: $f"; exit 1; }; done < "$in/written.lst"
           while IFS= read -r -d '' f; do ok "$f" || { echo "::error::Unexpected path from processing: $f"; exit 1; }; done < "$in/deleted.lst"
+          guard || exit 1
           if [ -s "$in/written.lst" ]; then
             tar -tvf "$in/written.tar" > "$in/tar.tv"
             while IFS= read -r line; do
@@ -142,6 +173,7 @@ jobs:
           git commit -q -m "Process uploaded maps: ${maps} [bot]" -m "Made-with: admin-page"
           # Someone may have pushed meanwhile: rebase onto the latest main and retry.
           for attempt in 1 2 3 4 5; do
+            guard || exit 1
             if git pull -q --rebase origin main; then
               if git push origin HEAD:main; then
                 echo "committed=true" >> "$GITHUB_OUTPUT"

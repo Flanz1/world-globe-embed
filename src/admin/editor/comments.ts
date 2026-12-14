@@ -7,6 +7,7 @@
  *
  * The popover looks like the Pin tool's (same form classes and rules, a bottom sheet on phones). The markers are real buttons laid over the canvas.
  */
+import { commentSpot } from "../../shared/align-history.ts";
 import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { h, switchRow } from "../dom.ts";
 import type { MapComment } from "../github.ts";
@@ -62,6 +63,10 @@ export function createCommentTool(c: EditorCtx): CommentTool {
     showResolved = box.checked;
     paintMarkers(true);
   });
+
+  /** Comments made before a re-upload of the map are in the old image's frame: where they are now (alignments newer than the comment). */
+  const mapId = c.o.feature?.properties.map ?? c.slot.map;
+  const spotOf = (cm: MapComment) => commentSpot(cm, c.o.maps.find((m) => m.id === mapId));
 
   const mine = (): MapComment[] => (region ? commentsFor(region) : []);
   const shown = (): MapComment[] => mine().filter((c) => showResolved || c.status === "open" || c.id === sel);
@@ -120,7 +125,7 @@ export function createCommentTool(c: EditorCtx): CommentTool {
 
   const anchor = (): [number, number] | null => (at ? at : (() => {
     const c = current();
-    return c ? [c.lon, c.lat] : null;
+    return c ? spotOf(c).spot : null;
   })());
 
   /** Beside the spot (right of it, or left when that doesn't fit); on phones CSS makes it a bottom sheet. */
@@ -213,7 +218,7 @@ export function createCommentTool(c: EditorCtx): CommentTool {
       "div",
       { className: "ed-pin-form" },
       h("div", { className: "ed-pin-head" }, h("strong", { textContent: `Comment by ${c.by.login}` }), h("span", { className: "muted small", textContent: ` · ${when(c.at)}${c.status === "resolved" ? ` · resolved by ${c.resolvedBy}` : ""}` })),
-      h("div", { className: "ed-pin-body" }, h("p", { className: "ed-cm-text", textContent: c.text }), err),
+      h("div", { className: "ed-pin-body" }, h("p", { className: "ed-cm-text", textContent: c.text }), spotOf(c).truncated ? h("p", { className: "muted small", dataset: { commentOld: "" }, textContent: "Written before the map's kept re-upload history: its position may be off." }) : null, err),
       h(
         "div",
         { className: "ed-pin-foot" },
@@ -287,7 +292,7 @@ export function createCommentTool(c: EditorCtx): CommentTool {
     for (const el of markers.children as Iterable<HTMLElement>) {
       const id = el.dataset.comment;
       const c = id === "new" ? null : mine().find((x) => x.id === id);
-      const spot: [number, number] | null = c ? [c.lon, c.lat] : at;
+      const spot: [number, number] | null = c ? (spotOf(c).spot as [number, number]) : at;
       const p = spot ? nearest(spot[0], spot[1]) : null;
       el.hidden = !p;
       if (p) {

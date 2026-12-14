@@ -1,9 +1,9 @@
-/** Loads and validates content/slots.json, content/maps/*.json, content/regions/*.json, pins, routes and the admin files. */
+/** Loads and validates content/slots.json, content/maps/*.json, content/regions/*.json, pins, routes, the admin files and the alignment sidecars in content/incoming/. */
 import { tileUrl } from "../../src/shared/tiles.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
-import type { MapMeta, SlotsFile } from "../../src/shared/types.ts";
+import { ALIGN_SUFFIX, type AlignRequest, type MapMeta, type SlotsFile } from "../../src/shared/types.ts";
 import type { RegionFeature } from "../../src/shared/region.ts";
 import { MAX_PINS_PER_SLOT, type PinFeature } from "../../src/shared/pins.ts";
 import { MAX_ROUTES_PER_SLOT, type RouteFeature } from "../../src/shared/routes.ts";
@@ -31,6 +31,7 @@ const validateAccess = compile(SCHEMAS.access);
 const validateCategories = compile(SCHEMAS.categories);
 const validatePin = compile(SCHEMAS.pin);
 const validateRoute = compile(SCHEMAS.route);
+const validateAlign = compile(SCHEMAS.align);
 
 /** Small edit distance, for "did you mean" hints. */
 function distance(a: string, b: string): number {
@@ -106,6 +107,10 @@ function loadMaps(paths: ContentPaths, r: Report): Map<string, MapMeta> {
       if (!existsSync(path.join(paths.publicDir, p)))
         r.errors.push(`${rel}: the ${w}px texture "public/${p}" is missing; re-upload the map so it gets processed again`);
     }
+    // The previous image kept for review and undo: losing it only loses that, so it is a warning.
+    for (const a of meta.alignments ?? [])
+      if (a.reference && !existsSync(path.join(paths.publicDir, a.reference)))
+        r.warnings.push(`${rel}: the previous image "public/${a.reference}" kept for the re-upload of ${a.date} is missing; reviewing or undoing that re-upload needs it`);
     if (meta.coast && !existsSync(path.join(paths.publicDir, meta.coast)))
       r.errors.push(`${rel}: the coastline file "public/${meta.coast}" is missing; run "npm run coast" for this map or re-upload it`);
     for (const [w, l] of Object.entries(meta.tiles ?? {})) {
@@ -310,6 +315,38 @@ function loadCategories(paths: ContentPaths, regionFiles: string[], r: Report): 
   return categories;
 }
 
+/**
+ * An alignment sidecar (content/incoming/<image file name>.align.json, schema/align.schema.json): the request, or null
+ * with why not. `rel` names the file in the errors. process-maps reads sidecars with this too.
+ */
+export function readAlignRequest(file: string, rel = path.relative(ROOT, file).replace(/\\/g, "/")): { request: AlignRequest | null; errors: string[] } {
+  let data: unknown;
+  try {
+    data = readJson(file);
+  } catch (e) {
+    return { request: null, errors: [`${rel}: is not valid JSON (${(e as Error).message})`] };
+  }
+  if (!validateAlign(data)) return { request: null, errors: describeSchemaErrors(rel, validateAlign.errors) };
+  return { request: data as AlignRequest, errors: [] };
+}
+
+/**
+ * The alignment sidecars waiting in content/incoming/ with a replacement image (process-maps uses and removes them; until
+ * then Deploy waits). Each must match its schema and sit next to its image, whole or in parts (`<image>.parts.json`):
+ * one without would never be used and would hold up every deploy.
+ */
+function checkIncoming(paths: ContentPaths, r: Report): void {
+  if (!existsSync(paths.incomingDir)) return;
+  const all = readdirSync(paths.incomingDir);
+  for (const f of all.filter((x) => x.endsWith(ALIGN_SUFFIX)).sort()) {
+    const rel = `content/incoming/${f}`;
+    r.errors.push(...readAlignRequest(path.join(paths.incomingDir, f), rel).errors);
+    const image = f.slice(0, -ALIGN_SUFFIX.length);
+    if (!image || (!all.includes(image) && !all.includes(`${image}.parts.json`)))
+      r.errors.push(`${rel}: there is no image "${image}" (or its parts) next to it in content/incoming/; upload the image again with it, or delete it`);
+  }
+}
+
 /** Everything in content/, checked: the content when there is no error, every error and every warning. */
 export function loadContent(paths: ContentPaths = contentPaths()): ValidationResult {
   const r: Report = { errors: [], warnings: [] };
@@ -321,6 +358,7 @@ export function loadContent(paths: ContentPaths = contentPaths()): ValidationRes
   checkOnMapRegions(pins.values(), PIN_KIND, regions, r);
   checkOnMapRegions(routes.values(), ROUTE_KIND, regions, r);
   checkAccessFile(paths, r);
+  checkIncoming(paths, r);
   const categories = loadCategories(paths, regionFiles, r);
   const { errors, warnings } = r;
   return { content: errors.length || !slots ? null : { slots, maps, regions, pins, categories, routes }, errors, warnings };

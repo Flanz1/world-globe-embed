@@ -6,7 +6,8 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { inspect, joinParts, listIncoming, processImage } from "./lib/process.ts";
+import { inspect, joinParts, listIncoming, orphanSidecars, processImage, sidecarFor } from "./lib/process.ts";
+import { AlignRejected, describeOutcome } from "./lib/realign.ts";
 
 // Big uploads arrive in parts: join them first. Who uploaded a joined file = who committed its manifest.
 const { joined, errors: partErrors, rejected: rejectedParts } = joinParts();
@@ -25,14 +26,15 @@ function uploader(file: string): string {
 const summary = (md: string) => process.env.GITHUB_STEP_SUMMARY && appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
 
 const files = listIncoming();
-if (!files.length && !partErrors.length) {
+const orphans = orphanSidecars();
+if (!files.length && !partErrors.length && !orphans.errors.length) {
   console.log("No images in content/incoming/. Nothing to do.");
   process.exit(0);
 }
 
 const inspected = await Promise.all(files.map(inspect));
-const errors = [...partErrors, ...inspected.flatMap((c) => c.errors)];
-const rejected = new Set<string>(rejectedParts);
+const errors = [...partErrors, ...orphans.errors, ...inspected.flatMap((c) => c.errors)];
+const rejected = new Set<string>([...rejectedParts, ...orphans.files]);
 const seen = new Map<string, string>();
 const checks = inspected.filter((c) => {
   if (c.errors.length) {
@@ -55,24 +57,39 @@ const reportRejected = (errs: string[], filesToRemove: Iterable<string>) => {
   for (const e of errs) console.error(`  ✗ ${e}`);
   if (process.env.GITHUB_ACTIONS) for (const e of errs) console.log(`::error title=Map upload rejected::${e}`);
   summary(`### Map upload rejected\n\n${errs.map((e) => `- ${e}`).join("\n")}\n\nThe rejected file(s) were removed from content/incoming/.`);
-  for (const f of filesToRemove) rmSync(f, { force: true });
+  // An image's alignment sidecar goes with it, on every path.
+  for (const f of filesToRemove) {
+    rmSync(f, { force: true });
+    rmSync(sidecarFor(f), { force: true });
+  }
 };
 
 if (errors.length) reportRejected(errors, rejected);
 
 const processErrors: string[] = [];
 const processRejected: string[] = [];
+const aligned: string[][] = [];
 summary("### Processed maps\n\n| Map id | Source | Sizes |\n|---|---|---|");
 for (const c of checks) {
   try {
-    const meta = await processImage(c.file, { uploadedBy: uploader(c.file) });
+    const meta = await processImage(c.file, {
+      uploadedBy: uploader(c.file),
+      onAlign: (o) => {
+        const lines = describeOutcome(o);
+        for (const l of lines) console.log(l);
+        aligned.push(lines);
+      },
+    });
     const sizes = Object.keys(meta.sizes).join(", ");
     console.log(`✓ ${path.basename(c.file)} → map "${meta.id}" (${c.width}×${c.height}; ${sizes}px; uploaded by ${meta.uploadedBy})`);
     summary(`| \`${meta.id}\` | ${path.basename(c.file)} (${c.width}×${c.height}) | ${sizes} |`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    processErrors.push(`${path.basename(c.file)}: could not process image (${msg})`);
+    // A refusal to move content already says which upload it is and what to do.
+    processErrors.push(err instanceof AlignRejected ? msg : `${path.basename(c.file)}: could not process image (${msg})`);
     processRejected.push(c.file);
   }
 }
 if (processErrors.length) reportRejected(processErrors, processRejected);
+
+if (aligned.length) summary(`\n### Re-uploaded maps: content moved\n\n\`\`\`text\n${aligned.map((lines) => lines.join("\n")).join("\n\n")}\n\`\`\`\n`);
