@@ -17,7 +17,7 @@ import { DEFAULT_VIEW, type MapAlignment, type Placement, type Slot } from "./ty
 import type { PinFeature } from "./pins.ts";
 import type { RegionFeature } from "./region.ts";
 import type { RouteFeature } from "./routes.ts";
-import { capPole, globeToImage, imageToGlobe, lonDelta, openRing, partAnchor, polygonsOf, round, unwrapRing, wrapLon, wrapLonHalfOpen, type Position, type RegionGeometry, type Ring } from "./geo.ts";
+import { capPole, checkGeometry, globeToImage, imageToGlobe, lonDelta, openRing, partAnchor, polygonsOf, round, unwrapRing, wrapLon, wrapLonHalfOpen, type Position, type RegionGeometry, type Ring } from "./geo.ts";
 import { repairRing, type WarpPair } from "./warp.ts";
 
 /* ══════════════════════════════ Images ══════════════════════════════ */
@@ -996,6 +996,12 @@ export function realignRegion(p: Placement, f: RegionFeature): Moved<RegionFeatu
   if (hadParts) {
     if (polys.length === polygonsOf(g).length) geometry = g.type === "Polygon" ? { type: "Polygon", coordinates: polys[0] } : { type: "MultiPolygon", coordinates: polys };
     else seam = true; // a part collapsed: keep the outline as it was and have someone look
+    // Rounding or a scale above 1 (undo, a manual placement) can still leave an outline the validator refuses (a sliver,
+    // a hole poking out, a crossing). Never write one: keep the outline as it was and flag it, as for a collapsed part.
+    if (geometry !== g && checkGeometry(geometry).length && !checkGeometry(g).length) {
+      geometry = g;
+      seam = true;
+    }
   }
   let properties = f.properties;
   const lines = f.properties.provinceBorders;
@@ -1277,7 +1283,7 @@ function patchScore(c: VerifyContext, [lon, lat]: Position): number | null {
       let mb = 0;
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
-          const v = bilinear(neu, nx + sx + i - PATCH + 0.5, ny + sy + j - PATCH + 0.5, true);
+          const v = bilinear(neu, nx + sx + i - PATCH, ny + sy + j - PATCH, true);
           b[j * n + i] = v;
           mb += v;
         }

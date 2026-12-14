@@ -58,6 +58,8 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
   let seq = 0;
   let timer = 0;
   let aligner: Aligner | null = null;
+  /** The new image decoded at preview size, for the run in progress or on show: closed on teardown (it holds GPU/CPU memory). */
+  let bitmap: ImageBitmap | null = null;
   let view: AlignView | null = null;
   let state: "off" | "loading" | "ready" | "failed" = "off";
   let detected: Registration | null = null;
@@ -76,6 +78,8 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
     view = null;
     aligner?.destroy();
     aligner = null;
+    bitmap?.close();
+    bitmap = null;
     state = "off";
     detected = null;
     current = null;
@@ -112,6 +116,8 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       // Decoded at preview size only: a 32768 px map is never held at full size here.
       const bmp = await createImageBitmap(file, !size || size.width > PREVIEW_DECODE ? { resizeWidth: PREVIEW_DECODE, resizeQuality: "high" } : undefined);
       if (!live()) return void bmp.close();
+      // Owned by this run from here: teardown (a newer run, the dialog closing) or a failure below closes it.
+      bitmap = bmp;
       progress.textContent = "Reading the current image of this map…";
       const oldImg = await loadMapImage(map, 2048);
       if (!live()) return;
@@ -119,7 +125,7 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       progress.textContent = "Comparing the old and new maps… (a few seconds, the page stays usable)";
       const a = (aligner = createAligner());
       const reg = await a.register(grayOf(oldImg, MATCH_WIDTH), grayOf(bmp, MATCH_WIDTH));
-      if (!live()) return void bmp.close();
+      if (!live()) return;
       detected = reg;
       current = { ...reg.placement };
       sure = reg.sure;
@@ -127,6 +133,8 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       build(map, c, bmp, oldImg);
     } catch (e) {
       if (!live()) return;
+      bitmap?.close();
+      bitmap = null;
       state = "failed";
       mode = "auto";
       el.replaceChildren(

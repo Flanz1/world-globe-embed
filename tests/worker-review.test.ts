@@ -479,6 +479,18 @@ describe("admin API hardening", () => {
     expect(await tryCommit(owner, [put("content/maps/new-map.json", map("other-id"))])).toMatch(/must have the id "new-map"/);
     expect(await tryCommit(owner, [put("content/maps/new-map.json", map("new-map")), put("content/slots.json", JSON.stringify({ slots: { aerthos: { map: "new-map" } } }))])).toBeNull();
   });
+
+  it("checks the upload dialog's alignment sidecar against its schema", async () => {
+    const owner = await client(OWNER);
+    const img = put("content/incoming/globe-map.png", "\x89PNG");
+    const side = (text: string) => put("content/incoming/globe-map.png.align.json", text);
+    expect(await tryCommit(owner, [img, side("{ nope")])).toMatch(/isn't valid JSON/);
+    expect(await tryCommit(owner, [img, side(JSON.stringify({ keep: false }))])).toMatch(/doesn't match its schema/);
+    expect(await tryCommit(owner, [img, side(JSON.stringify({ keep: true, placement: { u0: 0, su: 1, v0: 0, sv: 1 } }))])).toMatch(/doesn't match its schema/);
+    expect(await tryCommit(owner, [img, side(JSON.stringify({ placement: { u0: 0, su: 0, v0: 0, sv: 1 } }))])).toMatch(/doesn't match its schema/);
+    expect(await tryCommit(owner, [img, side(JSON.stringify({ placement: { u0: 0, su: 0.866, v0: 0, sv: 1 } }, null, 2) + "\n")])).toBeNull();
+    expect(await tryCommit(owner, [img, side(JSON.stringify({ keep: true }))])).toBeNull();
+  });
 });
 
 describe("admin API listed user with no permissions", () => {

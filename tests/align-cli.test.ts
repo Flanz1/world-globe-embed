@@ -89,6 +89,20 @@ describe("run", () => {
     expect(metaOf(p.paths).alignments![0].source).toBe("manual");
   }, 60_000);
 
+  it("undo of a placement with u0 > su records its inverse with u0 back in [0, 1)", async () => {
+    const p = await project();
+    expect(await run(["apply", "world", "--placement", "0.55,0.4,0,1"], p.paths, p.io)).toBe(0);
+    expect(await run(["undo", "world"], p.paths, p.io)).toBe(0);
+    const inv = metaOf(p.paths).alignments![0].placement;
+    // The raw inverse has u0 = -0.55 / 0.4 = -1.375, below the schema's minimum of -1.
+    expect(inv.u0).toBeGreaterThanOrEqual(0);
+    expect(inv.u0).toBeLessThan(1);
+    expect(inv.su).toBeCloseTo(2.5, 6);
+    const [lon, lat] = pinAt(p.paths);
+    expect(lon).toBeCloseTo(-90, 2);
+    expect(lat).toBeCloseTo(20, 2);
+  }, 60_000);
+
   it("undo flags items outside the old footprint and refuses a footprint that crosses the seam", async () => {
     const p = await project();
     expect(await run(["apply", "world", "--placement", "0,0.8,0,1"], p.paths, p.io)).toBe(0);

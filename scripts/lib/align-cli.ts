@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
-import { DRIFT_SCORE, SURE_MARGIN, SURE_SCORE, invertPlacement, prepareVerify, registerMaps, samplePoints, unmapPosition, verifyItem, type Gray } from "../../src/shared/align.ts";
+import { DRIFT_SCORE, SURE_MARGIN, SURE_SCORE, capFlags, invertPlacement, prepareVerify, registerMaps, samplePoints, unmapPosition, verifyItem, type Gray } from "../../src/shared/align.ts";
 import type { MapAlignment, MapMeta, Placement } from "../../src/shared/types.ts";
 import { contentPaths, type ContentPaths } from "./paths.ts";
 import {
@@ -221,8 +221,8 @@ async function check(args: ParsedCli, paths: ContentPaths, io: Io): Promise<numb
 /** Moves the content of `meta` with `p`, records it and (unless dry) writes it. `extraFlags`: items to flag besides the seam flags. */
 function movePlacement(paths: ContentPaths, meta: MapMeta, p: Placement, content: MapContent, extraFlags: MapAlignment["flagged"], dry: boolean, io: Io): number {
   const plan = planRealign(content, meta.id, p);
-  const flagged = [...plan.flagged, ...extraFlags.filter((f) => !plan.flagged.some((g) => g.item === f.item))];
-  plan.flagged = flagged;
+  // Re-capped: the extra flags can push the list past the schema's 200.
+  plan.flagged = capFlags([...plan.flagged, ...extraFlags.filter((f) => !plan.flagged.some((g) => g.item === f.item))]);
   const entry = alignmentEntry({ from: meta.hash, to: meta.hash, date: new Date(), by: actor(), decision: { placement: p, source: "manual", score: 0 }, plan });
   const outcome: AlignOutcome = { mapId: meta.id, width: meta.width, height: meta.height, action: "moved", entry };
   for (const l of describeOutcome(outcome)) io.log(l);
@@ -263,7 +263,9 @@ async function undo(args: ParsedCli, paths: ContentPaths, io: Io): Promise<numbe
     io.error(`The newest placement (${placementText(p)}) crosses the new image's east-west edge, so its inverse can't be applied exactly; apply the placement you want by hand with --placement.`);
     return 1;
   }
-  const inv = invertPlacement({ ...p, u0 });
+  // Tidied (u0 back into [0, 1): -u0 / su can be below -1) and checked against the schema's ranges, so the record it writes validates.
+  const inv = parsePlacement(placementText(tidyPlacement(invertPlacement({ ...p, u0 }))));
+  if (typeof inv === "string") return (io.error(`The inverse of the newest placement (${placementText(p)}) is out of range (${inv}); apply the placement you want by hand with --placement.`), 1);
   const content = readContent(paths);
   if (!hasContent(content, id)) return (io.log(`Map "${id}" has no regions, pins, routes or slots: nothing to move.`), 0);
   // Items drawn outside the footprint (on land the re-upload added) have no place on the old image.

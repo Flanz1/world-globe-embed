@@ -4,7 +4,7 @@ import { checkChange, checkIdChange, pathKind, regionOwner, type Actor, type Fil
 import { fileProblems } from "../../src/shared/content-rules.ts";
 import { ID_PATTERN } from "../../src/shared/ids.ts";
 import { checkTimeline, type SlotTimeline } from "../../src/shared/timeline.ts";
-import { validateAccess, validateCategories, validateMap, validatePin, validateRegion, validateRoute, validateSlots, type ValidateFn } from "./generated/validators.js";
+import { validateAccess, validateAlign, validateCategories, validateMap, validatePin, validateRegion, validateRoute, validateSlots, type ValidateFn } from "./generated/validators.js";
 import { blobText, gh, ghJson, regionInfo } from "./github.ts";
 import { MAX_SCHEMA_ERRORS, ownerId, readJson, repoPath, schemaError, type SchemaFailure } from "./http.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
@@ -85,8 +85,19 @@ async function regionOwners(env: Env, up: Upstream, ref: string, ids: string[]):
 }
 
 const MAP_FILE = /^content\/maps\/([^/]+)\.json$/;
-/** A map or slots file that doesn't match its schema fails `npm run validate`, which holds up every deploy after it: refuse it here. */
+/** The upload dialog's alignment sidecar, content/incoming/<image file name>.align.json (schema/align.schema.json). */
+const ALIGN_FILE = /^content\/incoming\/[^/]+\.align\.json$/;
+/** A map, slots or alignment sidecar file that doesn't match its schema fails `npm run validate`, which holds up every deploy after it: refuse it here. */
 async function checkMapsFile(env: Env, up: Upstream, path: string, blob: string, commitSha: string): Promise<string | SchemaFailure | null> {
+  if (ALIGN_FILE.test(path)) {
+    let data: unknown;
+    try {
+      data = JSON.parse(await blobText(env, up, blob));
+    } catch {
+      return `${path} isn't valid JSON.`;
+    }
+    return schemaError(validateAlign, data, path);
+  }
   const m = MAP_FILE.exec(path);
   if (path !== "content/slots.json" && !m) return null;
   let data: unknown;

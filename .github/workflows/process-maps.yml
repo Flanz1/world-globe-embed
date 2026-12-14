@@ -138,6 +138,16 @@ jobs:
               echo "$changed" | head -20 | sed 's/^/  changed on main: /'
               return 1
             fi
+            # When this run moves content onto a new image, an item created meanwhile was drawn on the old image and would be
+            # left there unmoved: refuse too, so a re-run moves it with the rest.
+            if grep -Eq '^content/(regions|pins|routes)/|^content/slots\.json$' "$in/paths.txt"; then
+              added=$(git diff --name-only -z --diff-filter=A "$BASE" "$latest" | tr '\0' '\n' | grep -E '^content/(regions|pins|routes)/' || true)
+              if [ -n "$added" ]; then
+                echo "::error::Regions, pins or routes were added on main after this upload was processed ($BASE); they were drawn on the old image and this run wouldn't move them. Nothing was committed. Re-run all jobs of this workflow run to process the upload again on the current main."
+                echo "$added" | head -20 | sed 's/^/  added on main: /'
+                return 1
+              fi
+            fi
           }
           if ! [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::The process job did not report the commit it processed."

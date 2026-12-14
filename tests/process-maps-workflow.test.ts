@@ -125,6 +125,25 @@ describe("process-maps.yml push job", () => {
     expect(s.show("content/regions/a.json")).toBe("A-edited");
   });
 
+  it("fails when it moves content and a region, pin or route was added on main meanwhile (drawn on the old image)", () => {
+    const s = setup({ "content/pins/p.json": "P-moved\n", "content/maps/world.json": "M1\n" });
+    s.elsewhere("content/regions/new-one.json", "drawn on the old image\n");
+    const after = s.head();
+    const r = s.run();
+    expect(r.status).toBe(1);
+    expect(r.text).toMatch(/added on main after this upload was processed.*Nothing was committed/s);
+    expect(r.text).toContain("added on main: content/regions/new-one.json");
+    expect(s.head()).toBe(after);
+  });
+
+  it("doesn't mind added items when it moves no content (a plain map upload)", () => {
+    const s = setup({ "content/maps/world.json": "M1\n" });
+    s.elsewhere("content/regions/new-one.json", "new\n");
+    const r = s.run();
+    expect(r.status, r.text).toBe(0);
+    expect(r.output).toContain("committed=true");
+  });
+
   it("refuses to run without the processed commit", () => {
     const s = setup({ "content/pins/p.json": "P1\n" });
     const r = spawnSync("bash", ["-e", "-c", stepScript()], { cwd: path.dirname(path.dirname(s.origin)) });

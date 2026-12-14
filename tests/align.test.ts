@@ -288,6 +288,17 @@ const route = (id: string, geometry: RouteFeature["geometry"], map = "m"): Route
 const toNew = (lon: number) => Math.round(((lon + 180) * 0.866 - 180) * 1e4) / 1e4;
 
 describe("realign regions", () => {
+  it("never writes an outline the validator refuses: a sliver flattened by rounding stays as it was and is flagged", () => {
+    // Squashed to 0.4 of its height, the 0.0001° tip rounds onto the base line (4 decimals): a zero-area triangle.
+    const tri: Position[] = [[0, 0], [10, 0], [5, 0.0001], [0, 0]];
+    const f = region("sliver", { type: "Polygon", coordinates: [tri] });
+    expect(checkGeometry(f.geometry)).toEqual([]);
+    const r = realignRegion({ u0: 0, su: 1, v0: 0.3, sv: 0.4 }, f);
+    expect(r.seam).toBe(true);
+    expect(r.value.geometry).toBe(f.geometry);
+  });
+
+
   it("moves a polygon with a hole exactly: lon' = (lon + 180) * 0.866 - 180", () => {
     const outer = poly(10, 10, 50, 40);
     const hole = poly(20, 20, 30, 30).reverse();

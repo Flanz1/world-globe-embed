@@ -91,7 +91,11 @@ function usedBy(id: string): string {
 }
 
 /** The Base maps card: the image, name and id, its size, uploader and date, which slots show it, and Preview / Rename…. */
+/** Re-checks the upload dialog's alignment step (set by wireUpload): renderMaps runs again once the content is read. */
+let refreshAlign = (): void => {};
+
 export function renderMaps(): void {
+  refreshAlign();
   $("#maps-count").textContent = maps().length ? String(maps().length) : "";
   $("#maps").replaceChildren(
     ...(maps().length
@@ -430,6 +434,7 @@ function wireUpload(): void {
   const align = createUploadAlign({ maps: () => maps(), content: mapContent });
   form.querySelector("#upload-progress")!.before(align.el);
   const alignUpdate = () => align.update(fileInput.files?.[0], idInput.value.trim());
+  refreshAlign = alignUpdate;
   idInput.addEventListener("input", alignUpdate);
   form.addEventListener("reset", () => align.reset());
   new MutationObserver(() => {
@@ -458,6 +463,9 @@ function wireUpload(): void {
     const replacing = maps().some((m) => m.id === id);
     // Waiting for the content to be read, or for the comparison: the upload must know what to send.
     if (replacing && !deps.loaded()) return fieldError("#upload-info", "Still reading what is drawn on the maps. Try again in a moment.");
+    // The file and id may have been chosen before the content was read, when there was nothing to compare: start the
+    // comparison now if it should be running (a no-op when it already is), so a re-upload can't skip it.
+    alignUpdate();
     const decision = align.decision();
     if (decision.active && decision.blocked) return fieldError("#upload-info", decision.blocked);
     const choice = decision.active && "choice" in decision ? decision.choice : null;

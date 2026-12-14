@@ -109,16 +109,31 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
   let view: ReturnType<typeof createAlignView> | null = null;
   dlg.dlg.addEventListener("close", () => view?.destroy());
   // The slots with content on this map: the Warp tool works on one slot at a time.
-  const slotSet = new Set<string>();
-  for (const f of [...regionEntries().map((e) => e.feature), ...pinEntries().map((e) => e.feature), ...routeEntries().map((e) => e.feature)]) if (f?.properties.map === m.id) slotSet.add(f.properties.slot);
-  const slotsFor = [...slotSet].sort();
+  // Each slot's count of flagged items: the one with the most is offered first, and a picker shows when there are several.
+  const flaggedIn = new Map<string, number>();
+  const flaggedItems = new Set(a.flagged.map((f) => f.item));
+  const tally = (kind: string, f: { id?: string | number; properties: { map?: string; slot: string } } | null | undefined) => {
+    if (!f || f.properties.map !== m.id) return;
+    const n = flaggedIn.get(f.properties.slot) ?? 0;
+    flaggedIn.set(f.properties.slot, n + (flaggedItems.has(`${kind}:${f.id}`) ? 1 : 0));
+  };
+  for (const e of regionEntries()) tally("region", e.feature);
+  for (const e of pinEntries()) tally("pin", e.feature);
+  for (const e of routeEntries()) tally("route", e.feature);
+  const slotsFor = [...flaggedIn.keys()].sort((x, y) => flaggedIn.get(y)! - flaggedIn.get(x)! || x.localeCompare(y));
+  const slotPick = h("select", { dataset: { role: "align-fix-slot" } });
+  slotPick.setAttribute("aria-label", "Slot to fix");
+  for (const slug of slotsFor) {
+    const n = flaggedIn.get(slug)!;
+    slotPick.append(h("option", { value: slug, textContent: `${deps.slots().slots[slug]?.title ?? slug}${n ? ` (${n} flagged)` : ""}` }));
+  }
   const fix = h("button", { type: "button", textContent: "Fix by hand…", title: "Open the Warp tool with the previous image on the left, to correct items the match got wrong", dataset: { action: "align-fix" } });
   const why = !canWarp() ? "Fixing by hand needs the Maps and edit-others permissions." : !slotsFor.length ? "Nothing on this map belongs to a slot to fix." : "";
   fix.disabled = !!why;
   if (why) fix.title = why;
   fix.addEventListener("click", () => {
     dlg.close();
-    const slug = slotsFor[0];
+    const slug = slotPick.value || slotsFor[0];
     const slot = deps.slots().slots[slug] ?? { map: m.id };
     openWarp(deps, slug, slot, {
       toMap: m.id,
@@ -128,7 +143,7 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
       only: new Set(a.flagged.map((f) => f.item)),
     });
   });
-  dlg.foot.append(h("button", { type: "button", className: "ghost", textContent: "Close", onclick: dlg.close }), fix);
+  dlg.foot.append(h("button", { type: "button", className: "ghost", textContent: "Close", onclick: dlg.close }), ...(slotsFor.length > 1 ? [slotPick] : []), fix);
   void Promise.all([
     new Promise<HTMLImageElement>((ok, fail) => {
       ref.onload = () => ok(ref);
