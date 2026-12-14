@@ -20,13 +20,34 @@ import { pinEntries } from "./pins.ts";
 import { routeEntries } from "./routes.ts";
 import { linesOf, routeColor, routePath } from "../shared/routes.ts";
 import type { GitHub } from "./github.ts";
-import type { MapMeta, Slot } from "../shared/types.ts";
+import type { MapMeta, Placement, Slot } from "../shared/types.ts";
+import { mapPosition, placementPairs, unmapPosition, SURE_SCORE } from "../shared/align.ts";
+import { MATCH_WIDTH, createAligner, grayOf } from "./align-client.ts";
+import { scoreWords } from "./align-math.ts";
+import { confirmBox } from "./region-dialogs.ts";
 import { pinPath } from "../shared/pins.ts";
 import { round, type Position, type RegionGeometry } from "../shared/geo.ts";
 import { MIN_PAIRS, fitWarp, type WarpFit, type WarpPair } from "../shared/warp.ts";
 import { colourOf, createWarpPreview, styled } from "./warp-preview.ts";
 import { createWarpApply, heldText } from "./warp-apply.ts";
 import { tryStorage } from "../shared/storage.ts";
+
+/**
+ * How the tool starts when it isn't opened from a slot's menu: the review of a re-upload (align-card.ts) opens it with
+ * the map's previous image on the left, the placement's point pairs already in, and only the flagged items ticked.
+ */
+export interface WarpStart {
+  /** The base map everything moves onto (default: the slot's own). */
+  toMap?: string;
+  /** The left pane's picture, instead of a From base map (the content is drawn on `toMap` and was already moved onto it). */
+  from?: { image: string; label: string };
+  /** Point pairs to start with (when no draft was kept). */
+  pairs?: WarpPair[];
+  /** The placement the content was moved by: the left pane shows it back at its old positions, and the pairs' left points are mapped forward by it to meet the content as it is now. */
+  moved?: Placement;
+  /** Items ticked at the start, as `<kind>:<id>` (the others start unticked). */
+  only?: Set<string>;
+}
 
 export interface WarpDeps {
   gh: () => GitHub;
@@ -82,7 +103,7 @@ function saveDraft(key: string, d: Draft | null): void {
 /* ── The dialog ── */
 
 /** Regions and pins of a slot, as the warp list shows them. */
-function itemsOf(slug: string, fromMap: string): Item[] {
+function itemsOf(slug: string, fromMap: string, only?: Set<string>): Item[] {
   const out: Item[] = [];
   for (const e of regionEntries()) {
     const f = e.feature;
@@ -102,6 +123,7 @@ function itemsOf(slug: string, fromMap: string): Item[] {
     const why = canEdit(f) ? "" : "You can't edit this route (someone else drew it).";
     out.push({ kind: "route", id: e.id, path: routePath(e.id), name: f.properties.name || e.id, why, on: !why, lines: linesOf(f.geometry), color: routeColor(f.properties) });
   }
+  if (only) for (const it of out) it.on = it.on && only.has(`${it.kind}:${it.id}`);
   const order = { region: 0, pin: 1, route: 2 };
   out.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : order[a.kind] - order[b.kind]));
   return out;
@@ -123,12 +145,15 @@ export const canWarp = (): boolean => {
   return !!me && (me.owner || (me.permissions.includes("maps") && me.permissions.includes("editOthers")));
 };
 
-export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
+export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpStart): void {
   const maps = deps.maps();
   const mapOf = (id: string) => maps.find((m) => m.id === id);
-  const toMap = slot.map;
-  const choices = fromMaps(slug, toMap);
+  const toMap = start?.toMap ?? slot.map;
+  const reviewing = !!start?.from;
+  const choices = reviewing ? [{ id: toMap, n: 0 }] : fromMaps(slug, toMap);
   let fromMap = choices[0].id;
+  /** Draft key part: a review's previous image is its own "from", apart from the map's own. */
+  const fromKey = (id: string) => (reviewing ? `${id}~previous` : id);
 
   const m = modal("Warp maps", "warp-dlg");
   const dlg = m.dlg;
@@ -143,14 +168,20 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   );
   const straight = h("button", { type: "button", className: "ghost", textContent: "Straight only", dataset: { action: "straight" }, title: "Only move, turn, scale and shear: no bending" });
   straight.setAttribute("aria-pressed", "false");
+  const autoBtn = h("button", { type: "button", className: "ghost", textContent: "Auto-match", dataset: { action: "auto-match" }, title: "Find where the old map sits in the new one" });
+  const autoNote = h("span", { className: "small wp-auto-note", role: "status", dataset: { role: "auto-note" } });
   const smooth = h("input", { type: "range", min: "0", max: "100", step: "1", value: "0", name: "smoothness", id: "wp-smooth" });
   const smoothVal = h("output", { className: "small", textContent: "0" });
   const bar = h(
     "div",
     { className: "wp-bar" },
-    h("label", { className: "wp-field" }, h("span", { className: "small muted", textContent: "From base map (drawn on)" }), fromSel),
+    reviewing
+      ? h("div", { className: "wp-field" }, h("span", { className: "small muted", textContent: "From (drawn on)" }), h("strong", { textContent: start!.from!.label }))
+      : h("label", { className: "wp-field" }, h("span", { className: "small muted", textContent: "From base map (drawn on)" }), fromSel),
     h("span", { className: "wp-arrow", ariaHidden: "true", textContent: "→" }),
     h("div", { className: "wp-field" }, h("span", { className: "small muted", textContent: "To base map (the slot shows)" }), h("strong", { textContent: `${mapOf(toMap)?.name ?? toMap} (${toMap})` })),
+    autoBtn,
+    autoNote,
     straight,
     h("label", { className: "wp-smooth" }, h("span", { className: "small", textContent: "Smoothness" }), smooth, smoothVal),
   );
@@ -169,11 +200,11 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   }
 
   // ── State ──
-  let key = DRAFT(slug, fromMap, toMap);
+  let key = DRAFT(slug, fromKey(fromMap), toMap);
   const draft = loadDraft(key);
-  let spots: Spot[] = draft?.spots ?? [];
+  let spots: Spot[] = draft?.spots ?? (start?.pairs ?? []).map((p) => ({ from: p.from, to: p.to }));
   let selected = -1;
-  let items = itemsOf(slug, fromMap);
+  let items = itemsOf(slug, fromMap, start?.only);
   let fit: WarpFit | null = null;
   let fitWhy = "";
   let busy = false;
@@ -182,7 +213,10 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     smooth.value = String(draft.smooth);
   }
   const options = () => ({ straight: straight.getAttribute("aria-pressed") === "true", smoothness: Number(smooth.value) });
-  const pairs = (): { pair: WarpPair; spot: number }[] => spots.flatMap((s, i) => (s.from && s.to ? [{ pair: { from: s.from, to: s.to }, spot: i }] : []));
+  // In a review the left points are spots of the previous image; the content has been moved off it already, so the
+  // warp starts from where that spot is now.
+  const nowAt = (q: Position): Position => (start?.moved ? mapPosition(start.moved, q) : q);
+  const pairs = (): { pair: WarpPair; spot: number }[] => spots.flatMap((s, i) => (s.from && s.to ? [{ pair: { from: nowAt(s.from), to: s.to }, spot: i }] : []));
 
   // ── Panes ──
   let previewOnly = false;
@@ -191,6 +225,8 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     toMeta: mapOf(toMap),
     mapOf,
     fromMap: () => fromMap,
+    ...(reviewing ? { fromImage: { url: start!.from!.image, label: start!.from!.label } } : {}),
+    ...(start?.moved ? { oldFrame: (q: Position) => unmapPosition(start.moved!, q) } : {}),
     items: () => items,
     fit: () => fit,
     spots: () => spots,
@@ -384,7 +420,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   fromSel.addEventListener("change", () => {
     if (busy) return void (fromSel.value = fromMap);
     fromMap = fromSel.value;
-    key = DRAFT(slug, fromMap, toMap);
+    key = DRAFT(slug, fromKey(fromMap), toMap);
     const d = loadDraft(key);
     spots = d?.spots ?? [];
     if (d) {
@@ -394,7 +430,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
     }
     smooth.disabled = options().straight;
     selected = -1;
-    items = itemsOf(slug, fromMap);
+    items = itemsOf(slug, fromMap, start?.only);
     void preview.loadOld();
     changed();
   });
@@ -419,6 +455,37 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
 
   void preview.loadOld();
   preview.loadNew();
+
+  /** Auto-match: finds where the old picture sits in the new one (in a worker) and fills the points from that placement. */
+  autoBtn.addEventListener("click", () => void autoMatch());
+  let matching = false;
+  async function autoMatch(): Promise<void> {
+    if (busy || matching) return;
+    const { old, neu } = preview.images();
+    if (!old || !neu) {
+      autoNote.textContent = "Both pictures must load first.";
+      return;
+    }
+    if (spots.length && !(await confirmBox("Replace the points?", `Replaces your ${plural(spots.length, "point")}.`, "Replace", "Keep mine"))) return;
+    matching = true;
+    autoBtn.disabled = true;
+    autoNote.textContent = "Comparing…";
+    const aligner = createAligner();
+    try {
+      const reg = await aligner.register(grayOf(old, MATCH_WIDTH), grayOf(neu, MATCH_WIDTH));
+      if (!dlg.open) return;
+      spots = placementPairs(reg.placement).map((p) => ({ from: p.from, to: p.to }));
+      selected = -1;
+      changed();
+      autoNote.textContent = `${scoreWords(reg.score, reg.score >= SURE_SCORE && reg.sure)}: ${spots.length} points placed. Check them.`;
+    } catch (e) {
+      autoNote.textContent = `Couldn't compare: ${(e as Error).message}`;
+    } finally {
+      aligner.destroy();
+      matching = false;
+      autoBtn.disabled = busy;
+    }
+  }
 
   smoothVal.textContent = smooth.value;
   smooth.disabled = options().straight;
@@ -452,6 +519,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot): void {
   function lock(on: boolean): void {
     busy = on;
     fromSel.disabled = on;
+    autoBtn.disabled = on || matching;
     straight.disabled = on;
     smooth.disabled = on || options().straight;
     closeBtn.disabled = on;

@@ -223,6 +223,9 @@ export const MAX_ITEMS: Readonly<Record<string, number>> = {
   months: 60,
   dates: 200,
   travel: 6,
+  // A map file's re-upload record (ALIGNMENT_HISTORY) and each entry's items to check by hand: the schema's maxItems.
+  alignments: 10,
+  flagged: 200,
   // Geometry: the list itself (see GEOMETRY_ITEMS for the lists inside it). A region's polygons or rings, a route's
   // positions or lines, a pin's position.
   coordinates: MAX_VERTICES + 1,

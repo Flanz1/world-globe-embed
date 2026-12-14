@@ -1,10 +1,29 @@
 /** Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import sharp, { type Sharp } from "sharp";
-import { TEXTURE_WIDTHS, type MapMeta, type TextureWidth } from "../../src/shared/types.ts";
+import { ALIGN_SUFFIX, TEXTURE_WIDTHS, type AlignRequest, type MapMeta, type TextureWidth } from "../../src/shared/types.ts";
+import { readAlignRequest } from "./content.ts";
+import {
+  NEW_GRAY_WIDTH,
+  OLD_GRAY_WIDTH,
+  REFERENCE_WIDTH,
+  alignmentEntry,
+  decideUpload,
+  hasContent,
+  loadGray,
+  mergeAlignments,
+  pickTexture,
+  planRealign,
+  readContent,
+  referencesOf,
+  writePlan,
+  type AlignOutcome,
+  type RealignPlan,
+  type Verdict,
+} from "./realign.ts";
 import { COAST_WIDTH, buildCoast, coastFile, type Raster } from "./coast-build.ts";
 import { TILE_LEVELS, tileGrid, tileRect, tileUrl, type TileLevel } from "../../src/shared/tiles.ts";
 import { contentPaths, type ContentPaths } from "./paths.ts";
@@ -140,7 +159,12 @@ export interface ProcessOptions {
   id?: string;
   /** Trace coast lines for the region editor (default true). */
   coast?: boolean;
+  /** Called when the upload replaced a map that has content, with what was done to it. */
+  onAlign?: (outcome: AlignOutcome) => void;
 }
+
+/** The sidecar of an image: `globe-map.png` → `globe-map.png.align.json` (also the one of a split upload's joined file). */
+export const sidecarOf = (file: string): string => `${file}${ALIGN_SUFFIX}`;
 
 export async function processImage(file: string, opts: ProcessOptions): Promise<MapMeta> {
   const paths = opts.paths ?? contentPaths();
@@ -153,6 +177,34 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
   if (info.errors.length) throw new Error(info.errors.join("\n"));
   const buf = readFileSync(file);
   const hash = createHash("sha256").update(buf).digest("hex").slice(0, 12);
+  const metaFile = path.join(paths.mapsDir, `${info.id}.json`);
+  const previous = existsSync(metaFile) ? (JSON.parse(readFileSync(metaFile, "utf8")) as Partial<MapMeta>) : {};
+
+  // A replacement of a map that has content: decide where its content goes BEFORE anything is written, so a refusal leaves
+  // the map, its textures and its content exactly as they were.
+  const sidecar = sidecarOf(file);
+  let request: AlignRequest | null = null;
+  if (existsSync(sidecar)) {
+    const read = readAlignRequest(sidecar, path.basename(sidecar));
+    if (read.errors.length) throw new Error(read.errors.join("\n"));
+    request = read.request;
+  }
+  const replaces = previous.hash !== undefined && previous.hash !== hash && previous.sizes !== undefined;
+  const loaded = replaces ? readContent(paths) : null;
+  let verdict: Verdict = { action: "none", note: "the map has no regions, pins, routes or slots" };
+  let plan: RealignPlan | null = null;
+  let oldOutcome: Pick<AlignOutcome, "margin"> = {};
+  if (loaded && hasContent(loaded, info.id)) {
+    const oldTexture = pickTexture(paths, previous as Pick<MapMeta, "sizes">, OLD_GRAY_WIDTH);
+    const oldGray = oldTexture ? await loadGray(oldTexture.file, OLD_GRAY_WIDTH) : null;
+    let neuGray: Awaited<ReturnType<typeof loadGray>> | null = null;
+    const neu = async () => (neuGray ??= await loadGray(buf, NEW_GRAY_WIDTH));
+    verdict = await decideUpload({ mapId: info.id, name: path.basename(file), request, old: oldGray, neu });
+    if (verdict.action === "move") {
+      plan = planRealign(loaded, info.id, verdict.decision.placement, { old: oldGray, neu: oldGray ? await neu() : null });
+      oldOutcome = { margin: verdict.decision.margin };
+    } else oldOutcome = { margin: verdict.margin };
+  }
   // .rotate() applies EXIF orientation; sharp drops EXIF/ICC/XMP metadata on output by default.
   const base = sharp(buf, { limitInputPixels: MAX_PIXELS }).rotate();
   // Outputs keep the source's proportions; the viewer maps them onto the sphere.
@@ -213,12 +265,27 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
     coast = coastFile(info.id, hash);
     writeFileSync(path.join(paths.publicDir, coast), buildCoast(coastRaster).bytes);
   }
-  // Remove textures from earlier uploads of the same map id.
-  const keep = new Set([...Object.values(sizes).map((p) => path.basename(p!)), ...tileFiles, ...(coast ? [path.basename(coast)] : [])]);
+  // The previous image stays as a reference copy (and the content moves) when the upload moved content.
+  let reference: string | undefined;
+  if (plan && verdict.action === "move") {
+    const src = pickTexture(paths, previous as Pick<MapMeta, "sizes">, REFERENCE_WIDTH);
+    if (src) {
+      reference = `maps/${info.id}/${previous.hash}-ref.webp`;
+      copyFileSync(src.file, path.join(paths.publicDir, reference));
+    }
+    writePlan(plan);
+  }
+  // Remove textures from earlier uploads of the same map id (and earlier reference copies), keeping this upload's.
+  const sameImage = previous.hash === hash;
+  const keep = new Set([
+    ...Object.values(sizes).map((p) => path.basename(p!)),
+    ...tileFiles,
+    ...(coast ? [path.basename(coast)] : []),
+    ...(reference ? [path.basename(reference)] : []),
+    ...(sameImage ? referencesOf(previous.alignments) : []),
+  ]);
   for (const f of readdirSync(outDir)) if (!keep.has(f)) rmSync(path.join(outDir, f));
 
-  const metaFile = path.join(paths.mapsDir, `${info.id}.json`);
-  const previous = existsSync(metaFile) ? (JSON.parse(readFileSync(metaFile, "utf8")) as Partial<MapMeta>) : {};
   const meta: MapMeta = {
     $schema: "../../schema/map.schema.json",
     id: info.id,
@@ -235,9 +302,24 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
     // From the 1024 texture just written: resizing the full source again for every attempt costs seconds on big maps.
     lqip: await makeLqip(sharp(readFileSync(path.join(paths.publicDir, sizes["1024"]!))), aspect),
   };
+  // The record of past re-uploads carries over; the kept reference copy is only ever the newest one's.
+  const entry = plan && verdict.action === "move" ? alignmentEntry({ from: previous.hash!, to: hash, date: opts.now ?? new Date(), by: opts.uploadedBy, decision: verdict.decision, plan, reference }) : null;
+  const alignments = mergeAlignments(previous.alignments, entry, !sameImage);
+  if (alignments.length) meta.alignments = alignments;
   mkdirSync(paths.mapsDir, { recursive: true });
   writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n");
-  if (opts.removeSource !== false) unlinkSync(file);
+  if (opts.removeSource !== false) {
+    unlinkSync(file);
+    rmSync(sidecar, { force: true });
+  }
+  if (loaded && hasContent(loaded, info.id) && opts.onAlign) {
+    const base = { mapId: info.id, width: info.width, height: info.height };
+    opts.onAlign(
+      entry && plan
+        ? { ...base, action: "moved", entry, ...oldOutcome, checked: plan.verify?.checked, inconclusive: plan.verify?.inconclusive }
+        : { ...base, action: "none", note: verdict.action === "none" ? verdict.note : undefined, ...oldOutcome },
+    );
+  }
   return meta;
 }
 
@@ -315,11 +397,31 @@ export function joinParts(paths: ContentPaths = contentPaths()): { joined: Map<s
   return { joined, errors, rejected };
 }
 
-/** Image candidates in content/incoming (dotfiles and README are ignored). */
+/** Image candidates in content/incoming (dotfiles, README and the `<image>.align.json` sidecars, which belong to an image, are ignored). */
 export function listIncoming(paths: ContentPaths = contentPaths()): string[] {
   if (!existsSync(paths.incomingDir)) return [];
   return readdirSync(paths.incomingDir)
-    .filter((f) => !f.startsWith(".") && !/^readme/i.test(f) && !/\.part\d{3}$|\.parts\.json$/.test(f))
+    .filter((f) => !f.startsWith(".") && !/^readme/i.test(f) && !/\.part\d{3}$|\.parts\.json$/.test(f) && !f.endsWith(ALIGN_SUFFIX))
     .sort()
     .map((f) => path.join(paths.incomingDir, f));
+}
+
+/** The sidecar that goes with an upload file: of the image itself, or of the split upload (`<name>.parts.json`, `<name>.part001`) it comes from. */
+export const sidecarFor = (file: string): string => sidecarOf(file.replace(/\.parts\.json$|\.part\d{3}$/, ""));
+
+/**
+ * Sidecars (`<image>.align.json`) with no image, joined or in parts, next to them: they would never be used and would keep
+ * Deploy waiting. Run after joinParts. Returns the files and one message each.
+ */
+export function orphanSidecars(paths: ContentPaths = contentPaths()): { files: string[]; errors: string[] } {
+  const out = { files: [] as string[], errors: [] as string[] };
+  if (!existsSync(paths.incomingDir)) return out;
+  const all = readdirSync(paths.incomingDir);
+  for (const f of all.filter((x) => x.endsWith(ALIGN_SUFFIX)).sort()) {
+    const image = f.slice(0, -ALIGN_SUFFIX.length);
+    if (image && (all.includes(image) || all.includes(`${image}.parts.json`))) continue;
+    out.files.push(path.join(paths.incomingDir, f));
+    out.errors.push(`${f}: there is no image "${image}" next to this alignment file; upload the image again together with it`);
+  }
+  return out;
 }

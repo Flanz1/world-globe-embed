@@ -17,6 +17,9 @@ import { routeEntries } from "./routes.ts";
 import { moreMenu } from "./more-menu.ts";
 import { canWarp, openWarp } from "./warp.ts";
 import { PART_BYTES, prepareImage } from "./upload-image.ts";
+import { createUploadAlign } from "./align-upload.ts";
+import { alignSidecar, contentOn } from "./align-math.ts";
+import { alignmentSection } from "./align-card.ts";
 import { can } from "./session.ts";
 import { notLiveBadge } from "./live.ts";
 import { usageLine } from "./usage.ts";
@@ -88,7 +91,11 @@ function usedBy(id: string): string {
 }
 
 /** The Base maps card: the image, name and id, its size, uploader and date, which slots show it, and Preview / Rename…. */
+/** Re-checks the upload dialog's alignment step (set by wireUpload): renderMaps runs again once the content is read. */
+let refreshAlign = (): void => {};
+
 export function renderMaps(): void {
+  refreshAlign();
   $("#maps-count").textContent = maps().length ? String(maps().length) : "";
   $("#maps").replaceChildren(
     ...(maps().length
@@ -100,6 +107,7 @@ export function renderMaps(): void {
             h("div", { className: "map-name" }, h("strong", { textContent: m.name }), " ", h("code", { textContent: m.id })),
             h("div", { className: "muted small", textContent: `${m.width}×${m.height} · ${m.uploadedBy} · ${new Date(m.date).toLocaleDateString()}` }),
             h("div", {}, h("span", { className: `badge map-used${usedBy(m.id).startsWith("not") ? "" : " in-use"}`, textContent: usedBy(m.id) })),
+            alignmentSection(m, alignDeps),
             h(
               "div",
               { className: "map-foot" },
@@ -403,11 +411,39 @@ function wireDialog(button: string, formSel: string, first: string): void {
   for (const c of form.querySelectorAll<HTMLButtonElement>("[data-close]")) c.addEventListener("click", () => openForms.get(formSel)?.());
 }
 
+/** What is drawn on a base map and which slots show it (the re-upload moves all of it); null until it has been read. */
+const mapContent = (id: string) =>
+  deps.loaded()
+    ? contentOn(id, { regions: regionEntries().map((e) => e.feature), pins: pinEntries().map((e) => e.feature), routes: routeEntries().map((e) => e.feature), slots: slots().slots })
+    : null;
+
+const alignDeps = {
+  slots: () => slots(),
+  content: (id: string) => mapContent(id),
+  gh: () => gh(),
+  maps: () => maps(),
+  afterCommit: (sha: string) => deps.afterCommit(sha),
+};
+
 function wireUpload(): void {
   wireDialog("#upload-btn", "#upload", "input[name=file]");
   const form = $<HTMLFormElement>("#upload");
   const fileInput = form.elements.namedItem("file") as HTMLInputElement;
   const idInput = form.elements.namedItem("id") as HTMLInputElement;
+  // The alignment step: when this image replaces a base map that has content on it, the old map is matched to it first.
+  const align = createUploadAlign({ maps: () => maps(), content: mapContent });
+  form.querySelector("#upload-progress")!.before(align.el);
+  const alignUpdate = () => align.update(fileInput.files?.[0], idInput.value.trim());
+  // Only while the dialog is open: a closed dialog keeps its file and id, and mustn't start decoding in the background.
+  refreshAlign = () => {
+    if (form.closest("dialog")) alignUpdate();
+  };
+  idInput.addEventListener("input", alignUpdate);
+  form.addEventListener("reset", () => align.reset());
+  new MutationObserver(() => {
+    // The dialog closed (the form is parked again): drop the comparison.
+    if (!form.closest("dialog")) align.reset();
+  }).observe($("#dlg-forms"), { childList: true });
   fileInput.addEventListener("change", () => {
     const f = fileInput.files?.[0];
     if (f && !idInput.value)
@@ -417,6 +453,7 @@ function wireUpload(): void {
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "")
         .slice(0, 64);
+    alignUpdate();
   });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -427,6 +464,14 @@ function wireUpload(): void {
     if (!SLUG.test(id)) return fieldError("#upload-info", "Base map id: lowercase letters, digits and dashes only.");
     fieldError("#upload-info", null);
     const replacing = maps().some((m) => m.id === id);
+    // Waiting for the content to be read, or for the comparison: the upload must know what to send.
+    if (replacing && !deps.loaded()) return fieldError("#upload-info", "Still reading the maps. Try again in a moment.");
+    // The file and id may have been chosen before the content was read, when there was nothing to compare: start the
+    // comparison now if it should be running (a no-op when it already is), so a re-upload can't skip it.
+    alignUpdate();
+    const decision = align.decision();
+    if (decision.active && decision.blocked) return fieldError("#upload-info", decision.blocked);
+    const choice = decision.active && "choice" in decision ? decision.choice : null;
     if (replacing && !confirm(`A base map called "${id}" already exists. Replace its image?`)) return;
     // A new base map has no content/maps/<id>.json until it's processed (a few minutes after the upload), and the admin
     // API refuses a slot that points at a map that doesn't exist. So decide before uploading: an existing map goes into
@@ -467,8 +512,12 @@ function wireUpload(): void {
           const sha256 = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
           changes.push({ path: `${name}.parts.json`, content: JSON.stringify({ parts, bytes: size, sha256 }, null, 2) + "\n" });
         }
+        // What process-maps does with the content of the map it replaces: moved by the confirmed placement, left as it is,
+        // or (no file) found by the server, which refuses the upload when it isn't sure.
+        if (choice && choice !== "auto") changes.push(alignSidecar(name, choice));
         step("Saving the commit…", 1);
-        const msg = slotNow ? `Upload base map "${id}" and show it in slot "${slotNow}"` : `Upload base map "${id}"`;
+        const how = !choice || choice === "auto" ? "" : choice === "keep" ? ", leaving its content where it is" : ", moving its content to match";
+        const msg = (slotNow ? `Upload base map "${id}" and show it in slot "${slotNow}"` : `Upload base map "${id}"`) + how;
         const sha = await gh().commit(msg, async () => {
           const all = [...changes];
           if (slotNow)
@@ -481,7 +530,8 @@ function wireUpload(): void {
         });
         bar.hidden = true;
         const later = slotLater ? ` Slot “${slotLater}” wasn't changed yet: a new base map can only be shown once it's processed, so pick “${id}” in that slot's Settings then.` : "";
-        info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, once it's processed.${later}${img.note}`;
+        const moves = choice && choice !== "keep" && choice !== "auto" ? " Its content moves to match." : "";
+        info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, once it's processed.${moves}${later}${img.note}`;
         form.reset();
         return sha;
       } catch (e) {

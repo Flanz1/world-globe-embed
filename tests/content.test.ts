@@ -1,9 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadContent } from "../scripts/lib/content.ts";
+import { loadContent, readAlignRequest } from "../scripts/lib/content.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
-import type { MapMeta } from "../src/shared/types.ts";
+import { ALIGNMENT_HISTORY, type MapAlignment, type MapMeta } from "../src/shared/types.ts";
 import { tempDir } from "./temp.ts";
 
 const LQIP = "data:image/webp;base64,UklGRg==";
@@ -89,5 +89,98 @@ describe("content validation", () => {
     expect(loadContent(paths).errors.join("\n")).toMatch(/coastline file "public\/maps\/terra\/abcdef012345-coast\.bin" is missing/);
     writeFileSync(path.join(paths.publicDir, coast), "x");
     expect(loadContent(paths).errors).toEqual([]);
+  });
+});
+
+describe("map alignments and alignment sidecars", () => {
+  const SLOTS = { slots: { a: { map: "terra" } } };
+  const alignment = (over: Partial<MapAlignment> = {}): MapAlignment => ({
+    from: "0123456789ab",
+    to: "abcdef012345",
+    date: "2026-12-13T10:00:00.000Z",
+    by: "someone",
+    placement: { u0: 0, su: 0.866, v0: 0, sv: 1 },
+    source: "confirmed",
+    score: 0.97,
+    moved: { regions: 3, pins: 2, routes: 1, slots: 1 },
+    flagged: [{ item: "region:east-march", why: "seam" }],
+    ...over,
+  });
+  const errorsWith = (alignments: unknown[]) => loadContent(project(SLOTS, [{ id: "terra", alignments: alignments as MapAlignment[] }])).errors.join("\n");
+
+  it("accepts a map with a valid alignment record, and one without (the field is optional)", () => {
+    expect(loadContent(project(SLOTS, [{ id: "terra", alignments: [alignment(), alignment({ source: "auto", flagged: [], placement: { u0: -0.25, su: 1, v0: 0.1, sv: 0.8 } })] }])).errors).toEqual([]);
+    expect(loadContent(project(SLOTS, [{ id: "terra" }])).errors).toEqual([]);
+  });
+
+  it("rejects a bad placement", () => {
+    expect(errorsWith([alignment({ placement: { u0: 0, su: 0, v0: 0, sv: 1 } })])).toMatch(/alignments\.0\.placement\.su must be > 0/);
+    expect(errorsWith([alignment({ placement: { u0: 3, su: 1, v0: 0, sv: 1 } })])).toMatch(/alignments\.0\.placement\.u0 must be <= 2/);
+    expect(errorsWith([alignment({ placement: { u0: 0, su: 1, v0: 0 } as never })])).toMatch(/alignments\.0\.placement must have required property 'sv'/);
+    expect(errorsWith([alignment({ placement: { u0: 0, su: 1, v0: 0, sv: 1, rot: 0 } as never })])).toMatch(/has an unknown field "rot"/);
+  });
+
+  it("rejects a bad flagged item, source, score or count", () => {
+    expect(errorsWith([alignment({ flagged: [{ item: "slot:a", why: "seam" }] })])).toMatch(/alignments\.0\.flagged\.0\.item/);
+    expect(errorsWith([alignment({ flagged: [{ item: "pin:Bad_Id", why: "seam" }] })])).toMatch(/alignments\.0\.flagged\.0\.item/);
+    expect(errorsWith([alignment({ flagged: [{ item: "pin:a", why: "moved" as never }] })])).toMatch(/alignments\.0\.flagged\.0\.why/);
+    expect(errorsWith([alignment({ flagged: Array.from({ length: 201 }, (_, i) => ({ item: `pin:p${i}`, why: "drift" as const })) })])).toMatch(/flagged must NOT have more than 200 items/);
+    expect(errorsWith([alignment({ source: "guess" as never })])).toMatch(/alignments\.0\.source/);
+    expect(errorsWith([alignment({ score: 1.5 })])).toMatch(/alignments\.0\.score must be <= 1/);
+    expect(errorsWith([alignment({ moved: { regions: 1.5, pins: 0, routes: 0, slots: 0 } })])).toMatch(/alignments\.0\.moved\.regions must be integer/);
+    expect(errorsWith([alignment({ from: "nothex" })])).toMatch(/alignments\.0\.from/);
+  });
+
+  it(`keeps at most ${ALIGNMENT_HISTORY} entries`, () => {
+    expect(errorsWith(Array.from({ length: ALIGNMENT_HISTORY }, () => alignment()))).toBe("");
+    expect(errorsWith(Array.from({ length: ALIGNMENT_HISTORY + 1 }, () => alignment()))).toMatch(new RegExp(`alignments must NOT have more than ${ALIGNMENT_HISTORY} items`));
+  });
+
+  it("warns (only) when the kept previous image is missing", () => {
+    const reference = "maps/terra/0123456789ab-ref.webp";
+    const paths = project(SLOTS, [{ id: "terra", alignments: [alignment({ reference })] }]);
+    const r = loadContent(paths);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.join("\n")).toMatch(/previous image "public\/maps\/terra\/0123456789ab-ref\.webp" .* is missing/);
+    writeFileSync(path.join(paths.publicDir, reference), "x");
+    expect(loadContent(paths).warnings).toEqual([]);
+    expect(errorsWith([alignment({ reference: "maps/terra/0123456789ab-4096.webp" })])).toMatch(/alignments\.0\.reference/);
+  });
+
+  /** A project with these files in content/incoming/ (name → JSON value, or text for an image). */
+  function incoming(files: Record<string, unknown>) {
+    const paths = project(SLOTS, [{ id: "terra" }]);
+    mkdirSync(paths.incomingDir, { recursive: true });
+    for (const [name, v] of Object.entries(files)) writeFileSync(path.join(paths.incomingDir, name), typeof v === "string" ? v : JSON.stringify(v));
+    return paths;
+  }
+  const P = { u0: 0, su: 0.866, v0: 0, sv: 1 };
+
+  it("accepts a sidecar with a placement or with keep: true, next to its image (whole or in parts)", () => {
+    expect(loadContent(incoming({ "terra.png": "PNG", "terra.png.align.json": { placement: P } })).errors).toEqual([]);
+    expect(loadContent(incoming({ "terra.png": "PNG", "terra.png.align.json": { keep: true } })).errors).toEqual([]);
+    expect(loadContent(incoming({ "terra.jpg.part001": "x", "terra.jpg.parts.json": { parts: 1 }, "terra.jpg.align.json": { keep: true } })).errors).toEqual([]);
+  });
+
+  it("rejects a sidecar with both, neither, or a bad value", () => {
+    expect(loadContent(incoming({ "terra.png": "PNG", "terra.png.align.json": { placement: P, keep: true } })).errors.join("\n")).toMatch(/content\/incoming\/terra\.png\.align\.json: .*must match exactly one schema in oneOf/);
+    expect(loadContent(incoming({ "terra.png": "PNG", "terra.png.align.json": {} })).errors.join("\n")).toMatch(/must have required property 'placement'/);
+    expect(loadContent(incoming({ "terra.png": "PNG", "terra.png.align.json": { keep: false } })).errors.join("\n")).toMatch(/keep must be equal to constant/);
+    expect(loadContent(incoming({ "terra.png": "PNG", "terra.png.align.json": { placement: { ...P, sv: 0 } } })).errors.join("\n")).toMatch(/placement\.sv must be > 0/);
+    expect(loadContent(incoming({ "terra.png": "PNG", "terra.png.align.json": { keep: true, note: "x" } })).errors.join("\n")).toMatch(/unknown field "note"/);
+    expect(loadContent(incoming({ "terra.png": "PNG", "terra.png.align.json": "{ nope" })).errors.join("\n")).toMatch(/terra\.png\.align\.json: is not valid JSON/);
+  });
+
+  it("rejects a sidecar without its image", () => {
+    const r = loadContent(incoming({ "terra.jpg": "JPG", "terra.png.align.json": { keep: true } }));
+    expect(r.errors).toEqual([expect.stringMatching(/^content\/incoming\/terra\.png\.align\.json: there is no image "terra\.png"/)]);
+  });
+
+  it("reads a sidecar for process-maps", () => {
+    const paths = incoming({ "terra.png": "PNG", "terra.png.align.json": { placement: P }, "bad.png.align.json": { keep: true, placement: P } });
+    expect(readAlignRequest(path.join(paths.incomingDir, "terra.png.align.json"))).toEqual({ request: { placement: P }, errors: [] });
+    const bad = readAlignRequest(path.join(paths.incomingDir, "bad.png.align.json"), "content/incoming/bad.png.align.json");
+    expect(bad.request).toBeNull();
+    expect(bad.errors.join("\n")).toMatch(/^content\/incoming\/bad\.png\.align\.json: /);
   });
 });

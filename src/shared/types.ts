@@ -106,7 +106,79 @@ export interface MapMeta {
   coast?: string;
   /** Tiny blurred preview as a data: URI. */
   lqip: string;
+  /**
+   * Re-uploads of this map id that moved its content (newest first, at most ALIGNMENT_HISTORY). Written by process-maps
+   * when a new image replaced an older one; see shared/align.ts.
+   */
+  alignments?: MapAlignment[];
 }
+
+/**
+ * Where the previous image of a map sits inside its replacement, axis-aligned, in normalised image coordinates
+ * (u = x / width, v = y / height, both 0..1 over the whole image):
+ *   new u = u0 + su * old u   (taken mod 1: the map wraps east–west)
+ *   new v = v0 + sv * old v
+ * Identity is { u0: 0, su: 1, v0: 0, sv: 1 }. Widening a 1.732:1 map to 2:1 by adding land at the east edge, same
+ * height, is { u0: 0, su: 0.866, v0: 0, sv: 1 }. In degrees (image frame): lon' = (lon + 180) * su + u0 * 360 - 180,
+ * lat' = 90 - ((90 - lat) / 180 * sv + v0) * 180.
+ */
+export interface Placement {
+  u0: number;
+  su: number;
+  v0: number;
+  sv: number;
+}
+
+/** How a placement was chosen: found by the upload dialog and confirmed (maybe nudged) by a person, found by process-maps alone, or given by hand (npm run align). */
+export type PlacementSource = "confirmed" | "auto" | "manual";
+
+/** Most entries kept in MapMeta.alignments. */
+export const ALIGNMENT_HISTORY = 10;
+
+/** One realignment of a map's content after a re-upload (MapMeta.alignments). */
+export interface MapAlignment {
+  /** Hash of the image the content was on before. */
+  from: string;
+  /** Hash of the image it was moved onto (MapMeta.hash at the time). */
+  to: string;
+  /** ISO 8601 timestamp. */
+  date: string;
+  /** Who uploaded the new image. */
+  by: string;
+  placement: Placement;
+  source: PlacementSource;
+  /** Image match of the old map against the new one at the placement, 0 (none) to 1 (identical). */
+  score: number;
+  /** How many items were moved. */
+  moved: { regions: number; pins: number; routes: number; slots: number };
+  /**
+   * Items to look at by hand (at most 200): `<kind>:<id>` with kind region | pin | route, and why. "seam": the item
+   * crossed the old map's ±180° edge, which the new image no longer keeps together; "drift": the image under it
+   * doesn't match after the move.
+   */
+  flagged: { item: string; why: "seam" | "drift" }[];
+  /**
+   * A copy of the previous image at 4096 px wide (path relative to the site root, `maps/<id>/<hash>-ref.webp`), kept for
+   * review and undo until the next re-upload, which deletes the file and drops this field from the entry. `npm run
+   * validate` warns when it names a file that is gone.
+   */
+  reference?: string;
+}
+
+/**
+ * Sent next to a replacement image as content/incoming/<image file name>.align.json (e.g. `globe-map.png.align.json`),
+ * by the upload dialog. Exactly one of:
+ * - `placement`: the placement the uploader confirmed; process-maps applies it as given (source "confirmed").
+ * - `keep: true`: leave every item where it is (a redrawn map, or one whose items were already moved).
+ * Without a sidecar process-maps finds the placement itself, and refuses the upload if it isn't sure.
+ */
+export interface AlignRequest {
+  placement?: Placement;
+  keep?: true;
+}
+
+/** What an AlignRequest sidecar's file name adds to its image's: `globe-map.png` → `globe-map.png.align.json` (schema/align.schema.json). */
+export const ALIGN_SUFFIX = ".align.json";
 
 /** What a generated slot page hands to the viewer (inlined as JSON). */
 export interface ViewerConfig extends ViewDefaults {

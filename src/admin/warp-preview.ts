@@ -32,6 +32,10 @@ export interface WarpPreviewOptions {
   mapOf: (id: string) => MapMeta | undefined;
   /** The base map the shapes were drawn on (the From select). */
   fromMap: () => string;
+  /** A picture to show in the old pane instead of the From base map's own (the review of a re-upload: its previous image). */
+  fromImage?: { url: string; label: string };
+  /** Where the old pane draws the shapes: their positions mapped back (the review: the content is on the new image already). */
+  oldFrame?: (p: Position) => Position;
   /** What the list shows, ticked or not. */
   items: () => Item[];
   /** The current fit, or null while there isn't one. */
@@ -71,6 +75,8 @@ export interface WarpPreview {
   loadOld: () => Promise<void>;
   /** Loads the slot's base map image into the new pane. */
   loadNew: () => void;
+  /** The pictures now in the panes (null while loading or when there is none), for Auto-match. */
+  images: () => { old: HTMLImageElement | null; neu: HTMLImageElement | null };
   destroy: () => void;
 }
 
@@ -79,14 +85,26 @@ export function createWarpPreview(o: WarpPreviewOptions): WarpPreview {
   let warped = new Map<string, { geometry?: RegionGeometry; at?: Position; lines?: Position[][] }>();
   let overlay = 0.5;
 
+  // The shapes in the old pane's frame (when it has one), made once per item.
+  const framed = new WeakMap<Item, { geometry?: RegionGeometry; at?: Position; lines?: Position[][] }>();
+  const inOldFrame = (it: Item) => {
+    let r = framed.get(it);
+    if (!r) {
+      const f = o.oldFrame!;
+      r = { geometry: it.geometry && mapGeometry(it.geometry, f), at: it.at && f(it.at), lines: it.lines?.map((l) => l.map(f)) };
+      framed.set(it, r);
+    }
+    return r;
+  };
   const paintShapes = (ctx: CanvasRenderingContext2D, x: (lon: number) => number, y: (lat: number) => number, scale: number, which: "old" | "new" | "overlay") => {
     const offsets = [-360, 0, 360];
     for (const it of o.items()) {
       if (!it.on && which !== "old") continue;
       const w = which === "new" ? warped.get(it.path) : undefined;
-      const geom = which === "new" ? w?.geometry : it.geometry;
-      const at = which === "new" ? w?.at : it.at;
-      const lines = which === "new" ? w?.lines : it.lines;
+      const back = which === "old" && o.oldFrame ? inOldFrame(it) : it;
+      const geom = which === "new" ? w?.geometry : back.geometry;
+      const at = which === "new" ? w?.at : back.at;
+      const lines = which === "new" ? w?.lines : back.lines;
       if (it.kind === "region" && geom) {
         ctx.beginPath();
         traceGeometry(ctx, geom, x, y, offsets);
@@ -299,6 +317,22 @@ export function createWarpPreview(o: WarpPreviewOptions): WarpPreview {
     name.textContent = meta ? `${meta.name} (${meta.id})` : curFrom;
     oldPane.empty.hidden = true;
     let img: HTMLImageElement | null = null;
+    if (o.fromImage) {
+      name.textContent = o.fromImage.label;
+      img = await new Promise<HTMLImageElement | null>((ok) => {
+        const i = new Image();
+        i.onload = () => ok(i);
+        i.onerror = () => ok(null);
+        i.src = o.fromImage!.url;
+      });
+      if (seq !== oldLoadSeq) return;
+      if (!img) {
+        oldPane.empty.hidden = false;
+        oldPane.empty.textContent = "Previous image unavailable: match the outlines instead.";
+      }
+      oldPane.setImage(img, img ? img.naturalWidth / img.naturalHeight : (toMeta?.aspect ?? 2));
+      return;
+    }
     if (meta && curFrom !== toMap) img = await loadMapImage(meta, 4096).catch(() => null);
     if (seq !== oldLoadSeq) return;
     if (curFrom === toMap || !img) {
@@ -324,6 +358,7 @@ export function createWarpPreview(o: WarpPreviewOptions): WarpPreview {
     loadNew: () => {
       if (toMeta) void loadMapImage(toMeta, 4096).then((img) => newPane.setImage(img, toMeta.aspect), () => newPane.setImage(null, toMeta.aspect));
     },
+    images: () => ({ old: oldPane.img, neu: newPane.img }),
     destroy: () => {
       oldPane.destroy();
       newPane.destroy();

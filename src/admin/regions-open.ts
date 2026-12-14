@@ -1,4 +1,5 @@
 /** The Maps tab's ways into the editor: edit, suggest changes, review a suggestion, a new map, and opening a map by id. */
+import { moveSuggestion, movedNote } from "../shared/align-history.ts";
 import { flatUnder, regionGroups } from "../shared/groups.ts";
 import type { RegionFeature } from "../shared/region.ts";
 import type { LegendsByMap } from "../shared/pins.ts";
@@ -140,11 +141,13 @@ export async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
   }
   const full = await deps.gh().suggestion(s.id);
   const cur = e.feature.properties;
-  const rest: Record<string, unknown> = { ...full.feature.properties };
+  // Sent before the map's image was replaced: the suggestion is still in the old image's frame, the current map is not.
+  const mv = moveSuggestion(full.feature, s.at, deps.maps());
+  const rest: Record<string, unknown> = { ...mv.feature.properties };
   delete rest.createdBy;
   delete rest.created;
   // Who created the region doesn't change by accepting a suggestion.
-  const feature: RegionFeature = { ...full.feature, properties: { ...(rest as unknown as RegionFeature["properties"]), ...(cur.createdBy ? { createdBy: cur.createdBy } : {}), ...(cur.created ? { created: cur.created } : {}) } };
+  const feature: RegionFeature = { ...mv.feature, properties: { ...(rest as unknown as RegionFeature["properties"]), ...(cur.createdBy ? { createdBy: cur.createdBy } : {}), ...(cur.created ? { created: cur.created } : {}) } };
   await openIn({
     feature,
     sha: e.sha,
@@ -154,7 +157,7 @@ export async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
       kind: "review",
       by: s.by.login,
       note: s.note,
-      warning: s.base === e.sha ? "" : "The map has changed since this was sent: accepting replaces the current version.",
+      warning: [s.base === e.sha ? "" : "The map has changed since this was sent: accepting replaces the current version.", movedNote(mv)].filter(Boolean).join(" "),
       current: e.feature,
       commitMessage: `Accept ${s.by.login}'s suggestion for map ${s.region}`,
       accepted: () => markAccepted(s),

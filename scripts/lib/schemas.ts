@@ -11,6 +11,7 @@ export const SCHEMAS = {
   pin: "pin.schema.json",
   route: "route.schema.json",
   prefs: "prefs.schema.json",
+  align: "align.schema.json",
 } as const;
 
 export type SchemaName = keyof typeof SCHEMAS;

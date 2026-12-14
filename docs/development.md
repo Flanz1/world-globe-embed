@@ -22,6 +22,10 @@ npm run preview              # serve dist/ at http://localhost:4173/v/inara/
 # Process images sitting in content/incoming/ locally (CI normally does this)
 npm run process-maps
 
+# After re-uploading a map image: where the old image sits in the new one, drift check, manual fix or undo (see --help)
+npm run align -- detect old.png new.png --preview preview.png
+npm run align -- check <map-id>
+
 # Regenerate the procedural sample map
 npm run sample
 

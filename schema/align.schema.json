@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flanz1.github.io/world-globe-embed/schema/align.schema.json",
+  "title": "Map re-upload alignment request",
+  "description": "content/incoming/<image file name>.align.json (e.g. globe-map.png.align.json), sent by the upload dialog in the same commit as a replacement image and removed by process-maps.yml once it is used. Exactly one of 'placement' (where the old image sits in the new one, as the uploader confirmed it) or 'keep': true (leave every region, pin and route where it is). AlignRequest in src/shared/types.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "placement": { "$ref": "#/$defs/placement" },
+    "keep": { "const": true }
+  },
+  "oneOf": [
+    { "properties": { "placement": true }, "required": ["placement"] },
+    { "properties": { "keep": true }, "required": ["keep"] }
+  ],
+  "$defs": {
+    "placement": {
+      "description": "Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in map.schema.json.",
+      "type": "object",
+      "required": ["u0", "su", "v0", "sv"],
+      "additionalProperties": false,
+      "properties": {
+        "u0": { "type": "number", "minimum": -1, "maximum": 2 },
+        "su": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+        "v0": { "type": "number", "minimum": -10, "maximum": 10 },
+        "sv": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+      }
+    }
+  }
+}
