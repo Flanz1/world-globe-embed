@@ -16,23 +16,15 @@
  *
  * Runs against the mock GitHub and admin API. Screenshots and report.json go to .e2e/maps-editor/.
  */
-import { mkdir } from "node:fs/promises";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT, edTab } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { newMap, openRecentlyDeleted, pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, branchReader, box, commitWaiter, editorCall, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, box, branchReader, commitWaiter, editJson, editorCall, jsonWriter, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/maps-editor");
+const { OUT, check, step, boot, end } = await openSuite("maps-editor", { grouped: true });
 const BRANCH = "test/maps-editor";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const OWNER = { id: 45669787, login: "Flanz1" };
 const ANN = { id: 5002, login: "carto-ann" };
@@ -54,10 +46,7 @@ const region = (id, name, geometry, by = OWNER, extra = {}) => ({
 const EMPTY = { type: "MultiPolygon", coordinates: [] };
 
 const dir = await makeFixture({ quiet: true });
-const put = (rel, data) => {
-  mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-  writeFileSync(path.join(dir, rel), JSON.stringify(data, null, 2) + "\n");
-};
+const put = jsonWriter(dir);
 // A map with borders and two pins, a pins-only map, and a map of the contributor's holding the owner's pin.
 put("content/regions/atlas-map.json", region("atlas-map", "Atlas", { type: "Polygon", coordinates: [box(-20, -10, 20, 20)] }));
 put("content/regions/empty-map.json", region("empty-map", "Pins Only", EMPTY));
@@ -70,17 +59,11 @@ const SEED = [
   pin("on-ann", "Owner's pin on Ann's map", "landmark", [110, -40], { region: "ann-map" }),
 ];
 for (const p of SEED) put(`content/pins/${p.id}.json`, p);
-const accessFile = path.join(dir, "content/access.json");
-const access = JSON.parse(readFileSync(accessFile, "utf8"));
-access.users.push({ id: ANN.id, login: ANN.login, permissions: ["regions"] });
-writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+editJson(dir, "content/access.json", (access) => access.users.push({ id: ANN.id, login: ANN.login, permissions: ["regions"] }));
+const { browser } = await boot(dir, { branch: BRANCH });
 // After the build (which checks content): a pin whose map doesn't exist, for the Health tab.
 put("content/pins/orphan.json", pin("orphan", "Orphan", "city", [-150, -60], { region: "gone-map" }));
-const DIST = path.join(dir, "dist");
-const site = serveDir(DIST, port(4173));
 
-const browser = await launchBrowser();
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const openAdmin = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 const waitCommit = commitWaiter(mock);
@@ -383,6 +366,4 @@ await step(A, "Health lists a pin of a missing map; #pins opens Maps", async () 
   await ctx.close();
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

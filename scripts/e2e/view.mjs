@@ -13,37 +13,21 @@
  *
  * Screenshots and report.json go to .e2e/view/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
-import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
+import { SITE, commitWaiter, editJson, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-import { port } from "./lib/ports.mjs";
-import { launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
-
-const OUT = path.resolve(".e2e/view");
+const { OUT, check, step, boot, end } = await openSuite("view", { grouped: true });
 const BRANCH = "test/region-overlays";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: the alignment slot defaults to the flat map ── */
 const dir = await makeFixture({ quiet: true });
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].view = "flat";
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+editJson(dir, "content/slots.json", (slots) => (slots.slots[SLOT.slug].view = "flat"));
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
 
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const isFlat = (frame) => frame.evaluate(() => document.documentElement.classList.contains("flatview"));
 
 /* ═════════════ 1. Embeds ═════════════ */
@@ -53,7 +37,7 @@ await step(E, "slot defaults", async () => {
   const page = await ctx.newPage();
   const errors = [];
   const requests = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, errors);
   ctx.on("request", (r) => requests.push(r.url()));
 
   await page.goto(`${SITE}/v/${SLOT.slug}/`);
@@ -90,14 +74,10 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, d
 await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
 await useAdminApi(ctx, mock, { branch: BRANCH });
 const page = await ctx.newPage();
-const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
+const errors = pageErrors(page);
 const slotsOnBranch = () => JSON.parse(mock.read(BRANCH, "content/slots.json").toString()).slots;
-const waitCommit = async (n) => {
-  const t0 = Date.now();
-  while (mock.log.length <= n && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-  await page.waitForTimeout(300);
-};
+const committed = commitWaiter(mock, { settle: 300 });
+const waitCommit = (n) => committed(page, n);
 const frame = () => page.frame({ url: /\/preview\// });
 /** Settings… on the slot's card opens its page (#maps/slot/<slug>); Back returns to the lists. */
 const openSlotSettings = async (slug) => {
@@ -198,6 +178,4 @@ await step(A, "default view in the preview", async () => {
   check(A, "no page errors", errors.length === 0, errors.join(" | "));
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

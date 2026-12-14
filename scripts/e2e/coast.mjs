@@ -12,7 +12,6 @@
  *
  * Exits non-zero if any check fails. Screenshots go to .e2e/coast/.
  */
-import { mkdir } from "node:fs/promises";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -20,19 +19,13 @@ import { createRequire } from "node:module";
 import { makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
-import { box, editorCall, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminTab, box, editJson, editorCall, openSuite } from "./lib/harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 
-const OUT = path.resolve(".e2e/coast");
+const { OUT, check, step, boot, end } = await openSuite("coast", { grouped: true });
 const BRANCH = "test/coast";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 /* ── The test map: 3600 × 1800, 10 px per degree ── */
 const MAPW = 3600;
@@ -62,10 +55,7 @@ const dir = await makeFixture({ quiet: true });
 await sharp(Buffer.from(svg)).png().toFile(path.join(dir, "content/incoming", "coastal.png"));
 execFileSync("npx", ["tsx", "scripts/process-maps.ts"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, GITHUB_ACTOR: "e2e" }, stdio: "pipe" });
 const meta = JSON.parse(readFileSync(path.join(dir, "content/maps/coastal.json"), "utf8"));
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots.coastal = { map: "coastal", title: "Coast test" };
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
+editJson(dir, "content/slots.json", (slots) => (slots.slots.coastal = { map: "coastal", title: "Coast test" }));
 const region = {
   $schema: "../../schema/region.schema.json",
   type: "Feature",
@@ -84,27 +74,16 @@ const neighbour = {
   geometry: { type: "Polygon", coordinates: [[N, [N[0] + 3, N[1]], [N[0] + 3, N[1] + 3], N]] },
 };
 writeFileSync(path.join(dir, "content/regions/coast-neighbour.json"), JSON.stringify(neighbour, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
 
 const P = "process";
 check(P, "processing the upload writes a coast file", !!meta.coast && existsSync(path.join(dir, "public", meta.coast)), meta.coast);
 
-const DIST = path.join(dir, "dist");
-const server = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const A = "editor";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 // Other regions are hidden in the editor until switched on; this suite snaps to this neighbour.
-await ctx.addInitScript(() => localStorage.setItem("wge.editor.overlays", JSON.stringify(["coast-neighbour"])));
-await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-await useAdminApi(ctx, mock, { branch: BRANCH });
-const page = await ctx.newPage();
-const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
+const { page, errors } = await adminTab({ browser, mock, useAdminApi, branch: BRANCH, storage: { "wge.editor.overlays": JSON.stringify(["coast-neighbour"]) } });
 
 const call = editorCall(page);
 const xy = (lon, lat) =>
@@ -256,6 +235,4 @@ await step(A, "O turns coast snapping off", async () => {
 });
 
 check(A, "no page errors", errors.length === 0, errors.join(" | "));
-await browser.close();
-server.close();
-await finish(OUT);
+await end();

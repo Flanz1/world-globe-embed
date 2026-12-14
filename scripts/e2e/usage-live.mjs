@@ -7,22 +7,16 @@
  *
  *   npm run e2e -- usage-live
  */
-import { mkdir } from "node:fs/promises";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, openSuite, pageErrors, poller } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/usage-live");
-const SITE = `http://localhost:${port(4173)}`;
+const { OUT, check, step, boot, end } = await openSuite("usage-live", { grouped: true });
 const SHOTS = process.env.E2E_SHOTS === "1";
-await mkdir(OUT, { recursive: true });
-const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: two pins on a map that holds only pins, and "live" files that are fakes ── */
 const OWNER = { id: 45669787, login: "Flanz1" };
@@ -41,10 +35,7 @@ writeFileSync(
 mkdirSync(path.join(dir, "content/pins"), { recursive: true });
 const pins = [pin("old-ruin", "Old Ruin", "ruin", [-175, -20], { region: "holy-sites" }), pin("quiet-town", "Quiet Town", "town", [65, -35], { region: "holy-sites" })];
 for (const p of pins) writeFileSync(path.join(dir, "content/pins", `${p.id}.json`), JSON.stringify(p, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
-const site = serveDir(DIST, port(4173));
-const browser = await launchBrowser({ gl: false });
+const { DIST, browser } = await boot(dir, { gl: false });
 
 const note = (title, ...embeds) => ({ path: `${title}.md`, title, url: `https://wiki.example.test/${title}`, embeds });
 const USAGE = {
@@ -110,10 +101,7 @@ mock.handle = async (route) => {
 
 const openAdmin = adminPages({ browser, mock, site: SITE, branch: "main", useAdminApi });
 const strip = (page) => page.textContent("#strip-long");
-const waitFor = async (page, fn, ms = 15000) => {
-  const t0 = Date.now();
-  while (!(await fn()) && Date.now() - t0 < ms) await page.waitForTimeout(100);
-};
+const waitFor = poller(15000);
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: path.join(OUT, `${name}.png`) }) : null);
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const badge = (page, sel) => page.locator(`${sel} .badge.notlive`).count();
@@ -146,8 +134,7 @@ await step(L, "it catches up as the live site moves, and stops asking when it ha
   await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
   await useAdminApi(ctx, mock, { branch: "main", as: "Flanz1" });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const errors = pageErrors(page);
   let versionReads = 0;
   await page.route("**/version.txt*", (r) => (versionReads++, r.continue()));
   await page.clock.install();
@@ -325,6 +312,4 @@ await step(U, "without a usage.json nothing shows and nothing breaks", async () 
   renameSync(path.join(DIST, "usage.off"), path.join(DIST, "usage.json"));
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

@@ -9,25 +9,16 @@
  * Runs the real admin API (worker/) in this process in front of the in-memory GitHub. Exits non-zero
  * if any check fails; screenshots and report.json go to .e2e/roles/.
  */
-import { mkdir } from "node:fs/promises";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { ADMIN_API, sessionFor, useAdminApi } from "./admin-api.mjs";
-import { port } from "./lib/ports.mjs";
 import { pickFolder, pickRegion, setFilter } from "./lib/regions-ui.mjs";
-import { apiPages, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { ADMIN, apiPages, editJson, openSuite, poller } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/roles");
-const PORT = port(4173);
-const SITE = `http://localhost:${PORT}`;
-const ADMIN = `${SITE}/admin/`;
+const { OUT, results, check, step, boot, end } = await openSuite("roles", { grouped: true });
 const REPO = "Flanz1/world-globe-embed";
-await mkdir(OUT, { recursive: true });
-
-const { results, check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: the region test content, plus a user list and one region owned by a contributor ── */
 const dir = await makeFixture({ quiet: true });
@@ -49,28 +40,20 @@ writeFileSync(
     2,
   ) + "\n",
 );
-const disc = path.join(dir, "content/regions/landmark-disc.json");
-const discRegion = JSON.parse(readFileSync(disc, "utf8"));
-discRegion.properties.createdBy = ANN;
-discRegion.properties.created = "2026-11-10T10:00:00Z";
-writeFileSync(disc, JSON.stringify(discRegion, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+editJson(dir, "content/regions/landmark-disc.json", (discRegion) => {
+  discRegion.properties.createdBy = ANN;
+  discRegion.properties.created = "2026-11-10T10:00:00Z";
+});
+const { browser } = await boot(dir, { gl: false });
 console.log(`Fixture: ${dir}`);
 
-const site = serveDir(DIST, PORT);
-
-const browser = await launchBrowser({ gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main"] });
 const regionOn = (id) => JSON.parse(mock.read("main", `content/regions/${id}.json`) ?? "null");
 const access = () => JSON.parse(mock.read("main", "content/access.json"));
 
 /** A fresh browser context signed in as `as` (or signed out with as: null), with the admin API routed. */
 const open = apiPages({ browser, mock, useAdminApi, adminUrl: ADMIN, csp: true });
-const waitFor = async (page, fn, ms = 15000) => {
-  const t0 = Date.now();
-  while (!(await fn()) && Date.now() - t0 < ms) await page.waitForTimeout(100);
-};
+const waitFor = poller(15000);
 const visible = (page, sel) => page.isVisible(sel);
 const disabled = (page, sel) => page.locator(sel).isDisabled();
 
@@ -792,6 +775,4 @@ await step(G, "a contributor suggests a change; the owner reviews, accepts and d
   await ann.ctx.close();
 });
 
-await browser.close();
-site.close();
-await finish(OUT, { results, sessionCheck: !!(await sessionFor("Flanz1")) });
+await end({ results, sessionCheck: !!(await sessionFor("Flanz1")) });

@@ -4,34 +4,21 @@
  * on focus, Esc hides, never on touch), lock state mark, 44 px touch targets, and the one-time "drag to move" hint.
  * Screenshots and report.json go to .e2e/embed-ui/.
  */
-import { mkdir } from "node:fs/promises";
-import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
+import { SITE, editJson, openSuite, ready } from "./lib/harness.mjs";
 
-import { port } from "./lib/ports.mjs";
-import { launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
-
-const OUT = path.resolve(".e2e/embed-ui");
+const { OUT, check, step, boot, end } = await openSuite("embed-ui", { grouped: true });
 const BRANCH = "test/region-overlays";
-const SITE = `http://localhost:${port(4173)}`;
 const RADIUS = 6371;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const dir = await makeFixture({ quiet: true });
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].view = "flat";
-slots.slots[SLOT.slug].radius = RADIUS;
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
-const site = serveDir(DIST, port(4173));
+editJson(dir, "content/slots.json", (slots) => {
+  slots.slots[SLOT.slug].view = "flat";
+  slots.slots[SLOT.slug].radius = RADIUS;
+});
+const { browser } = await boot(dir, { branch: BRANCH });
 
-const browser = await launchBrowser();
 const tip = (page, id) => page.evaluate((i) => parseFloat(getComputedStyle(document.getElementById(i), "::after").opacity), id);
 const URL_REGION = `${SITE}/v/${SLOT.slug}/?region=landmark-disc`;
 
@@ -127,6 +114,4 @@ await step(S, "screenshots at 375/768/1440 (locked, tooltip on the lock)", async
   }
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

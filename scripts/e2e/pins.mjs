@@ -16,24 +16,16 @@
  *
  * Screenshots and report.json go to .e2e/pins/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT, DISC, edTab } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, branchReader, commitWaiter, launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, branchReader, commitWaiter, dismissDialogs, editJson, jsonWriter, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/pins");
+const { OUT, check, step, boot, end } = await openSuite("pins", { grouped: true });
 const BRANCH = "test/pins";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: four saved pins on the alignment slot, each on a map, one with markup in its name, plus a contributor ── */
 const OWNER = { id: 45669787, login: "Flanz1" };
@@ -62,10 +54,7 @@ const pinsMap = (id, name, extra = {}, by = OWNER) => ({
 });
 
 const dir = await makeFixture({ quiet: true });
-const put = (rel, data) => {
-  mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-  writeFileSync(path.join(dir, rel), JSON.stringify(data, null, 2) + "\n");
-};
+const put = jsonWriter(dir);
 put("content/regions/holy-sites.json", pinsMap("holy-sites", "Holy sites", { pinLegend: { title: "Holy places", kinds: { ruin: "Relic" } } }));
 put("content/regions/battles.json", pinsMap("battles", "Battles"));
 put("content/regions/misc.json", pinsMap("misc", "Misc"));
@@ -81,17 +70,10 @@ SEED.push(pin("owner-on-ann", "Owner's pin", "town", [100, -40], "ann-map"));
   put("content/regions/groupy.json", gf);
 }
 for (const p of SEED) put(`content/pins/${p.id}.json`, p);
-const accessFile = path.join(dir, "content/access.json");
-const access = JSON.parse(readFileSync(accessFile, "utf8"));
-access.users.push({ id: ANN.id, login: ANN.login, permissions: ["regions"] });
-writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+editJson(dir, "content/access.json", (access) => access.users.push({ id: ANN.id, login: ANN.login, permissions: ["regions"] }));
+const { DIST, browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
 
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const centre = async (loc) => {
   const b = await loc.boundingBox();
   return [b.x + b.width / 2, b.y + b.height / 2];
@@ -114,8 +96,8 @@ for (const view of ["flat", "globe"]) {
     const errors = [];
     const dialogs = [];
     const requests = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
-    page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+    pageErrors(page, errors);
+    dismissDialogs(page, dialogs);
     ctx.on("request", (r) => requests.push(r.url()));
 
     // Without ?pins nothing is fetched or drawn.
@@ -224,8 +206,7 @@ for (const view of ["flat", "globe"]) {
   await step(E, `${view} layer groups`, async () => {
     const ctx = await browser.newContext({ viewport: { width: 900, height: 520 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
+    const errors = pageErrors(page);
     await page.goto(`${SITE}/v/${SLOT.slug}/?region=groupy&view=${view}&lon=-175&lat=-20&zoom=1`);
     await ready(page);
     await page.waitForSelector(".wpin", { state: "attached", timeout: 15000 });
@@ -256,8 +237,7 @@ for (const view of ["flat", "globe"]) {
   await step(E, `${view} filter and clusters`, async () => {
     const ctx = await browser.newContext({ viewport: { width: 900, height: 520 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
+    const errors = pageErrors(page);
     const at = (i, base) => [Math.round((base[0] + (i % 3) * 0.01) * 1e4) / 1e4, Math.round((base[1] + Math.floor(i / 3) * 0.01) * 1e4) / 1e4];
     const mk = (id, kind, pos) => ({ id, name: `Pin ${id}`, kind, at: pos });
     const pins = [
@@ -609,6 +589,4 @@ await step(A, "Legend names… in the Pins section sets the open map's own pinLe
   await ctx.close();
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

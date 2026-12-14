@@ -12,21 +12,13 @@
  *
  * Screenshots and report.json go to .e2e/facts/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
+import { SITE, box, dismissDialogs, editJson, jsonWriter, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-import { port } from "./lib/ports.mjs";
-import { box, launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
-
-const OUT = path.resolve(".e2e/facts");
-const SITE = `http://localhost:${port(4173)}`;
+const { OUT, check, step, boot, end } = await openSuite("facts", { grouped: true });
 const RADIUS = 6371;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Fixture: the hostile-named box (-60..-50 × 0..10) gets a neighbour and a pin; a two-part region with labels ── */
 const dir = await makeFixture({ quiet: true });
@@ -37,7 +29,7 @@ const region = (id, name, rings, extra = {}) => ({
   properties: { name, slot: SLOT.slug, map: "landmarks", color: "#2e86de", fillOpacity: 0.3, label: true, updated: "2026-11-18T09:00:00Z", ...extra },
   geometry: rings.length === 1 ? { type: "Polygon", coordinates: [rings[0]] } : { type: "MultiPolygon", coordinates: rings.map((r) => [r]) },
 });
-const put = (file, data) => writeFileSync(path.join(dir, file), JSON.stringify(data, null, 2) + "\n");
+const put = jsonWriter(dir);
 put("content/regions/east-reach.json", region("east-reach", "East Reach", [box(-50, 0, -40, 10)], { color: "#e67e22" }));
 put("content/regions/twin-isles.json", region("twin-isles", "Twin Isles", [box(20, -60, 30, -50), box(35, -60, 45, -50)], { partLabels: ["Greater Isle", "Lesser Isle"] }));
 const OWNER = { id: 45669787, login: "Flanz1" };
@@ -48,19 +40,11 @@ const pinFile = (id, name, kind, at) => ({
   properties: { slot: SLOT.slug, map: "landmarks", name, kind, region: "east-reach", createdBy: OWNER, created: "2026-11-18T09:00:00Z" },
   geometry: { type: "Point", coordinates: at },
 });
-await mkdir(path.join(dir, "content/pins"), { recursive: true });
 put("content/pins/harbour.json", pinFile("harbour", "Hostile Harbour", "port", [-58, 2]));
 put("content/pins/elsewhere.json", pinFile("elsewhere", "Far Away", "city", [100, 40]));
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].radius = RADIUS;
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+editJson(dir, "content/slots.json", (slots) => (slots.slots[SLOT.slug].radius = RADIUS));
+const { DIST, browser } = await boot(dir);
 
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const HOSTILE = '"><script>alert(1)</script>';
 const card = (page) => page.locator(".wfact");
 const rows = (page) => page.evaluate(() => [...document.querySelectorAll(".wfact dl > *")].map((e) => e.textContent));
@@ -92,8 +76,8 @@ for (const view of ["flat", "globe"]) {
     const errors = [];
     const dialogs = [];
     const requests = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
-    page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+    pageErrors(page, errors);
+    dismissDialogs(page, dialogs);
     ctx.on("request", (r) => requests.push(r.url()));
     await page.goto(`${SITE}/v/${SLOT.slug}/?region=evil-name&view=${view}&pins=1&rotate=0`);
     await ready(page);
@@ -272,6 +256,4 @@ for (const [w, h] of [[375, 640], [768, 600], [1440, 800]]) {
   });
 }
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

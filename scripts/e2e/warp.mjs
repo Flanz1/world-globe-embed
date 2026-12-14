@@ -12,46 +12,34 @@
  *
  * Runs against the mock GitHub and admin API (no live data).
  */
-import { mkdir } from "node:fs/promises";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, MAP, SLOT } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, branchReader, commitWaiter, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, branchReader, commitWaiter, editJson, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/warp");
+const { OUT, results, check, step, boot, end } = await openSuite("warp");
 const BRANCH = "test/warp";
-const SITE = `http://localhost:${port(4173)}`;
 const NEW = "landmarks-v2";
-await mkdir(OUT, { recursive: true });
-
-const { results, check, finish } = recorder();
 
 const dir = await makeFixture({ quiet: true });
 // A "redrawn" map: the same picture under a new id, which the slot now shows.
 const meta = JSON.parse(readFileSync(path.join(dir, `content/maps/${MAP.id}.json`), "utf8"));
 writeFileSync(path.join(dir, `content/maps/${NEW}.json`), JSON.stringify({ ...meta, id: NEW, name: "Landmarks redrawn", date: "2026-11-18T08:00:00.000Z" }, null, 2) + "\n");
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].map = NEW;
-// A world size, so errors read in km.
-slots.slots[SLOT.slug].radius = 6000;
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
+editJson(dir, "content/slots.json", (slots) => {
+  slots.slots[SLOT.slug].map = NEW;
+  // A world size, so errors read in km.
+  slots.slots[SLOT.slug].radius = 6000;
+});
 // One pin on the slot, on the old map.
 writeFileSync(
   path.join(dir, "content/pins/warp-pin.json"),
   JSON.stringify({ $schema: "../../schema/pin.schema.json", type: "Feature", id: "warp-pin", properties: { slot: SLOT.slug, map: MAP.id, name: "Warp Pin", kind: "city", region: "landmark-disc" }, geometry: { type: "Point", coordinates: [30, 20] } }, null, 2) + "\n",
 );
 // Someone who may change maps but not other people's regions.
-const accessFile = path.join(dir, "content/access.json");
-const access = JSON.parse(readFileSync(accessFile, "utf8"));
-access.users.push({ id: 5003, login: "drafter-bo", permissions: ["maps", "regions"] });
-writeFileSync(accessFile, JSON.stringify(access, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+editJson(dir, "content/access.json", (access) => access.users.push({ id: 5003, login: "drafter-bo", permissions: ["maps", "regions"] }));
+const { browser } = await boot(dir, { branch: BRANCH, gl: false });
 
 const before = Object.fromEntries(
   readdirSync(path.join(dir, "content/regions"))
@@ -60,9 +48,6 @@ const before = Object.fromEntries(
     .map((r) => [r.id, r]),
 );
 
-const site = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser({ gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const onBranch = branchReader(mock, BRANCH);
 const waitCommit = commitWaiter(mock, { timeout: 20000 });
@@ -96,7 +81,7 @@ const PAIRS = [
 ];
 const shots = [];
 
-try {
+await step("ran to the end", async () => {
   const owner = await adminPage("Flanz1");
   const { page } = owner;
   const badge = await page.locator("#r-tree .rrow .badge.warn", { hasText: "different base map" }).count();
@@ -224,10 +209,6 @@ try {
   const moItems = await mo.page.locator(`.rmenu[data-region="${SLOT.slug}"] button`).allTextContents();
   check("someone without 'edit others' gets no Warp maps item (Rename and Delete stay)", moItems.length >= 2 && !moItems.some((t) => /Warp maps/.test(t)) && (await mo.page.locator('button:has-text("Warp maps")').count()) === 0, moItems.join("|"));
   await mo.ctx.close();
-} catch (e) {
-  check("ran to the end", false, `threw: ${(e && e.message) || e}`.slice(0, 400));
-}
+});
 
-await browser.close();
-site.close();
-await finish(OUT, { results, shots });
+await end({ results, shots });

@@ -11,19 +11,12 @@
  *
  * Screenshots (dark and light) and report.json go to .e2e/embed-small/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { MAP, SLOT, makeFixture } from "./lib/fixture.mjs";
-import { port } from "./lib/ports.mjs";
-import { box, launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, box, editJson, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/embed-small");
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
+const { OUT, check, step, boot, end } = await openSuite("embed-small", { grouped: true });
 
 /* ── Fixture: a six-colour legend (Alpha, top left of the map, is where the open panel lands), one big part for the card, a dated stack for the slider ── */
 const dir = await makeFixture({ quiet: true });
@@ -54,21 +47,17 @@ put(feature("under-b", [box(74, -38, 82, -32)], { name: "Under B", color: "#90ff
 put({ ...feature("layered", parts, { color: COLOURS[0], legendTitle: "Layered", legend: NAMES.map((label, i) => ({ label, color: COLOURS[i] })), partLegend: [0, 1, 2, 3, 4, 5], partLabels: NAMES, layerLabel: "Layers", layerGroups: [{ name: "Layer one", regions: [{ id: "under-a" }], on: true }, { name: "Layer two", regions: [{ id: "under-b" }], on: true }] }) });
 put(feature("realm-a", [box(100, -60, 120, -30)], { color: "#00e5ff", name: "Realm A", label: false, from: 1000, to: 1200 }));
 put(feature("realm-b", [box(90, -60, 112, -30)], { color: "#ff9100", name: "Realm B", label: false, from: 1200 }));
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].timeline = { year: 1100, label: "AR", dates: [{ at: 1000, name: "The Founding of the Realm" }, { at: 1500 }] };
-slots.slots[SLOT.slug].radius = 6371;
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env }, stdio: "pipe" });
-const site = serveDir(path.join(dir, "dist"), port(4173));
-const browser = await launchBrowser();
+editJson(dir, "content/slots.json", (slots) => {
+  slots.slots[SLOT.slug].timeline = { year: 1100, label: "AR", dates: [{ at: 1000, name: "The Founding of the Realm" }, { at: 1500 }] };
+  slots.slots[SLOT.slug].radius = 6371;
+});
+const { browser } = await boot(dir);
 
 /** Opens an embed of the fixture at a size (touch: a phone with a finger, else a mouse). */
 async function open(query, w, h, { touch = false, scheme = "dark" } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, colorScheme: scheme, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const errors = pageErrors(page);
   await page.goto(`${SITE}/v/${SLOT.slug}/?${query}&theme=${scheme}`);
   await ready(page);
   await page.waitForTimeout(900);
@@ -323,6 +312,4 @@ await step(T, "the card lifts above the slider on a wide embed", async () => {
   await e.ctx.close();
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

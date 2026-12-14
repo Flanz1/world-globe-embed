@@ -12,7 +12,6 @@
  */
 import { mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { MockGitHub } from "./lib/mock-github.mjs";
@@ -24,17 +23,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 import { port } from "./lib/ports.mjs";
 import { copyRepo } from "./lib/fixture.mjs";
 import { tempDir } from "./temp.mjs";
-import { launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { openSuite, pageErrors } from "./lib/harness.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 const SITE = `http://localhost:${port(4177)}`;
 
-const { check, finish } = recorder();
+const { check, boot, end } = await openSuite();
 
 const dir = tempDir("wge-upload-");
 copyRepo(dir);
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+const { browser } = await boot(dir, { port: port(4177), gl: false });
 
 let file = process.env.UPLOAD_FILE;
 if (!file) {
@@ -50,16 +48,12 @@ if (!file) {
 const size = statSync(file).size;
 console.log(`Uploading ${path.basename(file)}, ${(size / 1048576).toFixed(1)} MB`);
 
-const site = serveDir(DIST, port(4177));
-
 const mock = new MockGitHub({ root: dir });
-const browser = await launchBrowser({ gl: false });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
 await useAdminApi(ctx, mock);
 const page = await ctx.newPage();
-const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
+const errors = pageErrors(page);
 await page.goto(`${SITE}/admin/#maps`);
 await page.waitForSelector("#upload-btn", { state: "visible", timeout: 15000 });
 await page.click("#upload-btn");
@@ -110,6 +104,4 @@ const src = await sharp(file, { limitInputPixels: false }).metadata();
 check("same image, same size", meta.width === src.width && meta.height === src.height && Math.abs(back.length - size) < 64 * 1024, `${meta.width}×${meta.height}, ${back.length} of ${size} bytes`);
 check("metadata stripped", meta.exif === undefined && !back.includes("secret-gps-like-data"));
 
-await browser.close();
-site.close();
-await finish();
+await end();

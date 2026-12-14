@@ -22,23 +22,16 @@
  * Runs against the mock GitHub and admin API. Screenshots (light and dark, 375, 768, 900, 1440 and 1440 x 700, each with a
  * dimmed tool's reason too) and report.json go to .e2e/palette/.
  */
-import { mkdir } from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { newMap, partAct, pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, box, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/palette");
+const { OUT, check, step, boot, end } = await openSuite("palette", { grouped: true });
 const BRANCH = "test/palette";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const OWNER = { id: 45669787, login: "Flanz1" };
 const stamp = "2026-11-14T10:00:00Z";
@@ -59,9 +52,7 @@ writeFileSync(
     2,
   ) + "\n",
 );
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const site = serveDir(path.join(dir, "dist"), port(4173));
-const browser = await launchBrowser({ gl: false });
+const { browser } = await boot(dir, { branch: BRANCH, gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const adminPage = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 
@@ -548,6 +539,4 @@ await step(W, "screenshots", async () => {
   }
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

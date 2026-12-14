@@ -14,30 +14,16 @@
  *
  * Screenshots and report.json go to .e2e/inset/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
-import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT } from "./lib/fixture.mjs";
+import { SITE, editJson, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-import { port } from "./lib/ports.mjs";
-import { launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
-
-const OUT = path.resolve(".e2e/inset");
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
+const { OUT, check, step, boot, end } = await openSuite("inset", { grouped: true });
 
 const dir = await makeFixture({ quiet: true });
 // A radius gives the embed its ruler button: the most corner buttons an embed has.
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots[SLOT.slug].radius = 6371;
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
-const site = serveDir(path.join(dir, "dist"), port(4173));
-const browser = await launchBrowser();
+editJson(dir, "content/slots.json", (slots) => (slots.slots[SLOT.slug].radius = 6371));
+const { browser } = await boot(dir);
 
 const url = (q) => `${SITE}/v/${SLOT.slug}/?${q}`;
 /** The inset's state as a reader sees it, or null when there is none. */
@@ -69,8 +55,7 @@ const px = (page, fx, fy) =>
 const open = async (ctxOpts, q) => {
   const ctx = await browser.newContext({ viewport: { width: 900, height: 520 }, ...ctxOpts });
   const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const errors = pageErrors(page);
   await page.goto(url(q));
   await ready(page.mainFrame());
   return { ctx, page, errors };
@@ -401,6 +386,4 @@ await step(T, "reduced motion: the way back is instant", async () => {
   }
 });
 
-await browser.close();
-site.close();
-await finish(OUT);
+await end();

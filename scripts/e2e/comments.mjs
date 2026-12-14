@@ -9,23 +9,15 @@
  * Runs the real admin API (worker/) in this process in front of the in-memory GitHub. Screenshots and report.json
  * go to .e2e/comments/.
  */
-import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
-import { apiPages, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { ADMIN, apiPages, openSuite, poller } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/comments");
-const PORT = port(4173);
-const ADMIN = `http://localhost:${PORT}/admin/`;
-await mkdir(OUT, { recursive: true });
-
-const { results, check, step, finish } = recorder({ grouped: true });
+const { OUT, results, check, step, boot, end } = await openSuite("comments", { grouped: true });
 
 const dir = await makeFixture({ quiet: true });
 const ANN = { id: 5002, login: "carto-ann" };
@@ -43,20 +35,13 @@ writeFileSync(
     2,
   ) + "\n",
 );
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+const { browser } = await boot(dir, { gl: false });
 
-const site = serveDir(DIST, PORT);
-
-const browser = await launchBrowser({ gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main"] });
 
 const openApi = apiPages({ browser, mock, useAdminApi, adminUrl: ADMIN });
 const open = (as, viewport) => openApi(as, { viewport });
-const waitFor = async (page, fn, ms = 15000) => {
-  const t0 = Date.now();
-  while (!(await fn()) && Date.now() - t0 < ms) await page.waitForTimeout(100);
-};
+const waitFor = poller(15000);
 /** Polls an attribute until it has the wanted value (state is set a beat late on a busy runner); false if it never does. */
 const attrIs = async (page, loc, name, want, ms = 10000) => {
   let got;
@@ -172,6 +157,4 @@ await step(G, "it works as a phone bottom sheet and on a tablet", async () => {
 const reads = (who) => apiCalls.filter((c) => c.startsWith(`${who} GET `));
 check(G, "no comment request on opening the editor beyond the list read and the user's own actions", ["ann", "owner"].every((who) => JSON.stringify(reads(who)) === JSON.stringify([`${who} GET /comments`])), apiCalls.join(" ; "));
 
-await browser.close();
-site.close();
-await finish(OUT, { results, apiCalls, api: ADMIN_API });
+await end({ results, apiCalls, api: ADMIN_API });

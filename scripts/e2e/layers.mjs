@@ -21,7 +21,7 @@
  * Screenshots and report.json go to .e2e/layers/. Exits non-zero if any check fails.
  */
 import { createServer } from "node:http";
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { existsSync, lstatSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -33,23 +33,18 @@ import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { geometryBounds } from "../../src/shared/geo.ts";
 import { flatFit } from "../../src/shared/region.ts";
-
 import { port } from "./lib/ports.mjs";
 import { pickRegion, partAct, openFolderMore, openPartRow, selectPartRow } from "./lib/regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, allErrors, box, buildSite, commitWaiter, dismissDialogs, launchBrowser, openSuite, pageErrors, serveDir } from "./lib/harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 
-const OUT = path.resolve(".e2e/layers");
+const { OUT, check, step, finish } = await openSuite("layers", { grouped: true });
 const BRANCH = "test/layers";
-const SITE = `http://localhost:${port(4173)}`;
 const MAIN_SITE = `http://localhost:${port(4175)}`;
 const HOST = `http://127.0.0.1:${port(4181)}`;
-await mkdir(OUT, { recursive: true });
 const ONLY = (process.env.E2E_ONLY ?? "").split(",").filter(Boolean);
 const want = (g) => !ONLY.length || ONLY.includes(g);
-
-const { check, step, finish } = recorder({ grouped: true });
 
 /* ── Test regions ── */
 const feature = (id, geometry, props) => ({
@@ -109,7 +104,7 @@ async function build(fixtureModule, regions, branch, { own = false } = {}) {
     if (own && saved !== undefined) process.env[TEMPLATE_ENV] = saved;
   }
   for (const r of regions) writeFileSync(path.join(dir, "content/regions", `${r.id}.json`), JSON.stringify(r, null, 2) + "\n");
-  execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: branch }, stdio: "pipe" });
+  buildSite(dir, branch);
   return dir;
 }
 const dir = await build(path.resolve("scripts/e2e/lib/fixture.mjs"), extra, BRANCH);
@@ -165,9 +160,9 @@ async function openEmbed(url) {
   const page = await ctx.newPage();
   const errors = [];
   const dialogs = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, errors);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+  dismissDialogs(page, dialogs);
   await page.goto(`${HOST}/?src=${encodeURIComponent(url)}`);
   const frame = page.frames().find((f) => f.url().startsWith(url.slice(0, 21)));
   await frame.waitForFunction(() => ["hires", "fallback"].includes(document.documentElement.dataset.state), null, { timeout: embedWarm ? 30000 : 90000 });
@@ -409,6 +404,7 @@ if (want("identity")) {
 /* ═════════════ 3. Editor ═════════════ */
 const A = "editor";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
+const waitCommit = commitWaiter(mock);
 const mainAtStart = mock.refs.get("main");
 let page;
 let editorErrors = [];
@@ -475,9 +471,8 @@ if (want("editor")) {
   await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
   await useAdminApi(ctx, mock, { branch: BRANCH });
   page = await ctx.newPage();
-  page.on("pageerror", (e) => editorErrors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && editorErrors.push(m.text()));
-  page.on("dialog", (d) => (dialogs.push(d.message()), d.dismiss()));
+  allErrors(page, editorErrors);
+  dismissDialogs(page, dialogs);
   let start = null;
   let final = null;
   const A_COL = "#00e5ff";
@@ -752,9 +747,7 @@ if (want("editor")) {
     check(A, "redo all of it", JSON.stringify(s) === JSON.stringify(final) && redos === undos, `${redos} steps`);
     const n0 = mock.log.length;
     await page.click("dialog.editor .ed-save");
-    const t0 = Date.now();
-    while (mock.log.length < n0 + 1 && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-    await page.waitForTimeout(400);
+    await waitCommit(page, n0);
     const c = mock.log.slice(n0);
     check(A, "save is exactly one commit to content/regions/editor-test.json on the branch", c.length === 1 && c[0].branch === BRANCH && JSON.stringify(c[0].changes) === JSON.stringify([{ path: "content/regions/editor-test.json", deleted: false }]), JSON.stringify(c));
     const f = JSON.parse(mock.read(BRANCH, "content/regions/editor-test.json"));
@@ -779,9 +772,7 @@ if (want("editor")) {
     check(A, "the text is kept", (await page.inputValue('dialog.editor .ed-part-row[data-row="0"] input[type=text]')) === HOSTILE);
     const n0 = mock.log.length;
     await page.click("dialog.editor .ed-save");
-    const t0 = Date.now();
-    while (mock.log.length < n0 + 1 && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-    await page.waitForTimeout(400);
+    await waitCommit(page, n0);
     const p = JSON.parse(mock.read(BRANCH, "content/regions/editor-test.json")).properties;
     check(A, "saved as partLabelHidden with the label text kept", JSON.stringify(p.partLabelHidden) === "[true,false,false]" && p.partLabels[0] === HOSTILE, JSON.stringify([p.partLabelHidden, p.partLabels]));
     await page.click('dialog.editor [data-act="undo"]');

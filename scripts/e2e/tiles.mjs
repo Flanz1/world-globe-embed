@@ -16,7 +16,6 @@
  * Screenshots (the region at 8192 and with tiles) and report.json go to .e2e/tiles/.
  */
 import { cpSync, readFileSync, writeFileSync, existsSync, statSync, mkdirSync, readdirSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -30,16 +29,14 @@ import { copyRepo } from "./lib/fixture.mjs";
 import { tempDir } from "./temp.mjs";
 import { processImage } from "../lib/process.ts";
 import { contentPaths } from "../lib/paths.ts";
-import { launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { editJson, openSuite, pageErrors } from "./lib/harness.mjs";
 import { newMap } from "./lib/regions-ui.mjs";
 const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 const { devices } = require("playwright");
 
-const OUT = path.resolve(".e2e/tiles");
+const { OUT, results, check, serve, close, finish } = await openSuite("tiles");
 const SITE = `http://localhost:${port(4175)}`;
-await mkdir(OUT, { recursive: true });
-const { results, check, finish } = recorder();
 
 /* ── Fixture ── */
 const dir = tempDir("wge-tiles-");
@@ -84,10 +81,7 @@ const sizes = {};
 for (const w of Object.keys(meta.sizes)) sizes[w] = bytes(new RegExp(`-${w}\\.webp$`));
 for (const w of levels) sizes[`${w} tiles`] = { count: files.filter((f) => new RegExp(`-${w}-\\d+-\\d+\\.webp$`).test(f)).length, bytes: bytes(new RegExp(`-${w}-\\d+-\\d+\\.webp$`)) };
 const pad = Math.max(0, (1 - meta.aspect / 2) * 50);
-const slotsFile = path.join(dir, "content/slots.json");
-const slots = JSON.parse(readFileSync(slotsFile, "utf8"));
-slots.slots.tiles = { map: "huge-map", title: "Tiles test", north: Math.round(pad * 10) / 10, south: Math.round(pad * 10) / 10 };
-writeFileSync(slotsFile, JSON.stringify(slots, null, 2) + "\n");
+editJson(dir, "content/slots.json", (slots) => (slots.slots.tiles = { map: "huge-map", title: "Tiles test", north: Math.round(pad * 10) / 10, south: Math.round(pad * 10) / 10 }));
 const regionsDir = path.join(dir, "content/regions");
 if (!existsSync(regionsDir)) mkdirSync(regionsDir, { recursive: true });
 const [w0, s0, e0, n0] = process.env.TILES_BOX ? process.env.TILES_BOX.split(",").map(Number) : BOX;
@@ -105,8 +99,7 @@ run("npm", ["run", "build"]);
 const DIST = path.join(dir, "dist");
 console.log(`Fixture: ${dir}`);
 
-const site = serveDir(DIST, port(4175));
-const browser = await launchBrowser();
+const browser = await serve(DIST, { port: port(4175) });
 
 const label = (u) => {
   const t = /-(\d+)-(\d+)-(\d+)\.webp$/.exec(u);
@@ -136,7 +129,7 @@ async function open(query, { context = {}, shots = false, failFirst8192 = false 
   const page = await ctx.newPage();
   const errors = [];
   const requested = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, errors);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("console", (m) => m.type() === "warning" && console.log(`[browser warning] ${m.text()}`));
   page.on("request", (r) => {
@@ -251,7 +244,7 @@ for (const view of ["globe", "flat"]) {
   const page = await ctx.newPage();
   const errors = [];
   const requested = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, errors);
   page.on("request", (r) => {
     const l = label(r.url());
     if (l) requested.push(l);
@@ -280,7 +273,6 @@ for (const view of ["globe", "flat"]) {
   await ctx.close();
 }
 
-await browser.close();
-site.close();
+await close();
 console.log(`\nSizes: ${JSON.stringify(sizes)}`);
 await finish(OUT, { source: { width: srcMeta.width, height: srcMeta.height }, processSeconds, sizes, results });

@@ -10,24 +10,16 @@
  *
  * Screenshots and report.json go to .e2e/underlays/. Exits non-zero if any check fails.
  */
-import { mkdir } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { SLOT, MAP, makeFixture, edTab, edLegendSection, groupMenuAct } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
-import { box, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminTab, box, commitWaiter, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/underlays");
+const { OUT, check, step, boot, end } = await openSuite("underlays", { grouped: true });
 const BRANCH = "test/underlays";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const mk = (id, b, props) => ({ $schema: "../../schema/region.schema.json", type: "Feature", id, properties: { slot: SLOT.slug, map: MAP.id, fillOpacity: 0.8, label: false, updated: "2026-11-11T12:00:00Z", ...props }, geometry: { type: "Polygon", coordinates: [box(...b)] } });
 const dir = await makeFixture({ quiet: true });
@@ -35,23 +27,13 @@ const w = (f) => writeFileSync(path.join(dir, `content/regions/${f.id}.json`), J
 w(mk("country", [100, -56, 120, -36], { color: "#00e5ff" }));
 w(mk("faith", [90, -60, 112, -30], { color: "#ff9100" }));
 w(mk("culture", [108, -60, 130, -30], { color: "#d500f9" }));
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
+const { browser } = await boot(dir, { branch: BRANCH });
 console.log(`Fixture: ${dir}`);
 
-const DIST = path.join(dir, "dist");
-const server = serveDir(DIST, port(4173));
-
-const browser = await launchBrowser();
 const A = "underlays";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-await ctx.route("https://api.github.com/**", (r) => mock.handle(r));
-await useAdminApi(ctx, mock, { branch: BRANCH });
-const page = await ctx.newPage();
-const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
-page.on("dialog", (d) => d.dismiss());
+const waitCommit = commitWaiter(mock);
+const { ctx, page, errors } = await adminTab({ browser, mock, useAdminApi, branch: BRANCH });
 const D = "dialog.editor";
 const pv = () => page.frames().find((f) => /\/preview\//.test(f.url()));
 const pixel = (lon, lat) =>
@@ -162,9 +144,7 @@ await step(A, "order and delete", async () => {
 await step(A, "save", async () => {
   const n0 = mock.log.length;
   await page.click(`${D} .ed-save`);
-  const t0 = Date.now();
-  while (mock.log.length < n0 + 1 && Date.now() - t0 < 15000) await page.waitForTimeout(100);
-  await page.waitForTimeout(400);
+  await waitCommit(page, n0);
   const c = mock.log.slice(n0);
   check(A, "save is one commit to content/regions/country.json", c.length === 1 && c[0].branch === BRANCH, JSON.stringify(c));
   const f = JSON.parse(mock.read(BRANCH, "content/regions/country.json"));
@@ -176,6 +156,4 @@ await step(A, "save", async () => {
 
 check(A, "no errors in the admin page", errors.length === 0, errors.join(" | ") || "none");
 await ctx.close();
-await browser.close();
-server.close();
-await finish(OUT);
+await end();

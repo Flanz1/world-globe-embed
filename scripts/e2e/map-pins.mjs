@@ -17,20 +17,12 @@
  *
  * Exits non-zero if any check fails. Screenshots and report.json go to .e2e/map-pins/.
  */
-import { mkdir } from "node:fs/promises";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture, SLOT, DISC } from "./lib/fixture.mjs";
+import { SITE, box, jsonWriter, openSuite, pageErrors, ready } from "./lib/harness.mjs";
 
-import { port } from "./lib/ports.mjs";
-import { box, launchBrowser, ready, recorder, serveDir } from "./lib/harness.mjs";
-
-const OUT = path.resolve(".e2e/map-pins");
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
+const { OUT, check, step, boot, close, finish } = await openSuite("map-pins", { grouped: true });
 
 const OWNER = { id: 45669787, login: "Flanz1" };
 const pin = (id, name, kind, at, region) => ({
@@ -51,10 +43,7 @@ const EMPTY = { type: "MultiPolygon", coordinates: [] };
 const poly = (w, s, e, n) => ({ type: "Polygon", coordinates: [box(w, s, e, n)] });
 
 const dir = await makeFixture({ quiet: true });
-const put = (rel, data) => {
-  mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-  writeFileSync(path.join(dir, rel), JSON.stringify(data, null, 2) + "\n");
-};
+const put = jsonWriter(dir);
 
 // The magenta disc has two own pins of different kinds (so its pin legend shows) and its own words for them.
 const disc = JSON.parse(readFileSync(path.join(dir, "content/regions/landmark-disc.json"), "utf8"));
@@ -85,19 +74,15 @@ const PINS = [
   pin("b-pin", "B Pin", "battle", [164, 51], "layer-b"),
 ];
 for (const p of PINS) put(`content/pins/${p.id}.json`, p);
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, stdio: "pipe" });
-const DIST = path.join(dir, "dist");
+const { DIST, browser } = await boot(dir);
 console.log(`Fixture: ${dir}`);
-
-const site = serveDir(DIST, port(4173));
-const browser = await launchBrowser();
 
 /** Opens an embed; resolves with the page and what it logged. `pins`: how many markers to wait for; `settle`: ms to wait afterwards (the locator inset starts when the browser is idle, up to 1.5 s). */
 async function open(query, view, { pins = null, width = 900, height = 520, settle = 300 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   const log = { errors: [], requests: [] };
-  page.on("pageerror", (e) => log.errors.push(String(e)));
+  pageErrors(page, log.errors);
   ctx.on("request", (r) => log.requests.push(r.url()));
   await page.goto(`${SITE}/v/${SLOT.slug}/?${query}&view=${view}`);
   await ready(page);
@@ -282,7 +267,6 @@ try {
     check("build", "a map's pinLegend goes into the index under its own id", idx["landmark-disc"].pl?.["landmark-disc"]?.title === "Isle places", JSON.stringify(idx["landmark-disc"].pl));
   });
 } finally {
-  await browser.close();
-  site.close();
+  await close();
 }
 await finish(OUT);

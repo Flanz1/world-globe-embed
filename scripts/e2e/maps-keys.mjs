@@ -13,23 +13,16 @@
  *
  * Runs against the mock GitHub and admin API. Screenshots and report.json go to .e2e/maps-keys/.
  */
-import { mkdir } from "node:fs/promises";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { makeFixture } from "./lib/fixture.mjs";
 import { MockGitHub } from "./lib/mock-github.mjs";
-import { port } from "./lib/ports.mjs";
 import { pickRegion } from "./lib/regions-ui.mjs";
 import { useAdminApi } from "./admin-api.mjs";
-import { adminPages, launchBrowser, recorder, serveDir } from "./lib/harness.mjs";
+import { SITE, adminPages, openSuite } from "./lib/harness.mjs";
 
-const OUT = path.resolve(".e2e/maps-keys");
+const { OUT, check, step, boot, close, finish } = await openSuite("maps-keys", { grouped: true });
 const BRANCH = "test/maps-keys";
-const SITE = `http://localhost:${port(4173)}`;
-await mkdir(OUT, { recursive: true });
-
-const { check, step, finish } = recorder({ grouped: true });
 
 const dir = await makeFixture({ quiet: true });
 const regionsDir = path.join(dir, "content/regions");
@@ -76,9 +69,7 @@ writeFileSync(
     2,
   ) + "\n",
 );
-execFileSync("npm", ["run", "build"], { shell: process.platform === "win32", cwd: dir, env: { ...process.env, VITE_CONTENT_BRANCH: BRANCH }, stdio: "pipe" });
-const site = serveDir(path.join(dir, "dist"), port(4173));
-const browser = await launchBrowser({ gl: false });
+const { browser } = await boot(dir, { branch: BRANCH, gl: false });
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const adminPage = adminPages({ browser, mock, useAdminApi, site: SITE, branch: BRANCH });
 const storage = { "globe-admin-collapsed-folders": "[]" };
@@ -465,7 +456,6 @@ try {
     }
   }
 } finally {
-  await browser.close();
-  site.close();
+  await close();
 }
 await finish(OUT);
