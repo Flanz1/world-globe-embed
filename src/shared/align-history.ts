@@ -65,9 +65,9 @@ export function moveSuggestion(feature: RegionFeature, sentAt: string, maps: rea
 /** The words for the review warning about what happened to a suggestion (empty when nothing). */
 export function movedNote(m: Pick<MovedSuggestion, "moved" | "seam" | "truncated">): string {
   const parts: string[] = [];
-  if (m.moved) parts.push("Sent before the map was re-uploaded: moved onto the new map image.");
-  if (m.seam) parts.push("Part of it crosses the map's edge, so check the outline.");
-  if (m.truncated) parts.push("It is older than the kept re-upload history, so its position may be off.");
+  if (m.moved) parts.push("Sent before the re-upload: moved to the new map.");
+  if (m.seam) parts.push("Crosses the map edge: check the outline.");
+  if (m.truncated) parts.push("Older than the kept re-upload history: position may be off.");
   return parts.join(" ");
 }
 

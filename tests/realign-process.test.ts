@@ -163,7 +163,7 @@ describe("re-uploading a map with content", () => {
     writeFileSync(file, await png(newImage(7)));
     const err = await processImage(file, { paths, uploadedBy: "second" }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AlignRejected);
-    expect((err as Error).message).toMatch(/match score [\d.]+, margin [\d.]+.*Nothing was changed.*npm run align/s);
+    expect((err as Error).message).toMatch(/score [\d.]+, margin [\d.]+.*Nothing changed.*npm run align/s);
     expect(snapshot(paths)).toEqual(before);
     expect(readdirSync(path.join(paths.publicDir, "maps", "world")).filter((f) => f.endsWith("-ref.webp"))).toEqual([]);
   }, 90_000);
@@ -319,6 +319,6 @@ describe("process-maps (the script) removes sidecars on every path", () => {
     run();
     expect(readdirSync(src.incomingDir).filter((f) => f !== "README.md")).toEqual([]);
     expect(snapshot(src)).toEqual(after);
-    expect(readFileSync(path.join(root, "summary.md"), "utf8")).toMatch(/could not be matched to the old one with confidence/);
+    expect(readFileSync(path.join(root, "summary.md"), "utf8")).toMatch(/not sure the new image matches map/);
   }, 240_000);
 });

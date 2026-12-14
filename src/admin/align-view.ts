@@ -170,7 +170,7 @@ export function createAlignView(o: AlignViewOptions): AlignView {
   const sliderLabel = h("span", { className: "small", textContent: `${o.oldName} opacity` });
   const sliderVal = h("output", { className: "small", textContent: "50%" });
   const sync = () => {
-    sliderLabel.textContent = mode === "blend" ? `${o.oldName} opacity` : `Swipe: ${o.oldName} left of the line, ${o.newName} right`;
+    sliderLabel.textContent = mode === "blend" ? `${o.oldName} opacity` : `Swipe: ${o.oldName} left, ${o.newName} right`;
     slider.value = String(Math.round((mode === "blend" ? opacity : swipe) * 100));
     sliderVal.textContent = `${slider.value}%`;
     slider.setAttribute("aria-label", mode === "blend" ? `${o.oldName} opacity` : "Swipe position");
@@ -182,8 +182,8 @@ export function createAlignView(o: AlignViewOptions): AlignView {
     sliderVal.textContent = `${slider.value}%`;
     draw();
   });
-  const seg = h("div", { className: "seg al-mode", role: "group", ariaLabel: "How the two images are compared" });
-  for (const [m, text] of [["blend", "Onion skin"], ["swipe", "Swipe"]] as const) {
+  const seg = h("div", { className: "seg al-mode", role: "group", ariaLabel: "Compare mode" });
+  for (const [m, text] of [["blend", "Blend"], ["swipe", "Swipe"]] as const) {
     const b = h("button", { type: "button", className: "ghost", textContent: text, dataset: { mode: m } });
     b.setAttribute("aria-pressed", String(m === mode));
     b.addEventListener("click", () => {

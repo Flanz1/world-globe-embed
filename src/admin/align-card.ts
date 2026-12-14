@@ -47,7 +47,7 @@ function flagItem(f: Flag): HTMLElement {
   return h(
     "li",
     { dataset: { flag: f.item, why: f.why } },
-    href ? h("a", { href, textContent: flagName(f), title: "Open it in the editor" }) : h("span", { textContent: flagName(f) }),
+    href ? h("a", { href, textContent: flagName(f), title: "Open in the editor" }) : h("span", { textContent: flagName(f) }),
     h("span", { className: "small muted", textContent: ` — ${flagWords(f.why)}` }),
   );
 }
@@ -56,7 +56,7 @@ function flagItem(f: Flag): HTMLElement {
 function facts(a: MapAlignment): HTMLElement[] {
   const m = a.moved;
   return [
-    h("p", { className: "small al-facts", textContent: `${when(a.date)} · by ${a.by} · placement ${sourceWords(a.source)} · ${scoreWords(a.score, a.score >= SURE_SCORE)}` }),
+    h("p", { className: "small al-facts", textContent: `${when(a.date)} · ${a.by} · ${sourceWords(a.source)} · ${scoreWords(a.score, a.score >= SURE_SCORE)}` }),
     h("p", { className: "small al-facts", textContent: `Moved: ${contentWords(m)}.` }),
   ];
 }
@@ -69,7 +69,7 @@ function flagList(a: MapAlignment): HTMLElement | null {
   return h(
     "div",
     { className: "al-flags" },
-    h("p", { className: "small" }, h("strong", { textContent: `${plural(a.flagged.length, "item")} to check by hand` }), " (the old map's edge or the picture under them didn't line up):"),
+    h("p", { className: "small" }, h("strong", { textContent: `${plural(a.flagged.length, "item")} to check`, title: "The old map's edge, or the picture under them, didn't line up." })),
     h("ul", { className: "small al-flaglist" }, ...a.flagged.slice(0, SHOWN).map(flagItem)),
     more.length ? h("details", {}, h("summary", { className: "small", textContent: `${more.length} more` }), h("ul", { className: "small al-flaglist" }, ...more.map(flagItem))) : null,
   );
@@ -80,7 +80,7 @@ export function alignmentSection(m: MapMeta, deps: AlignCardDeps): HTMLElement |
   const list = m.alignments ?? [];
   if (!list.length) return null;
   const [latest, ...older] = list;
-  const review = latest.reference ? h("button", { type: "button", className: "ghost", textContent: "Review…", title: "Compare the previous image with the current one, and fix items by hand", dataset: { action: "align-review", map: m.id }, onclick: () => openReview(m, latest, deps) }) : null;
+  const review = latest.reference ? h("button", { type: "button", className: "ghost", textContent: "Review…", title: "Compare images and fix items", dataset: { action: "align-review", map: m.id }, onclick: () => openReview(m, latest, deps) }) : null;
   return h(
     "div",
     { className: "al-card", dataset: { role: "alignment", map: m.id } },
@@ -96,10 +96,10 @@ export function alignmentSection(m: MapMeta, deps: AlignCardDeps): HTMLElement |
 
 /** Review…: the previous image over the current one at the placement, and a way to fix by hand. */
 export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): void {
-  const dlg = modal(`Review the re-upload of ${m.name}`, "al-review al-wide");
-  const status = h("p", { className: "muted", role: "status", textContent: "Loading both images…" });
+  const dlg = modal(`Review: ${m.name}`, "al-review al-wide");
+  const status = h("p", { className: "muted", role: "status", textContent: "Loading images…" });
   dlg.body.append(
-    h("p", { className: "small", textContent: `${when(a.date)} · by ${a.by}. The previous image is laid over the current one where its content was moved from (${sourceWords(a.source)}). The outlines are the content as it is now: they should sit on the same coasts in both.` }),
+    h("p", { className: "small", textContent: `${when(a.date)} · ${a.by} · ${sourceWords(a.source)}. Outlines should sit on the same coasts in both.` }),
     h("p", { className: "small", textContent: describePlacement(a.placement, m.width, m.height) }),
     status,
   );
@@ -127,8 +127,8 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
     const n = flaggedIn.get(slug)!;
     slotPick.append(h("option", { value: slug, textContent: `${deps.slots().slots[slug]?.title ?? slug}${n ? ` (${n} flagged)` : ""}` }));
   }
-  const fix = h("button", { type: "button", textContent: "Fix by hand…", title: "Open the Warp tool with the previous image on the left, to correct items the match got wrong", dataset: { action: "align-fix" } });
-  const why = !canWarp() ? "Fixing by hand needs the Maps and edit-others permissions." : !slotsFor.length ? "Nothing on this map belongs to a slot to fix." : "";
+  const fix = h("button", { type: "button", textContent: "Fix by hand…", title: "Open Warp with the previous image", dataset: { action: "align-fix" } });
+  const why = !canWarp() ? "Needs the Maps and edit-others permissions." : !slotsFor.length ? "No slots on this map." : "";
   fix.disabled = !!why;
   if (why) fix.title = why;
   fix.addEventListener("click", () => {
@@ -147,14 +147,14 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
   void Promise.all([
     new Promise<HTMLImageElement>((ok, fail) => {
       ref.onload = () => ok(ref);
-      ref.onerror = () => fail(new Error("The previous image isn't available (its copy may have been deleted by a newer upload)."));
+      ref.onerror = () => fail(new Error("Previous image unavailable (a newer upload may have deleted it)."));
       ref.src = url;
     }),
     loadMapImage(m, 2048),
   ]).then(
     ([old, cur]) => {
       const c = deps.content(m.id);
-      view = createAlignView({ oldName: "Previous image", newName: "Current image", neu: cur, old, placement: a.placement, shapes: c?.shapes ?? [], moveShapes: false, label: "The previous image laid over the current one, with the content outlined" });
+      view = createAlignView({ oldName: "Previous image", newName: "Current image", neu: cur, old, placement: a.placement, shapes: c?.shapes ?? [], moveShapes: false, label: "Previous image over the current one, content outlined" });
       status.replaceWith(view.el);
       view.draw();
     },

@@ -100,11 +100,11 @@ await step("re-upload", "widened map", async () => {
   const step1 = page.locator('#upload [data-role="align-step"]');
   check("the alignment step shows for a map that has content", await step1.isVisible());
   const note = await page.locator('#upload [data-role="align-note"]').textContent();
-  check("it says what will be moved in the same save", /5 regions, 1 pin, 0 routes and the starting view of 1 slot/.test(note) && /same save/.test(note), note);
+  check("it says what will move", /5 regions, 1 pin, 0 routes, 1 slot view/.test(note) && /Will move/.test(note), note);
   const m0 = await matchText(page);
-  check("the match is called strong in words", /^Strong match/.test(m0), m0);
+  check("the match is called strong in words", /^Match \d+%/.test(m0), m0);
   const words = await page.locator('#upload [data-role="align-words"]').textContent();
-  check("the placement is described in plain terms", /west edge/.test(words) && /to the east/.test(words) && /full height/.test(words), words);
+  check("the placement is described in plain terms", /west edge/.test(words) && /east/.test(words) && /full height/.test(words), words);
   check("the preview canvas has a size", ((await page.locator("#upload .al-canvas").boundingBox())?.height ?? 0) > 100);
   await page.screenshot({ path: path.join(OUT, "upload-step-1440-onion.png") });
   await page.locator('#upload [data-mode="swipe"]').click();
@@ -118,9 +118,9 @@ await step("re-upload", "widened map", async () => {
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(600);
   const m1 = await matchText(page);
-  check("moving the old map says so, and the score is updated", /moved from what was detected/.test(m1) && /\(\d+%\)/.test(m1), m1);
+  check("moving the old map says so, and the score is updated", /adjusted/.test(m1) && /\d+%/.test(m1), m1);
   const words1 = await page.locator('#upload [data-role="align-words"]').textContent();
-  check("the description follows the nudge", /px from the west edge|from the west edge/.test(words1) && words1 !== words, words1);
+  check("the description follows the nudge", /from west/.test(words1) && words1 !== words, words1);
   await page.screenshot({ path: path.join(OUT, "upload-step-nudged.png") });
   check("Upload goes through and makes one commit", await upload(page));
   const side = JSON.parse(onBranch(SIDECAR) ? JSON.stringify(onBranch(SIDECAR)) : "null");
@@ -148,9 +148,9 @@ await step("re-upload", "the real map, widened", async () => {
   await page.setInputFiles("#upload input[type=file]", real);
   await page.waitForSelector('#upload [data-role="align-match"]', { timeout: 120000 });
   const m = await matchText(page);
-  check("the real map is found: strong match", /^Strong match/.test(m), m);
+  check("the real map is found: strong match", /^Match \d+%/.test(m), m);
   const w = await page.locator('#upload [data-role="align-words"]').textContent();
-  check("at the west edge, new land to the east", /west edge/.test(w) && /to the east/.test(w) && /full height/.test(w), w);
+  check("at the west edge, new land to the east", /west edge/.test(w) && /east/.test(w) && /full height/.test(w), w);
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(OUT, "real-map-onion.png") });
   await page.locator('#upload [data-mode="swipe"]').click();
@@ -174,7 +174,7 @@ await step("re-upload", "weak match needs a confirmation", async () => {
   await openUpload(page, noise);
   await page.waitForSelector('#upload [data-role="align-match"]', { timeout: 90000 });
   const m = await matchText(page);
-  check("an unrelated picture is a weak match, in words", /^Weak match — check carefully/.test(m), m);
+  check("an unrelated picture is a weak match, in words", /^Weak match \d+%/.test(m), m);
   const box = page.locator('#upload [data-role="align-confirm"]');
   check("a confirmation box is shown", await box.isVisible());
   const n = mock.log.length;
@@ -203,16 +203,16 @@ await step("card", "last re-upload, review, fix by hand", async () => {
   const sec = card.locator('[data-role="alignment"]');
   check("the base map card shows its last re-upload", await sec.isVisible());
   const text = await sec.textContent();
-  check("when, by whom, how, score and moved counts", /Flanz1/.test(text) && /confirmed by the uploader/.test(text) && /Strong match \(93%\)/.test(text) && /5 regions, 1 pin, 0 routes and the starting view of 1 slot/.test(text), text);
+  check("when, by whom, how, score and moved counts", /Flanz1/.test(text) && /confirmed/.test(text) && /Match 93%/.test(text) && /5 regions, 1 pin, 0 routes, 1 slot view/.test(text), text);
   const links = sec.locator("a");
   check("flagged items link into the admin", (await links.evaluateAll((a) => a.map((x) => x.getAttribute("href")))).join() === "#regions/dateline-box,#regions/landmark-disc/edit", (await links.evaluateAll((a) => a.map((x) => x.getAttribute("href")))).join());
-  check("with the reason in words", /crossed the old map's edge/.test(text) && /may have drifted/.test(text));
+  check("with the reason in words", /crossed the edge/.test(text) && /drifted/.test(text));
   check("older ones are folded into History", /History \(1\)/.test(text));
   await sec.screenshot({ path: path.join(OUT, "card-1440.png") });
   await sec.locator('[data-action="align-review"]').click();
   await page.waitForSelector("dialog.al-review .al-canvas", { timeout: 30000 });
   await page.waitForTimeout(800);
-  check("Review… shows both images, with swipe and onion skin", (await page.locator("dialog.al-review .al-mode button").count()) === 2);
+  check("Review… shows both images, with swipe and blend", (await page.locator("dialog.al-review .al-mode button").count()) === 2);
   await page.locator('dialog.al-review [data-mode="swipe"]').click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(OUT, "review-swipe.png") });
@@ -229,7 +229,7 @@ await step("card", "last re-upload, review, fix by hand", async () => {
   // The 9 points are there already: it asks before replacing them.
   await page.locator("dialog:not(.warp)[open] button", { hasText: "Replace" }).click();
   await page.waitForSelector('dialog.warp [data-role="auto-note"]:has-text("points placed")', { timeout: 60000 });
-  check("Auto-match fills the points and says how good the match is", /Strong match/.test(await page.locator('dialog.warp [data-role="auto-note"]').textContent()) && (await page.locator("dialog.warp .wp-point").count()) === 9);
+  check("Auto-match fills the points and says how good the match is", /Match \d+%/.test(await page.locator('dialog.warp [data-role="auto-note"]').textContent()) && (await page.locator("dialog.warp .wp-point").count()) === 9);
   check("no page errors", errors.length === 0, errors.join("; "));
 });
 

@@ -65,32 +65,32 @@ describe("the sidecar", () => {
 
 describe("words", () => {
   it("says how strong a match is", () => {
-    expect(scoreWords(0.91, true)).toBe("Strong match (91%)");
-    expect(scoreWords(0.3, false)).toMatch(/^Weak match — check carefully \(30%\)$/);
-    expect(scoreWords(2, true)).toBe("Strong match (100%)");
+    expect(scoreWords(0.91, true)).toBe("Match 91%");
+    expect(scoreWords(0.3, false)).toBe("Weak match 30%");
+    expect(scoreWords(2, true)).toBe("Match 100%");
   });
   it("describes a widened map in pixels", () => {
     const t = describePlacement(WIDEN, 32768, 18923);
-    expect(t).toContain("at the west edge");
+    expect(t).toContain("west edge");
     expect(t).toContain("full height");
-    expect(t).toContain("4,391 px to the east");
-    expect(t).toContain("86.6% of the new width");
+    expect(t).toContain("4,391 px east");
+    expect(t).toContain("Size 86.6% × 100%");
   });
   it("describes other placements", () => {
     expect(describePlacement({ u0: 0, su: 1, v0: 0, sv: 1 }, 2000, 1000)).toMatch(/exactly/);
-    expect(describePlacement({ u0: 0.134, su: 0.866, v0: 0, sv: 1 }, 2000, 1000)).toContain("at the east edge");
-    expect(describePlacement({ u0: 0.1, su: 0.8, v0: 0.2, sv: 0.6 }, 2000, 1000)).toContain("200 px from the west edge");
+    expect(describePlacement({ u0: 0.134, su: 0.866, v0: 0, sv: 1 }, 2000, 1000)).toContain("east edge");
+    expect(describePlacement({ u0: 0.1, su: 0.8, v0: 0.2, sv: 0.6 }, 2000, 1000)).toContain("200 px from west");
     expect(describePlacement({ u0: 0.5, su: 0.8, v0: 0, sv: 1 }, 2000, 1000)).toContain("east–west edge");
-    expect(describePlacement(WIDEN, 0, 0)).toContain("13.4% to the east");
+    expect(describePlacement(WIDEN, 0, 0)).toContain("13.4% east");
     expect(describePlacement({ u0: 0, su: 1.05, v0: 0, sv: 1 }, 2000, 1000)).toContain("cut off");
   });
   it("counts what moves", () => {
     expect(contentWords({ regions: 1, pins: 2, routes: 0, slots: 0 })).toBe("1 region, 2 pins, 0 routes");
-    expect(contentWords({ regions: 3, pins: 1, routes: 4, slots: 2 })).toBe("3 regions, 1 pin, 4 routes and the starting view of 2 slots");
+    expect(contentWords({ regions: 3, pins: 1, routes: 4, slots: 2 })).toBe("3 regions, 1 pin, 4 routes, 2 slot views");
   });
   it("words the reason", () => {
-    expect(flagWords("seam")).toBe("crossed the old map's edge");
-    expect(flagWords("drift")).toBe("may have drifted");
+    expect(flagWords("seam")).toBe("crossed the edge");
+    expect(flagWords("drift")).toBe("drifted");
   });
 });
 

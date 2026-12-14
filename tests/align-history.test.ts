@@ -61,7 +61,7 @@ describe("moveSuggestion", () => {
     const g = r.feature.geometry as { coordinates: number[][][] };
     close(g.coordinates[0][0], mapPosition(EAST, [10, 10]));
     expect(r.feature.properties).toEqual(feature.properties);
-    expect(movedNote(r)).toMatch(/moved onto the new map image/);
+    expect(movedNote(r)).toMatch(/moved to the new map/);
   });
   it("uses the map the feature is on, and ignores others", () => {
     const other = { ...map(al("2026-03-01T00:00:00Z", EAST)), id: "other" };

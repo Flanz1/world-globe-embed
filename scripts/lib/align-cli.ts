@@ -160,7 +160,7 @@ export function inFootprint(p: Placement, [lon, lat]: [number, number] | number[
   return du <= p.su + eps && v >= p.v0 - eps && v <= p.v0 + p.sv + eps;
 }
 
-const flagLine = (f: MapAlignment["flagged"][number]) => `    - ${f.item}: ${f.why === "seam" ? "crossed the old map's ±180° edge (or lies outside the old image)" : "the image under it differs from the previous image"}`;
+const flagLine = (f: MapAlignment["flagged"][number]) => `    - ${f.item}: ${f.why === "seam" ? "crossed the ±180° edge (or outside the old image)" : "image under it differs"}`;
 
 async function check(args: ParsedCli, paths: ContentPaths, io: Io): Promise<number> {
   const [id] = args.positionals;

@@ -328,7 +328,7 @@ export function createWarpPreview(o: WarpPreviewOptions): WarpPreview {
       if (seq !== oldLoadSeq) return;
       if (!img) {
         oldPane.empty.hidden = false;
-        oldPane.empty.textContent = "The previous image isn't available (a newer upload deleted its copy): match the outlines instead.";
+        oldPane.empty.textContent = "Previous image unavailable: match the outlines instead.";
       }
       oldPane.setImage(img, img ? img.naturalWidth / img.naturalHeight : (toMeta?.aspect ?? 2));
       return;

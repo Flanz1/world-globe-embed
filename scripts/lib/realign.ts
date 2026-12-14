@@ -228,8 +228,8 @@ export async function decideUpload(o: {
   }
   if (!o.old) {
     throw new AlignRejected(
-      `${o.name}: replaces map "${o.mapId}", which has regions, pins or routes, but the old image's textures are missing so the new one can't be matched. ` +
-        `Nothing was changed. Add a sidecar content/incoming/${o.name}.align.json with {"keep": true} or a "placement", then upload again.`,
+      `${o.name}: can't match the new image to map "${o.mapId}" (old textures missing). Nothing changed. ` +
+        `Add content/incoming/${o.name}.align.json with {"keep": true} or a "placement", then upload again.`,
     );
   }
   const reg = registerMaps(o.old, await o.neu());
@@ -237,12 +237,10 @@ export async function decideUpload(o: {
   const margin = round3(clamp01(reg.margin));
   if (!reg.sure) {
     throw new AlignRejected(
-      `${o.name}: replaces map "${o.mapId}", which has regions, pins or routes, but the new image could not be matched to the old one with confidence ` +
-        `(match score ${score}, margin ${margin}; a sure match needs score at least ${SURE_SCORE} and margin at least ${SURE_MARGIN}). ` +
-        `Nothing was changed: the map, its textures and its content are as before, and this upload was removed. ` +
-        `Upload it again from the admin page's map upload dialog and confirm where the old map sits in the new one, ` +
-        `or add a sidecar content/incoming/${o.name}.align.json with {"placement": {"u0": .., "su": .., "v0": .., "sv": ..}} ` +
-        `(or {"keep": true} to leave everything where it is); \`npm run align -- detect <old image> <new image> --preview out.png\` shows what the matcher finds.`,
+      `${o.name}: not sure the new image matches map "${o.mapId}" (score ${score}, margin ${margin}; needs score >= ${SURE_SCORE}, margin >= ${SURE_MARGIN}). ` +
+        `Nothing changed; this upload was removed. ` +
+        `Re-upload in the admin and confirm the placement, or add content/incoming/${o.name}.align.json with {"placement": {"u0": .., "su": .., "v0": .., "sv": ..}} or {"keep": true}. ` +
+        `Preview: \`npm run align -- detect <old image> <new image> --preview out.png\`.`,
     );
   }
   const placement = tidyPlacement(reg.placement);
@@ -326,7 +324,7 @@ export function describeOutcome(o: AlignOutcome): string[] {
   if (o.checked !== undefined) lines.push(`  drift check: ${o.checked} item(s) compared, ${o.inconclusive ?? 0} inconclusive (flat ocean)`);
   if (e.flagged.length) {
     lines.push(`  ${e.flagged.length} item(s) to look at by hand:`);
-    for (const f of e.flagged) lines.push(`    - ${f.item}: ${f.why === "seam" ? "crossed the old map's ±180° edge" : "the image under it no longer matches"}`);
+    for (const f of e.flagged) lines.push(`    - ${f.item}: ${f.why === "seam" ? "crossed the ±180° edge" : "image under it differs"}`);
   } else lines.push("  no items flagged");
   if (e.reference) lines.push(`  previous image kept as public/${e.reference}`);
   return lines;

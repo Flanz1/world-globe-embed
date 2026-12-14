@@ -53,7 +53,7 @@ async function headerSize(file: File): Promise<{ width: number; height: number }
 }
 
 export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
-  const el = h("section", { className: "al-step", hidden: true, ariaLabel: "Aligning the old map's content to the new image", dataset: { role: "align-step" } });
+  const el = h("section", { className: "al-step", hidden: true, ariaLabel: "Align content to the new image", dataset: { role: "align-step" } });
   let key = "";
   let seq = 0;
   let timer = 0;
@@ -92,12 +92,13 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
     el.closest("dialog")?.classList.remove("al-wide");
   }
 
-  function note(map: MapMeta, c: MapContent): HTMLElement {
+  function note(c: MapContent): HTMLElement {
     return h(
       "p",
       { className: "al-note", dataset: { role: "align-note" } },
-      h("strong", { textContent: `${contentWords(c)} on “${map.name}” will be moved in the same save` }),
-      ` to match the new image, so they stay on the same places. Check below that the old map lines up with the new one.`,
+      "Will move: ",
+      h("strong", { textContent: contentWords(c) }),
+      ".",
     );
   }
 
@@ -106,8 +107,8 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
     state = "loading";
     el.hidden = false;
     el.closest("dialog")?.classList.add("al-wide");
-    const progress = h("p", { className: "muted", role: "status", textContent: "Reading the new image…", dataset: { role: "align-status" } });
-    el.replaceChildren(h("h3", { textContent: "Matching the content to the new image" }), note(map, c), progress, h("progress", { max: 1 }));
+    const progress = h("p", { className: "muted", role: "status", textContent: "Reading new image…", dataset: { role: "align-status" } });
+    el.replaceChildren(h("h3", { textContent: "Align content" }), note(c), progress, h("progress", { max: 1 }));
     try {
       const size = await headerSize(file);
       if (!live()) return;
@@ -118,11 +119,11 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       if (!live()) return void bmp.close();
       // Owned by this run from here: teardown (a newer run, the dialog closing) or a failure below closes it.
       bitmap = bmp;
-      progress.textContent = "Reading the current image of this map…";
+      progress.textContent = "Reading current map…";
       const oldImg = await loadMapImage(map, 2048);
       if (!live()) return;
-      if (oldImg.naturalWidth < 512) throw new Error(`The current image of “${map.name}” isn't available in this browser yet (it may still be processing).`);
-      progress.textContent = "Comparing the old and new maps… (a few seconds, the page stays usable)";
+      if (oldImg.naturalWidth < 512) throw new Error(`The current image of “${map.name}” isn't ready yet.`);
+      progress.textContent = "Comparing maps… (a few seconds)";
       const a = (aligner = createAligner());
       const reg = await a.register(grayOf(oldImg, MATCH_WIDTH), grayOf(bmp, MATCH_WIDTH));
       if (!live()) return;
@@ -130,7 +131,7 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       current = { ...reg.placement };
       sure = reg.sure;
       state = "ready";
-      build(map, c, bmp, oldImg);
+      build(c, bmp, oldImg);
     } catch (e) {
       if (!live()) return;
       bitmap?.close();
@@ -138,9 +139,9 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       state = "failed";
       mode = "auto";
       el.replaceChildren(
-        h("h3", { textContent: "Matching the content to the new image" }),
-        note(map, c),
-        h("p", { className: "error", role: "alert", textContent: `The old and new maps couldn't be compared here: ${(e as Error).message}` }),
+        h("h3", { textContent: "Align content" }),
+        note(c),
+        h("p", { className: "error", role: "alert", textContent: `Couldn't compare here: ${(e as Error).message}` }),
         choices(),
       );
     }
@@ -154,21 +155,21 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
         mode = value;
         refreshConfirm();
       });
-      return h("label", { className: "al-choice" }, r, h("span", {}, h("strong", { textContent: text }), h("span", { className: "small muted", textContent: hint })));
+      return h("label", { className: "al-choice" }, r, h("span", {}, h("strong", { textContent: text }), hint ? h("span", { className: "small muted", textContent: hint }) : null));
     };
     const failed = state === "failed";
     return h(
       "fieldset",
       { className: "al-choices" },
-      h("legend", { textContent: "What should happen to the content?" }),
+      h("legend", { textContent: "Content" }),
       ...(failed
         ? [
-            radio("auto", "Let the server work it out", "It finds the placement itself and refuses the upload if it isn't sure."),
-            radio("keep", "Leave them where they are", "Nothing moves."),
+            radio("auto", "Let the server decide", "Refuses the upload if unsure."),
+            radio("keep", "Leave in place", ""),
           ]
         : [
-            radio("move", "Move pins, regions and routes to match (recommended)", "They follow the old map to where it sits in the new image."),
-            radio("keep", "Leave them where they are", "Choose this for a redrawn map, or when the content was already moved to the new image."),
+            radio("move", "Move to match", "Recommended."),
+            radio("keep", "Leave in place", "For a redrawn map, or content already moved."),
           ]),
     );
   }
@@ -186,11 +187,11 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
 
   function refreshWords(): void {
     const { w, h: hh } = view?.size() ?? { w: 1000, h: 500 };
-    const moved = detected && !samePlacement(current!, detected.placement, w, hh) ? " — moved from what was detected" : "";
+    const moved = detected && !samePlacement(current!, detected.placement, w, hh) ? " · adjusted" : "";
     matchEl.textContent = `${scoreWords(live ?? detected!.score, strong())}${moved}`;
     matchEl.dataset.strong = String(strong());
     wordsEl.textContent = describePlacement(current!, fullW, fullH);
-    view?.setLabel(`The old map laid over the new image. ${wordsEl.textContent}`);
+    view?.setLabel(`Old map over the new image. ${wordsEl.textContent}`);
   }
 
   function refreshConfirm(): void {
@@ -223,7 +224,7 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
     }, 200);
   }
 
-  function build(map: MapMeta, c: MapContent, bmp: ImageBitmap, oldImg: HTMLImageElement): void {
+  function build(c: MapContent, bmp: ImageBitmap, oldImg: HTMLImageElement): void {
     live = null;
     const shapes: AlignShape[] = c.shapes;
     view = createAlignView({
@@ -234,7 +235,7 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       placement: current!,
       shapes,
       moveShapes: true,
-      label: "The old map laid over the new image",
+      label: "Old map over the new image",
       onDrag: (dx, dy) => {
         const { w, h: hh } = view!.size();
         change(nudgePlacement(current!, dx, dy, w, hh));
@@ -268,37 +269,37 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
     const axisSel = h(
       "select",
       { name: "align-axis", ariaLabel: "What the size buttons change" },
-      h("option", { value: "both", textContent: "Width and height together" }),
+      h("option", { value: "both", textContent: "Width and height" }),
       h("option", { value: "x", textContent: "Width only" }),
       h("option", { value: "y", textContent: "Height only" }),
     );
     axisSel.addEventListener("change", () => void (axis = axisSel.value as ScaleAxis));
-    const reset = btn("Reset to detected", "Put the old map back where it was detected", "align-reset", () => change({ ...detected!.placement }));
+    const reset = btn("Reset", "Put the old map back where it was detected", "align-reset", () => change({ ...detected!.placement }));
     matchEl = h("p", { className: "al-match", role: "status", dataset: { role: "align-match" } });
     wordsEl = h("p", { className: "small", dataset: { role: "align-words" } });
     const nudge = h(
       "fieldset",
       { className: "al-nudge" },
-      h("legend", { textContent: "Move the old map by hand" }),
+      h("legend", { textContent: "Nudge" }),
       h(
         "div",
         { className: "al-pad" },
-        btn("←", "Move the old map left (Shift: 10 px)", "align-left", (e) => move(-1, 0, e)),
-        btn("↑", "Move the old map up (Shift: 10 px)", "align-up", (e) => move(0, -1, e)),
-        btn("↓", "Move the old map down (Shift: 10 px)", "align-down", (e) => move(0, 1, e)),
-        btn("→", "Move the old map right (Shift: 10 px)", "align-right", (e) => move(1, 0, e)),
-        btn("−", "Make the old map smaller (Shift: 10 px)", "align-smaller", (e) => grow(-1, e)),
-        btn("+", "Make the old map larger (Shift: 10 px)", "align-larger", (e) => grow(1, e)),
+        btn("←", "Move left (Shift: 10 px)", "align-left", (e) => move(-1, 0, e)),
+        btn("↑", "Move up (Shift: 10 px)", "align-up", (e) => move(0, -1, e)),
+        btn("↓", "Move down (Shift: 10 px)", "align-down", (e) => move(0, 1, e)),
+        btn("→", "Move right (Shift: 10 px)", "align-right", (e) => move(1, 0, e)),
+        btn("−", "Smaller (Shift: 10 px)", "align-smaller", (e) => grow(-1, e)),
+        btn("+", "Larger (Shift: 10 px)", "align-larger", (e) => grow(1, e)),
         axisSel,
         reset,
       ),
-      h("p", { className: "small muted", textContent: "On the picture: drag, or arrow keys (Shift for 10 px) and + / −. One step is one pixel of the 1000 px wide preview." }),
+      h("p", { className: "small muted", textContent: "Drag, or use arrow keys and + / −. Shift = 10 px.", title: "One step is one pixel of the 1000 px wide preview." }),
     );
     confirmInput = h("input", { type: "checkbox", name: "align-confirm" });
     confirmInput.addEventListener("change", () => void (confirmed = confirmInput.checked));
-    confirmBox = h("label", { className: "al-confirm", dataset: { role: "align-confirm" } }, confirmInput, h("span", { textContent: "The match is weak. I checked the preview and the old map lines up with the new one." }));
+    confirmBox = h("label", { className: "al-confirm", dataset: { role: "align-confirm" } }, confirmInput, h("span", { textContent: "Weak match. I checked that it lines up." }));
     confirmBox.hidden = true;
-    el.replaceChildren(h("h3", { textContent: "Matching the content to the new image" }), note(map, c), matchEl, wordsEl, view.el, nudge, choices(), confirmBox);
+    el.replaceChildren(h("h3", { textContent: "Align content" }), note(c), matchEl, wordsEl, view.el, nudge, choices(), confirmBox);
     refreshWords();
     refreshConfirm();
     view.draw();
@@ -323,14 +324,14 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       timer = window.setTimeout(() => void run(file, map, content, mine), 250);
       state = "loading";
       el.hidden = false;
-      el.replaceChildren(h("p", { className: "muted", textContent: "Checking what is drawn on this map…" }));
+      el.replaceChildren(h("p", { className: "muted", textContent: "Checking content…" }));
     },
     decision() {
       if (!key || state === "off") return { active: false };
-      if (state === "loading") return { active: true, blocked: "Still comparing the old and new maps. Wait a moment, then upload." };
+      if (state === "loading") return { active: true, blocked: "Still comparing. Try again in a moment." };
       if (state === "failed") return { active: true, choice: mode === "keep" ? "keep" : "auto" };
       if (mode === "keep") return { active: true, choice: "keep" };
-      if (!strong() && !touched && !confirmed) return { active: true, blocked: "The match is weak. Check the preview, then tick the box under it to confirm (or move the old map into place)." };
+      if (!strong() && !touched && !confirmed) return { active: true, blocked: "Weak match: tick the box, or move the old map into place." };
       return { active: true, choice: current! };
     },
     reset: teardown,

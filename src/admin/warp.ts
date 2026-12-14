@@ -168,7 +168,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpS
   );
   const straight = h("button", { type: "button", className: "ghost", textContent: "Straight only", dataset: { action: "straight" }, title: "Only move, turn, scale and shear: no bending" });
   straight.setAttribute("aria-pressed", "false");
-  const autoBtn = h("button", { type: "button", className: "ghost", textContent: "Auto-match", dataset: { action: "auto-match" }, title: "Find where the old base map sits inside the new one and fill the points in" });
+  const autoBtn = h("button", { type: "button", className: "ghost", textContent: "Auto-match", dataset: { action: "auto-match" }, title: "Find where the old map sits in the new one" });
   const autoNote = h("span", { className: "small wp-auto-note", role: "status", dataset: { role: "auto-note" } });
   const smooth = h("input", { type: "range", min: "0", max: "100", step: "1", value: "0", name: "smoothness", id: "wp-smooth" });
   const smoothVal = h("output", { className: "small", textContent: "0" });
@@ -463,13 +463,13 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpS
     if (busy || matching) return;
     const { old, neu } = preview.images();
     if (!old || !neu) {
-      autoNote.textContent = "Both pictures are needed, and one isn't loaded (yet).";
+      autoNote.textContent = "Both pictures must load first.";
       return;
     }
-    if (spots.length && !(await confirmBox("Replace the points?", `The ${plural(spots.length, "point")} placed so far are replaced by the automatic ones. Delete or move any that are wrong afterwards.`, "Replace", "Keep mine"))) return;
+    if (spots.length && !(await confirmBox("Replace the points?", `Replaces your ${plural(spots.length, "point")}.`, "Replace", "Keep mine"))) return;
     matching = true;
     autoBtn.disabled = true;
-    autoNote.textContent = "Comparing the two pictures…";
+    autoNote.textContent = "Comparing…";
     const aligner = createAligner();
     try {
       const reg = await aligner.register(grayOf(old, MATCH_WIDTH), grayOf(neu, MATCH_WIDTH));
@@ -477,9 +477,9 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpS
       spots = placementPairs(reg.placement).map((p) => ({ from: p.from, to: p.to }));
       selected = -1;
       changed();
-      autoNote.textContent = `${scoreWords(reg.score, reg.score >= SURE_SCORE && reg.sure)}: ${spots.length} points placed. Check them, move or add some where it's off.`;
+      autoNote.textContent = `${scoreWords(reg.score, reg.score >= SURE_SCORE && reg.sure)}: ${spots.length} points placed. Check them.`;
     } catch (e) {
-      autoNote.textContent = `Couldn't compare the pictures: ${(e as Error).message}`;
+      autoNote.textContent = `Couldn't compare: ${(e as Error).message}`;
     } finally {
       aligner.destroy();
       matching = false;

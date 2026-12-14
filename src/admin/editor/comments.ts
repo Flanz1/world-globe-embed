@@ -218,7 +218,7 @@ export function createCommentTool(c: EditorCtx): CommentTool {
       "div",
       { className: "ed-pin-form" },
       h("div", { className: "ed-pin-head" }, h("strong", { textContent: `Comment by ${c.by.login}` }), h("span", { className: "muted small", textContent: ` · ${when(c.at)}${c.status === "resolved" ? ` · resolved by ${c.resolvedBy}` : ""}` })),
-      h("div", { className: "ed-pin-body" }, h("p", { className: "ed-cm-text", textContent: c.text }), spotOf(c).truncated ? h("p", { className: "muted small", dataset: { commentOld: "" }, textContent: "Written before the map's kept re-upload history: its position may be off." }) : null, err),
+      h("div", { className: "ed-pin-body" }, h("p", { className: "ed-cm-text", textContent: c.text }), spotOf(c).truncated ? h("p", { className: "muted small", dataset: { commentOld: "" }, textContent: "Older than the kept re-upload history: position may be off." }) : null, err),
       h(
         "div",
         { className: "ed-pin-foot" },

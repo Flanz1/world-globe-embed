@@ -465,7 +465,7 @@ function wireUpload(): void {
     fieldError("#upload-info", null);
     const replacing = maps().some((m) => m.id === id);
     // Waiting for the content to be read, or for the comparison: the upload must know what to send.
-    if (replacing && !deps.loaded()) return fieldError("#upload-info", "Still reading what is drawn on the maps. Try again in a moment.");
+    if (replacing && !deps.loaded()) return fieldError("#upload-info", "Still reading the maps. Try again in a moment.");
     // The file and id may have been chosen before the content was read, when there was nothing to compare: start the
     // comparison now if it should be running (a no-op when it already is), so a re-upload can't skip it.
     alignUpdate();
@@ -530,7 +530,7 @@ function wireUpload(): void {
         });
         bar.hidden = true;
         const later = slotLater ? ` Slot “${slotLater}” wasn't changed yet: a new base map can only be shown once it's processed, so pick “${id}” in that slot's Settings then.` : "";
-        const moves = choice && choice !== "keep" && choice !== "auto" ? " Its pins, regions and routes are moved to match when it's processed." : "";
+        const moves = choice && choice !== "keep" && choice !== "auto" ? " Its content moves to match." : "";
         info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, once it's processed.${moves}${later}${img.note}`;
         form.reset();
         return sha;

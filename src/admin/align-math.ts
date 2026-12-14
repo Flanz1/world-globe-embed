@@ -71,10 +71,10 @@ export function alignSidecar(imagePath: string, choice: Placement | "keep"): { p
 const nf = new Intl.NumberFormat("en-US");
 const px = (n: number) => `${nf.format(Math.round(n))} px`;
 
-/** "Strong match" / "Weak match — check carefully", with the number. */
+/** "Match 97%" / "Weak match 30%". */
 export function scoreWords(score: number, sure: boolean): string {
   const n = `${Math.round(Math.max(0, Math.min(1, score)) * 100)}%`;
-  return sure ? `Strong match (${n})` : `Weak match — check carefully (${n})`;
+  return sure ? `Match ${n}` : `Weak match ${n}`;
 }
 
 /**
@@ -92,42 +92,42 @@ export function describePlacement(p: Placement, fullW: number, fullH: number): s
   const north = p.v0;
   const south = 1 - p.v0 - p.sv;
   const near = (v: number) => Math.abs(v) < eps;
-  if (near(west) && near(east) && near(north) && near(south)) return "The old map fills the new image exactly: nothing was added or cut.";
+  if (near(west) && near(east) && near(north) && near(south)) return "Fills the new image exactly.";
   const horiz = wrapped
-    ? "across the new image's east–west edge"
+    ? "across the east–west edge"
     : near(west) && near(east)
-      ? "across the full width"
+      ? "full width"
       : near(west)
-        ? "at the west edge"
+        ? "west edge"
         : near(east)
-          ? "at the east edge"
-          : `${amount(west, fullW)} from the west edge`;
-  const vert = near(north) && near(south) ? "full height" : near(north) ? "at the north edge" : near(south) ? "at the south edge" : `${amount(north, fullH)} below the north edge`;
+          ? "east edge"
+          : `${amount(west, fullW)} from west`;
+  const vert = near(north) && near(south) ? "full height" : near(north) ? "north edge" : near(south) ? "south edge" : `${amount(north, fullH)} from north`;
   const added: string[] = [];
-  if (!wrapped && east > eps) added.push(`${amount(east, fullW)} to the east`);
-  if (!wrapped && west > eps) added.push(`${amount(west, fullW)} to the west`);
-  if (north > eps) added.push(`${amount(north, fullH)} to the north`);
-  if (south > eps) added.push(`${amount(south, fullH)} to the south`);
-  if (!wrapped && (west < -eps || east < -eps)) added.push("some of the old map is cut off at the sides");
-  if (north < -eps || south < -eps) added.push("some of the old map is cut off at the top or bottom");
-  const scale = `Scaled to ${Math.round(p.su * 1000) / 10}% of the new width and ${Math.round(p.sv * 1000) / 10}% of its height.`;
-  return `Old map placed ${horiz}, ${vert}. ${added.length ? `New space: ${added.join(", ")}.` : ""} ${scale}`.replace(/\s+/g, " ").trim();
+  if (!wrapped && east > eps) added.push(`${amount(east, fullW)} east`);
+  if (!wrapped && west > eps) added.push(`${amount(west, fullW)} west`);
+  if (north > eps) added.push(`${amount(north, fullH)} north`);
+  if (south > eps) added.push(`${amount(south, fullH)} south`);
+  if (!wrapped && (west < -eps || east < -eps)) added.push("cut off at the sides");
+  if (north < -eps || south < -eps) added.push("cut off at top or bottom");
+  const scale = `Size ${Math.round(p.su * 1000) / 10}% × ${Math.round(p.sv * 1000) / 10}%.`;
+  return `Old map: ${horiz}, ${vert}. ${added.length ? `Added: ${added.join(", ")}.` : ""} ${scale}`.replace(/\s+/g, " ").trim();
 }
 
-/** "N regions, M pins, K routes (and S slots' views)" for the re-upload note. */
+/** "N regions, M pins, K routes, S slot views" for the re-upload note. */
 export function contentWords(n: { regions: number; pins: number; routes: number; slots: number }): string {
   const one = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
   const parts = [one(n.regions, "region"), one(n.pins, "pin"), one(n.routes, "route")];
-  return n.slots ? `${parts.join(", ")} and the starting view of ${one(n.slots, "slot")}` : parts.join(", ");
+  return n.slots ? `${parts.join(", ")}, ${one(n.slots, "slot view")}` : parts.join(", ");
 }
 
 /** How a placement was found, in words. */
-export const sourceWords = (s: PlacementSource): string => (s === "confirmed" ? "confirmed by the uploader" : s === "auto" ? "found automatically" : "set by hand");
+export const sourceWords = (s: PlacementSource): string => (s === "confirmed" ? "confirmed" : s === "auto" ? "automatic" : "by hand");
 
 export type Flag = MapAlignment["flagged"][number];
 
 /** Why an item was flagged, in words. */
-export const flagWords = (why: Flag["why"]): string => (why === "seam" ? "crossed the old map's edge" : "may have drifted");
+export const flagWords = (why: Flag["why"]): string => (why === "seam" ? "crossed the edge" : "drifted");
 
 /** `region:<id>` → its kind and id (null for anything else). */
 export function parseFlag(item: string): { kind: "region" | "pin" | "route"; id: string } | null {
