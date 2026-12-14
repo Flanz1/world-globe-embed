@@ -3,40 +3,33 @@
  * (after a warning), snapping to the neighbour at the health spot, nudging with the arrow keys, and undo/redo.
  * Each is one undo step and says what it did on the status line.
  */
-import { OWN_COLOUR, type RegionFeature } from "../../shared/region.ts";
+import { OWN_COLOUR } from "../../shared/region.ts";
 import { polygonsOf, type Position } from "../../shared/geo.ts";
 import { confirmBox } from "../region-dialogs.ts";
-import { countVertices, deleteParts, deleteVertices, remapContested, ringProblem, translate, vkey, type History, type Parts, type VRef } from "./model.ts";
-import { carryLines, lineCarry, type LineCarry } from "./snap.ts";
-import { snapToNeighbours, type SpotFocus } from "./spot.ts";
-import type { ViewState } from "./view-state.ts";
-import type { ToolState } from "./tool-state.ts";
-import type { GestureState } from "./gesture-state.ts";
+import { countVertices, deleteParts, deleteVertices, remapContested, ringProblem, translate, vkey, type VRef } from "./model.ts";
+import { carryLines, lineCarry } from "./snap.ts";
+import { snapToNeighbours } from "./spot.ts";
+import type { EditorCtx } from "./ctx.ts";
 
-export interface EditsHost {
-  ky: number;
-  neighbours: RegionFeature[];
-  spot: SpotFocus | null;
-  vertexCap: number;
-  hist: History;
-  cam: ViewState;
-  tsel: ToolState;
-  gest: GestureState;
-  parts: () => Parts;
-  setParts: (label: string, next: Parts, merge?: string, styles?: number[], labels?: string[], contested?: number[], locked?: boolean[], labelHidden?: boolean[], owners?: string[] | undefined) => void;
-  moveSet: (p: number | null) => { parts: number[] | null } | { refused: string };
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  changed: (only?: "panel") => void;
-  glued: (refs: VRef[]) => VRef[];
-  lineBase: (base: Parts) => { baseLines: Position[][]; carry: LineCarry };
+export interface Edits {
+  /** Snap to neighbour: closes the gap or sliver at the health spot. */
+  snapToSpot: () => void;
+  undo: () => void;
+  redo: () => void;
+  /** Deletes part p, after a warning when it is big. */
+  askDeletePart: (p: number) => Promise<void>;
+  /** Deletes vertices (and the ones attached to them). */
+  deleteRefs: (refs: VRef[], label?: string) => void;
+  /** Moves the selection (or the selected part) by screen pixels. */
+  nudge: (dxPx: number, dyPx: number) => void;
 }
 
-export function createEdits(host: EditsHost) {
-  const { ky, neighbours, spot, vertexCap, hist, cam, tsel, gest, parts, setParts, moveSet, setMsg, changed, glued, lineBase } = host;
+export function createEdits(c: EditorCtx): Edits {
+  const { ky, neighbours, spot, vertexCap, hist, cam, tsel, gest, parts, setParts, moveSet, setMsg, changed, lineBase } = c;
   function deleteRefs(refs: VRef[], label = refs.length > 1 ? `Delete ${refs.length} vertices` : "Delete vertex"): void {
     if (!refs.length) return;
     // A vertex attached to other parts' vertices goes with them, so the shared border stays shared.
-    refs = glued(refs);
+    refs = c.glued(refs);
     const res = deleteVertices(parts(), refs);
     const prob = ringProblem(res.parts);
     if (prob) return setMsg(`Can't delete that: ${prob.message.toLowerCase()}`, "error");
@@ -122,7 +115,7 @@ export function createEdits(host: EditsHost) {
     const dLon = dxPx / cam.view.k;
     const dLat = -dyPx / (cam.view.k * ky);
     if (tsel.selection.size) {
-      const refs = glued([...tsel.selection.values()]);
+      const refs = c.glued([...tsel.selection.values()]);
       const keys = new Set(refs.map(vkey));
       const next = parts().map((rings, p) => rings.map((ring, r) => ring.map((pt, i) => (keys.has(vkey({ p, r, i })) ? ([pt[0] + dLon, Math.max(-90, Math.min(90, pt[1] + dLat))] as Position) : pt))));
       const prob = ringProblem(next, refs);

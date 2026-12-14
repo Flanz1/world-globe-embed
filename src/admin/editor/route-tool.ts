@@ -8,15 +8,13 @@
  * the region's Save or its undo history. A map that has never been saved has no id yet, so routes can't be drawn on it.
  */
 import "../routes.css";
-import { type GlobeFrame, type Position } from "../../shared/geo.ts";
-import type { PinFeature } from "../../shared/pins.ts";
+import { type Position } from "../../shared/geo.ts";
 import {
   MAX_ROUTES_PER_SLOT,
   linesOf,
   type RouteFeature,
 } from "../../shared/routes.ts";
 import { h } from "../dom.ts";
-import type { Calendar } from "../../shared/timeline.ts";
 import { confirmBox } from "../region-dialogs.ts";
 import { can, canEdit } from "../session.ts";
 import { createRouteState, prefs } from "./route-state.ts";
@@ -25,53 +23,7 @@ import { createRouteSave } from "./route-save.ts";
 import { createRouteForm } from "./route-form.ts";
 import { attachRoutePointer } from "./route-pointer.ts";
 import { createRouteLayer } from "./route-layer.ts";
-
-export interface RouteToolOptions {
-  canvas: HTMLCanvasElement;
-  slot: string;
-  /** The slot's timeline, when it has one: its calendar writes the dates typed in the form. */
-  calendar?: Calendar | null;
-  /** The slot's map id (saved in each route). */
-  mapId: string;
-  /** The slot's pole padding and prime meridian shift: routes are great circles on the globe, so they bend on the flat map. */
-  frame: GlobeFrame;
-  /** The slot's world radius in km (0: not set), for the length readout. */
-  radius: number;
-  /** The slot's saved routes. */
-  routes: () => RouteFeature[];
-  /** Whether a route belongs to the open map (drawn at full strength, always shown). */
-  own: (r: RouteFeature) => boolean;
-  /** Other maps' routes show (dimmed): the "Show other pins" switch. */
-  others: () => boolean;
-  /** The pins drawn on the map now, to snap to. */
-  pins: () => PinFeature[];
-  /** The open map (region) new routes belong to, or why routes can't be drawn on it yet (it was never saved). */
-  home: () => { id: string; name: string } | { why: string };
-  /** Shows why a route can't be drawn (the editor's message line). */
-  refuse: (why: string) => void;
-  /** A route was saved or deleted from here. */
-  onSaved?: () => void;
-  /** Canvas CSS pixels of a pointer event. */
-  local: (e: { clientX: number; clientY: number }) => { x: number; y: number };
-  /** Longitude and latitude at canvas CSS pixels (not wrapped). */
-  lonLat: (x: number, y: number) => [number, number];
-  /** Canvas CSS pixels of a longitude and latitude (no world copy picked). */
-  sx: (lon: number) => number;
-  sy: (lat: number) => number;
-  /** The longitude at the middle of the view, to pick the world copy to draw on. */
-  centreLon: () => number;
-  /** Pixels per degree of longitude. */
-  zoom: () => number;
-  /** The canvas's CSS size; vw: the width left visible beside the floating inspector (the form keeps inside it when it fits). */
-  size: () => { w: number; h: number; vw?: number };
-  view: { pan: (dxPx: number, dyPx: number) => void; zoom: (factor: number, x: number, y: number) => void };
-  /** Async gate before turning the tool on (closing the Pin or Comment tool). */
-  beforeOn?: () => Promise<boolean>;
-  /** The tool turned on or off (the editor drops other tools' half-finished work). */
-  onToggle: (on: boolean) => void;
-  /** Something to redraw. */
-  changed: () => void;
-}
+import type { EditorCtx } from "./ctx.ts";
 
 export interface RouteTool {
   button: HTMLButtonElement;
@@ -92,22 +44,22 @@ export interface RouteTool {
   draw: (g: CanvasRenderingContext2D) => void;
 }
 
-export function createRouteTool(o: RouteToolOptions): RouteTool {
+export function createRouteTool(c: EditorCtx): RouteTool {
   const st = createRouteState();
 
   const button = h("button", { type: "button", className: "ghost", textContent: "Route", title: "Route (R): click the map to draw a route, click a route to edit it, drag the map to pan", ariaPressed: "false", dataset: { act: "route-tool", action: "draw-route" } });
   const popover = h("div", { className: "ed-route-pop", hidden: true, role: "dialog", ariaLabel: "Route" });
   for (const t of ["pointerdown", "pointerup", "mousedown", "wheel", "dblclick", "contextmenu"] as const) popover.addEventListener(t, (e) => e.stopPropagation());
   // For the browser checks (scripts/e2e/routes.mjs): where the open route's points and midpoints are, in canvas pixels.
-  (o.canvas as HTMLCanvasElement & { wgeRoutes?: unknown }).wgeRoutes = {
+  (c.canvas as HTMLCanvasElement & { wgeRoutes?: unknown }).wgeRoutes = {
     points: () => st.vertexHandles.map((v) => [v.x, v.y]),
     mids: () => st.midHandles.map((m) => [m.x, m.y]),
     /** How many saved routes the editor knows of (0 until the admin has loaded them). */
-    count: () => o.routes().length,
+    count: () => c.slotRoutes().length,
   };
 
   const state = () => JSON.stringify([st.draft?.properties, st.lines]);
-  const savedOf = (id: string | null) => (id && id !== "new" ? (o.routes().find((r) => r.id === id) ?? null) : null);
+  const savedOf = (id: string | null) => (id && id !== "new" ? (c.slotRoutes().find((r) => r.id === id) ?? null) : null);
   const editable = (): boolean => !!st.draft && (st.selected === "new" ? can("regions") : canEdit(st.draft));
   function dirty(): boolean {
     if (!st.draft) return false;
@@ -123,7 +75,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
   }
 
   function close(): void {
-    if (popover.contains(document.activeElement)) o.canvas.focus();
+    if (popover.contains(document.activeElement)) c.canvas.focus();
     st.selected = null;
     st.draft = null;
     st.lines = [];
@@ -134,7 +86,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     st.pts.clear();
     popover.hidden = true;
     popover.replaceChildren();
-    o.changed();
+    c.draw();
   }
 
   /** Opens a saved route, or starts a new one at `at` (drawing its first section). */
@@ -142,11 +94,11 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     if (f && st.selected === f.id) return;
     if (!(await okToLeave())) return;
     if (!f) {
-      const home = o.home();
-      if ("why" in home) return o.refuse(home.why);
-      if (o.routes().length >= MAX_ROUTES_PER_SLOT) return o.refuse(`This slot already has ${MAX_ROUTES_PER_SLOT} routes, the most an embed draws.`);
+      const home = c.toolHome("route");
+      if ("why" in home) return c.setMsg(home.why, "error");
+      if (c.slotRoutes().length >= MAX_ROUTES_PER_SLOT) return c.setMsg(`This slot already has ${MAX_ROUTES_PER_SLOT} routes, the most an embed draws.`, "error");
       st.selected = "new";
-      st.draft = { $schema: "../../schema/route.schema.json", type: "Feature", id: "", properties: { slot: o.slot, map: o.mapId, name: "", kind: prefs.lastKind, region: home.id }, geometry: { type: "LineString", coordinates: [] } };
+      st.draft = { $schema: "../../schema/route.schema.json", type: "Feature", id: "", properties: { slot: c.slotName, map: (c.map?.id ?? ""), name: "", kind: prefs.lastKind, region: home.id }, geometry: { type: "LineString", coordinates: [] } };
       st.lines = [at ? [at] : []];
       st.drawing = 0;
     } else {
@@ -159,7 +111,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     render();
     popover.hidden = false;
     reposition();
-    o.changed();
+    c.draw();
   }
 
   /** Draws another section into the open route (a road broken by a ferry, a river's second arm). */
@@ -168,8 +120,8 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     st.lines.push([]);
     st.drawing = st.lines.length - 1;
     render();
-    o.canvas.focus();
-    o.changed();
+    c.canvas.focus();
+    c.draw();
   }
 
   /** Ends drawing: a section with fewer than two points is dropped, and a new route with nothing left is closed. */
@@ -181,7 +133,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     if (!st.lines.length && st.selected === "new") return close();
     if (!st.lines.length) st.lines = structuredClone(linesOf(savedOf(st.selected)!.geometry));
     render();
-    o.changed();
+    c.draw();
     const name = popover.querySelector<HTMLInputElement>("input[name=route-name]");
     if (name && !name.value) name.focus();
   }
@@ -195,22 +147,18 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
     if (!st.lines.length && st.selected === "new") return close();
     if (!st.lines.length) st.lines = structuredClone(linesOf(savedOf(st.selected)!.geometry));
     render();
-    o.canvas.focus();
-    o.changed();
+    c.canvas.focus();
+    c.draw();
   }
 
   /* ── Drawing ── */
 
-  const { draw } = createRouteLayer({
-    o,
-    st,
-    editable,
-  });
+  const { draw } = createRouteLayer({ c, st, editable });
 
   /* ── Pointer ── */
 
   const { key } = attachRoutePointer({
-    o,
+    c,
     st,
     popover,
     refreshForm: (...a) => refreshForm(...a),
@@ -225,7 +173,7 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
 
   const { refreshForm, render, reposition } = createRouteForm({
     st,
-    o,
+    c,
     popover,
     dirty,
     editable,
@@ -239,28 +187,19 @@ export function createRouteTool(o: RouteToolOptions): RouteTool {
 
   /* ── Saving ── */
 
-  const { commit, remove } = createRouteSave({
-    st,
-    o,
-    state,
-    render,
-    savedOf,
-    close,
-  });
-  const { embedDialog } = createRouteEmbed({
-    o,
-  });
+  const { commit, remove } = createRouteSave({ st, c, state, render, savedOf, close });
+  const { embedDialog } = createRouteEmbed(c);
 
   async function toggle(v = !st.on): Promise<boolean> {
     if (v === st.on) return true;
-    if (v && o.beforeOn && !(await o.beforeOn())) return false;
+    if (v && !(await c.otherToolsOff("route"))) return false;
     if (!v && !(await okToLeave())) return false;
     if (v === st.on) return true;
     st.on = v;
     button.setAttribute("aria-pressed", String(st.on));
-    o.canvas.style.cursor = st.on ? "crosshair" : "";
+    c.canvas.style.cursor = st.on ? "crosshair" : "";
     if (!st.on) close();
-    o.onToggle(st.on);
+    c.placeToolToggled(st.on);
     return true;
   }
   button.addEventListener("click", () => void toggle());

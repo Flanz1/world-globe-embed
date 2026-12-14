@@ -1,73 +1,15 @@
 /** Pressing the pointer on the editor's map (pointer.ts): starts a pinch or pan, adds a point to the outline being drawn, a freehand stroke, a fill, or (Select) a border point, vertex, midpoint, part or box drag. */
 import { MAX_VERTICES, type Position } from "../../shared/geo.ts";
-import type { CombineTool } from "./combine-tool.ts";
-import type { GestureState } from "./gesture-state.ts";
-import { countVertices, insertVertex, partsAt, vkey, type History, type Parts, type VRef } from "./model.ts";
-import { insertOnEdges, lineCarry, sharedEdges, type LineCarry, type Snap, type SnapRing, type vertexIndex } from "./snap.ts";
-import type { ToolState } from "./tool-state.ts";
-import type { ViewState } from "./view-state.ts";
+import { countVertices, insertVertex, partsAt, vkey } from "./model.ts";
+import { insertOnEdges, lineCarry, sharedEdges } from "./snap.ts";
+import type { EditorCtx } from "./ctx.ts";
 
-export interface PointerDownOptions {
-  canvas: HTMLCanvasElement;
-  /** Closes the right-click menu. */
-  hideMenu: () => void;
-  /** Canvas pixels of a pointer event. */
-  local: (e: { clientX: number; clientY: number }) => { x: number; y: number };
-  pointers: Map<number, { x: number; y: number; }>;
-  gest: GestureState;
-  hist: History;
-  tsel: ToolState;
-  endClashDrag: () => void;
-  draw: () => void;
-  cam: ViewState;
-  wx: (x: number) => number;
-  wy: (y: number) => number;
-  simplifyPreview: () => Parts | null;
-  combineTool: CombineTool;
-  toggleCombinePart: (here: number[], badge: number) => void;
-  parts: () => Parts;
-  hitBadge: (x: number, y: number) => number;
-  snapAt: (pos: Position, rings?: readonly SnapRing[], skip?: (ring: number) => boolean) => Snap | null;
-  closesAt: (x: number, y: number) => boolean;
-  traceTo: (next: Snap | null, from?: Snap | null) => Snap[];
-  finishRing: (ring: Position[]) => boolean;
-  closedAt: (ring: Position[], lon: number) => Position[];
-  sx: (lon: number) => number;
-  sy: (lat: number) => number;
-  lineTarget: () => boolean;
-  closeOpenLine: (lon?: number) => void;
-  fillAt: (w0: Position) => void;
-  hitLinePoint: (x: number, y: number) => { k: number; pos: Position; mid: boolean; } | null;
-  lineDragSnap: (l: number) => { rings: SnapRing[]; skip: (ring: number) => boolean; };
-  changed: (only?: "panel") => void;
-  deleteLinePoint: (l: number, k: number) => void;
-  hitVertex: (x: number, y: number) => VRef | null;
-  deleteRefs: (refs: VRef[], label?: string) => void;
-  glued: (refs: VRef[]) => VRef[];
-  beginClashDrag: (moving: Iterable<number>) => void;
-  nearest: (lon: number, near: number) => number;
-  dragSnap: (base: Parts, refs: VRef[]) => { rings: SnapRing[]; skip: (ring: number) => boolean; };
-  lineBase: (base: Parts) => { baseLines: Position[][]; carry: LineCarry; };
-  hitMidpoint: (x: number, y: number) => { p: number; r: number; i: number; pos: Position; } | null;
-  glue: () => { version: number; index: ReturnType<typeof vertexIndex>; glued: Set<string>; };
-  vertexCap: number;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  hitEdge: (x: number, y: number) => { p: number; r: number; } | null;
-  hitBorder: (x: number, y: number) => number;
-  selectPart: (p: number, hint?: string) => void;
-  togglePick: (p: number) => void;
-  pickedNow: () => number[];
-  moveSet: (p: number | null) => { parts: number[] | null; } | { refused: string; };
-}
-
-export function attachPointerDown(host: PointerDownOptions): void {
-  const { canvas, hideMenu, local, pointers, gest, hist, tsel, endClashDrag, draw, cam, wx, wy } = host;
-  const { simplifyPreview, combineTool, toggleCombinePart, parts, hitBadge, snapAt, closesAt, traceTo, finishRing, closedAt, sx, sy } = host;
-  const { lineTarget, closeOpenLine, fillAt, hitLinePoint, lineDragSnap, changed, deleteLinePoint, hitVertex, deleteRefs, glued, beginClashDrag, nearest } = host;
-  const { dragSnap, lineBase, hitMidpoint, glue, vertexCap, setMsg, hitEdge, hitBorder, selectPart, togglePick, pickedNow, moveSet } = host;
+export function attachPointerDown(c: EditorCtx): void {
+  const { canvas, local, pointers, gest, hist, tsel, cam, wx, wy } = c;
+  const { parts, sx, sy, changed, nearest, dragSnap, lineBase, vertexCap, setMsg, selectPart, togglePick, pickedNow, moveSet } = c;
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
-    hideMenu();
+    c.hideMenu();
     const { x, y } = local(e);
     pointers.set(e.pointerId, { x, y });
     canvas.setPointerCapture(e.pointerId);
@@ -76,11 +18,11 @@ export function attachPointerDown(host: PointerDownOptions): void {
       if (gest.drag && gest.drag.kind !== "pan" && hist.dragging) hist.cancel();
       gest.drag = null;
       tsel.problem = null;
-      endClashDrag();
+      c.endClashDrag();
       gest.snapHint = null;
       const [a, b] = [...pointers.values()];
       gest.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
-      draw();
+      c.draw();
       return;
     }
     if (e.button === 2) return;
@@ -91,25 +33,25 @@ export function attachPointerDown(host: PointerDownOptions): void {
       return;
     }
     const w0: Position = [wx(x), wy(y)];
-    if (simplifyPreview()) return;
-    if (combineTool.state) return void toggleCombinePart(partsAt(parts(), w0, hist.state.contested), hitBadge(x, y));
+    if (c.simp.preview) return;
+    if (c.combineTool.state) return void c.combineTool.togglePart(partsAt(parts(), w0, hist.state.contested), c.hitBadge(x, y));
     const free = e.ctrlKey || e.metaKey;
     if (tsel.tool === "polygon") {
-      const sn = free ? null : snapAt(w0);
+      const sn = free ? null : c.snapAt(w0);
       const at = sn ? sn.pos : w0;
       if (!gest.drawing) {
         gest.drawing = [at];
         gest.drawSnaps = [sn];
         gest.strokeAt = [];
-      } else if (closesAt(x, y)) {
+      } else if (c.closesAt(x, y)) {
         // Closing on the first point: follow the border back to it when both ends are on one.
-        const tr = free ? [] : traceTo(gest.drawSnaps[0]);
+        const tr = free ? [] : c.traceTo(gest.drawSnaps[0]);
         gest.traceFlip = false;
-        return void finishRing(closedAt([...gest.drawing, ...tr.map((t) => t.pos)], w0[0]));
+        return void c.finishRing(c.closedAt([...gest.drawing, ...tr.map((t) => t.pos)], w0[0]));
       } else {
         const last = gest.drawing[gest.drawing.length - 1];
         if (Math.hypot(sx(last[0]) - sx(at[0]), sy(last[1]) - sy(at[1])) > 2) {
-          for (const t of traceTo(sn)) {
+          for (const t of c.traceTo(sn)) {
             gest.drawing.push(t.pos);
             gest.drawSnaps.push(t);
           }
@@ -118,19 +60,19 @@ export function attachPointerDown(host: PointerDownOptions): void {
         }
       }
       gest.traceFlip = false;
-      return draw();
+      return c.draw();
     }
     if (tsel.tool === "freehand") {
       // An open line (Keep open): tapping its first point closes it.
-      if (gest.drawing && !lineTarget() && closesAt(x, y)) return void closeOpenLine(w0[0]);
+      if (gest.drawing && !c.lineTarget() && c.closesAt(x, y)) return void c.closeOpenLine(w0[0]);
       gest.drag = { kind: "free", pts: [w0] };
-      return draw();
+      return c.draw();
     }
-    if (tsel.tool === "fill") return void fillAt(w0);
+    if (tsel.tool === "fill") return void c.fillAt(w0);
     // Select tool.
     gest.edgePick = null;
-    if (tsel.selLine >= 0 && !simplifyPreview()) {
-      const lh = hitLinePoint(x, y);
+    if (tsel.selLine >= 0 && !c.simp.preview) {
+      const lh = c.hitLinePoint(x, y);
       if (lh) {
         const lines = hist.state.lines ?? [];
         if (lh.mid) {
@@ -139,18 +81,18 @@ export function attachPointerDown(host: PointerDownOptions): void {
           next[tsel.selLine].splice(lh.k + 1, 0, [lh.pos[0], lh.pos[1]]);
           hist.begin();
           hist.preview({ ...hist.state, lines: next });
-          gest.drag = { kind: "lvertex", l: tsel.selLine, k: lh.k + 1, base: next, x0: x, y0: y, moved: true, ...lineDragSnap(tsel.selLine) };
+          gest.drag = { kind: "lvertex", l: tsel.selLine, k: lh.k + 1, base: next, x0: x, y0: y, moved: true, ...c.lineDragSnap(tsel.selLine) };
           return changed();
         }
-        if (e.altKey) return deleteLinePoint(tsel.selLine, lh.k);
+        if (e.altKey) return c.deleteLinePoint(tsel.selLine, lh.k);
         hist.begin();
-        gest.drag = { kind: "lvertex", l: tsel.selLine, k: lh.k, base: lines, x0: x, y0: y, moved: false, ...lineDragSnap(tsel.selLine) };
-        return draw();
+        gest.drag = { kind: "lvertex", l: tsel.selLine, k: lh.k, base: lines, x0: x, y0: y, moved: false, ...c.lineDragSnap(tsel.selLine) };
+        return c.draw();
       }
     }
-    const v = hitVertex(x, y);
+    const v = c.hitVertex(x, y);
     if (v) {
-      if (e.altKey) return deleteRefs([v]);
+      if (e.altKey) return c.deleteRefs([v]);
       const k = vkey(v);
       const was = tsel.selection.has(k);
       if (!was) {
@@ -159,9 +101,9 @@ export function attachPointerDown(host: PointerDownOptions): void {
       }
       const chosen = [...tsel.selection.values()];
       // Attached vertices (other parts' vertices on the same spot) come along, unless Ctrl pulls this one free.
-      const refs = free ? chosen : glued(chosen);
+      const refs = free ? chosen : c.glued(chosen);
       const vp = parts()[v.p][v.r][v.i];
-      beginClashDrag(refs.map((r) => r.p));
+      c.beginClashDrag(refs.map((r) => r.p));
       hist.begin();
       gest.drag = {
         kind: "vertex",
@@ -177,14 +119,14 @@ export function attachPointerDown(host: PointerDownOptions): void {
         ...dragSnap(parts(), refs),
         ...lineBase(parts()),
       };
-      return draw();
+      return c.draw();
     }
-    const m = hitMidpoint(x, y);
+    const m = c.hitMidpoint(x, y);
     if (m) {
       // On a shared border the vertex goes into both sides, attached.
-      const edges = [{ p: m.p, r: m.r, i: m.i }, ...(free ? [] : sharedEdges(parts(), m.p, m.r, m.i, glue().index))];
+      const edges = [{ p: m.p, r: m.r, i: m.i }, ...(free ? [] : sharedEdges(parts(), m.p, m.r, m.i, c.glue().index))];
       if (countVertices(parts()) + edges.length > vertexCap) return setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
-      beginClashDrag(edges.map((q) => q.p));
+      c.beginClashDrag(edges.map((q) => q.p));
       hist.begin();
       const ins = edges.length > 1 ? insertOnEdges(parts(), edges, m.pos) : (({ parts: ps, v: nv }) => ({ parts: ps, refs: [nv] }))(insertVertex(parts(), m.p, m.r, m.i, m.pos));
       const grab = ins.refs.find((q) => q.p === m.p && q.r === m.r) ?? ins.refs[0];
@@ -208,14 +150,14 @@ export function attachPointerDown(host: PointerDownOptions): void {
       return;
     }
     // On a province border (and not on an outline): a click selects it, a drag draws a selection box.
-    if (!e.altKey && !hitEdge(x, y) && hitBorder(x, y) >= 0) {
+    if (!e.altKey && !c.hitEdge(x, y) && c.hitBorder(x, y) >= 0) {
       gest.drag = { kind: "box", x0: x, y0: y, x1: x, y1: y, add: e.shiftKey };
       return;
     }
     // On a line: a click selects its ring, a drag falls through to the usual part move / box select.
-    if (!e.altKey) gest.edgePick = hitEdge(x, y);
+    if (!e.altKey) gest.edgePick = c.hitEdge(x, y);
     const here = partsAt(parts(), w0, hist.state.contested);
-    const badge = hitBadge(x, y);
+    const badge = c.hitBadge(x, y);
     if (e.altKey && here.length) {
       // Alt+click: the next part under the pointer (topmost first, wrapping round).
       const same = tsel.cycle && Math.hypot(tsel.cycle.x - x, tsel.cycle.y - y) < 4 && tsel.cycle.list.join() === here.join();
@@ -240,7 +182,7 @@ export function attachPointerDown(host: PointerDownOptions): void {
         return;
       }
       const moving = plan.parts;
-      beginClashDrag(moving ?? parts().map((_, k) => k));
+      c.beginClashDrag(moving ?? parts().map((_, k) => k));
       hist.begin();
       const baseLines = hist.state.lines ?? [];
       gest.drag = { kind: "shape", base: parts(), part: moving, w0, moved: false, baseLines, carry: lineCarry(parts(), baseLines, hist.state.contested) };

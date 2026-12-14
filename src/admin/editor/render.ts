@@ -5,118 +5,22 @@
  * the handles, the grid and coastline (render-backdrop), and the hint bar and status line (render-status). It reads the
  * editor's state objects; the only state it keeps is its own caches and the frame it has scheduled.
  */
-import type { Position, RegionGeometry } from "../../shared/geo.ts";
-import { closeRing } from "../../shared/geo.ts";
-import type { LayerGroup } from "../../shared/groups.ts";
+import type { Position } from "../../shared/geo.ts";
 import { paintSpec, traceOutline, traceRingOutline } from "../../shared/raster.ts";
 import { fillUnderLayers } from "../../shared/region-paint.ts";
-import type { RegionFeature } from "../../shared/region.ts";
-import type { Slot } from "../../shared/types.ts";
-import type { CombineTool } from "./combine-tool.ts";
-import type { CommentTool } from "./comments.ts";
-import type { DocState } from "./doc-state.ts";
-import type { GestureState } from "./gesture-state.ts";
-import type { hintBar } from "./hint.ts";
-import type { ZoomControls } from "./map-controls.ts";
-import type { History, Parts } from "./model.ts";
-import type { OverlayFilter } from "./overlay-filter.ts";
-import type { Palette } from "./palette.ts";
-import type { PinTool } from "./pin-tool.ts";
-import type { PinsLayer } from "./pins-layer.ts";
 import { createRenderBackdrop } from "./render-backdrop.ts";
 import { createRenderBadges } from "./render-badges.ts";
-import { createRenderClashes, type ClashState } from "./render-clashes.ts";
+import { asGeometry, createRenderClashes, type ClashState } from "./render-clashes.ts";
 import { SNAP_COLOUR, createRenderHandles } from "./render-handles.ts";
 import { createRenderStatus } from "./render-status.ts";
 import { createRenderUnderlays } from "./render-underlays.ts";
-import type { RouteTool } from "./route-tool.ts";
-import type { sidePanel } from "./sheet.ts";
-import type { SnapPrefs } from "./snap-prefs.ts";
-import type { Snap, SnapRing } from "./snap.ts";
-import type { SpotFocus } from "./spot.ts";
-import { drawSpotRing, type SpotBar } from "./spot-ui.ts";
-import type { ToolFacts } from "./tool-groups.ts";
-import type { ToolState } from "./tool-state.ts";
-import type { ViewState } from "./view-state.ts";
-import type { BaseMapState } from "./base-map-state.ts";
-import type { flatTiles } from "../../shared/flat-tiles.ts";
+import { drawSpotRing } from "./spot-ui.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 /** Screen-pixel radius around a polygon's first point inside which a click closes the outline (the point lights up). */
 export const CLOSE_R = 14;
 
 export type { ClashState } from "./render-clashes.ts";
-
-export interface RenderOptions {
-  /* The editor's state. */
-  doc: DocState;
-  hist: History;
-  cam: ViewState;
-  tsel: ToolState;
-  gest: GestureState;
-  prefs: SnapPrefs;
-  /** Editing several maps together: their sources, else null. */
-  live: { id: string; sha: string; feature: RegionFeature }[] | null;
-  neighbours: RegionFeature[];
-  slot: Slot;
-  /** The base map's width / height. */
-  aspect: number;
-  /** The latitude scale of the flat map (2 / aspect). */
-  ky: number;
-  /** The slot's padding and shift. */
-  frame: { north: number; south: number; shift: number };
-  spot: SpotFocus | null;
-  /* The canvas and the view helpers. */
-  dlg: HTMLDialogElement;
-  canvas: HTMLCanvasElement;
-  mainCtx: CanvasRenderingContext2D;
-  size: () => { w: number; h: number; vw: number };
-  sx: (lon: number) => number;
-  sy: (lat: number) => number;
-  wx: (x: number) => number;
-  nearest: (lon: number, near: number) => number;
-  /* The base map: what has loaded (base-map-state.ts), and the tiles. */
-  baseMap: BaseMapState;
-  tiles: ReturnType<typeof flatTiles<HTMLImageElement>>;
-  /* What the painting shows. */
-  parts: () => Parts;
-  pickedNow: () => number[];
-  /** The Simplify preview, or null. */
-  simplifyPreview: () => Parts | null;
-  groupsNow: () => LayerGroup[];
-  glue: () => { glued: Set<string> };
-  lineTarget: () => boolean;
-  closesAt: (x: number, y: number) => boolean;
-  pendingTail: () => { pts: Position[]; traced: boolean } | null;
-  snapName: (sn: Snap, rings: readonly SnapRing[]) => string;
-  coastActive: () => boolean;
-  /* The other tools and panels it paints or updates. */
-  combineTool: CombineTool;
-  commentTool: CommentTool;
-  pinTool: PinTool;
-  routeTool: RouteTool;
-  pinsLayer: PinsLayer;
-  overlays: OverlayFilter;
-  palette: Palette;
-  spotBar: SpotBar | null;
-  side: ReturnType<typeof sidePanel>;
-  hint: ReturnType<typeof hintBar>;
-  zoomCtl: ZoomControls;
-  toolFacts: ToolFacts;
-  syncLayerBar: () => void;
-  histTitles: () => void;
-  /* Controls whose state follows the editor's. */
-  undoBtn: HTMLButtonElement;
-  redoBtn: HTMLButtonElement;
-  gridBtn: HTMLButtonElement;
-  snapBtn: HTMLButtonElement;
-  coastBtn: HTMLButtonElement;
-  keepOpenBtn: HTMLInputElement;
-  optBar: HTMLElement;
-  stats: HTMLElement;
-  clashChip: HTMLButtonElement;
-  clashList: HTMLElement;
-  overlapsBox: HTMLElement;
-}
 
 export interface Render {
   /** Paints at the next frame (once, however often it is asked). */
@@ -134,19 +38,17 @@ export interface Render {
   partName: (p: number) => string;
   updateStatus: () => void;
   /** The editor closed: no frame or pan settle left pending. */
-  stop: () => void;
+  stopRender: () => void;
 }
 
-export function createRender(host: RenderOptions): Render {
-  const { doc, hist, cam, tsel, gest, prefs, live, neighbours, slot, aspect, ky, frame, spot, dlg, canvas, mainCtx, size, sx, sy, wx, nearest } = host;
-  const { baseMap, tiles, parts, pickedNow, simplifyPreview, groupsNow, glue, lineTarget, closesAt, pendingTail, snapName, coastActive } = host;
-  const { combineTool, commentTool, pinTool, routeTool, pinsLayer, overlays, palette, spotBar, side, hint, zoomCtl, toolFacts, syncLayerBar, histTitles } = host;
-  const { undoBtn, redoBtn, gridBtn, snapBtn, coastBtn, keepOpenBtn, optBar, stats, clashChip, clashList, overlapsBox } = host;
+export function createRender(c: EditorCtx): Render {
+  const { hist, cam, tsel, gest, prefs, neighbours, ky, spot, canvas, mainCtx, size, sx, sy, nearest } = c;
+  const { baseMap, simp, parts, pickedNow, coastActive, pinsLayer, overlays, spotBar, syncLayerBar } = c;
   /** The canvas: the draw helpers paint on it (the cached background layer is painted with its own context). */
   const g = mainCtx;
   let raf = 0;
   function draw(): void {
-    if (!dlg.isConnected) return;
+    if (!c.dlg.isConnected) return;
     if (!raf) raf = requestAnimationFrame(render);
   }
   function offsets(): number[] {
@@ -158,27 +60,9 @@ export function createRender(host: RenderOptions): Render {
     for (let n = first; n <= last; n++) out.push(n * 360);
     return out;
   }
-  const asGeometry = (p: Parts): RegionGeometry => ({ type: "MultiPolygon", coordinates: p.map((rings) => rings.map(closeRing)) });
+  const { beginClashDrag, clashState, endClashDrag, partName, syncClashList } = createRenderClashes(c);
 
-  const { beginClashDrag, clashState, endClashDrag, partName, syncClashList } = createRenderClashes({
-    hist,
-    parts,
-    asGeometry,
-    partColour: (...a) => partColour(...a),
-    clashList,
-    clashChip,
-    overlapsBox,
-  });
-
-  const { drawUnder } = createRenderUnderlays({
-    groupsNow,
-    neighbours,
-    canvas,
-    sx,
-    sy,
-    g,
-    hist,
-  });
+  const { drawUnder } = createRenderUnderlays(c);
 
   let bg: { key: string; img: HTMLImageElement | null; canvas: HTMLCanvasElement } | null = null;
   /*
@@ -203,9 +87,9 @@ export function createRender(host: RenderOptions): Render {
     mainCtx.fillStyle = "#14120f";
     mainCtx.fillRect(0, 0, canvas.width, canvas.height);
     mainCtx.drawImage(panSnap, Math.round(dx), Math.round(dy));
-    tiles.update(cam.view, ky, size); // load what the drag is about to reveal while it is still moving
-    pinTool.reposition();
-    commentTool.reposition();
+    c.tiles.update(cam.view, ky, size); // load what the drag is about to reveal while it is still moving
+    c.pinTool.reposition();
+    c.commentTool.reposition();
     updateStatus();
     window.clearTimeout(panTimer);
     panTimer = window.setTimeout(() => {
@@ -215,7 +99,7 @@ export function createRender(host: RenderOptions): Render {
   }
   function render(): void {
     raf = 0;
-    if (!dlg.isConnected) return;
+    if (!c.dlg.isConnected) return;
     syncLayerBar();
     const { w, h: hh } = size();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -248,8 +132,8 @@ export function createRender(host: RenderOptions): Render {
       if (baseMap.img) {
         g.imageSmoothingQuality = "high";
         for (const off of offs) g.drawImage(baseMap.img!, sx(-180 + off), sy(90), 360 * cam.view.k, 180 * cam.view.k * ky);
-        tiles.update(cam.view, ky, size);
-        tiles.draw(g, sx, w, hh, offs, 360 * cam.view.k, sy(90), 180 * cam.view.k * ky);
+        c.tiles.update(cam.view, ky, size);
+        c.tiles.draw(g, sx, w, hh, offs, 360 * cam.view.k, sy(90), 180 * cam.view.k * ky);
       }
       if (prefs.gridOn) drawGrid(g, offs);
       if (coastActive()) drawCoast(g, offs);
@@ -269,7 +153,7 @@ export function createRender(host: RenderOptions): Render {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(bg.canvas, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const p = simplifyPreview() ?? parts();
+    const p = simp.preview ?? parts();
     const s = hist.state.props;
     const cs = clashState();
     syncClashList(cs);
@@ -277,7 +161,7 @@ export function createRender(host: RenderOptions): Render {
     // The underlays only change with the view (not with tiles loading or the grid): their layer is keyed on it alone.
     const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, viewKey), s.underClip === false);
     if (p.length) {
-      paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simplifyPreview() ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
+      paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simp.preview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
       const sl = (hist.state.lines ?? [])[tsel.selLine];
       if (sl) {
         g.save();
@@ -324,13 +208,13 @@ export function createRender(host: RenderOptions): Render {
         g.stroke();
         g.restore();
       }
-      if (simplifyPreview()) {
+      if (simp.preview) {
         g.save();
         g.setLineDash([5, 4]);
         g.lineWidth = 1.5;
         g.strokeStyle = "#ffffff";
         g.beginPath();
-        traceOutline(g, asGeometry(simplifyPreview()!), sx, sy, offs);
+        traceOutline(g, asGeometry(simp.preview!), sx, sy, offs);
         g.stroke();
         g.restore();
       }
@@ -356,17 +240,17 @@ export function createRender(host: RenderOptions): Render {
       }
     }
     pinsLayer.draw(g, offs);
-    routeTool.draw(g);
+    c.routeTool.draw(g);
     if (spot && spotBar?.shown()) drawSpotRing(g, spot, sx, sy, offs, cam.view.k, ky);
-    pinTool.reposition();
-    routeTool.reposition();
-    commentTool.reposition();
-    if (combineTool.state) drawCombine(offs);
-    if (tsel.tool === "select" && !simplifyPreview() && !combineTool.state) {
+    c.pinTool.reposition();
+    c.routeTool.reposition();
+    c.commentTool.reposition();
+    if (c.combineTool.state) c.combineTool.draw(g, offs);
+    if (tsel.tool === "select" && !simp.preview && !c.combineTool.state) {
       drawHandles(offs);
       drawLineHandles(offs);
     }
-    if ((parts().length > 1 || hist.state.locked.some((l) => l !== false)) && !simplifyPreview()) drawBadges(offs);
+    if ((parts().length > 1 || hist.state.locked.some((l) => l !== false)) && !simp.preview) drawBadges(offs);
     else clearBadges();
     if (gest.drawing || gest.drag?.kind === "free") {
       const pts = gest.drawing ?? (gest.drag as { pts: Position[] }).pts;
@@ -388,7 +272,7 @@ export function createRender(host: RenderOptions): Render {
         g.stroke();
       }
       // From the last point to the pointer, along a border where the next click would trace one.
-      const tail = gest.drawing ? pendingTail() : null;
+      const tail = gest.drawing ? c.pendingTail() : null;
       if (tail && gest.drawing) {
         const last = gest.drawing[gest.drawing.length - 1];
         g.beginPath();
@@ -407,7 +291,7 @@ export function createRender(host: RenderOptions): Render {
         }
       }
       g.fillStyle = "#fff";
-      if (gest.drawing && gest.cursor && (tsel.tool === "polygon" || tsel.tool === "freehand") && closesAt(sx(gest.cursor[0]), sy(gest.cursor[1]))) {
+      if (gest.drawing && gest.cursor && (tsel.tool === "polygon" || tsel.tool === "freehand") && c.closesAt(sx(gest.cursor[0]), sy(gest.cursor[1]))) {
         // The next click closes the outline: light the first point up.
         g.save();
         g.strokeStyle = SNAP_COLOUR;
@@ -428,7 +312,7 @@ export function createRender(host: RenderOptions): Render {
       }
       g.restore();
     }
-    if (gest.snapHint && prefs.snapOn && !simplifyPreview()) {
+    if (gest.snapHint && prefs.snapOn && !simp.preview) {
       const q = gest.snapHint.snap.pos;
       g.save();
       g.strokeStyle = SNAP_COLOUR;
@@ -461,85 +345,19 @@ export function createRender(host: RenderOptions): Render {
     updateStatus();
   }
 
-  const { clearBadges, drawBadges, hitBadge, partColour } = createRenderBadges({
-    hist,
-    simplifyPreview,
-    wx,
-    sx,
-    nearest,
-    sy,
-    g,
-    parts,
-    size,
-    tsel,
-  });
+  const { clearBadges, drawBadges, hitBadge, partColour } = createRenderBadges(c);
 
-  const { drawHandles, drawLineHandles } = createRenderHandles({
-    g,
-    hist,
-    tsel,
-    sx,
-    sy,
-    size,
-    glue,
-    parts,
-  });
+  const { drawHandles, drawLineHandles } = createRenderHandles(c);
 
-  const { drawCoast, drawGrid } = createRenderBackdrop({
-    size,
-    frame,
-    sy,
-    sx,
-    prefs,
-    cam,
-    nearest,
-  });
+  const { drawCoast, drawGrid } = createRenderBackdrop(c);
 
-  const { updateStatus } = createRenderStatus({
-    commentTool,
-    pinTool,
-    routeTool,
-    gest,
-    prefs,
-    snapName,
-    tsel,
-    parts,
-    lineTarget,
-    pendingTail,
-    size,
-    cam,
-    aspect,
-    hint,
-    zoomCtl,
-    undoBtn,
-    hist,
-    redoBtn,
-    histTitles,
-    dlg,
-    toolFacts,
-    live,
-    doc,
-    palette,
-    gridBtn,
-    snapBtn,
-    optBar,
-    keepOpenBtn,
-    coastBtn,
-    coastActive,
-    frame,
-    slot,
-    stats,
-    side,
-  });
-  function drawCombine(offs: number[]): void {
-    combineTool.draw(g, offs);
-  }
+  const { updateStatus } = createRenderStatus(c);
 
-  function stop(): void {
+  function stopRender(): void {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     window.clearTimeout(panTimer);
     panTimer = 0;
   }
-  return { draw, offsets, clashState, beginClashDrag, endClashDrag, hitBadge, partColour, partName, updateStatus, stop };
+  return { draw, offsets, clashState, beginClashDrag, endClashDrag, hitBadge, partColour, partName, updateStatus, stopRender };
 }

@@ -1,52 +1,15 @@
 /** Releasing the pointer on the editor's map (pointer.ts): ends the gesture the press began (box select, freehand stroke, border point, shape or vertex drag: committed, or refused and undone), and the pointer leaving the map. */
 import { douglasPeucker, simplifyRing, type Position } from "../../shared/geo.ts";
-import type { GestureState } from "./gesture-state.ts";
-import { trimStrokeOvershoot, vkey, type History, type Parts } from "./model.ts";
+import { trimStrokeOvershoot, vkey } from "./model.ts";
 import { CLOSE_R } from "./render.ts";
-import type { SnapPrefs } from "./snap-prefs.ts";
-import { followBorders, type Snap, type SnapRing } from "./snap.ts";
-import type { ToolState } from "./tool-state.ts";
-import type { ViewState } from "./view-state.ts";
+import { followBorders } from "./snap.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 /** A freehand stroke smaller than this on screen (px) is a slip, not an outline. */
 const MIN_STROKE = 12;
 
-export interface PointerUpOptions {
-  pointers: Map<number, { x: number; y: number; }>;
-  gest: GestureState;
-  canvas: HTMLCanvasElement;
-  tsel: ToolState;
-  selectPart: (p: number, hint?: string) => void;
-  hitBorder: (x: number, y: number) => number;
-  pickRing: (ring: { p: number; r: number; }, add: boolean) => void;
-  wx: (x: number) => number;
-  parts: () => Parts;
-  sx: (lon: number) => number;
-  nearest: (lon: number, near: number) => number;
-  sy: (lat: number) => number;
-  changed: (only?: "panel") => void;
-  cam: ViewState;
-  ky: number;
-  prefs: SnapPrefs;
-  snapRings: () => SnapRing[];
-  coastRings: (tol?: number) => SnapRing[];
-  snapIn: (rings: readonly SnapRing[], pos: Position, skip?: (ring: number) => boolean) => Snap | null;
-  extendSkip: (ri: number) => boolean;
-  lineTarget: () => boolean;
-  draw: () => void;
-  finishLine: (line: Position[]) => boolean;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  closeOpenLine: (lon?: number) => void;
-  finishRing: (ring: Position[]) => boolean;
-  hist: History;
-  endClashDrag: () => void;
-  setHoverPart: (p: number) => void;
-}
-
-export function attachPointerUp(host: PointerUpOptions): void {
-  const { pointers, gest, canvas, tsel, selectPart, hitBorder, pickRing, wx, parts, sx, nearest, sy } = host;
-  const { changed, cam, ky, prefs, snapRings, coastRings, snapIn, extendSkip, lineTarget, draw, finishLine, setMsg } = host;
-  const { closeOpenLine, finishRing, hist, endClashDrag, setHoverPart } = host;
+export function attachPointerUp(c: EditorCtx): void {
+  const { pointers, gest, canvas, tsel, selectPart, wx, parts, sx, nearest, sy, changed, cam, ky, prefs, setMsg, hist, setHoverPart } = c;
   const endPointer = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
     if (gest.pinch) {
@@ -67,11 +30,11 @@ export function attachPointerUp(host: PointerUpOptions): void {
       const click = x1 - x0 <= 2 && y1 - y0 <= 2;
       if (click && !d.add && d.refused === undefined && !gest.edgePick) selectPart(-1);
       if (click) {
-        const bl = hitBorder(d.x0, d.y0);
+        const bl = c.hitBorder(d.x0, d.y0);
         if (bl >= 0 && !gest.edgePick) tsel.selLine = bl;
         else if (!gest.edgePick && !d.add) tsel.selLine = -1;
       }
-      if (click && gest.edgePick) pickRing(gest.edgePick, d.add);
+      if (click && gest.edgePick) c.pickRing(gest.edgePick, d.add);
       gest.edgePick = null;
       if (x1 - x0 > 2 || y1 - y0 > 2) {
         const cl = wx((x0 + x1) / 2);
@@ -94,24 +57,24 @@ export function attachPointerUp(host: PointerUpOptions): void {
       // Stretches drawn along a border follow that border's own vertices (unless snapping is off or Ctrl is held).
       const follow = prefs.snapOn && !(e.ctrlKey || e.metaKey);
       // (The coast at about the sketch's own precision, so following it adds no more points than drawing would.)
-      const rings = [...snapRings().filter((r) => r.src.kind !== "coast"), ...coastRings(tol / 2)];
-      const traced = (closedRing: boolean) => followBorders(d.pts, (q) => snapIn(rings, q, extendSkip), rings, ky, tol, closedRing).pts;
-      if (lineTarget()) {
-        if (d.pts.length < 2) return draw();
+      const rings = [...c.snapRings().filter((r) => r.src.kind !== "coast"), ...c.coastRings(tol / 2)];
+      const traced = (closedRing: boolean) => followBorders(d.pts, (q) => c.snapIn(rings, q, c.extendSkip), rings, ky, tol, closedRing).pts;
+      if (c.lineTarget()) {
+        if (d.pts.length < 2) return c.draw();
         const line = follow ? traced(false) : douglasPeucker(d.pts.map(([px, py]) => [px, py * ky]), tol).map(([px, py]) => [px, py / ky] as Position);
-        if (!finishLine(line)) draw();
+        if (!c.finishLine(line)) c.draw();
         return;
       }
-      if (!lineTarget() && (prefs.keepOpen || gest.drawing)) {
+      if (!c.lineTarget() && (prefs.keepOpen || gest.drawing)) {
         // Keep open: the stroke joins the open line, and closes it when it ends at the first point.
-        if (d.pts.length < 2) return draw();
+        if (d.pts.length < 2) return c.draw();
         const part = follow ? traced(false) : simple(d.pts);
-        if (part.length < 2) return draw();
+        if (part.length < 2) return c.draw();
         const sxs = part.map((q) => sx(q[0]));
         const sys = part.map((q) => sy(q[1]));
         if (!gest.drawing && Math.max(Math.max(...sxs) - Math.min(...sxs), Math.max(...sys) - Math.min(...sys)) < MIN_STROKE) {
           setMsg("That stroke was too short to be an outline, so nothing was drawn.", "error");
-          return draw();
+          return c.draw();
         }
         if (!gest.drawing) {
           gest.drawing = [];
@@ -121,19 +84,19 @@ export function attachPointerUp(host: PointerUpOptions): void {
         gest.drawing.push(...part);
         gest.drawSnaps = gest.drawing.map(() => null);
         const end = gest.drawing[gest.drawing.length - 1];
-        if (gest.drawing.length >= 4 && Math.hypot(sx(nearest(gest.drawing[0][0], end[0])) - sx(end[0]), sy(gest.drawing[0][1]) - sy(end[1])) <= CLOSE_R) return void closeOpenLine(end[0]);
+        if (gest.drawing.length >= 4 && Math.hypot(sx(nearest(gest.drawing[0][0], end[0])) - sx(end[0]), sy(gest.drawing[0][1]) - sy(end[1])) <= CLOSE_R) return void c.closeOpenLine(end[0]);
         setMsg("");
         return changed();
       }
-      if (d.pts.length < 3) return draw();
+      if (d.pts.length < 3) return c.draw();
       const xs = d.pts.map((q) => sx(q[0]));
       const ys = d.pts.map((q) => sy(q[1]));
       if (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < MIN_STROKE) {
         setMsg("That stroke was too short to be an outline, so nothing was drawn.", "error");
-        return draw();
+        return c.draw();
       }
       // A stroke that overshoots its start and crosses itself there is trimmed back to the loop; it closes only here, on release.
-      if (!finishRing(trimStrokeOvershoot(follow ? traced(true) : simple(d.pts), ky))) draw();
+      if (!c.finishRing(trimStrokeOvershoot(follow ? traced(true) : simple(d.pts), ky))) c.draw();
       return;
     }
     if (d.kind === "lvertex") {
@@ -146,10 +109,10 @@ export function attachPointerUp(host: PointerUpOptions): void {
       if (d.moved) hist.commit(d.part === null ? "Move map" : d.part.length > 1 ? "Move part and its zones" : "Move part");
       else {
         hist.cancel();
-        if (gest.edgePick) pickRing(gest.edgePick, e.shiftKey);
+        if (gest.edgePick) c.pickRing(gest.edgePick, e.shiftKey);
       }
       gest.edgePick = null;
-      endClashDrag();
+      c.endClashDrag();
       return changed();
     }
     if (d.kind === "vertex") {
@@ -165,7 +128,7 @@ export function attachPointerUp(host: PointerUpOptions): void {
         hist.cancel();
         if (d.toggle) tsel.selection.delete(vkey(d.grab));
       }
-      endClashDrag();
+      c.endClashDrag();
       changed();
     }
   };
@@ -175,7 +138,7 @@ export function attachPointerUp(host: PointerUpOptions): void {
     gest.cursor = null;
     if (!gest.drag) gest.snapHint = null;
     setHoverPart(-1);
-    draw();
+    c.draw();
   });
 
 }

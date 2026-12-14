@@ -1,36 +1,17 @@
 /** The editor's right-click menu on the map (pointer.ts): Delete for a vertex, the selected vertices or a part; while drawing, right-click (and Backspace) takes the last point back. */
 import { h } from "../dom.ts";
-import type { GestureState } from "./gesture-state.ts";
-import { partsAt, vkey, type History, type Parts, type VRef } from "./model.ts";
-import type { ToolState } from "./tool-state.ts";
-
-export interface PointerMenuOptions {
-  ctxMenu: HTMLDivElement;
-  gest: GestureState;
-  tsel: ToolState;
-  draw: () => void;
-  canvas: HTMLCanvasElement;
-  /** Canvas pixels of a pointer event. */
-  local: (e: { clientX: number; clientY: number }) => { x: number; y: number };
-  hitVertex: (x: number, y: number) => VRef | null;
-  parts: () => Parts;
-  wx: (x: number) => number;
-  wy: (y: number) => number;
-  hist: History;
-  hitBadge: (x: number, y: number) => number;
-  selectPart: (p: number, hint?: string) => void;
-  askDeletePart: (p: number) => Promise<void>;
-  deleteRefs: (refs: VRef[], label?: string) => void;
-}
+import { partsAt, vkey } from "./model.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 export interface PointerMenu {
   hideMenu: () => void;
   undoDrawPoint: () => void;
 }
 
-export function attachPointerMenu(host: PointerMenuOptions): PointerMenu {
-  const { ctxMenu, gest, tsel, draw, canvas, local, hitVertex, parts, wx, wy, hist, hitBadge } = host;
-  const { selectPart, askDeletePart, deleteRefs } = host;
+export function attachPointerMenu(c: EditorCtx): PointerMenu {
+  const { gest, tsel, canvas, local, parts, wx, wy, hist } = c;
+  const { ctxMenu } = c.ui;
+  const { selectPart } = c;
   /* ── Context menu: right-click → Delete ── */
   function hideMenu(): void {
     ctxMenu.hidden = true;
@@ -42,7 +23,7 @@ export function attachPointerMenu(host: PointerMenuOptions): PointerMenu {
     else gest.drawing.pop();
     gest.drawSnaps.length = gest.drawing.length;
     if (!gest.drawing.length) gest.drawing = null;
-    draw();
+    c.draw();
   }
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault(); // the browser menu never opens on the map
@@ -52,16 +33,16 @@ export function attachPointerMenu(host: PointerMenuOptions): PointerMenu {
     }
     if (tsel.tool !== "select") return;
     const { x, y } = local(e);
-    const v = hitVertex(x, y);
+    const v = c.hitVertex(x, y);
     if (!v) {
       // Inside a part: offer to delete the whole part.
       const here = partsAt(parts(), [wx(x), wy(y)], hist.state.contested);
-      const badge = hitBadge(x, y);
+      const badge = c.hitBadge(x, y);
       const p = badge >= 0 ? badge : here.includes(tsel.selPart) ? tsel.selPart : (here[0] ?? -1);
       if (p < 0) return hideMenu();
       selectPart(p);
       ctxMenu.replaceChildren(
-        h("button", { type: "button", role: "menuitem", className: "danger-item", textContent: `Delete part ${p + 1}…`, onclick: () => (hideMenu(), void askDeletePart(p)) }),
+        h("button", { type: "button", role: "menuitem", className: "danger-item", textContent: `Delete part ${p + 1}…`, onclick: () => (hideMenu(), void c.askDeletePart(p)) }),
       );
       ctxMenu.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       ctxMenu.hidden = false;
@@ -70,7 +51,7 @@ export function attachPointerMenu(host: PointerMenuOptions): PointerMenu {
     }
     const refs = tsel.selection.has(vkey(v)) && tsel.selection.size > 1 ? [...tsel.selection.values()] : [v];
     ctxMenu.replaceChildren(
-      h("button", { type: "button", role: "menuitem", textContent: refs.length > 1 ? `Delete ${refs.length} vertices` : "Delete", onclick: () => (hideMenu(), deleteRefs(refs)) }),
+      h("button", { type: "button", role: "menuitem", textContent: refs.length > 1 ? `Delete ${refs.length} vertices` : "Delete", onclick: () => (hideMenu(), c.deleteRefs(refs)) }),
     );
     ctxMenu.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     ctxMenu.hidden = false;

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import type { GestureState } from "../src/admin/editor/gesture-state.ts";
-import type { PointerMenuOptions } from "../src/admin/editor/pointer-menu.ts";
+import type { EditorCtx } from "../src/admin/editor/ctx.ts";
 import type { ToolState } from "../src/admin/editor/tool-state.ts";
 import type { Position } from "../src/shared/geo.ts";
 
@@ -22,13 +22,13 @@ const setup = (tool: string, drawing: Position[] | null, strokeAt: number[] = []
   const gest = { drawing, drawSnaps: drawing ? drawing.map(() => null) : [], strokeAt } as unknown as GestureState;
   let draws = 0;
   const menu = attachPointerMenu({
-    ctxMenu,
+    ui: { ctxMenu },
     gest,
     tsel: { tool } as ToolState,
     draw: () => void draws++,
     canvas,
     local: () => ({ x: 0, y: 0 }),
-  } as Partial<PointerMenuOptions> as PointerMenuOptions);
+  } as unknown as EditorCtx);
   return { canvas, ctxMenu, gest, menu, draws: () => draws };
 };
 

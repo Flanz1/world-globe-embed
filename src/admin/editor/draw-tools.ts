@@ -1,53 +1,16 @@
 /** The editor's drawing tools (G1 step 9): picking a tool, starting and ending an outline or line, and what a finished one does (a new part, a cut, a split, a province border, land added by Extend, a filled area); and the province border edits (delete a point or a border). */
 import { MAX_VERTICES, closeOverPole, simplifyRing, unwrapRing, type Position } from "../../shared/geo.ts";
-import { OWN_COLOUR, PROVINCE_BORDER_MAX, type RegionFeature } from "../../shared/region.ts";
-import type { CommentTool } from "./comments.ts";
-import type { DocState } from "./doc-state.ts";
+import { OWN_COLOUR, PROVINCE_BORDER_MAX } from "../../shared/region.ts";
 import { fillArea, type Barrier } from "./fill.ts";
-import type { GestureState } from "./gesture-state.ts";
 import { ownEntry } from "./live.ts";
-import { extendPart, type MergeResult } from "./merge.ts";
-import { OCCUPIED, addPart, countVertices, cutParts, partAt, ringProblem, splitParts, trimStrokeOvershoot, type CutResult, type History, type Parts } from "./model.ts";
-import type { PinTool } from "./pin-tool.ts";
-import type { RouteTool } from "./route-tool.ts";
-import type { SnapPrefs } from "./snap-prefs.ts";
+import { extendPart } from "./merge.ts";
+import { OCCUPIED, addPart, countVertices, cutParts, partAt, ringProblem, splitParts, trimStrokeOvershoot, type CutResult } from "./model.ts";
 import { findSnap, followBorders, partRings, posKey, type Snap, type SnapRing } from "./snap.ts";
-import type { DrawTarget, Tool, ToolState } from "./tool-state.ts";
-import type { ViewState } from "./view-state.ts";
+import type { DrawTarget, Tool } from "./tool-state.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 /** Gaps up to this many screen pixels between an Extend shape and its part are filled. */
 const EXTEND_GAP_PX = 12;
-
-export interface DrawToolsOptions {
-  tsel: ToolState;
-  pinTool: PinTool;
-  routeTool: RouteTool;
-  commentTool: CommentTool;
-  gest: GestureState;
-  prefs: SnapPrefs;
-  canvas: HTMLCanvasElement;
-  toggleSimplify: (show?: boolean | "until-found") => void;
-  closeCombine: (quiet?: boolean) => void;
-  changed: (only?: "panel") => void;
-  parts: () => Parts;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  nearest: (lon: number, near: number) => number;
-  ky: number;
-  draw: () => void;
-  vertexCap: number;
-  hist: History;
-  doc: DocState;
-  live: { id: string; sha: string; feature: RegionFeature; }[] | null;
-  setParts: (label: string, next: Parts, merge?: string, styles?: number[], labels?: string[], contested?: number[], locked?: boolean[], labelHidden?: boolean[], owners?: string[] | undefined) => void;
-  entryName: (k: number) => string;
-  cam: ViewState;
-  shownNbRings: () => SnapRing[];
-  coastRings: (tol?: number) => SnapRing[];
-  lineRings: () => SnapRing[];
-  tryMerge: (f: () => MergeResult | string) => MergeResult | string;
-  partLabel: (p: number) => string;
-  selectPart: (p: number, hint?: string) => void;
-}
 
 export interface DrawTools {
   closeOpenLine: (lon?: number) => void;
@@ -65,18 +28,16 @@ export interface DrawTools {
   startExtend: () => void;
 }
 
-export function createDrawTools(host: DrawToolsOptions): DrawTools {
-  const { tsel, pinTool, routeTool, commentTool, gest, prefs, canvas, toggleSimplify, closeCombine, changed, parts, setMsg } = host;
-  const { nearest, ky, draw, vertexCap, hist, doc, live, setParts, entryName, cam, shownNbRings, coastRings } = host;
-  const { lineRings, tryMerge, partLabel, selectPart } = host;
+export function createDrawTools(c: EditorCtx): DrawTools {
+  const { tsel, gest, prefs, canvas, changed, parts, setMsg, nearest, ky, vertexCap, hist, doc, live, setParts, cam, tryMerge, partLabel, selectPart } = c;
   /** Whether the drawing tools draw an open line (a split line or a province border) rather than an outline. */
   const lineTarget = () => tsel.target === "split" || tsel.target === "border";
   const afterPlaceTools = (fn: () => void): void => {
-    if (!pinTool.active() && !routeTool.active() && !commentTool.active()) return fn();
+    if (!c.pinTool.active() && !c.routeTool.active() && !c.commentTool.active()) return fn();
     void (async () => {
-      if (pinTool.active() && !(await pinTool.toggle(false))) return;
-      if (routeTool.active() && !(await routeTool.toggle(false))) return;
-      if (commentTool.active() && !(await commentTool.toggle(false))) return;
+      if (c.pinTool.active() && !(await c.pinTool.toggle(false))) return;
+      if (c.routeTool.active() && !(await c.routeTool.toggle(false))) return;
+      if (c.commentTool.active() && !(await c.commentTool.toggle(false))) return;
       fn();
     })();
   };
@@ -87,15 +48,15 @@ export function createDrawTools(host: DrawToolsOptions): DrawTools {
       if (t === "polygon" || t === "freehand") tsel.drawTool = t;
       if (t !== "polygon" && t !== "freehand") tsel.target = "part";
       canvas.style.cursor = t === "select" ? "default" : "crosshair";
-      toggleSimplify(false);
-      closeCombine(true);
+      c.toggleSimplify(false);
+      c.combineTool.close(true);
       changed();
     });
   }
   /** `setup`: what the new part will be (colour, contested, region), set only once the drawing really starts. */
   function startDraw(t: DrawTarget, setup?: () => void): void {
     afterPlaceTools(() => {
-      closeCombine(true);
+      c.combineTool.close(true);
       if ((t === "cut" || t === "split" || t === "border") && !parts().length) return setMsg(`Draw a part first, then ${t === "border" ? "draw province borders in it" : `${t} it`}.`, "error");
       tsel.selLine = -1;
       tsel.target = t;
@@ -122,7 +83,7 @@ export function createDrawTools(host: DrawToolsOptions): DrawTools {
   function closeOpenLine(lon = gest.drawing?.[0]?.[0] ?? 0): void {
     if (!gest.drawing) return;
     const ring = gest.drawing.length > 1 ? trimStrokeOvershoot(gest.drawing.map((q) => [...q] as Position), ky) : gest.drawing;
-    if (!finishRing(closedAt(ring, lon))) draw();
+    if (!finishRing(closedAt(ring, lon))) c.draw();
   }
 
   /** Validates and adds a closed outline from the polygon or freehand tool. */
@@ -161,7 +122,7 @@ export function createDrawTools(host: DrawToolsOptions): DrawTools {
       s0.labelHidden,
       s0.owners && [...s0.owners, owner],
     );
-    setMsg(`${occ ? "Contested area" : "Part"} ${parts().length} added to ${entryName(style)}${live ? ` in ${owner}` : ""}. Drag vertices to refine it.`, "ok");
+    setMsg(`${occ ? "Contested area" : "Part"} ${parts().length} added to ${c.entryName(style)}${live ? ` in ${owner}` : ""}. Drag vertices to refine it.`, "ok");
     tsel.selPart = parts().length - 1;
     endDraw();
     return true;
@@ -218,8 +179,8 @@ export function createDrawTools(host: DrawToolsOptions): DrawTools {
     const inside = partAt(parts(), w0, hist.state.contested);
     if (inside >= 0) return setMsg(`That spot is already inside part ${inside + 1}. Fill an area outside the parts, or use Extend to add to a part.`, "error");
     const tol = 1 / cam.view.k;
-    const rings = [...partRings(parts()), ...shownNbRings()];
-    const coastR = prefs.coast && prefs.coastOn ? coastRings(tol) : [];
+    const rings = [...partRings(parts()), ...c.shownNbRings()];
+    const coastR = prefs.coast && prefs.coastOn ? c.coastRings(tol) : [];
     const barriers: Barrier[] = [
       ...rings.map((r) => ({ pts: r.pts, closed: true })),
       ...coastR.map((r) => ({ pts: r.pts, closed: !r.open })),
@@ -290,7 +251,7 @@ export function createDrawTools(host: DrawToolsOptions): DrawTools {
   }
   /** Snap targets for dragging a point of line l: everything but that line itself. */
   function lineDragSnap(l: number): { rings: SnapRing[]; skip: (ring: number) => boolean } {
-    const rings = [...partRings(parts()), ...lineRings(), ...shownNbRings()];
+    const rings = [...partRings(parts()), ...c.lineRings(), ...c.shownNbRings()];
     const mine = parts().reduce((n, rs) => n + rs.length, 0) + l;
     return { rings, skip: (i) => i === mine };
   }

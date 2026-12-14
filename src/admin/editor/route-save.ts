@@ -4,11 +4,11 @@ import { isRouteKind, linesOf, routeGeometry, type RouteFeature } from "../../sh
 import { confirmBox } from "../region-dialogs.ts";
 import { deleteRouteById, saveRouteFrom } from "../routes.ts";
 import { prefs, type RouteState } from "./route-state.ts";
-import type { RouteToolOptions } from "./route-tool.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 export interface RouteSaveOptions {
   st: RouteState;
-  o: RouteToolOptions;
+  c: EditorCtx;
   state: () => string;
   render: () => void;
   savedOf: (id: string | null) => RouteFeature | null;
@@ -21,7 +21,7 @@ export interface RouteSave {
 }
 
 export function createRouteSave(host: RouteSaveOptions): RouteSave {
-  const { st, o, state, render, savedOf, close } = host;
+  const { st, c, state, render, savedOf, close } = host;
   async function commit(err: HTMLElement): Promise<void> {
     if (!st.draft || st.busy) return;
     if (st.drawing !== null) return void (err.textContent = "Finish the line first (double-click or Enter).");
@@ -30,8 +30,8 @@ export function createRouteSave(host: RouteSaveOptions): RouteSave {
     const isNew = st.selected === "new";
     const f: RouteFeature = structuredClone(st.draft);
     f.geometry = routeGeometry(ls.map((l) => l.map(([x, y]) => [round(x), round(y)] as Position)));
-    f.properties.slot = o.slot;
-    f.properties.map = o.mapId || f.properties.map;
+    f.properties.slot = c.slotName;
+    f.properties.map = c.map?.id || f.properties.map;
     // The commit takes seconds: by the time it lands the person may have closed this route, opened another, left the
     // tool or kept editing. Only the route that was saved, if it is still open, takes the saved state.
     const subject = st.draft;
@@ -58,7 +58,7 @@ export function createRouteSave(host: RouteSaveOptions): RouteSave {
           st.snapshot = JSON.stringify([s.properties, linesOf(s.geometry)]);
         }
         render();
-        o.changed();
+        c.draw();
       });
     } finally {
       st.busy = false;
@@ -67,7 +67,7 @@ export function createRouteSave(host: RouteSaveOptions): RouteSave {
       if (st.draft === subject) err.textContent = why;
       return;
     }
-    o.onSaved?.();
+    c.lists.renderRoutesList();
   }
 
   async function remove(err: HTMLElement): Promise<void> {
@@ -90,7 +90,7 @@ export function createRouteSave(host: RouteSaveOptions): RouteSave {
     }
     // Close it only if it is still the route open (not one opened while the delete was saving).
     if (st.draft === subject) close();
-    o.onSaved?.();
+    c.lists.renderRoutesList();
   }
 
   return { commit, remove };

@@ -3,37 +3,10 @@ import { h } from "../dom.ts";
 import { MAX_VERTICES } from "../../shared/geo.ts";
 import { traceRing, traceRingOutline } from "../../shared/raster.ts";
 import { combineKind, combineParts, type MergeResult } from "./merge.ts";
-import { countVertices, ringProblem, type History, type Parts, type VRef } from "./model.ts";
+import { countVertices, ringProblem } from "./model.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 type Combine = { set: number[]; res: MergeResult | string; version: number };
-
-export interface CombineToolOptions {
-  canvas: HTMLCanvasElement;
-  hist: History;
-  ky: number;
-  vertexCap: number;
-  btn: (text: string, title: string, onclick: () => void, data?: string) => HTMLButtonElement;
-  dlg: () => HTMLElement;
-  view: () => { k: number };
-  parts: () => Parts;
-  drawing: () => unknown;
-  tool: () => string;
-  setTool: (t: "select") => void;
-  selPart: () => number;
-  setSelPart: (p: number) => void;
-  pickedNow: () => number[];
-  setPicked: (p: number[]) => void;
-  selection: () => Map<string, VRef>;
-  sx: (lon: number) => number;
-  sy: (lat: number) => number;
-  partLabel: (p: number) => string;
-  tryMerge: (f: () => MergeResult | string) => MergeResult | string;
-  toggleSimplify: (show?: boolean) => void;
-  selectPart: (p: number) => void;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  draw: () => void;
-  changed: () => void;
-}
 
 export interface CombineTool {
   /** The panel, at the map's top left. */
@@ -50,8 +23,8 @@ export interface CombineTool {
   stop: () => void;
 }
 
-export function createCombineTool(o: CombineToolOptions): CombineTool {
-  const { canvas, hist, ky, vertexCap, btn, parts, setTool, pickedNow, sx, sy, partLabel, tryMerge, toggleSimplify, selectPart, setMsg, draw, changed } = o;
+export function createCombineTool(c: EditorCtx): CombineTool {
+  const { canvas, hist, cam, tsel, gest, ky, vertexCap, btn, parts, pickedNow, sx, sy, partLabel, tryMerge, selectPart, setMsg, changed } = c;
   const combRange = h("input", { type: "range", min: "0", max: "40", value: "10", ariaLabel: "Fill gaps up to (pixels)", name: "combine-gap" });
   const combGapOut = h("output", {});
   const combInfo = h("p", { className: "small ed-comb-info", ariaLive: "polite" });
@@ -69,7 +42,7 @@ export function createCombineTool(o: CombineToolOptions): CombineTool {
   let combine: { set: number[]; res: MergeResult | string; version: number } | null = null;
   let combineTimer = 0;
   /** The Combine gap in map units (degrees of longitude, latitude scaled by ky), from screen pixels at this zoom. */
-  const combineGap = () => Number(combRange.value) / o.view().k;
+  const combineGap = () => Number(combRange.value) / cam.view.k;
   /** Bounding boxes of part outer rings, in unwrapped longitudes. */
   const partBox = (p: number) => {
     const r = parts()[p]?.[0] ?? [];
@@ -104,16 +77,16 @@ export function createCombineTool(o: CombineToolOptions): CombineTool {
   /** "Combine…": opens the panel with the selected part and the parts touching it picked. */
   function openCombineParts(): void {
     if (parts().length < 2) return setMsg("Combine needs at least two parts.", "error");
-    if (o.drawing()) return;
+    if (gest.drawing) return;
     const pk = pickedNow();
-    let p = o.selPart();
+    let p = tsel.selPart;
     if (pk.length < 2 && p < 0 && parts().length === 2) p = 0;
     if (pk.length < 2 && p < 0) return setMsg("Pick the parts to combine first: click one, then Shift+click the others. Then press C.", "error");
-    if (o.tool() !== "select") setTool("select");
-    toggleSimplify(false);
+    if (tsel.tool !== "select") c.setTool("select");
+    c.toggleSimplify(false);
     // The picked parts are what gets combined; with only one selected, its touching neighbours are offered.
     combine = { set: pk.length >= 2 ? [...pk] : [p, ...combineNeighbours(p)], res: "", version: hist.version };
-    o.setPicked([]);
+    tsel.picked = [];
     combPanel.hidden = false;
     updateCombine();
     combRange.focus();
@@ -125,7 +98,7 @@ export function createCombineTool(o: CombineToolOptions): CombineTool {
     if (combPanel.contains(document.activeElement)) canvas.focus();
     combPanel.hidden = true;
     if (!quiet) setMsg("Combine cancelled.");
-    draw();
+    c.draw();
   }
   function updateCombine(): void {
     if (!combine) return;
@@ -142,13 +115,13 @@ export function createCombineTool(o: CombineToolOptions): CombineTool {
       combInfo.className = "small ed-comb-info ok";
     }
     combApply.disabled = typeof res === "string";
-    draw();
+    c.draw();
   }
   combRange.addEventListener("input", updateCombine);
   /** The gap is in screen pixels: after a zoom (once it rests) the preview is worked out again at the new scale. */
   function combineSoon(): void {
     window.clearTimeout(combineTimer);
-    if (combine) combineTimer = window.setTimeout(() => o.dlg().isConnected && updateCombine(), 150);
+    if (combine) combineTimer = window.setTimeout(() => c.dlg.isConnected && updateCombine(), 150);
   }
   /** A click on the map while combining: adds or removes the part under the pointer. */
   function toggleCombinePart(here: number[], badge: number): void {
@@ -176,9 +149,9 @@ export function createCombineTool(o: CombineToolOptions): CombineTool {
     if (prob) return setMsg(`Can't combine: ${prob}`, "error");
     const n = combine.set.length;
     hist.apply(`Combine ${n} parts`, res.state);
-    o.selection().clear();
+    tsel.selection.clear();
     closeCombine(true);
-    o.setSelPart(res.into);
+    tsel.selPart = res.into;
     setMsg(`Combined ${n} parts into ${partLabel(res.into)}${res.filled ? ", filling the gaps between them" : ""}. Ctrl+Z undoes it.`, "ok");
     changed();
     selectPart(res.into);

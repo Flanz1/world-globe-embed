@@ -1,30 +1,19 @@
 /** The editor's vertex handles (render.ts): the selected border's points and midpoints, and every ring's (thinned on dense rings, diamonds where glued). */
 import type { Position } from "../../shared/geo.ts";
-import { vkey, type History, type Parts } from "./model.ts";
-import type { ToolState } from "./tool-state.ts";
+import { vkey } from "./model.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 const HANDLE = 5;
 export const SNAP_COLOUR = "#4dd0e1";
-
-export interface RenderHandlesOptions {
-  /** The canvas's context. */
-  g: CanvasRenderingContext2D;
-  hist: History;
-  tsel: ToolState;
-  sx: (lon: number) => number;
-  sy: (lat: number) => number;
-  size: () => { w: number; h: number; vw: number };
-  glue: () => { glued: Set<string> };
-  parts: () => Parts;
-}
 
 export interface RenderHandles {
   drawHandles: (offs: number[]) => void;
   drawLineHandles: (offs: number[]) => void;
 }
 
-export function createRenderHandles(host: RenderHandlesOptions): RenderHandles {
-  const { g, hist, tsel, sx, sy, size, glue, parts } = host;
+export function createRenderHandles(c: EditorCtx): RenderHandles {
+  const { hist, tsel, sx, sy, size, parts } = c;
+  const g = c.mainCtx;
   function drawLineHandles(offs: number[]): void {
     g.save();
     g.fillStyle = "#fff";
@@ -72,7 +61,7 @@ export function createRenderHandles(host: RenderHandlesOptions): RenderHandles {
   }
   function drawHandles(offs: number[]): void {
     const { w, h: hh } = size();
-    const glued = glue().glued;
+    const glued = c.glue().glued;
     const vis = (x: number, y: number) => x > -10 && x < w + 10 && y > -10 && y < hh + 10;
     g.save();
     parts().forEach((rings, p) =>

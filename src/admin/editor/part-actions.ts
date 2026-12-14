@@ -6,33 +6,23 @@ import { OWN_COLOUR, DEFAULT_COLOUR_NAME, flatFit } from "../../shared/region.ts
 import { layerTarget, reorderPart, isOccupied, setOccupied, setLocked, setLabelHidden, toGeometry } from "./model.ts";
 import { ownEntry } from "./live.ts";
 import { geometryBounds } from "../../shared/geo.ts";
-import type { RegionFeature } from "../../shared/region.ts";
-import type { Tool, ToolState } from "./tool-state.ts";
-import type { History, Parts } from "./model.ts";
-import type { ViewState } from "./view-state.ts";
-import type { ClashState } from "./render-clashes.ts";
+import type { EditorCtx } from "./ctx.ts";
 
-export interface PartActionsHost {
-  aspect: number;
-  live: { id: string; sha: string; feature: RegionFeature }[] | null;
-  hist: History;
-  cam: ViewState;
-  size: () => { w: number; h: number; vw: number };
-  tsel: ToolState;
-  parts: () => Parts;
-  selectPart: (p: number, hint?: string) => void;
-  pickedNow: () => number[];
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  clashState: () => ClashState;
-  partName: (p: number) => string;
-  draw: () => void;
-  sendPreview: (centre?: boolean, focus?: number) => void;
-  changed: (only?: "panel") => void;
-  setTool: (t: Tool) => void;
+export interface PartActions {
+  /** Bring forward (dir 1) or send backward (dir -1). */
+  moveLayer: (p: number, dir: 1 | -1) => void;
+  setPartStyle: (p: number, k: number) => void;
+  setPartOwner: (p: number, to: string) => void;
+  centrePart: (p: number) => void;
+  togglePartOccupied: (p: number) => void;
+  togglePartLock: (p: number) => void;
+  togglePartLabel: (p: number) => void;
+  /** A colour's name: its label, or the default name. */
+  entryName: (k: number) => string;
 }
 
-export function createPartActions(host: PartActionsHost) {
-  const { aspect, live, hist, cam, size, tsel, parts, selectPart, pickedNow, setMsg, clashState, partName, draw, sendPreview, changed, setTool } = host;
+export function createPartActions(c: EditorCtx): PartActions {
+  const { aspect, live, hist, cam, size, tsel, parts, selectPart, pickedNow, setMsg, changed } = c;
   const entryName = (k: number) => (k === OWN_COLOUR ? hist.state.props.colorLabel.trim() || DEFAULT_COLOUR_NAME : hist.state.props.legend[k]?.label.trim() || `Colour ${k + 1}`);
   function setPartStyle(p: number, k: number): void {
     // With several parts picked (Shift/Ctrl+click), the change applies to all of them.
@@ -46,17 +36,17 @@ export function createPartActions(host: PartActionsHost) {
   /** Bring forward (dir 1) or send backward (dir -1): part p moves past the nearest part it overlaps that way. */
   function moveLayer(p: number, dir: 1 | -1): void {
     const n = parts().length;
-    const to = layerTarget(n, clashState().clashes.internal, p, dir);
+    const to = layerTarget(n, c.clashState().clashes.internal, p, dir);
     if (to < 0) return setMsg(dir > 0 ? `Part ${p + 1} is already the top layer.` : `Part ${p + 1} is already the bottom layer.`);
     // The part it now sits directly above (forward) or below (backward), at its new number.
     const other = dir > 0 ? to - 1 : to + 1;
-    const wasOver = clashState().clashes.internal.some(([i, j]) => (i === p && j === to) || (j === p && i === to));
+    const wasOver = c.clashState().clashes.internal.some(([i, j]) => (i === p && j === to) || (j === p && i === to));
     hist.apply(dir > 0 ? "Bring forward" : "Send backward", reorderPart(hist.state, p, to));
     tsel.selection.clear();
     tsel.picked = [];
     tsel.hoverPart = -1;
     tsel.selPart = to;
-    const where = wasOver ? `, ${dir > 0 ? "on top of" : "under"} ${partName(other)}` : "";
+    const where = wasOver ? `, ${dir > 0 ? "on top of" : "under"} ${c.partName(other)}` : "";
     setMsg(`Part ${p + 1} is now part ${to + 1}${where}.`, "ok");
     changed();
   }
@@ -110,11 +100,11 @@ export function createPartActions(host: PartActionsHost) {
     const v = flatFit(geometryBounds(toGeometry([rings])), aspect, vw, hh);
     cam.view = { cx: v.cx, cy: v.cy, k: v.k };
     cam.touched = true;
-    setTool("select");
+    c.setTool("select");
     selectPart(p);
     // The preview's part indices are after storing, which drops degenerate parts; they match here.
-    sendPreview(true, p);
-    draw();
+    c.sendPreview(true, p);
+    c.draw();
   }
   return { moveLayer, setPartStyle, setPartOwner, centrePart, togglePartOccupied, togglePartLock, togglePartLabel, entryName };
 }

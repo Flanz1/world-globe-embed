@@ -1,21 +1,11 @@
 /** What is under the pointer on the editor's map (G1 step 9), in screen pixels and at the nearest copy of each point: vertices, edge midpoints, edges, province borders and their points; and picking a whole ring. */
 import type { Position } from "../../shared/geo.ts";
-import { pointSegmentDistance, ringRefs, vkey, type History, type Parts, type VRef } from "./model.ts";
-import type { ToolState } from "./tool-state.ts";
+import { pointSegmentDistance, ringRefs, vkey, type VRef } from "./model.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 const HIT = 8;
 const EDGE_HIT = 6;
 
-export interface HitTestOptions {
-  hist: History;
-  tsel: ToolState;
-  wx: (x: number) => number;
-  sx: (lon: number) => number;
-  nearest: (lon: number, near: number) => number;
-  sy: (lat: number) => number;
-  parts: () => Parts;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-}
 
 export interface HitTest {
   hitBorder: (x: number, y: number) => number;
@@ -26,8 +16,8 @@ export interface HitTest {
   pickRing: (ring: { p: number; r: number; }, add: boolean) => void;
 }
 
-export function createHitTest(host: HitTestOptions): HitTest {
-  const { hist, tsel, wx, sx, nearest, sy, parts, setMsg } = host;
+export function createHitTest(c: EditorCtx): HitTest {
+  const { hist, tsel, wx, sx, nearest, sy, parts, setMsg } = c;
   function hitVertex(x: number, y: number): VRef | null {
     const cl = wx(x);
     let best: VRef | null = null;

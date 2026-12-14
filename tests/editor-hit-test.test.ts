@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createHitTest } from "../src/admin/editor/hit-test.ts";
 import { createToolState } from "../src/admin/editor/tool-state.ts";
+import type { EditorCtx } from "../src/admin/editor/ctx.ts";
 import type { History, Parts } from "../src/admin/editor/model.ts";
 import type { Position } from "../src/shared/geo.ts";
 
@@ -15,13 +16,13 @@ function setup(parts: Parts = square, lines: Position[][] = [border]) {
   const hit = createHitTest({
     hist: { state: { parts, lines } } as unknown as History,
     tsel,
-    wx: (x) => x / K,
-    sx: (lon) => lon * K,
-    sy: (lat) => -lat * K,
-    nearest: (lon, near) => lon + 360 * Math.round((near - lon) / 360),
+    wx: (x: number) => x / K,
+    sx: (lon: number) => lon * K,
+    sy: (lat: number) => -lat * K,
+    nearest: (lon: number, near: number) => lon + 360 * Math.round((near - lon) / 360),
     parts: () => parts,
-    setMsg: (text) => void msgs.push(text),
-  });
+    setMsg: (text: string) => void msgs.push(text),
+  } as Partial<EditorCtx> as EditorCtx);
   return { hit, tsel, msgs };
 }
 

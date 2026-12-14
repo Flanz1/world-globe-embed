@@ -1,11 +1,6 @@
 /** Saving one map (editor.ts's Save): the file the editor writes, the commit, a suggestion sent or accepted, "Add this map at another date…", and a save that lost to a change on GitHub. Editing several maps together saves through live-save.ts. */
-import type { EditorAddress } from "../editor-route.ts";
-import type { EditorOptions } from "./editor.ts";
-import type { EraPanel } from "./era.ts";
-import type { DocState } from "./doc-state.ts";
-import type { History } from "./model.ts";
 import { type Era, eraCopy, eraGroup } from "../../shared/eras.ts";
-import { checkGeometry, type Position } from "../../shared/geo.ts";
+import { checkGeometry } from "../../shared/geo.ts";
 import { GROUPS_MAX, GROUP_NAME_MAX, type LayerGroup } from "../../shared/groups.ts";
 import { serialize } from "../../shared/json.ts";
 import { cleanLegend, type PinLegend } from "../../shared/pins.ts";
@@ -19,6 +14,7 @@ import { creatorOf } from "./doc-state.ts";
 import { clearDraft } from "./draft.ts";
 import { askNewEra } from "./era.ts";
 import { stateOf, toStyledGeometry, type EditorState } from "./model.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 /** A save that lost: the file changed ("changed", or the ids that did) or was deleted ("gone") on GitHub since it was read. */
 export class Conflict extends Error {}
@@ -34,49 +30,6 @@ export async function gitBlobSha(text: string): Promise<string> {
   return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-type Suggest = NonNullable<EditorOptions["suggest"]>;
-type LiveOptions = NonNullable<EditorOptions["live"]>;
-
-export interface SaveOptions {
-  o: EditorOptions;
-  doc: DocState;
-  hist: History;
-  /** Editing several maps together: their sources (their `sha` and `feature` follow each save), else null. */
-  live: LiveOptions["sources"] | null;
-  /** A linked map being edited together, else null. */
-  link: NonNullable<LiveOptions["link"]> | null;
-  slot: EditorOptions["slots"]["slots"][string];
-  slotName: string;
-  review: Extract<Suggest, { kind: "review" }> | null;
-  propose: Extract<Suggest, { kind: "propose" }> | null;
-  eraUi: EraPanel;
-  nameIn: HTMLInputElement;
-  saveBtn: HTMLButtonElement;
-  pinTool: { okToLeave: () => Promise<boolean> };
-  routeTool: { okToLeave: () => Promise<boolean> };
-  commentTool: { setRegion: (id: string) => void };
-  palette: { commentReady: () => void };
-  /** The editor's address (made once the dialog is open, after this). */
-  address: () => EditorAddress;
-  regionName: (rid: string) => string;
-  /** Province borders as they are stored (wrapped, rounded, capped). */
-  storedLines: (lines: Position[][]) => Position[][];
-  /** A new map's id from its name. */
-  idFor: (name: string) => string;
-  dirty: () => boolean;
-  draftName: () => string;
-  draftSync: (now?: boolean) => void;
-  dropDraftAndClose: () => void;
-  renderId: () => void;
-  renderPinsList: () => void;
-  syncOwn: (redraw?: boolean) => void;
-  syncPanel: () => void;
-  changed: () => void;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  /** Saving several maps together (live-save.ts). */
-  saveLive: () => Promise<void>;
-}
-
 export interface Save {
   save: () => Promise<void>;
   newEra: () => Promise<void>;
@@ -86,9 +39,10 @@ export interface Save {
   keptPinLegend: (fid: string) => PinLegend | undefined;
 }
 
-export function createSave(host: SaveOptions): Save {
-  const { o, doc, hist, live, link, slot, slotName, review, propose, eraUi, nameIn, saveBtn, pinTool, routeTool, commentTool, palette, address } = host;
-  const { regionName, storedLines, idFor, dirty, draftName, draftSync, dropDraftAndClose, renderId, renderPinsList, syncOwn, syncPanel, changed, setMsg, saveLive } = host;
+export function createSave(c: EditorCtx): Save {
+  const { o, doc, hist, live, link, slot, slotName, review, propose } = c;
+  const { eraUi, nameIn, saveBtn } = c.ui;
+  const { regionName, idFor, dirty, draftName, draftSync, dropDraftAndClose, renderId, syncOwn, syncPanel, changed, setMsg } = c;
   /** Editing together: the legend words of each region's own pins (`pinLegend`) are its own, kept as they were (the Legend names… dialog is for one map). */
   const keptPinLegend = (fid: string): PinLegend | undefined => live?.find((x) => x.id === fid)?.feature.properties.pinLegend;
   function creatorFields(fresh: boolean): Pick<RegionFeature["properties"], "created" | "createdBy"> {
@@ -113,7 +67,7 @@ export function createSave(host: SaveOptions): Save {
 
   function featureOf(s: EditorState, fid: string): RegionFeature | string {
     const { geometry, partLegend, partLabels, partLabelHidden, partOccupied, partLocked } = toStyledGeometry(s.parts, s.styles, s.labels, s.contested, s.locked, s.labelHidden);
-    const provinceLines = storedLines(s.lines ?? []);
+    const provinceLines = c.storedLines(s.lines ?? []);
     const errs = [
       ...checkGeometry(geometry),
       ...checkParts({ slot: slotName, map: slot.map, color: s.props.color, ...(provinceLines.length ? { provinceBorders: provinceLines } : {}) }, geometry, "Province borders"),
@@ -163,8 +117,8 @@ export function createSave(host: SaveOptions): Save {
   }
   async function save(): Promise<void> {
     if (doc.saving) return;
-    if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave())) return;
-    if (live) return saveLive();
+    if (!(await c.pinTool.okToLeave()) || !(await c.routeTool.okToLeave())) return;
+    if (live) return c.saveLive();
     const s = hist.state;
     const snap = JSON.stringify(s);
     if (doc.isNew) {
@@ -222,11 +176,11 @@ export function createSave(host: SaveOptions): Save {
       // Saved for the first time: it has an id now, so pins can be placed on it, and an address to reload.
       if (wasNew) {
         syncOwn();
-        renderPinsList();
-        address().rename(doc.id);
+        c.lists.renderPinsList();
+        c.address.rename(doc.id);
         if (!propose && !review) {
-          commentTool.setRegion(doc.id);
-          palette.commentReady();
+          c.commentTool.setRegion(doc.id);
+          c.palette.commentReady();
         }
       }
       doc.saved = snap;
@@ -253,7 +207,7 @@ export function createSave(host: SaveOptions): Save {
   const erasMade = new Map<string, RegionFeature["properties"]>();
   async function newEra(): Promise<void> {
     if (doc.saving || doc.isNew || live || link || propose || review) return;
-    if (!(await pinTool.okToLeave()) || !(await routeTool.okToLeave())) return;
+    if (!(await c.pinTool.okToLeave()) || !(await c.routeTool.okToLeave())) return;
     if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
     if (!hist.state.parts.length) return setMsg("Draw the map first.", "error");
     const built = featureOf(hist.state, doc.id);
@@ -298,8 +252,8 @@ export function createSave(host: SaveOptions): Save {
     setMsg("Saving the new map…");
     try {
       const commitSha = await o.gh.commit(`Map ${base} at ${dateText(ans.year)}: ${next.id}`, async () => {
-        const c = await o.gh.fileSha(path);
-        if (c !== doc.sha) throw new Conflict(c ? "changed" : "gone");
+        const now = await o.gh.fileSha(path);
+        if (now !== doc.sha) throw new Conflict(now ? "changed" : "gone");
         if (await o.gh.fileSha(nextPath)) throw new Error(`There's already a map called "${next.id}".`);
         return [
           { path, content: text },

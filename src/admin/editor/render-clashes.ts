@@ -1,23 +1,17 @@
 /** Overlaps between the region's own parts (render.ts): worked out once per change (only the moving parts' pairs during a drag), and the side panel's list of them. */
 import { findClashes, prepare, type Prepared } from "../../shared/clash.ts";
-import type { RegionGeometry } from "../../shared/geo.ts";
+import { closeRing, type RegionGeometry } from "../../shared/geo.ts";
 import { paintSpecOf, type Clashes } from "../../shared/region-paint.ts";
 import { h } from "../dom.ts";
 import { plural } from "../helpers.ts";
-import { isOccupied, type History, type Parts } from "./model.ts";
+import { isOccupied, type Parts } from "./model.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 /** The overlaps between the parts, for one history version (and the paint spec they were worked out with). */
 export type ClashState = { version: number; parts: Parts; preps: Prepared[]; clashes: Clashes; spec: ReturnType<typeof paintSpecOf> };
 
-export interface RenderClashesOptions {
-  hist: History;
-  parts: () => Parts;
-  asGeometry: (p: Parts) => RegionGeometry;
-  partColour: (p: number) => string;
-  clashList: HTMLElement;
-  clashChip: HTMLButtonElement;
-  overlapsBox: HTMLElement;
-}
+/** The parts as one closed MultiPolygon (what the overlaps and the paint spec are worked out from). */
+export const asGeometry = (p: Parts): RegionGeometry => ({ type: "MultiPolygon", coordinates: p.map((rings) => rings.map(closeRing)) });
 
 export interface RenderClashes {
   beginClashDrag: (moving: Iterable<number>) => void;
@@ -27,8 +21,9 @@ export interface RenderClashes {
   syncClashList: (cs: ClashState) => void;
 }
 
-export function createRenderClashes(host: RenderClashesOptions): RenderClashes {
-  const { hist, parts, asGeometry, partColour, clashList, clashChip, overlapsBox } = host;
+export function createRenderClashes(c: EditorCtx): RenderClashes {
+  const { hist, parts } = c;
+  const { clashList, clashChip, overlapsBox } = c.ui;
   /*
    * ── Overlaps (clashes) between this region's own parts ──
    * Neighbours (other regions on the slot) are separate maps: they're drawn as outlines to trace against
@@ -92,7 +87,7 @@ export function createRenderClashes(host: RenderClashesOptions): RenderClashes {
     const rows: HTMLElement[] = [];
     for (const [i, j] of cs.clashes.internal) {
       const [lo, hi] = i < j ? [i, j] : [j, i];
-      const contested = partColour(hi) !== partColour(lo);
+      const contested = c.partColour(hi) !== c.partColour(lo);
       const [oh, ol] = [isOccupied(hist.state, hi), isOccupied(hist.state, lo)];
       rows.push(
         h(

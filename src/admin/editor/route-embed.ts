@@ -4,21 +4,16 @@ import { EMBED_FRAME_STYLE } from "../../shared/embed.ts";
 import { routeKindInfo, type RouteFeature } from "../../shared/routes.ts";
 import { SITE, copyText, h } from "../dom.ts";
 import { modal } from "../region-dialogs.ts";
-import type { RouteToolOptions } from "./route-tool.ts";
-
-export interface RouteEmbedOptions {
-  o: RouteToolOptions;
-}
+import type { EditorCtx } from "./ctx.ts";
 
 export interface RouteEmbed {
   embedDialog: (f: RouteFeature) => void;
 }
 
-export function createRouteEmbed(host: RouteEmbedOptions): RouteEmbed {
-  const { o } = host;
+export function createRouteEmbed(c: EditorCtx): RouteEmbed {
   /** Embed code for a saved route: its kind, every route, or its map (which shows its pins and routes). */
   function embedDialog(f: RouteFeature): void {
-    const slot = o.slot;
+    const slot = c.slotName;
     const m = modal(`Embed “${f.properties.name}”`, "embed-dlg");
     const kind = routeKindInfo(f.properties.kind);
     const home = f.properties.region;

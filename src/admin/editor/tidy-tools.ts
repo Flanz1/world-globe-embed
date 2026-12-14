@@ -1,7 +1,7 @@
 /** The Tidy tools on the whole region: Simplify (previewed while its panel is open, then one undo step) and Smooth. */
 import { MAX_VERTICES, WARN_VERTICES } from "../../shared/geo.ts";
 import { countVertices, ringProblem, simplifyParts, smoothParts, type Parts } from "./model.ts";
-import type { ViewState } from "./view-state.ts";
+import type { EditorCtx } from "./ctx.ts";
 
 export interface SimplifyState {
   /** The simplified parts shown while the Simplify panel is open (null when it is closed). */
@@ -12,36 +12,29 @@ export function createSimplifyState(): SimplifyState {
   return { preview: null };
 }
 
-export interface TidyToolsHost {
-  ky: number;
-  simplifyBtn: HTMLButtonElement;
-  simpRange: HTMLInputElement;
-  simpInfo: HTMLSpanElement;
-  simpPanel: HTMLDivElement;
-  cam: ViewState;
-  simp: SimplifyState;
-  parts: () => Parts;
-  setParts: (label: string, next: Parts) => void;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  draw: () => void;
-  changed: () => void;
+export interface TidyTools {
+  /** Shows or hides the Simplify panel and its preview. */
+  toggleSimplify: (show?: boolean) => void;
+  applySimplify: () => void;
+  smooth: () => void;
 }
 
-export function createTidyTools(host: TidyToolsHost) {
-  const { ky, simplifyBtn, simpRange, simpInfo, simpPanel, cam, simp, parts, setParts, setMsg, draw, changed } = host;
+export function createTidyTools(c: EditorCtx): TidyTools {
+  const { ky, cam, simp, parts, setParts, setMsg, changed } = c;
+  const { simplifyBtn, simpRange, simpInfo, simpPanel } = c.ui;
   const simplifyTol = () => 0.001 * Math.pow(3000, Number(simpRange.value) / 100);
   function toggleSimplify(show = simpPanel.hidden): void {
     simpPanel.hidden = !show;
     simplifyBtn.setAttribute("aria-pressed", String(show));
     simp.preview = show ? simplifyParts(parts(), simplifyTol(), ky).parts : null;
     if (show) updateSimplify();
-    draw();
+    c.draw();
   }
   function updateSimplify(): void {
     const res = simplifyParts(parts(), simplifyTol(), ky);
     simp.preview = res.parts;
     simpInfo.textContent = `${countVertices(parts()).toLocaleString()} → ${countVertices(res.parts).toLocaleString()} vertices (tolerance ≈ ${(simplifyTol() * cam.view.k).toFixed(1)} px at this zoom)${res.kept ? ` · ${res.kept} ring(s) kept as they were, simplifying them would make them cross` : ""}`;
-    draw();
+    c.draw();
   }
   simpRange.addEventListener("input", updateSimplify);
   function applySimplify(): void {

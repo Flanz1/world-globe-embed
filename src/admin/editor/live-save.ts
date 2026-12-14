@@ -1,9 +1,5 @@
 /** Saving several maps edited together (live.ts): only the maps that changed, a big save in several commits, the linked map rebuilt from them; a save that lost to a change on GitHub; and "Maps…", which reopens the editor on another set of maps. */
-import type { EditorAddress } from "../editor-route.ts";
-import type { EditorOptions } from "./editor.ts";
-import type { DocState } from "./doc-state.ts";
-import type { LayerGroup } from "../../shared/groups.ts";
-import type { History } from "./model.ts";
+import type { EditorOptions } from "./ctx.ts";
 import { regionsPerCommit } from "../../shared/categories.ts";
 import { combineRegions, linkedOwnProps } from "../../shared/combine.ts";
 import { serialize } from "../../shared/json.ts";
@@ -15,46 +11,10 @@ import { confirmBox, modal } from "../region-dialogs.ts";
 import { regionPath } from "../regions-store.ts";
 import { account, currentUser } from "../session.ts";
 import { clearDraft } from "./draft.ts";
-import { linkedNamesOf, liveState, splitLive, type LiveSource, type LiveSplit } from "./live.ts";
+import { linkedNamesOf, liveState, splitLive } from "./live.ts";
 import type { EditorState } from "./model.ts";
 import { Conflict, gitBlobSha } from "./save.ts";
-
-type LiveOptions = NonNullable<EditorOptions["live"]>;
-
-export interface LiveSaveOptions {
-  o: EditorOptions;
-  doc: DocState;
-  hist: History;
-  /** The maps edited together (their `sha` and `feature` follow each save), else null. */
-  live: LiveOptions["sources"] | null;
-  /** A linked map being edited together, else null. */
-  link: NonNullable<LiveOptions["link"]> | null;
-  liveSources: LiveSource[];
-  /** How many maps may be in the view. */
-  liveMax: number;
-  slot: EditorOptions["slots"]["slots"][string];
-  slotName: string;
-  saveBtn: HTMLButtonElement;
-  /** The editor's address (made once the dialog is open, after this). */
-  address: () => EditorAddress;
-  /** Where the map is looking now. */
-  view: () => { cx: number; cy: number; k: number };
-  /** The state as it splits back into the regions (a linked region's own names stay out of them). */
-  splitNow: () => LiveSplit[];
-  groupsNow: () => LayerGroup[];
-  featureOf: (s: EditorState, fid: string) => RegionFeature | string;
-  cleanLayerGroups: (gs: LayerGroup[]) => LayerGroup[];
-  dirty: () => boolean;
-  draftName: () => string;
-  draftSync: (now?: boolean) => void;
-  dropDraftAndClose: () => void;
-  syncPanel: () => void;
-  setMsg: (text: string, kind?: "muted" | "error" | "ok") => void;
-  /** Closes this editor (without asking). */
-  close: () => void;
-  /** Opens the editor (editor.ts openEditor), here on another set of maps. */
-  openEditor: (o: EditorOptions) => void;
-}
+import type { EditorCtx } from "./ctx.ts";
 
 export interface LiveSave {
   saveLive: () => Promise<void>;
@@ -62,12 +22,13 @@ export interface LiveSave {
   openLiveRegions: () => void;
 }
 
-export function createLiveSave(host: LiveSaveOptions): LiveSave {
-  const { o, doc, hist, live, link, liveSources, liveMax, slot, slotName, saveBtn, address, view } = host;
-  const { splitNow, groupsNow, featureOf, cleanLayerGroups, dirty, draftName, draftSync, dropDraftAndClose, syncPanel, setMsg, close, openEditor } = host;
+export function createLiveSave(c: EditorCtx): LiveSave {
+  const { o, doc, hist, live, link, liveSources, liveMax, slot, slotName } = c;
+  const { saveBtn } = c.ui;
+  const { splitNow, groupsNow, dirty, draftName, draftSync, dropDraftAndClose, syncPanel, setMsg, close, openEditor } = c;
   /** Each region's file as the editor would write it (without the save stamps), to save only the regions that changed. */
   const coreText = (sp: { id: string; state: EditorState }): string => {
-    const f = featureOf(sp.state, sp.id);
+    const f = c.featureOf(sp.state, sp.id);
     return typeof f === "string" ? `!${f}` : serialize(f);
   };
   /** Live: what each region's file is as saved (in editor form), by id. */
@@ -83,7 +44,7 @@ export function createLiveSave(host: LiveSaveOptions): LiveSave {
     const files: { src: (typeof live)[number]; feature: RegionFeature; text: string; core: string }[] = [];
     for (const x of changedNow) {
       const src = live.find((y) => y.id === x.id)!;
-      const built = featureOf(x.state, x.id);
+      const built = c.featureOf(x.state, x.id);
       if (typeof built === "string") return setMsg(`${x.id}: ${built}`, "error");
       const sp = src.feature.properties;
       const feature: RegionFeature = {
@@ -113,7 +74,7 @@ export function createLiveSave(host: LiveSaveOptions): LiveSave {
       } else {
         const lp = link.feature.properties;
         const made = link.sha && lp.createdBy ? { ...(lp.created ? { created: lp.created } : {}), createdBy: lp.createdBy } : { created: stamp(), createdBy: account() };
-        const groups = cleanLayerGroups(groupsNow());
+        const groups = c.cleanLayerGroups(groupsNow());
         // Its own settings the editor doesn't change here carry over; its older under / underTitle were read into the groups (withNames), so the groups replace them.
         const core: RegionFeature = { ...r.feature, properties: { ...(lp.name ? { name: lp.name } : {}), ...r.feature.properties, linked: live.map((x) => x.id), ...(groups.length ? { layerGroups: groups } : {}), ...linkedOwnProps(lp), ...(names ? { linkedNames: names } : {}), ...made } };
         const strip = (f: RegionFeature) => {
@@ -203,13 +164,13 @@ export function createLiveSave(host: LiveSaveOptions): LiveSave {
       delete props.under;
       delete props.underTitle;
       delete props.layerGroups;
-      const groups = cleanLayerGroups(groupsNow());
+      const groups = c.cleanLayerGroups(groupsNow());
       link.feature = { ...link.feature, properties: { ...props, ...(groups.length ? { layerGroups: groups } : {}), ...(names ? { linkedNames: names } : {}) } };
     }
-    address().handOver();
+    c.address.handOver();
     close();
     const ids = new Set(sources.map((x) => x.id));
-    openEditor({ ...o, feature: sources[0].feature, sha: sources[0].sha, neighbours: o.live.neighboursFor(ids), live: { ...o.live, sources, view: { ...view() }, ...(link ? { link } : {}) } });
+    openEditor({ ...o, feature: sources[0].feature, sha: sources[0].sha, neighbours: o.live.neighboursFor(ids), live: { ...o.live, sources, view: { ...c.cam.view }, ...(link ? { link } : {}) } });
   }
 
   async function liveConflict(which: string): Promise<void> {
