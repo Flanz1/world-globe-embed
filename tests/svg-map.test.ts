@@ -205,6 +205,12 @@ describe("text as Illustrator writes it", () => {
     expect(map.labels.map((l) => l.t)).toEqual(["River Ash"]);
   });
 
+  it("takes the first line's position and style from its <tspan>", () => {
+    const { map } = convertSvg(`<svg viewBox="0 0 3600 1800"><style>.c1{font-size:40px;fill:#ffffff;text-anchor:middle}</style>${BG}<text transform="matrix(1 0 0 1 1800 900)"><tspan x="10" y="0" class="c1">Pacific</tspan><tspan x="10" y="48" class="c1">Ocean</tspan></text></svg>`);
+    expect(map.labels).toEqual([expect.objectContaining({ t: "Pacific", size: 40, f: "#ffffff", a: "middle" }), expect.objectContaining({ t: "Ocean", size: 40, f: "#ffffff", a: "middle" })]);
+    expect(map.labels[0].at[0]).toBeCloseTo(1, 6);
+  });
+
   it("says when text on a path is left out", () => {
     const { map, warnings } = labelsOf(`<path id="arc" d="M0 0 L100 0" fill="none"/><text><textPath href="#arc">Along</textPath></text>`);
     expect(map.labels).toEqual([]);
@@ -225,6 +231,15 @@ describe("files that never end", () => {
     const t0 = Date.now();
     expect(() => convertSvg(`<svg viewBox="0 0 20 10"><defs>${defs}</defs><use href="#g24"/></svg>`)).toThrow(/more than 2,000,000 elements/);
     expect(Date.now() - t0).toBeLessThan(20_000);
+  });
+
+  it("counts <use> copies hidden deep in <defs> or behind a loop", () => {
+    let bomb = `<g id="g0"><rect width="1" height="1" fill="#ff0000"/></g>`;
+    for (let i = 1; i <= 24; i++) bomb += `<g id="g${i}"><use href="#g${i - 1}"/><use href="#g${i - 1}"/></g>`;
+    const deep = "<g>".repeat(63) + bomb + "</g>".repeat(63);
+    expect(() => convertSvg(`<svg viewBox="0 0 20 10"><defs>${deep}</defs><use href="#g24"/></svg>`)).toThrow(/more than 2,000,000 elements/);
+    const loop = `<g id="a"><use href="#b"/><use href="#g20"/></g><g id="b"><use href="#a"/></g>`;
+    expect(() => convertSvg(`<svg viewBox="0 0 20 10"><defs>${bomb}${loop}</defs>${'<use href="#b"/>'.repeat(100)}</svg>`)).toThrow(/more than 2,000,000 elements/);
   });
 
   it("draws nothing for an arc to its own start, keeping the rest of the path", () => {

@@ -31,6 +31,9 @@ export const SVG_MAX_BYTES = 100 * 1024 * 1024;
 /** Most elements one SVG may draw, <use> copies included. */
 export const MAX_ELEMENTS = 2_000_000;
 
+/** Elements never drawn where they stand (a <use> may still draw a symbol's children). */
+const SKIPPED = new Set(["defs", "clipPath", "mask", "pattern", "symbol", "marker", "style", "script", "metadata", "title", "desc", "linearGradient", "radialGradient", "filter"]);
+
 /* ── XML ── */
 
 export interface XmlNode {
@@ -706,7 +709,9 @@ export function convertSvg(text: string): ConvertResult {
       const nx = firstNum(node.attrs.x);
       if (nx !== undefined) x = nx;
       x += offset(node.attrs.dx, p);
-      if (!cur || down) {
+      // A line starts with its first piece that has text: an empty <text> takes the position and style of its first
+      // <tspan> (Illustrator puts both on the tspan).
+      if (!cur || down || !cur.t.trim()) {
         if (cur && !cur.t.trim()) lines.pop();
         cur = { x, y, t: "", props: p };
         lines.push(cur);
@@ -733,31 +738,45 @@ export function convertSvg(text: string): ConvertResult {
    * Elements the file draws, <use> copies included, counted before drawing anything: a few nested <use>s can multiply
    * a small file without end. Each element is counted once (memoised), so this is quick whatever the copies add up to.
    */
+  // It follows walk: what walk skips isn't counted, a <use> counts its target (a symbol's children). A count cut short (by
+  // the depth limit or a <use> loop) isn't kept for reuse, so it can't stand in for the same element drawn elsewhere.
+  const tooMany = () => new Error(`the SVG draws more than ${MAX_ELEMENTS.toLocaleString("en")} elements (counting <use> copies): simplify it or expand the symbols in Illustrator`);
   const counted = new Map<XmlNode, number>();
   const counting = new Set<XmlNode>();
-  const expanded = (n: XmlNode, depth: number): number => {
+  const expanded = (n: XmlNode, depth: number, viaUse = false): { c: number; exact: boolean } => {
+    const name = localName(n.name);
+    if (SKIPPED.has(name) && !(viaUse && name === "symbol")) return { c: 0, exact: true };
     const hit = counted.get(n);
-    if (hit !== undefined) return hit;
-    if (counting.has(n) || depth > 64) return 0; // drawn without it (see walk)
+    if (hit !== undefined) return { c: hit, exact: true };
+    if (counting.has(n) || depth > 64) return { c: 0, exact: false };
     counting.add(n);
     let c = 1;
-    const href = localName(n.name) === "use" ? (n.attrs.href ?? n.attrs["xlink:href"] ?? "") : "";
+    let exact = true;
+    const href = name === "use" ? (n.attrs.href ?? n.attrs["xlink:href"] ?? "") : "";
     const ref = href.startsWith("#") ? ids.get(href.slice(1)) : undefined;
-    for (const ch of ref ? [...n.children, ref] : n.children) {
-      c = Math.min(MAX_ELEMENTS + 1, c + expanded(ch, depth + 1));
+    const add = (r: { c: number; exact: boolean }) => {
+      c = Math.min(MAX_ELEMENTS + 1, c + r.c);
+      exact &&= r.exact;
+    };
+    for (const ch of n.children) {
       if (c > MAX_ELEMENTS) break;
+      add(expanded(ch, depth + 1));
     }
+    if (ref && c <= MAX_ELEMENTS) add(expanded(ref, depth + 1, true));
     counting.delete(n);
-    counted.set(n, c);
-    return c;
+    if (exact) counted.set(n, c);
+    return { c, exact };
   };
-  if (expanded(svg, 0) > MAX_ELEMENTS) throw new Error(`the SVG draws more than ${MAX_ELEMENTS.toLocaleString("en")} elements (counting <use> copies): simplify it or expand the symbols in Illustrator`);
+  if (expanded(svg, 0).c > MAX_ELEMENTS) throw tooMany();
+  /** Elements drawn so far: a hard stop should anything get past the count. */
+  let drawn = 0;
   /** Elements being drawn, outermost first: a <use> of one of them would never end. */
   const drawing = new Set<XmlNode>();
   const walk = (n: XmlNode, parent: Ctx, depth: number) => {
     if (depth > 64) return;
+    if (++drawn > MAX_ELEMENTS) throw tooMany();
     const name = localName(n.name);
-    if (["defs", "clipPath", "mask", "pattern", "symbol", "marker", "style", "script", "metadata", "title", "desc", "linearGradient", "radialGradient", "filter"].includes(name)) return;
+    if (SKIPPED.has(name)) return;
     if (name === "foreignObject") return void warnings.add("foreignObject content was left out");
     if (name === "image") return void warnings.add("embedded images can't be drawn on the globe: left out (trace or expand them in Illustrator)");
     const own = ownProps(n);
