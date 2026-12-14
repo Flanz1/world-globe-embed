@@ -45,7 +45,7 @@ sequenceDiagram
   V->>OW: paint region overlay → bitmap (globe-overlay.ts)
   V->>B: first frame, then showInteractive (common.ts):<br/>poster cross-fade, mark wge-interactive, inset
   alt vector map, once vector-map.ts and the vector map are in
-    V->>B: SVG layer under the canvas instead of the texture (vector-map.ts)
+    V->>B: 2D canvas layer under the canvas instead of the texture (vector-map.ts)
   else raster map
     loop texture upgrade
       V->>S: 2048 → 4096 → 8192 → tiles (globe-tiles.ts / flat-textures.ts)

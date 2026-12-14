@@ -175,6 +175,64 @@ describe("convertSvg", () => {
   });
 });
 
+describe("text as Illustrator writes it", () => {
+  const BG = `<rect width="3600" height="1800" fill="#224466"/>`;
+  const labelsOf = (body: string) => convertSvg(`<svg viewBox="0 0 3600 1800">${BG}${body}</svg>`);
+
+  it("joins kerned pieces of a word without adding spaces", () => {
+    const { map } = labelsOf(`<text transform="translate(1800 900)" font-size="40"><tspan x="0" y="0">T</tspan><tspan x="22.4" y="0">okyo</tspan><tspan x="110" y="0"> Bay</tspan></text>`);
+    expect(map.labels.map((l) => l.t)).toEqual(["Tokyo Bay"]);
+    expect(map.labels[0].at[0]).toBeCloseTo(0, 6);
+  });
+
+  it("keeps each line of multi-line text as its own label, where it sits", () => {
+    const { map } = labelsOf(
+      `<text transform="translate(1800 900)" font-size="40"><tspan x="0" y="0">North</tspan><tspan x="10" y="48">Sea</tspan></text>` +
+        `<text x="900" y="450" font-size="20">Far<tspan x="900" dy="1.5em">Isles</tspan></text>`,
+    );
+    expect(map.labels.map((l) => l.t)).toEqual(["North", "Sea", "Far", "Isles"]);
+    // 48 user units = 4.8° lower on a 10-units-per-degree artboard; 1.5em of 20 = 3°.
+    expect(map.labels[1].at[1]).toBeCloseTo(map.labels[0].at[1] - 4.8, 6);
+    expect(map.labels[1].at[0]).toBeCloseTo(map.labels[0].at[0] + 1, 6);
+    expect(map.labels[3].at[1]).toBeCloseTo(map.labels[2].at[1] - 3, 6);
+  });
+
+  it("drops indentation between pieces but keeps the spaces the text has", () => {
+    const { map } = labelsOf(`<text x="100" y="100">
+      <tspan x="100" y="100">Rive</tspan>
+      <tspan x="160" y="100">r  Ash</tspan>
+    </text>`);
+    expect(map.labels.map((l) => l.t)).toEqual(["River Ash"]);
+  });
+
+  it("says when text on a path is left out", () => {
+    const { map, warnings } = labelsOf(`<path id="arc" d="M0 0 L100 0" fill="none"/><text><textPath href="#arc">Along</textPath></text>`);
+    expect(map.labels).toEqual([]);
+    expect(warnings.some((w) => /text on a path/.test(w))).toBe(true);
+  });
+});
+
+describe("files that never end", () => {
+  it("leaves out a <use> of itself", () => {
+    const { map, warnings } = convertSvg(`<svg viewBox="0 0 20 10"><rect width="20" height="10" fill="#123456"/><g id="a"><rect width="2" height="2" fill="#ff0000"/><use href="#a"/><use href="#a"/></g></svg>`);
+    expect(map.layers.flatMap((l) => l.items)).toHaveLength(2);
+    expect(warnings.some((w) => /refers to itself/.test(w))).toBe(true);
+  });
+
+  it("refuses <use> copies that multiply past the element budget", () => {
+    let defs = `<g id="g0"><rect width="1" height="1" fill="#ff0000"/></g>`;
+    for (let i = 1; i <= 24; i++) defs += `<g id="g${i}"><use href="#g${i - 1}"/><use href="#g${i - 1}"/></g>`;
+    const t0 = Date.now();
+    expect(() => convertSvg(`<svg viewBox="0 0 20 10"><defs>${defs}</defs><use href="#g24"/></svg>`)).toThrow(/more than 2,000,000 elements/);
+    expect(Date.now() - t0).toBeLessThan(20_000);
+  });
+
+  it("draws nothing for an arc to its own start, keeping the rest of the path", () => {
+    const [s] = flattenPath("M0 0 L10 0 A5 5 0 0 1 10 0 L10 10 Z", 0.1);
+    expect(s.pts).toEqual([[0, 0], [10, 0], [10, 10]]);
+  });
+});
+
 describe("rasterize", () => {
   it("renders the vector map at the raster width with the artboard's proportions", async () => {
     const { map } = convertSvg(ILLUSTRATOR);

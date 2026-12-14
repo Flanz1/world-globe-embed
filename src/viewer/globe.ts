@@ -560,7 +560,11 @@ export async function start(ctx: StartContext): Promise<void> {
     if (active()) invalidate();
   });
   reducedMotion.addEventListener("change", () => {
-    if (reducedMotion.matches) spinning = false;
+    if (reducedMotion.matches) {
+      spinning = false;
+      // A vector map drawn coarser while it spun: back to full detail now it rests.
+      vector?.settle?.();
+    }
   });
   // A lost context leaves the canvas blank: stop the loop and show the poster again until it is restored.
   canvas.addEventListener("webglcontextlost", (e) => {
@@ -866,7 +870,8 @@ export async function start(ctx: StartContext): Promise<void> {
     ?.then(async (m) => {
       const map = await m.loadVectorMap(ctx.firstVector, cfg.vector!);
       if (!map) return;
-      vector = m.createVectorGlobe(stage, canvas, map, cfg.pole, dpr);
+      // The pole colour as shown now (an admin preview may have changed it while the map loaded).
+      vector = m.createVectorGlobe(stage, canvas, map, `#${poleMat.color.getHexString()}`, dpr);
       // A texture crossfade under way ends now (its texture is only kept for depth).
       fade?.done();
       globeMat.colorWrite = false;

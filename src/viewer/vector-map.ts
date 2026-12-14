@@ -918,6 +918,11 @@ export function createVectorGlobe(stage: HTMLElement, before: Element, map: Vect
   }
 
   const pace = pacer(draw);
+  // A 2D canvas whose backing store the browser dropped (GPU reset, memory pressure) comes back blank: draw it again.
+  canvas.addEventListener("contextrestored", () => {
+    drawn = "";
+    if (last) pace.frame(true, false);
+  });
   return {
     setPole(color) {
       pole0 = color;
@@ -1016,6 +1021,9 @@ interface FlatTileCache {
   w: number;
   h: number;
   pad: number;
+  /** View mode: the view size (CSS px) the bitmap was centred for. */
+  vw: number;
+  vh: number;
 }
 
 export function createVectorFlat(stage: HTMLElement, before: Element, map: VectorMap, dpr: () => number): VectorFlat {
@@ -1167,7 +1175,7 @@ export function createVectorFlat(stage: HTMLElement, before: Element, map: Vecto
       cg.setTransform(1, 0, 0, 1, 0, 0);
       cg.clearRect(0, 0, spanPx, heightPx);
       drawVectors(cg, sx, sy, 0, 0, d, 0, 0, map.w, map.h, v.k, TOL_PX, false, false);
-      return { mode: "world", k: v.k, ky: v.ky, d, canvas: c, cx: 0, cy: 0, w: span, h: height, pad: 0 };
+      return { mode: "world", k: v.k, ky: v.ky, d, canvas: c, cx: 0, cy: 0, w: span, h: height, pad: 0, vw: v.w, vh: v.h };
     }
 
     // Zoomed in: render a padded viewport bitmap so drags within ±pad CSS px blit directly.
@@ -1194,7 +1202,7 @@ export function createVectorFlat(stage: HTMLElement, before: Element, map: Vecto
       const x1 = (tw - tx) / sx;
       drawVectors(cg, sx, sy, tx, ty, d, x0, y0, x1, y1, v.k, TOL_PX, false, true);
     }
-    return { mode: "view", k: v.k, ky: v.ky, d, canvas: c, cx: v.cx, cy: v.cy, w: tw, h: th, pad };
+    return { mode: "view", k: v.k, ky: v.ky, d, canvas: c, cx: v.cx, cy: v.cy, w: tw, h: th, pad, vw: v.w, vh: v.h };
   }
 
   /** Blits the cached bitmap if it covers the current pan view; returns true if handled. */
@@ -1226,7 +1234,8 @@ export function createVectorFlat(stage: HTMLElement, before: Element, map: Vecto
       }
       return true;
     }
-    // View-mode padded cache: check whether shift stays inside the cached margin.
+    // View-mode padded cache: centred for the view's size (a resize misses), and the shift must stay inside its margin.
+    if (tile.vw !== v.w || tile.vh !== v.h) return false;
     const dLon = ((((tile.cx - v.cx + 180) % 360) + 360) % 360) - 180;
     const dx = dLon * v.k;
     const dy = (v.cy - tile.cy) * v.k * v.ky;
@@ -1278,6 +1287,12 @@ export function createVectorFlat(stage: HTMLElement, before: Element, map: Vecto
   let lastK = -1;
   let lastKy = -1;
   const pace = pacer(draw);
+  // A 2D canvas whose backing store the browser dropped comes back blank, and so may the pan bitmap: draw again.
+  canvas.addEventListener("contextrestored", () => {
+    drawn = "";
+    tile = null;
+    if (last) pace.frame(true, false);
+  });
   return {
     render(v, moving = false) {
       const prevK = last?.k ?? -1;

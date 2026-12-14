@@ -26,6 +26,11 @@ const clip = createRequire(import.meta.url)("polygon-clipping") as typeof Clip;
 /** Whether the bytes are an SVG document (by contents: an <svg element near the start, after any XML prolog). */
 export const isSvg = (buf: Uint8Array): boolean => isSvgText(Buffer.from(buf.subarray(0, 4096)).toString("utf8"));
 
+/** Largest SVG accepted (as the admin's upload limit). */
+export const SVG_MAX_BYTES = 100 * 1024 * 1024;
+/** Most elements one SVG may draw, <use> copies included. */
+export const MAX_ELEMENTS = 2_000_000;
+
 /* ── XML ── */
 
 export interface XmlNode {
@@ -34,6 +39,8 @@ export interface XmlNode {
   children: XmlNode[];
   /** Text content directly inside (for <text>, <tspan>, <style>). */
   text: string;
+  /** Text and child elements in document order (how <text> and its <tspan>s interleave). */
+  seq: (string | XmlNode)[];
 }
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -48,20 +55,25 @@ const decodeEntities = (s: string) =>
 
 /** A small XML parser, enough for SVG: elements, attributes, text, CDATA; comments, PIs and doctypes are skipped. */
 export function parseXml(src: string): XmlNode {
-  const root: XmlNode = { name: "#root", attrs: {}, children: [], text: "" };
+  const root: XmlNode = { name: "#root", attrs: {}, children: [], text: "", seq: [] };
+  const addText = (t: string) => {
+    const top = stack[stack.length - 1];
+    top.text += t;
+    top.seq.push(t);
+  };
   const stack: XmlNode[] = [root];
   let i = 0;
   const n = src.length;
   while (i < n) {
     const lt = src.indexOf("<", i);
     if (lt < 0) break;
-    if (lt > i) stack[stack.length - 1].text += decodeEntities(src.slice(i, lt));
+    if (lt > i) addText(decodeEntities(src.slice(i, lt)));
     if (src.startsWith("<!--", lt)) {
       const e = src.indexOf("-->", lt + 4);
       i = e < 0 ? n : e + 3;
     } else if (src.startsWith("<![CDATA[", lt)) {
       const e = src.indexOf("]]>", lt + 9);
-      stack[stack.length - 1].text += src.slice(lt + 9, e < 0 ? n : e);
+      addText(src.slice(lt + 9, e < 0 ? n : e));
       i = e < 0 ? n : e + 3;
     } else if (src.startsWith("<?", lt)) {
       const e = src.indexOf("?>", lt + 2);
@@ -90,7 +102,7 @@ export function parseXml(src: string): XmlNode {
       // Start tag: name, then attributes up to > (quotes may hold >).
       let j = lt + 1;
       while (j < n && !/[\s/>]/.test(src[j])) j++;
-      const node: XmlNode = { name: src.slice(lt + 1, j), attrs: {}, children: [], text: "" };
+      const node: XmlNode = { name: src.slice(lt + 1, j), attrs: {}, children: [], text: "", seq: [] };
       let selfClose = false;
       for (;;) {
         while (j < n && /\s/.test(src[j])) j++;
@@ -129,6 +141,7 @@ export function parseXml(src: string): XmlNode {
         if (!an) j++;
       }
       stack[stack.length - 1].children.push(node);
+      stack[stack.length - 1].seq.push(node);
       if (!selfClose) stack.push(node);
       i = j;
     }
@@ -258,6 +271,8 @@ export function flattenPath(d: string, tol: number): Sub[] {
     // SVG arc to centre parameterisation (SVG 1.1 F.6.5).
     const x1 = x;
     const y1 = y;
+    // An arc to its own start point draws nothing (SVG 1.1 F.6.2).
+    if (x1 === x2 && y1 === y2) return;
     rx = Math.abs(rx);
     ry = Math.abs(ry);
     if (!rx || !ry) return lineTo(x2, y2);
@@ -491,6 +506,7 @@ interface Ctx {
 
 /** Converts SVG text to a vector map. Throws when it has no artboard or nothing drawable. */
 export function convertSvg(text: string): ConvertResult {
+  if (text.length > SVG_MAX_BYTES) throw new Error(`the SVG is over ${SVG_MAX_BYTES / 1024 / 1024} MB`);
   const doc = parseXml(text);
   const svg = svgRoot(doc);
   if (!svg) throw new Error("no <svg> element");
@@ -499,15 +515,16 @@ export function convertSvg(text: string): ConvertResult {
   const warnings = new Set<string>();
   const ids = new Map<string, XmlNode>();
   const css = { cls: new Map<string, Props>(), ids: new Map<string, Props>(), tags: new Map<string, Props>() };
-  const walkAll = (n: XmlNode) => {
+  // Ids and stylesheets anywhere in the file (iteratively: nesting depth is up to the upload).
+  for (const todo = [svg]; todo.length; ) {
+    const n = todo.pop()!;
     if (n.attrs.id) ids.set(n.attrs.id, n);
     if (localName(n.name) === "style") {
       const c = parseCss(n.text);
       for (const k of ["cls", "ids", "tags"] as const) for (const [a, b] of c[k]) css[k].set(a, { ...css[k].get(a), ...b });
     }
-    n.children.forEach(walkAll);
-  };
-  walkAll(svg);
+    for (let i = n.children.length - 1; i >= 0; i--) todo.push(n.children[i]);
+  }
 
   // Artboard → image frame: user units to degrees.
   const W = art.w;
@@ -652,8 +669,91 @@ export function convertSvg(text: string): ConvertResult {
     }
   };
 
-  const textOf = (n: XmlNode): string => (n.text + n.children.map((c) => (localName(c.name) === "tspan" ? " " + textOf(c) : "")).join("")).replace(/\s+/g, " ").trim();
+  /**
+   * A <text>'s lines, each where it starts (user units) with the properties of its first piece. Pieces (<tspan>s) on
+   * one line join as written: Illustrator kerns by splitting a word into positioned tspans, which must not gain spaces.
+   * A piece starts a new line when it moves down (another y, or a dy); whitespace that is only indentation between
+   * pieces (it holds a line break) is dropped.
+   */
+  const textLines = (n: XmlNode, props: Props): { x: number; y: number; t: string; props: Props }[] => {
+    const lines: { x: number; y: number; t: string; props: Props }[] = [];
+    let x = 0;
+    let y = 0;
+    let cur: (typeof lines)[number] | null = null;
+    const firstNum = (v: string | undefined) => (v === undefined ? undefined : len(v.trim().split(/[\s,]+/)[0], 0));
+    /** em/ex lengths (Illustrator writes dy="1.2em" for line breaks); plain numbers are user units. */
+    const offset = (v: string | undefined, p: Props) => {
+      const s = v?.trim().split(/[\s,]+/)[0];
+      if (!s) return 0;
+      const f = parseFloat(s);
+      if (!Number.isFinite(f)) return 0;
+      const size = len(p["font-size"], 16);
+      return /em$/.test(s) ? f * size : /ex$/.test(s) ? f * size * 0.5 : f;
+    };
+    const visit = (node: XmlNode, p: Props, depth: number) => {
+      if (depth > 16) return;
+      const ny = firstNum(node.attrs.y);
+      const dy = offset(node.attrs.dy, p);
+      let down = false;
+      if (ny !== undefined) {
+        down = !!cur && Math.abs(ny - y) > 1e-9;
+        y = ny;
+      }
+      if (dy) {
+        y += dy;
+        down = true;
+      }
+      const nx = firstNum(node.attrs.x);
+      if (nx !== undefined) x = nx;
+      x += offset(node.attrs.dx, p);
+      if (!cur || down) {
+        if (cur && !cur.t.trim()) lines.pop();
+        cur = { x, y, t: "", props: p };
+        lines.push(cur);
+      }
+      for (const c of node.seq) {
+        if (typeof c === "string") {
+          if (/[\r\n]/.test(c) && !c.trim()) continue;
+          cur!.t += c;
+          continue;
+        }
+        const cn = localName(c.name);
+        if (cn === "tspan") {
+          const own = ownProps(c);
+          if (own.display !== "none") visit(c, { ...p, ...own }, depth + 1);
+        } else if (cn === "textPath") warnings.add("text on a path was left out (convert it to outlines, or set it as point text, in Illustrator)");
+      }
+    };
+    visit(n, props, 0);
+    for (const l of lines) l.t = l.t.replace(/\s+/g, " ").trim();
+    return lines.filter((l) => l.t);
+  };
 
+  /**
+   * Elements the file draws, <use> copies included, counted before drawing anything: a few nested <use>s can multiply
+   * a small file without end. Each element is counted once (memoised), so this is quick whatever the copies add up to.
+   */
+  const counted = new Map<XmlNode, number>();
+  const counting = new Set<XmlNode>();
+  const expanded = (n: XmlNode, depth: number): number => {
+    const hit = counted.get(n);
+    if (hit !== undefined) return hit;
+    if (counting.has(n) || depth > 64) return 0; // drawn without it (see walk)
+    counting.add(n);
+    let c = 1;
+    const href = localName(n.name) === "use" ? (n.attrs.href ?? n.attrs["xlink:href"] ?? "") : "";
+    const ref = href.startsWith("#") ? ids.get(href.slice(1)) : undefined;
+    for (const ch of ref ? [...n.children, ref] : n.children) {
+      c = Math.min(MAX_ELEMENTS + 1, c + expanded(ch, depth + 1));
+      if (c > MAX_ELEMENTS) break;
+    }
+    counting.delete(n);
+    counted.set(n, c);
+    return c;
+  };
+  if (expanded(svg, 0) > MAX_ELEMENTS) throw new Error(`the SVG draws more than ${MAX_ELEMENTS.toLocaleString("en")} elements (counting <use> copies): simplify it or expand the symbols in Illustrator`);
+  /** Elements being drawn, outermost first: a <use> of one of them would never end. */
+  const drawing = new Set<XmlNode>();
   const walk = (n: XmlNode, parent: Ctx, depth: number) => {
     if (depth > 64) return;
     const name = localName(n.name);
@@ -679,15 +779,20 @@ export function convertSvg(text: string): ConvertResult {
       case "g":
       case "a":
       case "switch":
+        drawing.add(n);
         for (const ch of n.children) walk(ch, c, depth + 1);
+        drawing.delete(n);
         return;
       case "use": {
         const href = n.attrs.href ?? n.attrs["xlink:href"] ?? "";
         const ref = href.startsWith("#") ? ids.get(href.slice(1)) : undefined;
         if (!ref) return;
+        if (drawing.has(ref)) return void warnings.add("a <use> that refers to itself was left out");
         const cu: Ctx = { ...c, m: mul(m, [1, 0, 0, 1, num("x"), num("y")]) };
+        drawing.add(ref);
         if (localName(ref.name) === "symbol") for (const ch of ref.children) walk(ch, cu, depth + 1);
         else walk(ref, cu, depth + 1);
+        drawing.delete(ref);
         return;
       }
       case "path":
@@ -726,30 +831,29 @@ export function convertSvg(text: string): ConvertResult {
         return;
       }
       case "text": {
-        const t = textOf(n);
-        if (!t || props.visibility === "hidden") return;
-        const first = n.children.find((ch) => localName(ch.name) === "tspan");
-        const x = len(n.attrs.x ?? first?.attrs.x, 0);
-        const y = len(n.attrs.y ?? first?.attrs.y, 0);
-        const fp = first ? { ...props, ...ownProps(first) } : props;
-        const [ax, ay] = apply(m, x, y);
-        if (ax < art.x || ax > art.x + W || ay < art.y || ay > art.y + H) return;
-        const size = len(fp["font-size"], 16) * scaleOf(m);
-        const fill = paintOf(fp.fill ?? "#000", "text fill");
-        const lab: VectorLabel = { t, at: roundPt(toGeo([ax, ay])), size: round(size, 3) };
-        if (fill && fill.hex !== "#000000") lab.f = fill.hex;
-        if (fp["font-family"]) lab.ff = fp["font-family"].replace(/["<>;{}]/g, "'").slice(0, 200);
-        if (fp["font-weight"] && /^(bold|bolder|lighter|normal|[1-9]00)$/.test(fp["font-weight"])) lab.fw = fp["font-weight"];
-        if (fp["font-style"] === "italic" || fp["font-style"] === "oblique") lab.fs = fp["font-style"];
-        const anchor = fp["text-anchor"];
-        if (anchor === "middle" || anchor === "end") lab.a = anchor;
-        const rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
-        if (Math.abs(rot) > 0.05) lab.r = round(rot, 2);
-        const ls = parseFloat(fp["letter-spacing"] ?? "");
-        if (Number.isFinite(ls) && ls) lab.ls = round(ls * scaleOf(m), 3);
-        const to = opacity * (fill?.a ?? 1) * len(fp["fill-opacity"], 1);
-        if (to < 1) lab.o = round(to, 3);
-        labels.push(lab);
+        if (props.visibility === "hidden") return;
+        for (const line of textLines(n, props)) {
+          const fp = line.props;
+          if (fp.visibility === "hidden") continue;
+          const [ax, ay] = apply(m, line.x, line.y);
+          if (ax < art.x || ax > art.x + W || ay < art.y || ay > art.y + H) continue;
+          const size = len(fp["font-size"], 16) * scaleOf(m);
+          const fill = paintOf(fp.fill ?? "#000", "text fill");
+          const lab: VectorLabel = { t: line.t, at: roundPt(toGeo([ax, ay])), size: round(size, 3) };
+          if (fill && fill.hex !== "#000000") lab.f = fill.hex;
+          if (fp["font-family"]) lab.ff = fp["font-family"].replace(/["<>;{}]/g, "'").slice(0, 200);
+          if (fp["font-weight"] && /^(bold|bolder|lighter|normal|[1-9]00)$/.test(fp["font-weight"])) lab.fw = fp["font-weight"];
+          if (fp["font-style"] === "italic" || fp["font-style"] === "oblique") lab.fs = fp["font-style"];
+          const anchor = fp["text-anchor"];
+          if (anchor === "middle" || anchor === "end") lab.a = anchor;
+          const rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+          if (Math.abs(rot) > 0.05) lab.r = round(rot, 2);
+          const ls = parseFloat(fp["letter-spacing"] ?? "");
+          if (Number.isFinite(ls) && ls) lab.ls = round(ls * scaleOf(m), 3);
+          const to = opacity * (fill?.a ?? 1) * len(fp["fill-opacity"], 1);
+          if (to < 1) lab.o = round(to, 3);
+          labels.push(lab);
+        }
         return;
       }
       default:

@@ -28,7 +28,7 @@ import { COAST_WIDTH, buildCoast, coastFile, type Raster } from "./coast-build.t
 import { TILE_LEVELS, tileGrid, tileRect, tileUrl, type TileLevel } from "../../src/shared/tiles.ts";
 import { contentPaths, type ContentPaths } from "./paths.ts";
 import { ID_PATTERN } from "../../src/shared/ids.ts";
-import { convertSvg, isSvg, rasterSize, rasterize, svgSize } from "./svg-map.ts";
+import { SVG_MAX_BYTES, convertSvg, isSvg, rasterSize, rasterize, svgSize } from "./svg-map.ts";
 
 export type ImageKind = "png" | "jpeg" | "webp" | "svg";
 
@@ -125,6 +125,10 @@ export async function inspect(file: string): Promise<Inspection> {
   }
   if (kind === "svg") {
     // A vector map: its proportions come from the artboard; process-maps renders the raster the rest of the pipeline uses.
+    if (buf.length > SVG_MAX_BYTES) {
+      out.errors.push(`${name}: the SVG is over ${SVG_MAX_BYTES / 1024 / 1024} MB`);
+      return out;
+    }
     const art = svgSize(buf.toString("utf8"));
     if (!art) {
       out.errors.push(`${name}: the SVG has no viewBox (or width and height), so its proportions are unknown`);
