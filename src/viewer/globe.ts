@@ -124,7 +124,7 @@ export async function start(ctx: StartContext): Promise<void> {
   // The optional parts this embed shows load alongside the first texture (see loadParts), and the overlay worker with a region.
   const { kitP, pinsP, insetP } = loadParts(ctx);
   let earlyWorker = R ? spawnOverlayWorker() : null;
-  // Vector base maps: the SVG renderer and the vector map load alongside too (the texture shows until they're in).
+  // Vector base maps: the vector renderer and the vector map load alongside too (the texture shows until they're in).
   const vectorP = cfg.vector ? import("./vector-map.ts") : null;
   vectorP?.catch(() => {});
   const device = detectDevice();
@@ -405,7 +405,7 @@ export async function start(ctx: StartContext): Promise<void> {
 
   /* ── View state ── */
   const view = { yaw: 0, pitch: 0, distance: BASE_DISTANCE };
-  /** The vector map's SVG layer (vector base maps), once loaded. */
+  /** The vector map's layer (vector base maps), once loaded. */
   let vector: import("./vector-map.ts").VectorGlobe | null = null;
   /** Short ease back to the selected position when the view is re-locked. */
   let ease: { from: typeof view; to: typeof view; t0: number } | null = null;
@@ -526,7 +526,7 @@ export async function start(ctx: StartContext): Promise<void> {
       stageW = stage.clientWidth;
       stageH = stage.clientHeight;
       placeLabel();
-      vector?.render({ yaw: view.yaw, pitch: view.pitch, distance: view.distance, fov: camera.fov, w: stageW, h: stageH }, mapFrame());
+      vector?.render({ yaw: view.yaw, pitch: view.pitch, distance: view.distance, fov: camera.fov, w: stageW, h: stageH }, mapFrame(), spinning ? "spin" : pointers.size > 0 || !!ease ? "drag" : false);
       ruler.redraw();
       routeLayer?.redraw();
       card?.redraw();
@@ -629,7 +629,10 @@ export async function start(ctx: StartContext): Promise<void> {
   const up = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
     pinchDist = pointers.size === 2 ? pinchDistance() : 0;
-    if (!pointers.size) canvas.style.cursor = "";
+    if (!pointers.size) {
+      canvas.style.cursor = "";
+      vector?.settle?.();
+    }
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
@@ -863,7 +866,7 @@ export async function start(ctx: StartContext): Promise<void> {
     ?.then(async (m) => {
       const map = await m.loadVectorMap(ctx.firstVector, cfg.vector!);
       if (!map) return;
-      vector = m.createVectorGlobe(stage, canvas, map, cfg.pole);
+      vector = m.createVectorGlobe(stage, canvas, map, cfg.pole, dpr);
       // A texture crossfade under way ends now (its texture is only kept for depth).
       fade?.done();
       globeMat.colorWrite = false;

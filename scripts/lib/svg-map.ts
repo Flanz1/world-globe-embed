@@ -513,9 +513,9 @@ export function convertSvg(text: string): ConvertResult {
   const W = art.w;
   const H = art.h;
   const toGeo = ([x, y]: Pt): Pt => [((x - art.x) / W) * 360 - 180, 90 - ((y - art.y) / H) * 180];
-  // Curves are flattened to within 0.002°: about 0.2 CSS px at the closest zoom either viewer allows (globe ~110 px/°
-  // on a large screen, flat 60 px/°).
-  const tolArt = (W * 0.002) / 360;
+  // Curves are flattened to within 0.004°: under half a CSS pixel at the closest zoom either viewer allows (globe
+  // ~110 px/° on a large screen, flat 60 px/°), and finer than traced artwork's own grid.
+  const tolArt = (W * 0.004) / 360;
   // 1/3600° steps: a thirtieth of a CSS pixel at the closest zoom.
   const Q = 3600;
 
@@ -623,9 +623,10 @@ export function convertSvg(text: string): ConvertResult {
       const polys = fillPolygons(closedSubs.map((s) => s.pts), p["fill-rule"] === "evenodd" ? "evenodd" : "nonzero", art);
       const geo = polys.polygons.map((poly) => poly.map((r) => r.map(toGeo)));
       const wide = geo.some((poly) => lonSpan(poly[0]) > 180);
-      const pieces = wide ? geo.flatMap(splitWide) : geo;
-      // Split or cut by the artboard: the stroke goes out as lines, so the cuts aren't outlined.
-      clipped = polys.clipped || wide;
+      const split = wide ? geo.flatMap(splitWide) : geo;
+      const pieces = split.flatMap((poly) => chunkPolygon(poly));
+      // Split, chunked or cut by the artboard: the stroke goes out as lines, so the cuts aren't outlined.
+      clipped = polys.clipped || pieces.length > geo.length;
       if (pieces.length) {
         const st: VectorStyle = { f: fillC.hex };
         if (fo < 1) st.fo = round(fo, 3);
@@ -642,7 +643,7 @@ export function convertSvg(text: string): ConvertResult {
       const lines: Pt[][] = [];
       for (const s of pts) {
         const line = s.closed ? [...s.pts, s.pts[0]] : s.pts;
-        lines.push(...clipLine(line, art));
+        for (const piece of clipLine(line, art)) lines.push(...chunkLine(piece));
       }
       if (lines.length) {
         layer.items.push({ s: styleIndex(ss), k: "l", p: lines.map((l) => [encodeRing(l.map(toGeo), Q, false)]) });
@@ -830,6 +831,59 @@ const lonSpan = (r: Pt[]) => {
   }
   return hi - lo;
 };
+
+/** Most vertices in one drawn piece: bigger areas and lines are cut so a close-up view draws only the pieces on screen. */
+export const CHUNK_VERTICES = 3000;
+
+const ringBox = (r: Pt[]) => {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [x, y] of r) {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  return [x0, y0, x1, y1] as const;
+};
+
+/**
+ * Cuts an area (image frame degrees) with more than CHUNK_VERTICES vertices in half across its longer side, again and
+ * again, until every piece is small enough (or under half a degree). The pieces tile the area exactly; the viewer hides
+ * the hairline where they meet.
+ */
+export function chunkPolygon(poly: Pt[][], depth = 0): Pt[][][] {
+  const n = poly.reduce((a, r) => a + r.length, 0);
+  const [x0, y0, x1, y1] = ringBox(poly[0]);
+  if (n <= CHUNK_VERTICES || depth > 16 || Math.max(x1 - x0, y1 - y0) < 0.5) return [poly];
+  const vertical = x1 - x0 >= y1 - y0;
+  const mid = vertical ? (x0 + x1) / 2 : (y0 + y1) / 2;
+  const pad = 1;
+  const halves: Clip.Polygon[] = vertical
+    ? [[[[x0 - pad, y0 - pad], [mid, y0 - pad], [mid, y1 + pad], [x0 - pad, y1 + pad], [x0 - pad, y0 - pad]]], [[[mid, y0 - pad], [x1 + pad, y0 - pad], [x1 + pad, y1 + pad], [mid, y1 + pad], [mid, y0 - pad]]]]
+    : [[[[x0 - pad, y0 - pad], [x1 + pad, y0 - pad], [x1 + pad, mid], [x0 - pad, mid], [x0 - pad, y0 - pad]]], [[[x0 - pad, mid], [x1 + pad, mid], [x1 + pad, y1 + pad], [x0 - pad, y1 + pad], [x0 - pad, mid]]]];
+  const out: Pt[][][] = [];
+  try {
+    for (const half of halves)
+      for (const p of clip.intersection(poly.map(closeRing) as Clip.Polygon, half)) {
+        const rings = p.map((r) => openRing(r as Pt[])).filter((r) => r.length >= 3);
+        if (rings.length) out.push(...chunkPolygon(rings, depth + 1));
+      }
+  } catch {
+    return [poly];
+  }
+  return out.length ? out : [poly];
+}
+
+/** Cuts a long line into pieces of at most CHUNK_VERTICES vertices that share their end points. */
+function chunkLine(line: Pt[]): Pt[][] {
+  if (line.length <= CHUNK_VERTICES) return [line];
+  const out: Pt[][] = [];
+  for (let i = 0; i < line.length - 1; i += CHUNK_VERTICES - 1) out.push(line.slice(i, i + CHUNK_VERTICES));
+  return out;
+}
 
 /** Longitude strips an area wider than 180° is cut into (degrees, image frame, a little past the edges). */
 const STRIPS: [number, number][] = [[-181, -60], [-60, 60], [60, 181]];

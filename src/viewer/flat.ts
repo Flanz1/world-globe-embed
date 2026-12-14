@@ -33,10 +33,10 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const stage = document.getElementById("stage")!;
   // The optional parts this embed shows load alongside the first texture (see loadParts).
   const { kitP, pinsP, insetP } = loadParts(ctx);
-  // Vector base maps: the SVG renderer and the vector map load alongside too (the texture shows until they're in).
+  // Vector base maps: the vector renderer and the vector map load alongside too (the texture shows until they're in).
   const vectorP = cfg.vector ? import("./vector-map.ts") : null;
   vectorP?.catch(() => {});
-  /** The vector map's SVG layer, once loaded: drawn under the canvas instead of the map image. */
+  /** The vector map's layer, once loaded: drawn under the canvas instead of the map image. */
   let vflat: import("./vector-map.ts").VectorFlat | null = null;
   // Overlays, observers and listeners are mounted only once the first texture has decoded: if it fails, boot.ts swaps
   // in a static image, and nothing of the viewer may be left running on top of it.
@@ -196,7 +196,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       paintMap(w, h, d);
       drawnView = { cx: view.cx, cy: view.cy, k: view.k, w: canvas.width, h: canvas.height };
     }
-    vflat?.render({ cx: view.cx, cy: view.cy, k: view.k, ky, w, h, offsets: mapOffsets(w) });
+    vflat?.render({ cx: view.cx, cy: view.cy, k: view.k, ky, w, h, offsets: mapOffsets(w) }, panning() || zooming || !!ease);
     paintOverlays(w, h);
     if (!vflat) {
       if (!slide) maybeUpgrade();
@@ -220,7 +220,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     const height = 180 * view.k * ky;
     const offsets = mapOffsets(w);
     const img = textures.img();
-    // A vector map is drawn by its own SVG layer under the canvas.
+    // A vector map is drawn by its own layer under the canvas.
     if (img && !vflat) {
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = "high";
@@ -446,7 +446,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     ?.then(async (m) => {
       const map = await m.loadVectorMap(ctx.firstVector, cfg.vector!);
       if (!map) return;
-      vflat = m.createVectorFlat(stage, canvas, map);
+      vflat = m.createVectorFlat(stage, canvas, map, dpr);
       root.dataset.vector = "on";
       markHires(root);
       drawnView = null; // repaint without the image

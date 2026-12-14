@@ -51,7 +51,7 @@ transition:opacity .4s ease}
 #globe{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .4s ease;touch-action:none;cursor:grab;outline:none}
 .ready #globe{opacity:1}.ready #poster{opacity:0}
 .vmap{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:0;transition:opacity .4s ease;overflow:hidden}
-.ready .vmap{opacity:1}.vmap text{white-space:pre}
+.ready .vmap{opacity:1}
 .flat{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .note{position:absolute;inset:auto 16px;top:45%;margin:0;text-align:center;font-size:14px;color:#9d927b}
 #ui{position:fixed;right:8px;bottom:8px;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:10px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur)}
