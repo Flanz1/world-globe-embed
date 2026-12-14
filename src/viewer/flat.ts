@@ -13,7 +13,7 @@ import { clamp } from "../shared/params.ts";
 import { geometryBounds, globeToImage, imageToGlobe, polygonsOf, wrapLonHalfOpen, type Position } from "../shared/geo.ts";
 import { FLAT_K_MAX, flatFit, flatMinK, type FlatView, type LabelPoint, type RegionData } from "../shared/region.ts";
 import type { PaintLayer } from "../shared/raster.ts";
-import { RELOCK_MS, isMobileDevice, loadParts, setupFullscreen, showInteractive } from "./common.ts";
+import { RELOCK_MS, isMobileDevice, loadParts, markHires, setupFullscreen, showInteractive } from "./common.ts";
 import type { FlatStartContext, PreviewMessage } from "./contract.ts";
 import { createFlatGrid } from "./flat-grid.ts";
 import { createFlatInput } from "./flat-input.ts";
@@ -33,6 +33,11 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   const stage = document.getElementById("stage")!;
   // The optional parts this embed shows load alongside the first texture (see loadParts).
   const { kitP, pinsP, insetP } = loadParts(ctx);
+  // Vector base maps: the vector renderer and the vector map load alongside too (the texture shows until they're in).
+  const vectorP = cfg.vector ? import("./vector-map.ts") : null;
+  vectorP?.catch(() => {});
+  /** The vector map's layer, once loaded: drawn under the canvas instead of the map image. */
+  let vflat: import("./vector-map.ts").VectorFlat | null = null;
   // Overlays, observers and listeners are mounted only once the first texture has decoded: if it fails, boot.ts swaps
   // in a static image, and nothing of the viewer may be left running on top of it.
   const [firstImg, kit] = await Promise.all([ctx.firstTexture.then(decodeImg), kitP]);
@@ -191,9 +196,21 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       paintMap(w, h, d);
       drawnView = { cx: view.cx, cy: view.cy, k: view.k, w: canvas.width, h: canvas.height };
     }
+    vflat?.render({ cx: view.cx, cy: view.cy, k: view.k, ky, w, h, offsets: mapOffsets(w) }, panning() || zooming || !!ease);
     paintOverlays(w, h);
-    if (!slide) maybeUpgrade();
-    tiles.update(view, ky, size);
+    if (!vflat) {
+      if (!slide) maybeUpgrade();
+      tiles.update(view, ky, size);
+    }
+  }
+  /** Copies of the map (and the region) left and right of the main one, as many as the view needs, in degrees. */
+  function mapOffsets(w: number): number[] {
+    const span = 360 * view.k;
+    const offsets: number[] = [];
+    const first = Math.floor((0 - sx(-180, w)) / span);
+    const last = Math.floor((w - sx(-180, w)) / span);
+    for (let n = first; n <= last; n++) offsets.push(n * 360);
+    return offsets;
   }
   function paintMap(w: number, h: number, d: number): void {
     g.setTransform(d, 0, 0, d, 0, 0);
@@ -201,13 +218,10 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     const span = 360 * view.k;
     const top = sy(90, h);
     const height = 180 * view.k * ky;
-    // Copies of the map (and the region) left and right of the main one, as many as the view needs.
-    const offsets: number[] = [];
-    const first = Math.floor((0 - sx(-180, w)) / span);
-    const last = Math.floor((w - sx(-180, w)) / span);
-    for (let n = first; n <= last; n++) offsets.push(n * 360);
+    const offsets = mapOffsets(w);
     const img = textures.img();
-    if (img) {
+    // A vector map is drawn by its own layer under the canvas.
+    if (img && !vflat) {
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = "high";
       for (const off of offsets) g.drawImage(img, sx(-180 + off, w), top, span, height);
@@ -428,6 +442,17 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   });
 
   textures.setFirst(firstImg, cfg.textures[0].w);
+  void vectorP
+    ?.then(async (m) => {
+      const map = await m.loadVectorMap(ctx.firstVector, cfg.vector!);
+      if (!map) return;
+      vflat = m.createVectorFlat(stage, canvas, map, dpr);
+      root.dataset.vector = "on";
+      markHires(root);
+      drawnView = null; // repaint without the image
+      schedule();
+    })
+    .catch((e) => console.warn("[wge] vector map failed, keeping the image", e));
   root.dataset.tex = String(textures.imgW());
   render();
   showInteractive({

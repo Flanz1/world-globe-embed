@@ -10,7 +10,7 @@ the per-file content rules and the wording of schema errors (the `src/shared/` b
 flowchart LR
   subgraph repo["Repository (main)"]
     content[("content/<br/>slots.json, maps/*.json,<br/>regions/*.json, pins/*.json,<br/>routes/*.json, categories.json, access.json")]
-    images[("public/maps/{map}/<br/>webp sizes, tiles, LQIP, coast")]
+    images[("public/maps/{map}/<br/>webp sizes, tiles, LQIP, coast,<br/>vector map (SVG uploads)")]
     incoming[("content/incoming/<br/>uploaded images,<br/>*.align.json sidecars")]
     schema[("schema/*.schema.json")]
   end
@@ -76,7 +76,10 @@ click, `facts/{id}.json` ([`region-card.ts`](../../src/viewer/region-card.ts)). 
 **Maps.** Uploads land in `content/incoming/`;
 [`process-maps.yml`](../../.github/workflows/process-maps.yml) runs
 [`scripts/process-maps.ts`](../../scripts/process-maps.ts) ([`scripts/lib/process.ts`](../../scripts/lib/process.ts))
-to make WebP sizes, tiles, an LQIP and the coast file, commits them, then calls `deploy.yml`. A replacement image for an
+to make WebP sizes, tiles, an LQIP and the coast file, commits them, then calls `deploy.yml`. An SVG upload (a vector map,
+[`scripts/lib/svg-map.ts`](../../scripts/lib/svg-map.ts)) is converted to `<hash>-vector.json`
+([`src/shared/vector.ts`](../../src/shared/vector.ts)) and an 8192 px raster rendered from it, which then goes through
+the same steps as an image (the viewers draw the vector map; everything else uses the raster). A replacement image for an
 existing map id can come with a sidecar, `content/incoming/<image file name>.align.json` (`AlignRequest` in
 [`src/shared/types.ts`](../../src/shared/types.ts), [`schema/align.schema.json`](../../schema/align.schema.json)): where
 the old image sits in the new one (`placement`), or `keep: true`. In the same commit process-maps moves the map's

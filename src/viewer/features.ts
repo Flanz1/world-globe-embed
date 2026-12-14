@@ -8,8 +8,8 @@ import { parseInset, routeSelection, routesWanted } from "../shared/params.ts";
 import type { BootData, ViewMode } from "./contract.ts";
 
 /** The optional chunks, each preloaded only when the page shows it. */
-export type Feature = "region" | "pins" | "routes" | "inset";
-const FEATURES: readonly Feature[] = ["region", "pins", "routes", "inset"];
+export type Feature = "region" | "pins" | "routes" | "inset" | "vector";
+const FEATURES: readonly Feature[] = ["region", "pins", "routes", "inset", "vector"];
 
 /**
  * Whether this embed fetches pins/<slot>.json: it shows pins (?pins=…, else the region's own) and is a published

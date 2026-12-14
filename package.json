@@ -31,11 +31,13 @@
     "preflight": "tsx scripts/preflight.mjs"
   },
   "dependencies": {
+    "d3-geo": "^3.1.1",
     "polygon-clipping": "^0.15.7",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/d3-geo": "^3.1.0",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
     "ajv": "^8.20.0",

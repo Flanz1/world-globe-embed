@@ -14,7 +14,7 @@ export interface BootData {
    * Chunks each module imports, preloaded by the boot script for the view it picks; and the chunks of the optional
    * parts (region UI, pins, routes) with what they import, preloaded only on pages that use them.
    */
-  preload?: { globe: string[]; flat: string[]; features?: { region?: string[]; pins?: string[]; routes?: string[]; inset?: string[] } };
+  preload?: { globe: string[]; flat: string[]; features?: { region?: string[]; pins?: string[]; routes?: string[]; inset?: string[]; vector?: string[] } };
   /** Path from the page to the site root (for regions/<id>.json). */
   root?: string;
   /** Slot pages: where each of this slot's regions is, so the poster can face it before anything loads. */
@@ -153,6 +153,8 @@ export interface StartContext {
    * it couldn't be had); absent when it shows none, and then the viewer doesn't load its pin code at all.
    */
   firstPins?: Promise<unknown>;
+  /** Vector base maps: the vector map (cfg.vector), fetched by the boot script alongside the first texture; its JSON, or null. */
+  firstVector?: Promise<unknown>;
 }
 
 /** What boot.ts hands to the flat viewer module's start(). */

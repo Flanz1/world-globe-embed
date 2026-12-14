@@ -39,6 +39,7 @@ export const FEATURE_MODULES = {
   pins: "src/viewer/pins.ts",
   routes: "src/viewer/routes.ts",
   inset: "src/viewer/inset.ts",
+  vector: "src/viewer/vector-map.ts",
 } as const;
 export type ViewerFeature = keyof typeof FEATURE_MODULES;
 

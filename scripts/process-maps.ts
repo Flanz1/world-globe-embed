@@ -69,11 +69,17 @@ if (errors.length) reportRejected(errors, rejected);
 const processErrors: string[] = [];
 const processRejected: string[] = [];
 const aligned: string[][] = [];
+/** SVG uploads: what couldn't be carried over into the vector map, listed under the table. */
+const vectorNotes: string[] = [];
 summary("### Processed maps\n\n| Map id | Source | Sizes |\n|---|---|---|");
 for (const c of checks) {
   try {
     const meta = await processImage(c.file, {
       uploadedBy: uploader(c.file),
+      onWarnings: (w) => {
+        for (const x of w) console.warn(`  ! ${path.basename(c.file)}: ${x}`);
+        vectorNotes.push(`- **${path.basename(c.file)}**: ${w.join("; ")}.`);
+      },
       onAlign: (o) => {
         const lines = describeOutcome(o);
         for (const l of lines) console.log(l);
@@ -91,5 +97,6 @@ for (const c of checks) {
   }
 }
 if (processErrors.length) reportRejected(processErrors, processRejected);
+if (vectorNotes.length) summary(`\n### Vector maps: left out\n\n${vectorNotes.join("\n")}\n`);
 
 if (aligned.length) summary(`\n### Re-uploaded maps: content moved\n\n\`\`\`text\n${aligned.map((lines) => lines.join("\n")).join("\n\n")}\n\`\`\`\n`);

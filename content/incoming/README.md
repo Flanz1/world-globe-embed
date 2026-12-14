@@ -4,6 +4,22 @@ Upload an equirectangular PNG, JPEG or WebP (2:1 such as 4096×2048 looks best; 
 The **Process maps** workflow converts it, removes it from here, and creates `content/maps/<name>.json`.
 The file name becomes the map id: `Inara v2.png` → `inara-v2`.
 
+## Vector maps (SVG)
+
+An **SVG** (an Illustrator export, *File › Export › Export As… › SVG*) is accepted too. The globe and the flat view then draw
+it as vectors, sharp at every zoom, instead of an image. Its artboard is the map: the left and right edges are 180° W and E,
+top and bottom the poles (or the edges of the pole padding), whatever its units or proportions (1:1 to 4:1, like an image).
+
+- Top-level groups (Illustrator layers) keep their names. Flat fills and strokes, dashes, opacity, compound paths (holes),
+  transforms and symbols carry over, and text becomes upright labels.
+- Embedded images, effects and filters, masks and clipping paths can't be bent onto a sphere, so they are left out, and a
+  gradient is drawn in one of its colours. The run's summary lists what was left out. Expand appearance in Illustrator first.
+- Anything outside the artboard is cut off. Shapes that cross the left or right edge are drawn as two halves, as on the
+  artboard, and meet on the globe.
+- Process maps also renders an 8192 px image from it (for the poster, the region editor, and devices without WebGL), and
+  re-uploads are matched against the previous version like any other image (below).
+- Keep paths reasonable (*Object › Path › Simplify* on very detailed coastlines): every point is drawn on every frame.
+
 ## Re-uploading a map
 
 Uploading a file whose name gives an **existing** map id replaces that map's image (the old textures are deleted). Pins, regions,

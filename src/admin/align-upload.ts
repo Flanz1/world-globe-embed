@@ -12,7 +12,7 @@ import { loadMapImage } from "./images.ts";
 import { MATCH_WIDTH, createAligner, grayOf, type Aligner } from "./align-client.ts";
 import { createAlignView, type AlignShape, type AlignView } from "./align-view.ts";
 import { contentWords, describePlacement, nudgePlacement, samePlacement, scalePlacement, scoreWords, type MapContent, type ScaleAxis } from "./align-math.ts";
-import { imageSize } from "./upload-image.ts";
+import { isSvgFile, svgBitmap, uploadSize } from "./upload-image.ts";
 import { SURE_SCORE, type Registration } from "../shared/align.ts";
 import type { MapMeta, Placement } from "../shared/types.ts";
 
@@ -45,8 +45,7 @@ export interface UploadAlign {
 /** The new image's real size from its header, when the first bytes show it. */
 async function headerSize(file: File): Promise<{ width: number; height: number } | null> {
   try {
-    const info = imageSize(new Uint8Array(await file.slice(0, 4 * 1024 * 1024).arrayBuffer()));
-    return info ? { width: info.width, height: info.height } : null;
+    return uploadSize(new Uint8Array(await file.slice(0, 4 * 1024 * 1024).arrayBuffer()));
   } catch {
     return null;
   }
@@ -115,7 +114,9 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       fullW = size?.width ?? 0;
       fullH = size?.height ?? 0;
       // Decoded at preview size only: a 32768 px map is never held at full size here.
-      const bmp = await createImageBitmap(file, !size || size.width > PREVIEW_DECODE ? { resizeWidth: PREVIEW_DECODE, resizeQuality: "high" } : undefined);
+      const bmp = (await isSvgFile(file))
+        ? await svgBitmap(file, PREVIEW_DECODE)
+        : await createImageBitmap(file, !size || size.width > PREVIEW_DECODE ? { resizeWidth: PREVIEW_DECODE, resizeQuality: "high" } : undefined);
       if (!live()) return void bmp.close();
       // Owned by this run from here: teardown (a newer run, the dialog closing) or a failure below closes it.
       bitmap = bmp;

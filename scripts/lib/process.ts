@@ -28,8 +28,9 @@ import { COAST_WIDTH, buildCoast, coastFile, type Raster } from "./coast-build.t
 import { TILE_LEVELS, tileGrid, tileRect, tileUrl, type TileLevel } from "../../src/shared/tiles.ts";
 import { contentPaths, type ContentPaths } from "./paths.ts";
 import { ID_PATTERN } from "../../src/shared/ids.ts";
+import { SVG_MAX_BYTES, convertSvg, isSvg, rasterSize, rasterize, svgSize } from "./svg-map.ts";
 
-export type ImageKind = "png" | "jpeg" | "webp";
+export type ImageKind = "png" | "jpeg" | "webp" | "svg";
 
 /** Identifies the image type from its first bytes, ignoring the file extension. */
 export function sniff(buf: Uint8Array): ImageKind | null {
@@ -37,6 +38,7 @@ export function sniff(buf: Uint8Array): ImageKind | null {
   if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) return "png";
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
   if (b.length >= 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP") return "webp";
+  if (isSvg(b)) return "svg";
   return null;
 }
 
@@ -118,7 +120,25 @@ export async function inspect(file: string): Promise<Inspection> {
   const out: Inspection = { file, id, kind, width: 0, height: 0, errors: [] };
   if (!id) out.errors.push(`${name}: the file name needs at least one letter or digit (it becomes the map id)`);
   if (!kind) {
-    out.errors.push(`${name}: is not a PNG, JPEG or WebP image (checked by file contents, not extension)`);
+    out.errors.push(`${name}: is not a PNG, JPEG, WebP or SVG image (checked by file contents, not extension)`);
+    return out;
+  }
+  if (kind === "svg") {
+    // A vector map: its proportions come from the artboard; process-maps renders the raster the rest of the pipeline uses.
+    if (buf.length > SVG_MAX_BYTES) {
+      out.errors.push(`${name}: the SVG is over ${SVG_MAX_BYTES / 1024 / 1024} MB`);
+      return out;
+    }
+    const art = svgSize(buf.toString("utf8"));
+    if (!art) {
+      out.errors.push(`${name}: the SVG has no viewBox (or width and height), so its proportions are unknown`);
+      return out;
+    }
+    const a = checkAspect(art.width, art.height);
+    if (!a.ok) out.errors.push(`${name}: ${a.message}`);
+    const r = rasterSize(art.width, art.height);
+    out.width = r.width;
+    out.height = r.height;
     return out;
   }
   let meta: Awaited<ReturnType<Sharp["metadata"]>>;
@@ -161,6 +181,8 @@ export interface ProcessOptions {
   coast?: boolean;
   /** Called when the upload replaced a map that has content, with what was done to it. */
   onAlign?: (outcome: AlignOutcome) => void;
+  /** SVG uploads: what couldn't be carried over into the vector map (embedded images, gradients, …), when anything. */
+  onWarnings?: (warnings: string[]) => void;
 }
 
 /** The sidecar of an image: `globe-map.png` → `globe-map.png.align.json` (also the one of a split upload's joined file). */
@@ -175,8 +197,17 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
     info.errors = info.errors.filter((e) => !e.includes("the file name needs"));
   }
   if (info.errors.length) throw new Error(info.errors.join("\n"));
-  const buf = readFileSync(file);
-  const hash = createHash("sha256").update(buf).digest("hex").slice(0, 12);
+  const source = readFileSync(file);
+  // The upload's own bytes name this version (an SVG and the raster made from it share one hash).
+  const hash = createHash("sha256").update(source).digest("hex").slice(0, 12);
+  // A vector map (SVG): converted once; everything below works on the raster made from it, exactly as for an image upload.
+  let vector: ReturnType<typeof convertSvg> | null = null;
+  let buf: Buffer = source;
+  if (info.kind === "svg") {
+    vector = convertSvg(source.toString("utf8"));
+    buf = await rasterize(vector.map, info.width);
+    if (vector.warnings.length) opts.onWarnings?.(vector.warnings);
+  }
   const metaFile = path.join(paths.mapsDir, `${info.id}.json`);
   const previous = existsSync(metaFile) ? (JSON.parse(readFileSync(metaFile, "utf8")) as Partial<MapMeta>) : {};
 
@@ -275,12 +306,16 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
     }
     writePlan(plan);
   }
+  // The vector map itself, next to the textures made from it.
+  const vectorFile = vector ? `maps/${info.id}/${hash}-vector.json` : undefined;
+  if (vector && vectorFile) writeFileSync(path.join(paths.publicDir, vectorFile), JSON.stringify(vector.map));
   // Remove textures from earlier uploads of the same map id (and earlier reference copies), keeping this upload's.
   const sameImage = previous.hash === hash;
   const keep = new Set([
     ...Object.values(sizes).map((p) => path.basename(p!)),
     ...tileFiles,
     ...(coast ? [path.basename(coast)] : []),
+    ...(vectorFile ? [path.basename(vectorFile)] : []),
     ...(reference ? [path.basename(reference)] : []),
     ...(sameImage ? referencesOf(previous.alignments) : []),
   ]);
@@ -299,6 +334,7 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
     sizes,
     ...(Object.keys(tiles).length ? { tiles } : {}),
     ...(coast ? { coast } : {}),
+    ...(vectorFile ? { vector: vectorFile } : {}),
     // From the 1024 texture just written: resizing the full source again for every attempt costs seconds on big maps.
     lqip: await makeLqip(sharp(readFileSync(path.join(paths.publicDir, sizes["1024"]!))), aspect),
   };

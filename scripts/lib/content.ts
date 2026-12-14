@@ -113,6 +113,8 @@ function loadMaps(paths: ContentPaths, r: Report): Map<string, MapMeta> {
         r.warnings.push(`${rel}: the previous image "public/${a.reference}" kept for the re-upload of ${a.date} is missing; reviewing or undoing that re-upload needs it`);
     if (meta.coast && !existsSync(path.join(paths.publicDir, meta.coast)))
       r.errors.push(`${rel}: the coastline file "public/${meta.coast}" is missing; run "npm run coast" for this map or re-upload it`);
+    if (meta.vector && !existsSync(path.join(paths.publicDir, meta.vector)))
+      r.errors.push(`${rel}: the vector map "public/${meta.vector}" is missing; re-upload the SVG so it gets processed again`);
     for (const [w, l] of Object.entries(meta.tiles ?? {})) {
       const missing: string[] = [];
       for (let row = 0; row < l.rows; row++) for (let c = 0; c < l.cols; c++) if (!existsSync(path.join(paths.publicDir, tileUrl(l, c, row)))) missing.push(`${c}-${row}`);
