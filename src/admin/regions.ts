@@ -37,7 +37,7 @@ export { regionEntries, regionPath } from "./regions-store.ts";
 export { item } from "./regions-card.ts";
 export { pick } from "./regions-rows.ts";
 export { filterable, renderRegions, watchEditing } from "./regions-render.ts";
-export { newRegion, openRegionById, regionDisplayName } from "./regions-open.ts";
+export { editorOpening, newRegion, openRegionById, regionDisplayName } from "./regions-open.ts";
 export { editTogether, openCombine, regionFeatures } from "./regions-actions.ts";
 export { dropSelection } from "./regions-bulk.ts";
 

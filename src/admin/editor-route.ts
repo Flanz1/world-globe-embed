@@ -112,17 +112,20 @@ let pending: string | null = null;
 /** initEditorRoute's callbacks, for the retries while the maps load. */
 let openByIdRef: (id: string) => boolean = () => false;
 let readyRef: () => boolean = () => false;
+let openingRef: () => Promise<void> | null = () => null;
 let pollTimer = 0;
 let pollUntil = 0;
 
 /**
  * Follows the address: a reload, a link, Forward or a typed `#regions/<id>/edit` opens that map in the editor once
  * the maps are loaded (`ready`), through `openById` (regions.ts openRegionById). Leaving the editor's address while
- * it is open (browser Back) closes it the way its Back button does.
+ * it is open (browser Back) closes it the way its Back button does. `opening` is what to wait for when `openById` only
+ * started the editor (its code is still being fetched), else null.
  */
-export function initEditorRoute(openById: (id: string) => boolean, ready: () => boolean): void {
+export function initEditorRoute(openById: (id: string) => boolean, ready: () => boolean, opening: () => Promise<void> | null = () => null): void {
   openByIdRef = openById;
   readyRef = ready;
+  openingRef = opening;
   onRoute((r) => {
     if (open) {
       if (location.hash === open.hash) return;
@@ -177,6 +180,15 @@ function attempt(): void {
   pending = null;
   // No file to reopen (a new map, maps together), or the map is gone: the list. A draft stays for the next open.
   if (part.startsWith("_") || !openByIdRef(part)) navigate("#regions", { replace: true });
-  // The map exists but may not be edited by this person: no editor opened, so the address leaves /edit for the map in the list.
-  else if (!open && isEdit(currentRoute()) && currentRoute().parts[0] === part) navigate(routeHash("regions", part), { replace: true });
+  else {
+    const wait = openingRef();
+    if (wait) void wait.finally(() => leaveUnopened(part, wait));
+    else leaveUnopened(part);
+  }
+}
+
+/** No editor opened (this person may not edit the map, or it failed to load): the address leaves /edit for the map in the list. */
+function leaveUnopened(part: string, waited?: Promise<void>): void {
+  const cur = openingRef();
+  if (!open && (!cur || cur === waited) && isEdit(currentRoute()) && currentRoute().parts[0] === part) navigate(routeHash("regions", part), { replace: true });
 }

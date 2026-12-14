@@ -16,6 +16,7 @@ import { globePath, lineStyle, midpoint, parseRoutesFile, routeColor, routeKindI
 import { safeLink } from "../shared/pins.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import { leftStack } from "./stack.ts";
+import { onTap } from "./compact.ts";
 import { activeAt } from "../shared/timeline.ts";
 import { currentYear, onYear, register } from "./timeline.ts";
 
@@ -363,41 +364,19 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
   );
   // On the stage, in the capture phase: this runs before the region card's own click handling on the canvas, which skips
   // a click that hit a route (data-route-hit) so only one card opens.
-  const down = new Map<number, { x: number; y: number; t: number }>();
-  let multi = false;
   stage.addEventListener(
     "pointerdown",
     (e) => {
       if (e.target !== canvas) return;
       delete canvas.dataset.routeHit;
-      // Primary button only: a right-click's context menu eats its pointerup, and the stale entry would swallow the next click.
-      if (e.button !== 0) return;
-      if (down.size) multi = true;
-      down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
-      hideTip();
+      if (e.button === 0) hideTip();
     },
     { capture: true, signal: gone.signal },
   );
-  // Capture lost without a pointerup (focus loss, a system gesture): drop the press so the next click isn't swallowed.
-  for (const type of ["pointercancel", "lostpointercapture"] as const)
-    stage.addEventListener(
-      type,
-      (e) => {
-        down.delete(e.pointerId);
-        if (!down.size) multi = false;
-      },
-      { capture: true, signal: gone.signal },
-    );
-  stage.addEventListener(
-    "pointerup",
+  onTap(
+    stage,
     (e) => {
-      const s = down.get(e.pointerId);
-      down.delete(e.pointerId);
-      if (e.target !== canvas || down.size) return;
-      const wasMulti = multi;
-      multi = false;
-      if (!s || wasMulti || e.button > 0 || rulerOn()) return;
-      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 6 || performance.now() - s.t > 700) return;
+      if (rulerOn()) return;
       const p = local(e);
       const it = hit(p.x, p.y);
       if (it) {
@@ -405,7 +384,7 @@ function buildRoutes(cfg: ViewerConfig, host: RouteHost, routes: RouteData[], ma
         show(it, null);
       } else close();
     },
-    { capture: true, signal: gone.signal },
+    { only: canvas, capture: true, signal: gone.signal },
   );
   // A pin's marker opening its card puts this one away.
   stage.addEventListener(
