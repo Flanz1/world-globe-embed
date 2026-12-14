@@ -434,7 +434,10 @@ function wireUpload(): void {
   const align = createUploadAlign({ maps: () => maps(), content: mapContent });
   form.querySelector("#upload-progress")!.before(align.el);
   const alignUpdate = () => align.update(fileInput.files?.[0], idInput.value.trim());
-  refreshAlign = alignUpdate;
+  // Only while the dialog is open: a closed dialog keeps its file and id, and mustn't start decoding in the background.
+  refreshAlign = () => {
+    if (form.closest("dialog")) alignUpdate();
+  };
   idInput.addEventListener("input", alignUpdate);
   form.addEventListener("reset", () => align.reset());
   new MutationObserver(() => {
