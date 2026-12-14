@@ -104,6 +104,11 @@ export interface MapMeta {
   tiles?: Partial<Record<`${TileLevelWidth}`, TileLevel>>;
   /** Coast lines for snapping in the region editor (see shared/coast.ts), path relative to the site root. */
   coast?: string;
+  /**
+   * Vector base maps (uploaded as SVG): the vector map (shared/vector.ts), path relative to the site root. The viewers
+   * draw it instead of the textures, which are rendered from it for everything else (poster, editor, alignment, fallback).
+   */
+  vector?: string;
   /** Tiny blurred preview as a data: URI. */
   lqip: string;
   /**
@@ -196,6 +201,8 @@ export interface ViewerConfig extends ViewDefaults {
   tiles?: TileLevel[];
   /** Map image width / height (the flat view keeps the image's own proportions). Defaults to 2. */
   aspect?: number;
+  /** Vector base maps: the vector map's URL, relative to the slot page (MapMeta.vector). */
+  vector?: string;
   /** The slot's timeline (Slot.timeline). */
   timeline?: SlotTimeline;
   /** Set by the boot script: the date the embed opens at (?year=, else the timeline's; a date number), or null for no date filtering. */
@@ -210,4 +217,6 @@ export interface PreviewMap {
   textures: { w: number; url: string }[];
   /** Tile levels past 8192, as ViewerConfig.tiles (without them the preview stopped at the 8192 texture). */
   tiles?: TileLevel[];
+  /** Vector base maps: as ViewerConfig.vector. */
+  vector?: string;
 }

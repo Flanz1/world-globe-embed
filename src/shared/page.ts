@@ -36,7 +36,7 @@ export function buildViewerConfig(slug: string, slot: Slot, map: MapMeta, toRoot
     const l = map.tiles?.[`${w}`];
     return l ? [{ ...l, url: toRoot + l.url }] : [];
   });
-  return { ...DEFAULT_VIEW, ...overrides, slug, title: title ?? map.name, textures, ...(tiles.length ? { tiles } : {}), aspect: map.aspect };
+  return { ...DEFAULT_VIEW, ...overrides, slug, title: title ?? map.name, textures, ...(tiles.length ? { tiles } : {}), aspect: map.aspect, ...(map.vector ? { vector: toRoot + map.vector } : {}) };
 }
 
 export const CRITICAL_CSS = `
@@ -50,6 +50,8 @@ background-size:100% 100%,100% 100%,200% var(--ph);background-position:0 0,0 0,v
 transition:opacity .4s ease}
 #globe{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .4s ease;touch-action:none;cursor:grab;outline:none}
 .ready #globe{opacity:1}.ready #poster{opacity:0}
+.vmap{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:0;transition:opacity .4s ease;overflow:hidden}
+.ready .vmap{opacity:1}.vmap text{white-space:pre}
 .flat{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .note{position:absolute;inset:auto 16px;top:45%;margin:0;text-align:center;font-size:14px;color:#9d927b}
 #ui{position:fixed;right:8px;bottom:8px;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:10px;background:var(--wge-panel);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur)}
@@ -95,7 +97,7 @@ background-image:var(--lqip);background-size:var(--fw) var(--fh);background-posi
 .rgroup{padding:2px 14px 6px}.rgroup+.rgroup{border-top:1px solid var(--wge-line);padding-top:6px}.rgroup-head,.wpl-group{cursor:pointer}.rgroup-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;font-weight:600;min-width:0}.rgroup-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rgroup-keys{padding:2px 0 6px!important}@media (pointer:coarse){.rgroup-head{min-height:44px}}
 .rlayers label{justify-content:space-between;gap:10px;min-height:28px}.rlayers input,.wpl-group input{appearance:none;-webkit-appearance:none;position:relative;order:2;box-sizing:border-box;width:40px;height:24px;border-radius:12px;border:2px solid var(--wge-off);background:transparent;cursor:pointer;transition:background-color .15s,border-color .15s}.rlayers input::before,.wpl-group input::before{content:"";position:absolute;top:50%;left:4px;width:10px;height:10px;border-radius:50%;background:var(--wge-off);transform:translateY(-50%);transition:left .15s,width .15s,height .15s,background-color .15s}.rlayers input:checked,.wpl-group input:checked{background:var(--wge-accent);border-color:var(--wge-accent)}.rlayers input:checked::before,.wpl-group input:checked::before{left:16px;width:18px;height:18px;background:var(--wge-on-accent)}.rlayers input:focus-visible,.wpl-group input:focus-visible{outline:2px solid var(--wge-accent);outline-offset:2px}@media (prefers-reduced-motion:reduce){.rlayers input,.wpl-group input,.rlayers input::before,.wpl-group input::before{transition:none}}@media (pointer:coarse){.rlayers label{min-height:44px}}
 .rnote{position:fixed;left:8px;top:8px;margin:0;padding:3px 8px;border-radius:6px;background:var(--wge-chip);color:var(--wge-on);font-size:11px;pointer-events:none}
-@media (prefers-reduced-motion:reduce){#poster,#globe{transition:none}}
+@media (prefers-reduced-motion:reduce){#poster,#globe,.vmap{transition:none}}
 `.replace(/\n/g, "") + THEME_CSS;
 
 const ICON_GRID =
@@ -269,6 +271,7 @@ export function previewMaps(maps: Iterable<MapMeta>, toRoot = "../"): Record<str
       lqip: m.lqip,
       textures: TEXTURE_WIDTHS.filter((w) => m.sizes[`${w}`]).map((w) => ({ w, url: toRoot + m.sizes[`${w}`]! })),
       ...(tiles.length ? { tiles } : {}),
+      ...(m.vector ? { vector: toRoot + m.vector } : {}),
     };
   }
   return out;

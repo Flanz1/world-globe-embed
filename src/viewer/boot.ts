@@ -85,6 +85,7 @@ if (data.maps) {
   {
     cfg.textures = m.textures;
     cfg.tiles = m.tiles;
+    cfg.vector = m.vector;
     cfg.title = m.name;
     cfg.aspect = m.aspect;
     document.title = `${m.name} (preview)`;
@@ -315,7 +316,7 @@ const firstPins = pinsFileWanted(location.search, cfg.pins, cfg.slug) ? fetchPin
 
 // Preload the chosen viewer's chunks only (the flat view must never fetch Three.js), plus the optional parts this embed
 // shows: the region UI, pins (the admin preview gets them by message), routes and the locator inset. Plain embeds skip them.
-const features = { region: !!region, pins: !!firstPins || preview, routes: routesShown(location.search, cfg), inset: insetShown(location.search, !!region, cfg.slug) };
+const features = { region: !!region, pins: !!firstPins || preview, routes: routesShown(location.search, cfg), inset: insetShown(location.search, !!region, cfg.slug), vector: !!cfg.vector };
 for (const href of preloadList(data, view, features)) {
   const l = document.createElement("link");
   l.rel = "modulepreload";
@@ -329,6 +330,12 @@ const firstTexture: Promise<Blob> = fetch(cfg.textures[0].url).then((r) => {
   return r.blob();
 });
 firstTexture.catch(() => {});
+// Vector base maps: the vector map loads alongside the first texture, which shows until the viewer has drawn it.
+const firstVector: Promise<unknown> | undefined = cfg.vector
+  ? fetch(cfg.vector)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+  : undefined;
 
 function fallback(): void {
   // No WebGL (or the viewer failed to load): show the flat map instead.
@@ -345,7 +352,7 @@ function fallback(): void {
 function go(): void {
   const canvas = $("globe") as HTMLCanvasElement;
   if (view === "flat") {
-    const ctx: FlatStartContext = { cfg, canvas, firstTexture, region, firstPins };
+    const ctx: FlatStartContext = { cfg, canvas, firstTexture, region, firstPins, firstVector };
     import(/* @vite-ignore */ data.flat!)
       .then((m: { start: (c: FlatStartContext) => Promise<void> }) => m.start(ctx))
       .catch(fallback);
@@ -358,7 +365,7 @@ function go(): void {
     gl = null;
   }
   if (!gl) return fallback();
-  const ctx: StartContext = { cfg, canvas, gl, firstTexture, region, firstPins };
+  const ctx: StartContext = { cfg, canvas, gl, firstTexture, region, firstPins, firstVector };
   import(/* @vite-ignore */ data.globe)
     .then((m: { start: (c: StartContext) => Promise<void> }) => m.start(ctx))
     .catch(fallback);

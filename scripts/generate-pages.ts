@@ -24,7 +24,7 @@ const mods = viewerModules(manifest);
 const globe = { file: mods.globe, imports: mods.globePreloads ?? [] };
 const flat = { file: mods.flat!, imports: mods.flatPreloads ?? [] };
 const features = mods.features ?? {};
-for (const f of ["region", "pins", "routes", "inset"] as const) if (!features[f]) throw new Error(`the viewers' ${f} chunk is missing from the Vite manifest`);
+for (const f of ["region", "pins", "routes", "inset", "vector"] as const) if (!features[f]) throw new Error(`the viewers' ${f} chunk is missing from the Vite manifest`);
 // The flat view must never pull in Three.js, nor may the optional parts it loads on demand.
 for (const f of new Set([flat.file, ...flat.imports, ...Object.values(features).flat()])) {
   if (/THREE\.|WebGLRenderer/.test(readFileSync(path.join(dist, f), "utf8"))) throw new Error(`flat viewer chunk ${f} contains Three.js`);

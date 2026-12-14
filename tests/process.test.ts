@@ -29,8 +29,9 @@ describe("sniff", () => {
     expect(sniff(await img.clone().jpeg().toBuffer())).toBe("jpeg");
     expect(sniff(await img.clone().webp().toBuffer())).toBe("webp");
   });
-  it("rejects other content regardless of extension", () => {
-    expect(sniff(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"))).toBeNull();
+  it("recognises an SVG by its contents (a vector map, scripts/lib/svg-map.ts) and rejects other content regardless of extension", () => {
+    expect(sniff(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"))).toBe("svg");
+    expect(sniff(Buffer.from("<html><svg/></html>"))).toBeNull();
     expect(sniff(Buffer.from("GIF89a......"))).toBeNull();
   });
 });
@@ -167,7 +168,7 @@ describe("processImage", () => {
     const paths = tempProject();
     const src = path.join(paths.incomingDir, "fake.png");
     writeFileSync(src, "this is not an image");
-    expect((await inspect(src)).errors[0]).toMatch(/not a PNG, JPEG or WebP/);
+    expect((await inspect(src)).errors[0]).toMatch(/not a PNG, JPEG, WebP or SVG/);
   });
 });
 

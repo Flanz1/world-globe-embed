@@ -124,6 +124,9 @@ export async function start(ctx: StartContext): Promise<void> {
   // The optional parts this embed shows load alongside the first texture (see loadParts), and the overlay worker with a region.
   const { kitP, pinsP, insetP } = loadParts(ctx);
   let earlyWorker = R ? spawnOverlayWorker() : null;
+  // Vector base maps: the SVG renderer and the vector map load alongside too (the texture shows until they're in).
+  const vectorP = cfg.vector ? import("./vector-map.ts") : null;
+  vectorP?.catch(() => {});
   const device = detectDevice();
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -402,6 +405,8 @@ export async function start(ctx: StartContext): Promise<void> {
 
   /* ── View state ── */
   const view = { yaw: 0, pitch: 0, distance: BASE_DISTANCE };
+  /** The vector map's SVG layer (vector base maps), once loaded. */
+  let vector: import("./vector-map.ts").VectorGlobe | null = null;
   /** Short ease back to the selected position when the view is re-locked. */
   let ease: { from: typeof view; to: typeof view; t0: number } | null = null;
   let lock: Lock | null = null;
@@ -521,6 +526,7 @@ export async function start(ctx: StartContext): Promise<void> {
       stageW = stage.clientWidth;
       stageH = stage.clientHeight;
       placeLabel();
+      vector?.render({ yaw: view.yaw, pitch: view.pitch, distance: view.distance, fov: camera.fov, w: stageW, h: stageH }, mapFrame());
       ruler.redraw();
       routeLayer?.redraw();
       card?.redraw();
@@ -663,7 +669,10 @@ export async function start(ctx: StartContext): Promise<void> {
       tiles?.relayout();
     }
     const pole = parseHex(d.pole);
-    if (pole) poleMat.color.set(pole);
+    if (pole) {
+      poleMat.color.set(pole);
+      vector?.setPole(pole);
+    }
     if (typeof d.grid === "boolean") {
       gridOn = d.grid;
       applyGrid();
@@ -761,6 +770,8 @@ export async function start(ctx: StartContext): Promise<void> {
   const failedTiers = new Set<number>();
   async function upgradeTexture(): Promise<void> {
     if (upgrading || fade) return;
+    // A vector map is drawn at full detail already: no sharper textures or tiles.
+    if (vector) return markHires(root);
     const pick = nextTier(cfg.textures, texW, textureWant(), texLimit);
     if (!pick) {
       markHires(root);
@@ -786,6 +797,12 @@ export async function start(ctx: StartContext): Promise<void> {
     upgrading = true;
     try {
       const next = makeTexture(await decode(await fetchBlob(pick.url), true));
+      // The vector map arrived meanwhile: it replaces the texture, so no crossfade to a sharper one.
+      if (vector) {
+        releaseTexture(next);
+        upgrading = false;
+        return markHires(root);
+      }
       // An 8192 texture can be too big for the GPU's free memory even when its size limit allows it. The check waits
       // for the upload on a fence instead of a getError() straight after it, which froze the page until the GPU was done.
       if (!(await uploadChecked(gl, () => renderer.initTexture(next)))) {
@@ -838,6 +855,23 @@ export async function start(ctx: StartContext): Promise<void> {
       }
     }
   }
+  /*
+   * Vector base maps: once the vector map is in, it is drawn under the canvas instead of the texture. The globe mesh
+   * stays for depth only, so the grid's far side is still hidden behind it.
+   */
+  void vectorP
+    ?.then(async (m) => {
+      const map = await m.loadVectorMap(ctx.firstVector, cfg.vector!);
+      if (!map) return;
+      vector = m.createVectorGlobe(stage, canvas, map, cfg.pole);
+      // A texture crossfade under way ends now (its texture is only kept for depth).
+      fade?.done();
+      globeMat.colorWrite = false;
+      root.dataset.vector = "on";
+      markHires(root);
+      invalidate();
+    })
+    .catch((e) => console.warn("[wge] vector map failed, keeping the texture", e));
   void upgradeTexture();
   // Zooming in can call for a sharper texture: look again once a zoom settles.
   let zoomTimer = 0;

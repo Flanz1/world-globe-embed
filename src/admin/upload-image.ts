@@ -4,6 +4,8 @@
  * up as it is, with its metadata segments removed, and process-maps makes every size from it.
  */
 
+import { isSvgText, svgArtboard, vectorRasterSize } from "../shared/vector.ts";
+
 /** Widest image re-encoded in the browser; process-maps makes the 16384 tiles from sources this wide. */
 export const REENCODE_MAX = 16384;
 /** Biggest file sent as is (in parts, see PART_BYTES): GitHub warns about repos growing past a few GB. */
@@ -119,8 +121,79 @@ function checkShape(w: number, h: number): void {
   if (w < 1024) throw new Error(`This image is only ${w}px wide; a base map needs at least 1024px.`);
 }
 
+/** Whether a file is an SVG, by its first bytes (an <svg element after any XML prolog). */
+export async function isSvgFile(file: Blob): Promise<boolean> {
+  return isSvgText(new TextDecoder().decode(await file.slice(0, 4096).arrayBuffer()));
+}
+
+/**
+ * An SVG base map (an Illustrator export): it goes up as it is, and process-maps turns it into the vector map the
+ * viewers draw plus the textures made from it. Only its proportions are checked here (its units can be anything).
+ */
+function prepareSvg(bytes: Uint8Array): PreparedImage {
+  const text = new TextDecoder().decode(bytes);
+  const art = svgArtboard(text);
+  if (!art) throw new Error("This SVG has no viewBox (or width and height), so its proportions are unknown. Export it from Illustrator with “Responsive” off, or add a viewBox.");
+  const aspect = art.width / art.height;
+  if (aspect < 1 || aspect > 4) throw new Error(`This SVG's artboard is ${art.width}×${art.height}. A base map needs to be at least as wide as it is tall, and at most 4× as wide.`);
+  if (bytes.length > PASS_MAX_BYTES) throw new Error(`This SVG is ${(bytes.length / 1048576).toFixed(0)} MB; it has to be under ${PASS_MAX_BYTES / 1048576} MB. Simplify paths in Illustrator (Object › Path › Simplify) or remove embedded images.`);
+  return {
+    blob: new Blob([bytes as BlobPart], { type: "image/svg+xml" }),
+    ext: "svg",
+    w: Math.round(art.width),
+    h: Math.round(art.height),
+    note: " It's a vector map: the globe will draw it sharp at every zoom.",
+  };
+}
+
+/**
+ * An SVG upload drawn to a bitmap `width` pixels wide (for the alignment step's comparison and preview), as an <img>
+ * does it: no scripts run and nothing outside the file loads. createImageBitmap can't take an SVG file directly.
+ */
+export async function svgBitmap(file: Blob, width: number): Promise<ImageBitmap> {
+  const text = await file.text();
+  const art = svgArtboard(text);
+  if (!art) throw new Error("This SVG has no viewBox (or width and height).");
+  const height = Math.max(1, Math.round((width * art.height) / art.width));
+  // An explicit size on the root, so every browser rasterises it at this size (Firefox won't draw one without).
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  const root = doc.documentElement;
+  if (root.nodeName.toLowerCase() !== "svg" || doc.querySelector("parsererror")) throw new Error("This SVG couldn't be read.");
+  if (!root.getAttribute("viewBox")) root.setAttribute("viewBox", `0 0 ${art.width} ${art.height}`);
+  root.setAttribute("width", String(width));
+  root.setAttribute("height", String(height));
+  root.setAttribute("preserveAspectRatio", "none");
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc)], { type: "image/svg+xml" }));
+  try {
+    const img = new Image(width, height);
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
+    const bmp = await createImageBitmap(canvas);
+    canvas.width = canvas.height = 0;
+    return bmp;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** The size process-maps works at for an upload: an image's own, an SVG's raster (vectorRasterSize). */
+export function uploadSize(head: Uint8Array): { width: number; height: number } | null {
+  const text = new TextDecoder().decode(head);
+  if (isSvgText(text.slice(0, 4096))) {
+    const a = svgArtboard(text);
+    return a ? vectorRasterSize(a.width, a.height) : null;
+  }
+  const i = imageSize(head);
+  return i ? { width: i.width, height: i.height } : null;
+}
+
 export async function prepareImage(file: File): Promise<PreparedImage> {
   const bytes = new Uint8Array(await file.arrayBuffer());
+  if (isSvgText(new TextDecoder().decode(bytes.subarray(0, 4096)))) return prepareSvg(bytes);
   const info = imageSize(bytes);
   if (info && info.width > REENCODE_MAX) {
     checkShape(info.width, info.height);

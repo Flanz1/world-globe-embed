@@ -5150,18 +5150,19 @@ return errors === 0;
 validate28.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validateMap = validate29;
-const schema42 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/map.schema.json","title":"Processed map metadata","description":"Written by process-maps.yml. Edit only 'name' by hand. 'alignments' is process-maps' record of the re-uploads that moved this map's regions, pins and routes onto a new image (newest first); leave it as it is.","type":"object","required":["id","name","uploadedBy","date","aspect","width","height","hash","sizes","lqip"],"additionalProperties":false,"properties":{"$schema":{"type":"string","maxLength":200},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":120},"uploadedBy":{"type":"string","maxLength":100},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"aspect":{"type":"number","minimum":1,"maximum":4},"width":{"type":"integer","minimum":1024},"height":{"type":"integer","minimum":256},"hash":{"type":"string","pattern":"^[0-9a-f]{12}$"},"sizes":{"type":"object","required":["1024"],"additionalProperties":false,"properties":{"1024":{"$ref":"#/$defs/path"},"2048":{"$ref":"#/$defs/path"},"4096":{"$ref":"#/$defs/path"},"8192":{"$ref":"#/$defs/path"}}},"tiles":{"type":"object","additionalProperties":false,"properties":{"16384":{"$ref":"#/$defs/tiles"},"32768":{"$ref":"#/$defs/tiles"}}},"coast":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},"lqip":{"type":"string","pattern":"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$","maxLength":2800},"alignments":{"description":"Re-uploads of this map id that moved its content, newest first (at most ALIGNMENT_HISTORY, src/shared/types.ts).","type":"array","maxItems":10,"items":{"$ref":"#/$defs/alignment"}}},"$defs":{"path":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},"tiles":{"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}},"alignment":{"description":"One realignment of the map's content after a re-upload (MapAlignment in src/shared/types.ts).","type":"object","required":["from","to","date","by","placement","source","score","moved","flagged"],"additionalProperties":false,"properties":{"from":{"type":"string","pattern":"^[0-9a-f]{12}$"},"to":{"type":"string","pattern":"^[0-9a-f]{12}$"},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"by":{"type":"string","maxLength":100},"placement":{"$ref":"#/$defs/placement"},"source":{"enum":["confirmed","auto","manual"]},"score":{"type":"number","minimum":0,"maximum":1},"moved":{"type":"object","required":["regions","pins","routes","slots"],"additionalProperties":false,"properties":{"regions":{"type":"integer","minimum":0},"pins":{"type":"integer","minimum":0},"routes":{"type":"integer","minimum":0},"slots":{"type":"integer","minimum":0}}},"flagged":{"type":"array","maxItems":200,"items":{"type":"object","required":["item","why"],"additionalProperties":false,"properties":{"item":{"type":"string","pattern":"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},"why":{"enum":["seam","drift"]}}}},"reference":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"}}},"placement":{"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in align.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}}}};
+const schema42 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/map.schema.json","title":"Processed map metadata","description":"Written by process-maps.yml. Edit only 'name' by hand. 'alignments' is process-maps' record of the re-uploads that moved this map's regions, pins and routes onto a new image (newest first); leave it as it is.","type":"object","required":["id","name","uploadedBy","date","aspect","width","height","hash","sizes","lqip"],"additionalProperties":false,"properties":{"$schema":{"type":"string","maxLength":200},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":120},"uploadedBy":{"type":"string","maxLength":100},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"aspect":{"type":"number","minimum":1,"maximum":4},"width":{"type":"integer","minimum":1024},"height":{"type":"integer","minimum":256},"hash":{"type":"string","pattern":"^[0-9a-f]{12}$"},"sizes":{"type":"object","required":["1024"],"additionalProperties":false,"properties":{"1024":{"$ref":"#/$defs/path"},"2048":{"$ref":"#/$defs/path"},"4096":{"$ref":"#/$defs/path"},"8192":{"$ref":"#/$defs/path"}}},"tiles":{"type":"object","additionalProperties":false,"properties":{"16384":{"$ref":"#/$defs/tiles"},"32768":{"$ref":"#/$defs/tiles"}}},"coast":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},"vector":{"description":"Vector base maps (uploaded as SVG): the vector map the viewers draw instead of the textures (src/shared/vector.ts). The textures are rendered from it.","type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$"},"lqip":{"type":"string","pattern":"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$","maxLength":2800},"alignments":{"description":"Re-uploads of this map id that moved its content, newest first (at most ALIGNMENT_HISTORY, src/shared/types.ts).","type":"array","maxItems":10,"items":{"$ref":"#/$defs/alignment"}}},"$defs":{"path":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},"tiles":{"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}},"alignment":{"description":"One realignment of the map's content after a re-upload (MapAlignment in src/shared/types.ts).","type":"object","required":["from","to","date","by","placement","source","score","moved","flagged"],"additionalProperties":false,"properties":{"from":{"type":"string","pattern":"^[0-9a-f]{12}$"},"to":{"type":"string","pattern":"^[0-9a-f]{12}$"},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"by":{"type":"string","maxLength":100},"placement":{"$ref":"#/$defs/placement"},"source":{"enum":["confirmed","auto","manual"]},"score":{"type":"number","minimum":0,"maximum":1},"moved":{"type":"object","required":["regions","pins","routes","slots"],"additionalProperties":false,"properties":{"regions":{"type":"integer","minimum":0},"pins":{"type":"integer","minimum":0},"routes":{"type":"integer","minimum":0},"slots":{"type":"integer","minimum":0}}},"flagged":{"type":"array","maxItems":200,"items":{"type":"object","required":["item","why"],"additionalProperties":false,"properties":{"item":{"type":"string","pattern":"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},"why":{"enum":["seam","drift"]}}}},"reference":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"}}},"placement":{"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in align.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}}}};
 const schema43 = {"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"};
 const schema47 = {"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}};
 const pattern31 = new RegExp("^[0-9a-f]{12}$", "u");
 const pattern32 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$", "u");
 const pattern36 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$", "u");
 const pattern38 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$", "u");
-const pattern39 = new RegExp("^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$", "u");
+const pattern39 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$", "u");
+const pattern40 = new RegExp("^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$", "u");
 const schema49 = {"description":"One realignment of the map's content after a re-upload (MapAlignment in src/shared/types.ts).","type":"object","required":["from","to","date","by","placement","source","score","moved","flagged"],"additionalProperties":false,"properties":{"from":{"type":"string","pattern":"^[0-9a-f]{12}$"},"to":{"type":"string","pattern":"^[0-9a-f]{12}$"},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"by":{"type":"string","maxLength":100},"placement":{"$ref":"#/$defs/placement"},"source":{"enum":["confirmed","auto","manual"]},"score":{"type":"number","minimum":0,"maximum":1},"moved":{"type":"object","required":["regions","pins","routes","slots"],"additionalProperties":false,"properties":{"regions":{"type":"integer","minimum":0},"pins":{"type":"integer","minimum":0},"routes":{"type":"integer","minimum":0},"slots":{"type":"integer","minimum":0}}},"flagged":{"type":"array","maxItems":200,"items":{"type":"object","required":["item","why"],"additionalProperties":false,"properties":{"item":{"type":"string","pattern":"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},"why":{"enum":["seam","drift"]}}}},"reference":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"}}};
 const schema50 = {"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in align.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}};
-const pattern43 = new RegExp("^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$", "u");
-const pattern44 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$", "u");
+const pattern44 = new RegExp("^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$", "u");
+const pattern45 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$", "u");
 
 function validate30(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -5860,7 +5861,7 @@ errors++;
 if(data17.item !== undefined){
 let data18 = data17.item;
 if(typeof data18 === "string"){
-if(!pattern43.test(data18)){
+if(!pattern44.test(data18)){
 const err59 = {instancePath:instancePath+"/flagged/" + i0+"/item",schemaPath:"#/properties/flagged/items/properties/item/pattern",keyword:"pattern",params:{pattern: "^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"+"\""};
 if(vErrors === null){
 vErrors = [err59];
@@ -5922,7 +5923,7 @@ errors++;
 if(data.reference !== undefined){
 let data20 = data.reference;
 if(typeof data20 === "string"){
-if(!pattern44.test(data20)){
+if(!pattern45.test(data20)){
 const err64 = {instancePath:instancePath+"/reference",schemaPath:"#/properties/reference/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"+"\""};
 if(vErrors === null){
 vErrors = [err64];
@@ -6993,11 +6994,11 @@ vErrors.push(err86);
 errors++;
 }
 }
-if(data.lqip !== undefined){
-let data30 = data.lqip;
+if(data.vector !== undefined){
+let data30 = data.vector;
 if(typeof data30 === "string"){
-if(func2(data30) > 2800){
-const err87 = {instancePath:instancePath+"/lqip",schemaPath:"#/properties/lqip/maxLength",keyword:"maxLength",params:{limit: 2800},message:"must NOT have more than 2800 characters"};
+if(!pattern39.test(data30)){
+const err87 = {instancePath:instancePath+"/vector",schemaPath:"#/properties/vector/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$"+"\""};
 if(vErrors === null){
 vErrors = [err87];
 }
@@ -7006,8 +7007,9 @@ vErrors.push(err87);
 }
 errors++;
 }
-if(!pattern39.test(data30)){
-const err88 = {instancePath:instancePath+"/lqip",schemaPath:"#/properties/lqip/pattern",keyword:"pattern",params:{pattern: "^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$"},message:"must match pattern \""+"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$"+"\""};
+}
+else {
+const err88 = {instancePath:instancePath+"/vector",schemaPath:"#/properties/vector/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err88];
 }
@@ -7017,8 +7019,11 @@ vErrors.push(err88);
 errors++;
 }
 }
-else {
-const err89 = {instancePath:instancePath+"/lqip",schemaPath:"#/properties/lqip/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data.lqip !== undefined){
+let data31 = data.lqip;
+if(typeof data31 === "string"){
+if(func2(data31) > 2800){
+const err89 = {instancePath:instancePath+"/lqip",schemaPath:"#/properties/lqip/maxLength",keyword:"maxLength",params:{limit: 2800},message:"must NOT have more than 2800 characters"};
 if(vErrors === null){
 vErrors = [err89];
 }
@@ -7027,12 +7032,8 @@ vErrors.push(err89);
 }
 errors++;
 }
-}
-if(data.alignments !== undefined){
-let data31 = data.alignments;
-if(Array.isArray(data31)){
-if(data31.length > 10){
-const err90 = {instancePath:instancePath+"/alignments",schemaPath:"#/properties/alignments/maxItems",keyword:"maxItems",params:{limit: 10},message:"must NOT have more than 10 items"};
+if(!pattern40.test(data31)){
+const err90 = {instancePath:instancePath+"/lqip",schemaPath:"#/properties/lqip/pattern",keyword:"pattern",params:{pattern: "^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$"},message:"must match pattern \""+"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$"+"\""};
 if(vErrors === null){
 vErrors = [err90];
 }
@@ -7041,16 +7042,9 @@ vErrors.push(err90);
 }
 errors++;
 }
-const len0 = data31.length;
-for(let i0=0; i0<len0; i0++){
-if(!(validate30(data31[i0], {instancePath:instancePath+"/alignments/" + i0,parentData:data31,parentDataProperty:i0,rootData,dynamicAnchors}))){
-vErrors = appendErrors(vErrors, validate30.errors);
-errors = vErrors.length;
-}
-}
 }
 else {
-const err91 = {instancePath:instancePath+"/alignments",schemaPath:"#/properties/alignments/type",keyword:"type",params:{type: "array"},message:"must be array"};
+const err91 = {instancePath:instancePath+"/lqip",schemaPath:"#/properties/lqip/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err91];
 }
@@ -7060,14 +7054,46 @@ vErrors.push(err91);
 errors++;
 }
 }
-}
-else {
-const err92 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data.alignments !== undefined){
+let data32 = data.alignments;
+if(Array.isArray(data32)){
+if(data32.length > 10){
+const err92 = {instancePath:instancePath+"/alignments",schemaPath:"#/properties/alignments/maxItems",keyword:"maxItems",params:{limit: 10},message:"must NOT have more than 10 items"};
 if(vErrors === null){
 vErrors = [err92];
 }
 else {
 vErrors.push(err92);
+}
+errors++;
+}
+const len0 = data32.length;
+for(let i0=0; i0<len0; i0++){
+if(!(validate30(data32[i0], {instancePath:instancePath+"/alignments/" + i0,parentData:data32,parentDataProperty:i0,rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate30.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err93 = {instancePath:instancePath+"/alignments",schemaPath:"#/properties/alignments/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err93];
+}
+else {
+vErrors.push(err93);
+}
+errors++;
+}
+}
+}
+else {
+const err94 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err94];
+}
+else {
+vErrors.push(err94);
 }
 errors++;
 }
@@ -7079,7 +7105,7 @@ validate29.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 export const validatePin = validate32;
 const schema51 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pin.schema.json","title":"Map pin","description":"One place (a city, ruin, battle site…) marked on a map: a GeoJSON Point Feature (RFC 7946) stored as content/pins/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The id is permanent (embeds can point at it). Embeds draw pins on top of regions when asked with ?pins=1 (all pins of the slot) or ?pins=holy-sites (only the pins of the map with that id). A map's embed shows its own pins (`region`) by default.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind","region"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this pin."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the pin was placed on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["city","town","fortress","port","temple","ruin","battle","landmark","mountain","other"],"description":"What sort of place it is; decides the icon."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Id of the map (a region file, content/regions/<id>.json, on the same slot) this pin belongs to: every pin belongs to exactly one. That map's embed shows it by default, and ?pins=<id> selects it."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional marker colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown when the marker is opened."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the place's note in the Obsidian vault. Opens in a new tab."},"from":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date the place starts at (inclusive): a year, alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412). Leave it out for always. Must be before \"to\"."},"to":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The first date the place no longer exists (exclusive; a number as \"from\"). Leave it out for never ending."},"createdBy":{"$ref":"#/$defs/account","description":"Who placed the pin: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"Point"},"coordinates":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
 const schema52 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
-const pattern50 = new RegExp("^https://[^\\s\"'<>]+$", "u");
+const pattern51 = new RegExp("^https://[^\\s\"'<>]+$", "u");
 
 function validate32(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/pin.schema.json" */;
@@ -7445,7 +7471,7 @@ vErrors.push(err29);
 }
 errors++;
 }
-if(!pattern50.test(data11)){
+if(!pattern51.test(data11)){
 const err30 = {instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/pattern",keyword:"pattern",params:{pattern: "^https://[^\\s\"'<>]+$"},message:"must match pattern \""+"^https://[^\\s\"'<>]+$"+"\""};
 if(vErrors === null){
 vErrors = [err30];
@@ -8589,7 +8615,7 @@ vErrors.push(err35);
 }
 errors++;
 }
-if(!pattern50.test(data13)){
+if(!pattern51.test(data13)){
 const err36 = {instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/pattern",keyword:"pattern",params:{pattern: "^https://[^\\s\"'<>]+$"},message:"must match pattern \""+"^https://[^\\s\"'<>]+$"+"\""};
 if(vErrors === null){
 vErrors = [err36];
@@ -9114,7 +9140,7 @@ validate33.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 export const validatePrefs = validate37;
 const schema59 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json","title":"Admin page preferences","description":"One account's colour theme for the admin page: the accent colour's seed and light, dark or the system's setting. Kept by the admin API, not in the repository.","type":"object","required":["seed","mode"],"additionalProperties":false,"properties":{"seed":{"type":"string","pattern":"^#[0-9a-f]{6}$"},"mode":{"enum":["light","dark","system"]}}};
-const pattern65 = new RegExp("^#[0-9a-f]{6}$", "u");
+const pattern66 = new RegExp("^#[0-9a-f]{6}$", "u");
 
 function validate37(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json" */;
@@ -9163,7 +9189,7 @@ errors++;
 if(data.seed !== undefined){
 let data0 = data.seed;
 if(typeof data0 === "string"){
-if(!pattern65.test(data0)){
+if(!pattern66.test(data0)){
 const err3 = {instancePath:instancePath+"/seed",schemaPath:"#/properties/seed/pattern",keyword:"pattern",params:{pattern: "^#[0-9a-f]{6}$"},message:"must match pattern \""+"^#[0-9a-f]{6}$"+"\""};
 if(vErrors === null){
 vErrors = [err3];

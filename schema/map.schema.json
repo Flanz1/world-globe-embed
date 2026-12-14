@@ -36,6 +36,11 @@
       }
     },
     "coast": { "type": "string", "pattern": "^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$" },
+    "vector": {
+      "description": "Vector base maps (uploaded as SVG): the vector map the viewers draw instead of the textures (src/shared/vector.ts). The textures are rendered from it.",
+      "type": "string",
+      "pattern": "^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$"
+    },
     "lqip": { "type": "string", "pattern": "^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$", "maxLength": 2800 },
     "alignments": {
       "description": "Re-uploads of this map id that moved its content, newest first (at most ALIGNMENT_HISTORY, src/shared/types.ts).",
