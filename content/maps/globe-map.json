@@ -3,35 +3,59 @@
   "id": "globe-map",
   "name": "Globe Map",
   "uploadedBy": "LoopSimon",
-  "date": "2026-12-12T15:45:20.022Z",
-  "aspect": 1.732,
+  "date": "2026-12-17T18:05:48.844Z",
+  "aspect": 2,
   "width": 32768,
-  "height": 18923,
-  "hash": "e1aa33773ad7",
+  "height": 16384,
+  "hash": "0ad7ac8865bf",
   "sizes": {
-    "1024": "maps/globe-map/e1aa33773ad7-1024.webp",
-    "2048": "maps/globe-map/e1aa33773ad7-2048.webp",
-    "4096": "maps/globe-map/e1aa33773ad7-4096.webp",
-    "8192": "maps/globe-map/e1aa33773ad7-8192.webp"
+    "1024": "maps/globe-map/0ad7ac8865bf-1024.webp",
+    "2048": "maps/globe-map/0ad7ac8865bf-2048.webp",
+    "4096": "maps/globe-map/0ad7ac8865bf-4096.webp",
+    "8192": "maps/globe-map/0ad7ac8865bf-8192.webp"
   },
   "tiles": {
     "16384": {
       "w": 16384,
-      "h": 9462,
+      "h": 8192,
       "size": 2048,
       "cols": 8,
-      "rows": 5,
-      "url": "maps/globe-map/e1aa33773ad7-16384"
+      "rows": 4,
+      "url": "maps/globe-map/0ad7ac8865bf-16384"
     },
     "32768": {
       "w": 32768,
-      "h": 18923,
+      "h": 16384,
       "size": 2048,
       "cols": 16,
-      "rows": 10,
-      "url": "maps/globe-map/e1aa33773ad7-32768"
+      "rows": 8,
+      "url": "maps/globe-map/0ad7ac8865bf-32768"
     }
   },
-  "coast": "maps/globe-map/e1aa33773ad7-coast.bin",
-  "lqip": "data:image/webp;base64,UklGRqYBAABXRUJQVlA4IJoBAABQBwCdASowABwAPtFip1AoJSMipWmZABoJQBZwgV2x0tFX+m4xyY6SDIpKeuioC8gORnf0bMz4awnGSSQmzKFn3X2AAP7dv+zLfCZ+s6KzUvoJYKO09iu5fxU7sMmxgsrPShNxoxv7MVd3t0rkO+9m2pJuc/uUqOyxTyYfxc1I4Qw7sOwAGke0AnupTiUHZss8HJjuNFGdSlh5n78aLZWetkujLNxvoll299ngVsVhblRaks8oQce1q2sm9Bas/UYzifPrrMX4Ta5+vwkJRwi8Q9bcqw3l/YB6RJtY4mOZmz1Sek/VwNEN25irwoWS5Jb1xN0w4Cke3LO3T/VO3U7f8tYwJyWcnyrXxmCQM4YQSuGHencMP6vMzVX/nt8cICfUeqs4YQ6CI1lSEn3WzMmvtU84rlAz05HZ9SkCWv1Lsr/GBBUb1LzdokpiRiGewQ8BcQNS6orOBBLF65rp+d+B8H/5qbuI+047dCIfNjEUrHutn1zh7Ks59RR2C6epQVEMyOTT6/OykEA591Ksx89c5QaigYxRXwAAAA=="
+  "coast": "maps/globe-map/0ad7ac8865bf-coast.bin",
+  "lqip": "data:image/webp;base64,UklGRnQBAABXRUJQVlA4IGgBAABQBgCdASowABgAPtFcpk4oJSMiKqgBABoJYwDKAmyZWA3D2mgOKqY9qrOhqDNRx0LhF+EjCrNIu+WQ5AD+9KF6fwokhni138ypbsdq/vHz8pYOSJE037f9HkP2U+5JQxmmqg0lcyT4D6QLH/9PzZX8BAqXOJefa9VRri4Y/CLZ57tYqTSEuX7+37CJFI0m1UyY+P6EmxQ9fUFZsnFgwp1wnw+yGOYQxnO2uF6COk71aQzobtf/D0YOaBWjkyyURoSC+qZ0CP5ha7sM81GVpYkCTS/7Og92zb/cBqVj5Omwu1W/4WVQeHScruTlr89Lu6x+MFEA+f9s23Y+IoOO5/7blWoVC+uQqIvXpZ2xuXLqwndmAB+40Jlgcbsf+TDcKuckLzrhVww3Bd7VtwO/RJPESQCUfBB/qmsNlaHIn78MS889rjT7Crosp/nhnPrBfjQdqaezoQXuzZpC5MvjBm9W++tpfPJwAAA=",
+  "alignments": [
+    {
+      "from": "e1aa33773ad7",
+      "to": "0ad7ac8865bf",
+      "date": "2026-12-17T18:05:48.853Z",
+      "by": "LoopSimon",
+      "placement": {
+        "u0": 0.134404,
+        "su": 0.865596,
+        "v0": 0,
+        "sv": 1
+      },
+      "source": "auto",
+      "score": 0.987,
+      "moved": {
+        "regions": 120,
+        "pins": 5,
+        "routes": 0,
+        "slots": 1
+      },
+      "flagged": [],
+      "reference": "maps/globe-map/e1aa33773ad7-ref.webp"
+    }
+  ]
 }
