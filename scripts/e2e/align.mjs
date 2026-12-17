@@ -133,13 +133,13 @@ await step("re-upload", "widened map", async () => {
   check("no page errors", errors.length === 0, errors.join("; "));
 });
 
-// The real globe-map (a base map of the repo's content) widened to 2:1 the way the team will upload it.
+// The real globe-map (a base map of the repo's content) with land added at the east edge, whatever its own ratio is.
 await step("re-upload", "the real map, widened", async () => {
   const realDir = path.join(dir, "public/maps/globe-map");
   const src = readdirSync(realDir).filter((f) => /-4096\.webp$/.test(f))[0];
   const rm = await sharp(path.join(realDir, src)).metadata();
   const real = path.join(dir, "real-widened.png");
-  const rw = rm.height * 2;
+  const rw = Math.round(rm.width * 1.155);
   await sharp(path.join(realDir, src)).extend({ right: rw - rm.width, background: "#1d4f7a" }).png().toFile(real);
   const { page } = await openAdmin("Flanz1", { viewport: { width: 1440, height: 1000 } });
   await page.click("#tab-btn-maps");
@@ -255,7 +255,7 @@ for (const scheme of ["light", "dark"]) {
     await page.waitForTimeout(300);
     await page.locator(`#maps .map[data-map="${MAP.id}"] [data-role="alignment"]`).scrollIntoViewIfNeeded();
     await shot("card");
-    await page.locator('[data-action="align-review"]').click();
+    await page.locator(`#maps .map[data-map="${MAP.id}"] [data-action="align-review"]`).click();
     await page.waitForSelector("dialog.al-review .al-canvas");
     await page.waitForTimeout(800);
     await shot("review");
