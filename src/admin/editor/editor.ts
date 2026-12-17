@@ -73,7 +73,8 @@ import { createListsPanel } from "./lists-panel.ts";
 import { createCombineTool } from "./combine-tool.ts";
 import { createGroupsPanel } from "./groups-panel.ts";
 import { editorTestHook } from "./test-hook.ts";
-import { clearDraft, draftKey, loadDraft, saveDraft, type Draft } from "./draft.ts";
+import { movedNote } from "../../shared/align-history.ts";
+import { clearDraft, draftKey, loadDraft, moveDraft, saveDraft, type Draft } from "./draft.ts";
 import { Coast, loadCoast } from "./coast.ts";
 import { createBaseMap } from "./base-map.ts";
 import { createBaseMapState } from "./base-map-state.ts";
@@ -320,19 +321,22 @@ export function openEditor(o: EditorOptions): void {
       doc.draftHold = false;
       return draftSync();
     }
+    // Written before the map's image was replaced: the draft is still in the old image's frame, and restoring moves it.
+    const mv = moveDraft(d, map);
+    const note = movedNote(mv, "Made");
     const now = draftShas();
     const stale = Object.keys(now).some((k) => k in d.shas && d.shas[k] !== now[k]);
     const done = (restore: boolean) => {
       doc.draftHold = false;
       draftBar.hidden = true;
       if (restore) {
-        hist.apply("Restore unsaved work", d.state as EditorState);
+        hist.apply("Restore unsaved work", mv.state);
         if (doc.isNew && d.id && REGION_ID.test(d.id)) {
           doc.id = d.id;
           renderId();
         }
         changed();
-        setMsg("Restored your unsaved work. Undo (Ctrl+Z) goes back to the saved version.", "ok");
+        setMsg(`Restored your unsaved work. Undo (Ctrl+Z) goes back to the saved version.${note ? ` ${note}` : ""}`, mv.seam || mv.truncated ? "error" : "ok");
       } else {
         void clearDraft(draftName()).then(() => draftSync());
         return;
@@ -340,7 +344,7 @@ export function openEditor(o: EditorOptions): void {
       draftSync(true);
     };
     draftBar.replaceChildren(
-      h("span", { textContent: `Unsaved work from ${new Date(d.at).toLocaleString()} was kept after the editor closed.${stale ? " The map changed on GitHub since then; restoring replaces those changes when you save (undo brings them back)." : ""}` }),
+      h("span", { textContent: `Unsaved work from ${new Date(d.at).toLocaleString()} was kept after the editor closed.${stale ? " The map changed on GitHub since then; restoring replaces those changes when you save (undo brings them back)." : ""}${note ? ` ${note}` : ""}` }),
       h("span", { className: "row" },
         h("button", { type: "button", textContent: "Restore", dataset: { draft: "restore" }, onclick: () => done(true) }),
         h("button", { type: "button", className: "ghost", textContent: "Discard", dataset: { draft: "discard" }, onclick: () => done(false) }),
@@ -1235,7 +1239,7 @@ export function openEditor(o: EditorOptions): void {
   /** History (⋮): the map's saved versions, to look at. Restoring one is done from the Maps list, with the editor closed. */
   function showHistory(): void {
     if (doc.isNew || live || !doc.lastFeature) return;
-    openHistory({ gh: o.gh, id: doc.id, path: regionPath(doc.id), feature: doc.lastFeature, map, noRestore: "Close the editor first: restoring saves an older version over this map.", act: async () => {} });
+    openHistory({ gh: o.gh, id: doc.id, path: regionPath(doc.id), feature: doc.lastFeature, map, maps: o.maps, noRestore: "Close the editor first: restoring saves an older version over this map.", act: async () => {} });
   }
   /** Discard changes (⋮): back to the saved map, as one step that Undo takes back. */
   function discard(): void {

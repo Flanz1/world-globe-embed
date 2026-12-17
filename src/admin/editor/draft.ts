@@ -7,6 +7,13 @@
  * opened again. Everything here fails quietly: a browser that blocks storage just has no recovery.
  */
 
+import { placementHistory } from "../../shared/align-history.ts";
+import { realignRegion } from "../../shared/align.ts";
+import { unwrapRing, wrapLon, type Position } from "../../shared/geo.ts";
+import type { RegionFeature } from "../../shared/region.ts";
+import type { MapMeta } from "../../shared/types.ts";
+import { partsFromGeometry, toGeometry, type EditorState } from "./model-state.ts";
+
 const DB = "wge-editor";
 const STORE = "drafts";
 /** Drafts older than this are ignored and removed. */
@@ -83,6 +90,42 @@ export function validDraft(d: unknown): d is Draft {
     (s.owners === undefined || isArr(s.owners, (v) => typeof v === "string")) &&
     !!props && typeof props === "object" && Array.isArray(props.legend)
   );
+}
+
+export interface MovedDraft {
+  state: EditorState;
+  /** The draft was written before a re-upload of the map's image and has been moved onto the new one. */
+  moved: boolean;
+  /** The move put part of the work across the map's edge, or collapsed a part (that part is left as it was): look at it. */
+  seam: boolean;
+  /** Older than the kept re-upload history: the position may be off. */
+  truncated: boolean;
+}
+
+/**
+ * A draft's editor state moved onto the current image of `map`: every outline part (holes with it) and every province
+ * border written before the re-upload. The rest of the state has no coordinates. Pure; the state given is not changed.
+ */
+export function moveDraft(d: Pick<Draft, "at" | "state">, map: Pick<MapMeta, "alignments"> | undefined): MovedDraft {
+  const state = d.state as EditorState;
+  const { placement, truncated } = placementHistory(map, new Date(d.at).toISOString());
+  if (!placement) return { state, moved: false, seam: false, truncated };
+  let seam = false;
+  // One part at a time, so a part that collapses stays as it was and the per-part lists keep lining up.
+  const parts = state.parts.map((rings) => {
+    const f = { type: "Feature", properties: {}, geometry: toGeometry([rings]) } as unknown as RegionFeature;
+    const r = realignRegion(placement, f);
+    if (r.seam) seam = true;
+    return r.value.geometry === f.geometry ? rings : (partsFromGeometry(r.value.geometry)[0] ?? rings);
+  });
+  let lines = state.lines;
+  if (lines?.length) {
+    const f = { type: "Feature", properties: { provinceBorders: lines.map((l) => l.map(([x, y]) => [wrapLon(x), y])) }, geometry: { type: "MultiPolygon", coordinates: [] } } as unknown as RegionFeature;
+    const r = realignRegion(placement, f);
+    if (r.seam) seam = true;
+    lines = (r.value.properties.provinceBorders ?? []).map((l) => unwrapRing(l.map(([x, y]) => [x, y] as Position)));
+  }
+  return { state: { ...state, parts, ...(lines ? { lines } : {}) }, moved: true, seam, truncated };
 }
 
 export async function loadDraft(key: string): Promise<Draft | null> {

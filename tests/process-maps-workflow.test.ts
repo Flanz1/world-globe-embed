@@ -95,7 +95,7 @@ describe("process-maps.yml push job", () => {
       expect(rr.text).toMatch(/Unexpected path from processing/);
       expect(s.head()).toBe(before);
     }
-  });
+  }, 30_000); // seven git repos: over the default 5 s on a busy runner
 
   it("fails without committing when a file it writes changed on main after the processed commit", () => {
     const s = setup({ "content/pins/p.json": "P-moved\n", "content/maps/world.json": "M1\n" });

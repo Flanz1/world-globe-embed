@@ -200,7 +200,7 @@ export function card(e: RegionEntry): HTMLElement {
       renamedNotes.has(e.id) ? h("div", { className: "small warn", role: "status", ariaLive: "polite", dataset: { renamed: e.id }, textContent: renamedNotes.get(e.id) }) : null,
       !canEdit(f) || !openCountFor(e.id) || linked ? null : h("button", { type: "button", className: "text small r-comments", textContent: `${openCountFor(e.id)} comment${openCountFor(e.id) > 1 ? "s" : ""}`, title: "Open the editor on the comments", dataset: { action: "comments", region: e.id }, onclick: () => edit(e, true) }),
     ),
-    linked ? null : recentSaves(deps.gh(), e.path, e.sha, () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act, mapName: (id) => regionDisplayName(id) ?? undefined })),
+    linked ? null : recentSaves(deps.gh(), e.path, e.sha, () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, maps, noRestore: noEdit, act: deps.act, mapName: (id) => regionDisplayName(id) ?? undefined })),
   );
 }
 
@@ -238,7 +238,7 @@ export function regionMore(e: RegionEntry, f: RegionFeature, map: MapMeta | unde
     item("Rename…", () => renameRegion(e), canEdit(f) ? "" : noEdit, "Change the name shown for this map. The id and embed links stay the same"),
     item("Change id…", () => changeId(e), linkedNoRename(e, f), "Change the id that embed links use"),
     item("Duplicate", () => duplicate(e), noCreate),
-    item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, noRestore: noEdit, act: deps.act, mapName: (id) => regionDisplayName(id) ?? undefined }), linked ? "A linked map has no history of its own: open the maps it combines." : ""),
+    item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, maps: deps.maps(), noRestore: noEdit, act: deps.act, mapName: (id) => regionDisplayName(id) ?? undefined }), linked ? "A linked map has no history of its own: open the maps it combines." : ""),
     canTransfer() ? item("Transfer", () => transfer(e, f), "") : null,
     item("Delete", () => del(e), noDelete, "Shortcut: the Delete key", true),
   ], { data: { region: e.id } });

@@ -2,7 +2,7 @@
  * Moving things that live outside the content files (suggestions and comments, both kept by the admin API) onto a
  * map's current image. process-maps moves every file when an image is re-uploaded and records the move in
  * `MapMeta.alignments` (newest first, at most ALIGNMENT_HISTORY); a suggestion or comment made before that is still in the
- * old image's frame. Pure: the callers pick the map and show the result.
+ * old image's frame; so is an old version of a region file and an editor draft. Pure: the callers pick the map and show the result.
  */
 import { composePlacements, isIdentity, mapPosition, realignRegion } from "./align.ts";
 import type { Position } from "./geo.ts";
@@ -53,7 +53,7 @@ export interface MovedSuggestion {
   truncated: boolean;
 }
 
-/** A suggestion's region file moved onto the current image of its map (`maps` has the map of `feature.properties.map`). */
+/** A suggestion's (or an old version's) region file moved onto the current image of its map (`maps` has the map of `feature.properties.map`). */
 export function moveSuggestion(feature: RegionFeature, sentAt: string, maps: readonly Pick<MapMeta, "id" | "alignments">[]): MovedSuggestion {
   const map = maps.find((m) => m.id === feature.properties.map);
   const { placement, truncated } = placementHistory(map, sentAt);
@@ -62,13 +62,23 @@ export function moveSuggestion(feature: RegionFeature, sentAt: string, maps: rea
   return { feature: r.value, moved: true, seam: r.seam, truncated };
 }
 
-/** The words for the review warning about what happened to a suggestion (empty when nothing). */
-export function movedNote(m: Pick<MovedSuggestion, "moved" | "seam" | "truncated">): string {
+/** The words for the warning about what happened to something saved earlier (empty when nothing). `made` starts the sentence: "Sent" for a suggestion, "Saved" for a version, "Made" for a draft. */
+export function movedNote(m: Pick<MovedSuggestion, "moved" | "seam" | "truncated">, made = "Sent"): string {
   const parts: string[] = [];
-  if (m.moved) parts.push("Sent before the re-upload: moved to the new map.");
+  if (m.moved) parts.push(`${made} before the re-upload: moved to the new map.`);
   if (m.seam) parts.push("Crosses the map edge: check the outline.");
   if (m.truncated) parts.push("Older than the kept re-upload history: position may be off.");
   return parts.join(" ");
+}
+
+/**
+ * The same file, with coordinates rounded to ~100 m. A version moved onto the new image and the file process-maps moved
+ * (one step, or composed in a different order) can differ by rounding alone.
+ */
+export function roundedFile(f: RegionFeature): string {
+  return JSON.stringify(f, function (this: unknown, _k, v) {
+    return Array.isArray(this) && typeof v === "number" ? Math.round(v * 1e3) / 1e3 : v;
+  });
 }
 
 /** Where a comment's spot is on the map now, and whether that is a guess.. */
