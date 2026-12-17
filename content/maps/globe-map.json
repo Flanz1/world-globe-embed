@@ -41,12 +41,12 @@
       "date": "2026-12-17T18:05:48.853Z",
       "by": "LoopSimon",
       "placement": {
-        "u0": 0.134404,
-        "su": 0.865596,
+        "u0": 0.134159,
+        "su": 0.865841,
         "v0": 0,
         "sv": 1
       },
-      "source": "auto",
+      "source": "manual",
       "score": 0.987,
       "moved": {
         "regions": 120,
