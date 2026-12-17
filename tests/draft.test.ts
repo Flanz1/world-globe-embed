@@ -59,6 +59,11 @@ describe("moveDraft", () => {
     expect(r.state.styles).toEqual([-1]);
     expect(r.state.locked).toEqual([true]);
   });
+  it("moves a border drawn two turns away without calling it a map-edge crossing", () => {
+    const r = moveDraft(work("2026-02-01T00:00:00Z", { lines: [[[732, 12], [748, 28]]] }), map);
+    expect(r.seam).toBe(false);
+    near(r.state.lines![0][0], mapPosition(EAST, [12, 12]));
+  });
   it("leaves one made at or after the re-upload alone", () => {
     for (const iso of ["2026-03-01T00:00:00Z", "2026-04-01T00:00:00Z"]) {
       const d = work(iso);

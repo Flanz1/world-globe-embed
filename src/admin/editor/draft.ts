@@ -9,7 +9,7 @@
 
 import { placementHistory } from "../../shared/align-history.ts";
 import { realignRegion } from "../../shared/align.ts";
-import { unwrapRing, type Position } from "../../shared/geo.ts";
+import { unwrapRing, wrapLon, type Position } from "../../shared/geo.ts";
 import type { RegionFeature } from "../../shared/region.ts";
 import type { MapMeta } from "../../shared/types.ts";
 import { partsFromGeometry, toGeometry, type EditorState } from "./model-state.ts";
@@ -120,7 +120,7 @@ export function moveDraft(d: Pick<Draft, "at" | "state">, map: Pick<MapMeta, "al
   });
   let lines = state.lines;
   if (lines?.length) {
-    const f = { type: "Feature", properties: { provinceBorders: lines }, geometry: { type: "MultiPolygon", coordinates: [] } } as unknown as RegionFeature;
+    const f = { type: "Feature", properties: { provinceBorders: lines.map((l) => l.map(([x, y]) => [wrapLon(x), y])) }, geometry: { type: "MultiPolygon", coordinates: [] } } as unknown as RegionFeature;
     const r = realignRegion(placement, f);
     if (r.seam) seam = true;
     lines = (r.value.properties.provinceBorders ?? []).map((l) => unwrapRing(l.map(([x, y]) => [x, y] as Position)));
