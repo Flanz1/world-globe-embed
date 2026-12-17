@@ -4,6 +4,7 @@
  * the admin API's save log and an old version is the file as it was in that commit, so nothing extra is stored.
  * Restoring is a normal save (a new commit), so it can be undone by restoring the version before it.
  */
+import { moveSuggestion, movedNote, roundedFile } from "../shared/align-history.ts";
 import { geometryBounds, polygonsOf, type RegionGeometry } from "../shared/geo.ts";
 import type { HistoryEntry } from "../shared/history.ts";
 import { paintSpec, traceOutline } from "../shared/raster.ts";
@@ -26,6 +27,8 @@ export interface HistoryOptions {
   path: string;
   feature: RegionFeature;
   map: MapMeta | undefined;
+  /** Every map, to move a version by the alignments of the map it was on (without it only `map` is known). */
+  maps?: readonly MapMeta[];
   /** Why this person can't restore (or null). Anyone on the list can look. */
   noRestore: string | null;
   /** Runs a save with the page's usual status line, reload and error handling. */
@@ -152,9 +155,15 @@ export function openHistory(o: HistoryOptions): void {
       return;
     }
     if (selected !== li) return;
-    const old = text === null ? null : parseVersion(text);
-    const same = text !== null && old !== null && serialize(old) === now;
+    const parsed = text === null ? null : parseVersion(text);
+    // A save from before the map's image was replaced is in the old image's frame: move it by the alignments since its
+    // date (the commit's author date: the bot's own move commit is made after the alignment is dated, so it isn't moved twice).
+    // By the version's own map, if that one is known; otherwise it stays as it is.
+    const mv = parsed ? moveSuggestion(parsed, e.date, o.maps ?? (o.map ? [o.map] : [])) : null;
+    const old = mv?.feature ?? null;
+    const same = text !== null && old !== null && (serialize(old) === now || (mv!.moved && roundedFile(old) === roundedFile(o.feature)));
     const head = h("p", { className: "small" }, h("strong", { textContent: title(e.message) }), ` · ${e.author.login} · ${when(e.date)}`);
+    const note = mv ? movedNote(mv, "Saved") : "";
     if (!old) {
       side.replaceChildren(head, h("p", { className: "muted", textContent: text === null ? "The map didn't exist in this save." : "This version can't be read as a map, so it can't be restored." }));
       return;
@@ -190,6 +199,7 @@ export function openHistory(o: HistoryOptions): void {
     });
     side.replaceChildren(
       head,
+      ...(note ? [h("p", { className: mv!.seam || mv!.truncated ? "warn small" : "muted small", textContent: note })] : []),
       same ? h("p", { className: "muted", textContent: "This is how the map looks now." }) : h("p", { className: "small hist-key" }, h("span", { className: "hist-dash" }), " the old outline, over the map as it is now"),
       comparison(o.feature, same ? null : old, o.map),
       h("div", { className: "actions" }, go),

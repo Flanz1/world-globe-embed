@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentSpot, moveSuggestion, movedNote, placementSince } from "../src/shared/align-history.ts";
+import { commentSpot, moveSuggestion, movedNote, placementSince, roundedFile as coarse } from "../src/shared/align-history.ts";
 import { mapPosition } from "../src/shared/align.ts";
 import type { RegionFeature } from "../src/shared/region.ts";
 import type { MapAlignment, MapMeta, Placement } from "../src/shared/types.ts";
@@ -63,6 +63,11 @@ describe("moveSuggestion", () => {
     expect(r.feature.properties).toEqual(feature.properties);
     expect(movedNote(r)).toMatch(/moved to the new map/);
   });
+  it("words the note for what was moved", () => {
+    expect(movedNote({ moved: true, seam: true, truncated: true }, "Made")).toBe(
+      "Made before the re-upload: moved to the new map. Crosses the map edge: check the outline. Older than the kept re-upload history: position may be off.",
+    );
+  });
   it("uses the map the feature is on, and ignores others", () => {
     const other = { ...map(al("2026-03-01T00:00:00Z", EAST)), id: "other" };
     expect(moveSuggestion(feature, "2026-02-01T00:00:00Z", [other]).moved).toBe(false);
@@ -79,6 +84,39 @@ describe("moveSuggestion", () => {
   });
 });
 
+describe("an old version of a region file", () => {
+  const ver = (props: Record<string, unknown> = {}) => ({ ...feature, properties: { ...feature.properties, ...props } }) as RegionFeature;
+  const first = (r: { feature: RegionFeature }) => (r.feature.geometry as unknown as { coordinates: number[][][] }).coordinates[0][0];
+  it("is moved when saved before the re-upload, by the commit's date", () => {
+    const m = [map(al("2026-03-01T00:00:00Z", EAST))];
+    const r = moveSuggestion(ver(), "2026-02-28T23:59:59Z", m);
+    expect(r.moved).toBe(true);
+    close(first(r), mapPosition(EAST, [10, 10]));
+    expect(movedNote(r, "Saved")).toBe("Saved before the re-upload: moved to the new map.");
+  });
+  it("is left alone when saved at or after it (the bot's own move commit is dated later)", () => {
+    const m = [map(al("2026-03-01T00:00:00Z", EAST))];
+    for (const at of ["2026-03-01T00:00:00Z", "2026-03-01T00:00:07Z", "2026-05-01T00:00:00Z"]) {
+      const v = ver();
+      expect(moveSuggestion(v, at, m)).toMatchObject({ feature: v, moved: false });
+    }
+  });
+  it("composes two re-uploads", () => {
+    const m = [map(al("2026-04-01T00:00:00Z", HALF), al("2026-03-01T00:00:00Z", EAST))];
+    close(first(moveSuggestion(ver(), "2026-02-01T00:00:00Z", m)), mapPosition(HALF, mapPosition(EAST, [10, 10])));
+  });
+  it("moves province borders with the outline", () => {
+    const r = moveSuggestion(ver({ provinceBorders: [[[15, 15], [25, 25]]] }), "2026-02-01T00:00:00Z", [map(al("2026-03-01T00:00:00Z", EAST))]);
+    close(r.feature.properties.provinceBorders![0][1], mapPosition(EAST, [25, 25]));
+  });
+  it("uses the version's own map: a different known map moves it, an unknown one does not", () => {
+    const other = { ...map(al("2026-03-01T00:00:00Z", HALF)), id: "other" };
+    const maps = [map(al("2026-03-01T00:00:00Z", EAST)), other];
+    close(first(moveSuggestion(ver({ map: "other" }), "2026-02-01T00:00:00Z", maps)), mapPosition(HALF, [10, 10]));
+    expect(moveSuggestion(ver({ map: "gone" }), "2026-02-01T00:00:00Z", maps).moved).toBe(false);
+  });
+});
+
 describe("commentSpot", () => {
   const c = { lon: 100, lat: 20, at: "2026-02-01T00:00:00Z" };
   it("keeps a spot the map hasn't moved from", () => {
@@ -89,5 +127,24 @@ describe("commentSpot", () => {
     const r = commentSpot(c, map(al("2026-03-01T00:00:00Z", EAST)));
     expect(r.moved).toBe(true);
     expect(r.spot).toEqual(mapPosition(EAST, [100, 20]));
+  });
+});
+
+const f = (ring: number[][], name = "A") => ({ ...feature, properties: { ...feature.properties, name, fillOpacity: 0.35 }, geometry: { type: "Polygon", coordinates: [ring] } }) as unknown as RegionFeature;
+
+describe("the 'same as now' check for a moved version", () => {
+  const sq = [[10, 10], [30, 10], [30, 30], [10, 30], [10, 10]];
+  const maps = [map(al("2026-03-01T00:00:00Z", EAST))];
+  it("treats the version moved onto the new image as the file process-maps wrote, despite rounding", () => {
+    const moved = moveSuggestion(f(sq), "2026-02-01T00:00:00Z", maps).feature;
+    // The file the bot wrote can differ in the last digit.
+    const written = structuredClone(moved) as unknown as { geometry: { coordinates: number[][][] } };
+    written.geometry.coordinates[0][1][0] += 0.0001;
+    expect(coarse(moved)).toBe(coarse(written as unknown as RegionFeature));
+  });
+  it("still sees a real change, and a changed property", () => {
+    const a = f(sq);
+    expect(coarse(a)).not.toBe(coarse(f([[10, 10], [30, 10], [30, 30.01], [10, 30], [10, 10]])));
+    expect(coarse(a)).not.toBe(coarse(f(sq, "B")));
   });
 });
