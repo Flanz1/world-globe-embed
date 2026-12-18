@@ -340,6 +340,8 @@ await step(A, "the Route tool draws, edits and deletes a route on the open map",
   let f = onBranch("content/routes/test-road.json");
   check(A, "the file has the form's values and the open map", f?.properties.name === "Test Road" && f.properties.kind === "trade" && f.properties.region === "landmark-disc" && f.properties.link === NOTE && f.properties.from === 1200 && f.properties.to === 1300 && f.geometry.type === "LineString" && f.geometry.coordinates.length === 4, JSON.stringify(f?.properties));
   check(A, "…drawn by and saved by the signed-in person", f?.properties.createdBy?.login === "Flanz1" && f?.properties.updatedBy?.login === "Flanz1");
+  // The commit is logged before the page has its answer; the form shows Delete route once it has taken the saved route.
+  await pop(page).locator('[data-action="delete-route"]').waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   check(A, "the route stays open after saving", (await pop(page).isVisible()) && (await pop(page).locator('[data-action="delete-route"]').count()) === 1);
   const before = points(f);
 
@@ -393,6 +395,7 @@ await step(A, "the Route tool draws, edits and deletes a route on the open map",
   await pop(page).locator('[data-action="delete-route"]').click();
   await page.click("dialog.small-dlg.danger[open] button:has-text('Delete route')");
   await waitCommit(page, n2);
+  await pop(page).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
   check(A, "Delete route removes the file in one commit", mock.log.length === n2 + 1 && onBranch("content/routes/test-road.json") === null && !(await pop(page).isVisible()));
   await page.keyboard.press("Escape");
   check(A, "Escape turns the tool off", (await tool(page).getAttribute("aria-pressed")) === "false");
@@ -432,7 +435,8 @@ await step(A, "points snap to pins; the Routes section lists, opens and moves th
   check(A, "a point clicked next to a pin lands exactly on it", JSON.stringify(f?.geometry.coordinates[0]) === JSON.stringify([DISC.lon, DISC.lat]), JSON.stringify(f?.geometry.coordinates));
   await page.waitForFunction(() => document.querySelectorAll("dialog.editor [data-own-route]").length === 4, null, { timeout: 5000 }).catch(() => {});
   check(A, "…and it joins the Routes section", (await rows.count()) === 4);
-  // A route in the list opens in the Route tool.
+  // A route in the list opens in the Route tool (once the new one is saved, or it would ask about unsaved changes).
+  await pop(page).locator('[data-action="delete-route"]').waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await edTab(page, "routes");
   await page.click('dialog.editor [data-own-route="kings-road"]');
   await page.waitForFunction(() => document.querySelector("dialog.editor .rt-form input[name=route-name]")?.value === "The King's Road");

@@ -35,7 +35,7 @@ import { geometryBounds } from "../../src/shared/geo.ts";
 import { flatFit } from "../../src/shared/region.ts";
 import { port } from "./lib/ports.mjs";
 import { pickRegion, partAct, openFolderMore, openPartRow, selectPartRow } from "./lib/regions-ui.mjs";
-import { SITE, allErrors, box, buildSite, commitWaiter, dismissDialogs, launchBrowser, openSuite, pageErrors, serveDir } from "./lib/harness.mjs";
+import { SITE, allErrors, box, buildSite, commitWaiter, dismissDialogs, launchBrowser, openSuite, pageErrors, poller, serveDir } from "./lib/harness.mjs";
 const require = createRequire(import.meta.url);
 const sharp = require("sharp");
 
@@ -405,6 +405,7 @@ if (want("identity")) {
 const A = "editor";
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const waitCommit = commitWaiter(mock);
+const waitFor = poller(10000);
 const mainAtStart = mock.refs.get("main");
 let page;
 let editorErrors = [];
@@ -797,7 +798,7 @@ if (want("editor")) {
     check(A, "'Keep it' leaves the map as it was", JSON.stringify(await ed.state()) === JSON.stringify(s0));
     await partAct(page, 2, "part-delete");
     await page.click(`${warn} button:has-text("Delete part")`);
-    await page.waitForTimeout(150);
+    await waitFor(page, async () => (await ed.state()).parts.length < s0.parts.length);
     const s1 = await ed.state();
     check(A, "'Delete part' removes the whole part", s1.parts.length === 2 && JSON.stringify(s1.parts) === JSON.stringify(s0.parts.slice(0, 2)) && JSON.stringify(s1.styles) === "[-1,0]", JSON.stringify(s1.styles));
     // Delete key on a selected part also asks; Esc keeps it.
@@ -806,6 +807,7 @@ if (want("editor")) {
     await page.keyboard.press("Delete");
     await page.waitForSelector(warn);
     await page.keyboard.press("Escape");
+    await waitFor(page, async () => (await page.locator(warn).count()) === 0);
     await page.waitForTimeout(150);
     check(A, "Delete key on a selected part asks, Esc keeps it", JSON.stringify(await ed.state()) === JSON.stringify(s1) && (await page.locator(warn).count()) === 0);
     await page.keyboard.press("Control+z");
