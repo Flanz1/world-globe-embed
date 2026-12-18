@@ -22,7 +22,7 @@ import { MockGitHub } from "./lib/mock-github.mjs";
 import { useAdminApi } from "./admin-api.mjs";
 import { checkGeometry, polygonsOf } from "../../src/shared/geo.ts";
 import { pickRegion, openPartRow, selectionAct, tickRegion } from "./lib/regions-ui.mjs";
-import { SITE, adminTab, box, commitWaiter, openSuite } from "./lib/harness.mjs";
+import { SITE, adminTab, box, commitWaiter, openSuite, poller } from "./lib/harness.mjs";
 
 const { OUT, check, step, boot, end } = await openSuite("live", { grouped: true });
 const BRANCH = "test/live";
@@ -52,6 +52,7 @@ console.log(`Fixture: ${dir}`);
 
 const mock = new MockGitHub({ root: dir, branches: ["main", BRANCH] });
 const waitCommit = commitWaiter(mock);
+const waitFor = poller(10000);
 const mainAtStart = mock.refs.get("main");
 const { page, errors, dialogs } = await adminTab({ browser, mock, useAdminApi, branch: BRANCH });
 
@@ -197,8 +198,8 @@ await step(E, "conflict", async () => {
   const title = await page.locator("dialog.small-dlg h2").textContent({ timeout: 5000 });
   check(E, "save refuses to overwrite a map changed on GitHub", title === "Changed on GitHub" && mock.log.length === n && /live-b/.test(await page.textContent("dialog.small-dlg")));
   await page.click('dialog.small-dlg button:has-text("Reload from GitHub")');
-  await page.waitForSelector("dialog.editor[open]");
-  await page.waitForTimeout(600);
+  // The old editor stays open until the files are read, so wait for the new one's labels, not for an open editor.
+  await waitFor(page, async () => (await ed.state().catch(() => null))?.labels[1] === "B renamed");
   const s = await ed.state();
   check(E, "reload brings the latest version and drops the unsaved edit", s.labels[1] === "B renamed" && s.owners.length === 3, JSON.stringify(s.labels));
 });

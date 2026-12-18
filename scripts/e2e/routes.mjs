@@ -340,6 +340,8 @@ await step(A, "the Route tool draws, edits and deletes a route on the open map",
   let f = onBranch("content/routes/test-road.json");
   check(A, "the file has the form's values and the open map", f?.properties.name === "Test Road" && f.properties.kind === "trade" && f.properties.region === "landmark-disc" && f.properties.link === NOTE && f.properties.from === 1200 && f.properties.to === 1300 && f.geometry.type === "LineString" && f.geometry.coordinates.length === 4, JSON.stringify(f?.properties));
   check(A, "…drawn by and saved by the signed-in person", f?.properties.createdBy?.login === "Flanz1" && f?.properties.updatedBy?.login === "Flanz1");
+  // The commit is logged before the page has its answer; the form shows Delete route once it has taken the saved route.
+  await pop(page).locator('[data-action="delete-route"]').waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   check(A, "the route stays open after saving", (await pop(page).isVisible()) && (await pop(page).locator('[data-action="delete-route"]').count()) === 1);
   const before = points(f);
 
