@@ -31,6 +31,7 @@ afterAll(() => Object.assign(g, saved));
 const { createRender } = await import("../src/admin/editor/render.ts");
 const { createSnapTargets } = await import("../src/admin/editor/snap-targets.ts");
 const { createHitTest } = await import("../src/admin/editor/hit-test.ts");
+const { attachPointerDown } = await import("../src/admin/editor/pointer-down.ts");
 const { attachPointerMove } = await import("../src/admin/editor/pointer-move.ts");
 const { attachPointerUp } = await import("../src/admin/editor/pointer-up.ts");
 const { snapRing } = await import("../src/admin/editor/snap.ts");
@@ -230,6 +231,27 @@ describe("a map of 200 parts", () => {
     e.c.hist.apply("Add border", { ...s(), lines: [[[0, 0], [4, 4]]] });
     expect(e.c.snapRings().length).toBe(rings2.length + 1);
     expect(e.c.glue()).toBe(glue2);
+  });
+
+  it("a point pulled out of a shared border is attached from the first frame, and the ones after it keep their marks", () => {
+    const f = islands(1, 1);
+    // Two squares side by side: the border between them is x = 0, from y = 0 to y = 8.
+    f.geometry = { type: "MultiPolygon", coordinates: [[[[-8, 0], [0, 0], [0, 8], [-8, 8], [-8, 0]]], [[[0, 0], [8, 0], [8, 8], [0, 8], [0, 0]]]] };
+    f.properties.partLocked = [false, false];
+    const e = open(f);
+    const attached = () => [...e.c.glue().glued].map((k) => k.split(/\D+/).map(Number)).map(([p, r, i]) => String(e.c.parts()[p][r][i])).sort();
+    expect(attached()).toEqual(["0,0", "0,0", "0,8", "0,8"]);
+    Object.assign(e.c, { hideMenu: () => {}, vertexCap: 20000, dragSnap: () => ({}), lineBase: () => ({}), togglePick: () => {}, moveSet: () => ({}) });
+    Object.assign(e.canvas, { focus: () => {}, setPointerCapture: () => {} });
+    attachPointerDown(e.c);
+    e.canvas.dispatchEvent(Object.assign(new Event("pointerdown"), { clientX: e.c.sx(0), clientY: e.c.sy(4), pointerId: 1, button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }));
+    expect(e.c.hist.dragging).toBe(true);
+    expect(e.c.parts().flat().map((r) => r.length)).toEqual([5, 5]);
+    expect(attached()).toEqual(["0,0", "0,0", "0,4", "0,4", "0,8", "0,8"]);
+    // While it is dragged they stay as they are: worked out once.
+    const glue = e.c.glue();
+    e.c.hist.preview({ ...e.c.hist.state, parts: moveVertices(e.c.parts(), [{ p: 0, r: 0, i: 2 }], 1, 0) });
+    expect(e.c.glue()).toBe(glue);
   });
 
   it("a tool's own pan slides the last frame along and paints once it rests", () => {

@@ -499,7 +499,7 @@ export class GitHub {
     }
   }
 
-  /** The blob SHA this page's own commits last gave each file they wrote (null: deleted it), to tell them from someone else's. */
+  /** The blob SHA this page's own commits last gave each file they wrote (null: deleted it), to tell them from someone else's until the file is read back (see feature-store.ts). */
   readonly wrote = new Map<string, string | null>();
 
   /**

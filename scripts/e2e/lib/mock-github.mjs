@@ -111,11 +111,12 @@ export class MockGitHub {
     const sha = this.filesAt(branch)?.get(p);
     return sha ? this.blobs.get(sha).toString("utf8") : null;
   }
-  /** Changes a file behind the admin page's back (to test conflict detection). */
+  /** Changes a file behind the admin page's back (null: deletes it), to test conflict detection. */
   externalWrite(branch, p, text) {
     const parent = this.refs.get(branch);
     const files = new Map(this.filesAt(branch));
-    files.set(p, this.putBlob(Buffer.from(text)));
+    if (text === null) files.delete(p);
+    else files.set(p, this.putBlob(Buffer.from(text)));
     const tree = this.putTree(files);
     this.refs.set(branch, this.putCommit({ message: "external edit", tree, parent, author: "someone-else", date: new Date().toISOString(), changed: [p] }));
   }

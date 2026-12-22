@@ -147,6 +147,61 @@ describe("one's own quick saves", () => {
   });
 });
 
+describe("a pin this page saved or deleted earlier, read back since", () => {
+  it("isn't brought back when someone else placed it again and then deleted it", async () => {
+    expect(await pins.deletePinById("port")).toBeNull();
+    mock.externalWrite("main", PATH, text(pin("port", "Their Port")));
+    await pins.loadPins();
+    const draft = named("port", "My Port");
+    mock.externalWrite("main", PATH, null);
+    expect(await pins.savePinFrom(draft, false)).toMatch(/changed by someone else/);
+    expect(nameAt(PATH)).toBeUndefined();
+  });
+
+  it("isn't changed or deleted when someone else put back the version this page once saved", async () => {
+    expect(await pins.savePinFrom(named("port", "My Port"), false)).toBeNull();
+    const once = mock.read("main", PATH)!;
+    mock.externalWrite("main", PATH, text(pin("port", "Their Port")));
+    await pins.loadPins();
+    mock.externalWrite("main", PATH, once);
+    expect(await pins.savePinFrom(named("port", "Mine Again"), false)).toMatch(/changed by someone else/);
+    // (The refused save read the list again: back to the page as it was before someone put the old version back.)
+    mock.externalWrite("main", PATH, text(pin("port", "Their Port")));
+    await pins.loadPins();
+    mock.externalWrite("main", PATH, once);
+    expect(await pins.deletePinById("port")).toMatch(/changed or deleted by someone else/);
+    expect(nameAt(PATH)).toBe("My Port");
+  });
+
+  it("can be saved again when the list was asked for before the last save and came after it", async () => {
+    const inner = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let hold = true;
+    let reading = () => {};
+    const asked = new Promise<void>((r) => (reading = r));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const r = await inner(input, init);
+      if (hold && !init?.method && /\/git\/trees\//.test(String(input instanceof Request ? input.url : input))) {
+        hold = false;
+        reading();
+        await held;
+      }
+      return r;
+    }) as typeof fetch;
+    // Something else moved the branch, so this list isn't the one already in memory.
+    mock.externalWrite("main", at("cape"), text(pin("cape", "Their Cape")));
+    const old = pins.loadPins();
+    await asked;
+    expect(await gh.commit("Rename", async () => [{ path: PATH, content: text(pin("port", "One", { updatedBy: { id: OWNER.id, login: OWNER.login } })) }])).toMatch(/^[0-9a-f]{40}$/);
+    release();
+    await old;
+    expect(mine("port").properties.name).toBe("Port");
+    expect(await pins.savePinFrom(named("port", "Two"), false)).toBeNull();
+    expect(nameAt(PATH)).toBe("Two");
+  });
+});
+
 describe("deleting a pin someone else changed", () => {
   it("one: is refused, also when their push lands during the delete, and works on the pin as it is now", async () => {
     pushBeforeOurs(() => mock.externalWrite("main", PATH, text(pin("port", "Their Port"))));

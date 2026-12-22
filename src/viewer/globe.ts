@@ -816,7 +816,7 @@ export async function start(ctx: StartContext): Promise<void> {
   function updateTiles(): number {
     // An 8192 fading in doesn't count yet: the tiles it takes over from show until it is there.
     const have = fade ? Math.min(texW, STAGE_BEFORE) : texW;
-    const close = closeUp(textureWant(), tileLevels, have, () => tiles!.inView());
+    const close = closeUp(textureWant(), tileLevels, have, () => tiles!.inView(), texW);
     tiles?.update(close.tiles, close.hold);
     return close.whole;
   }

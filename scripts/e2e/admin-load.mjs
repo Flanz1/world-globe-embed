@@ -108,6 +108,7 @@ await step(D, "one map's file fails", async () => {
   await openAdmin(page);
   check(D, "it was asked for three times", down.hits === 3, String(down.hits));
   check(D, "the page says so at the top and the rest is there", /1 map couldn't be downloaded/.test(await banner(page)) && (await rows(page)).length > 3, await banner(page));
+  check(D, "and under Checks, not that it is ready", /1 map couldn't be downloaded/.test((await page.textContent("#status")) ?? ""), (await page.textContent("#status")) ?? "");
   await pickRegion(page, REGION);
   const card = page.locator(`#r-inspector .rcard[data-region="${REGION}"]`);
   check(D, "its card offers Try again and no Delete", (await card.locator("button").allTextContents()).join() === "Try again" && /Didn't load/.test(await card.textContent()), (await card.textContent()) ?? "");
@@ -116,7 +117,8 @@ await step(D, "one map's file fails", async () => {
   check(D, "Health says it wasn't checked, and counts no unreadable file", (await page.locator("#tab-health [data-unread]").count()) === 1 && (await page.locator('#tab-health [data-check="unreadable"]').count()) === 0);
   await page.click("#tab-btn-regions");
   down.on = false;
-  await tryAgain(page);
+  // From the map's own card: the message at the top has to go as well, though nobody pressed its button.
+  await card.locator('[data-action="reload"]').click();
   await waitFor(page, async () => !(await rows(page)).some((r) => /didn't load/.test(r)));
   check(D, "Try again brings it in and the message goes", !(await rows(page)).some((r) => /didn't load/.test(r)) && !(await banner(page)), await banner(page));
   check(D, "no page errors", errors.length === 0, errors.join(" | ") || "none");

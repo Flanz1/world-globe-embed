@@ -30,19 +30,20 @@ export const FEW_TILES = 4;
  * show there. From 6000 up to there it is the first level too if a few tiles fill the view, else the 8192, as on maps
  * without tiles. An 8192 that is in is always used, so a view changing a little never goes back and forth between the two.
  *
- * With `hold` the 8192 is still to come: tiles already in keep showing until then, but no more are loaded.
+ * With `hold` the 8192 is still to come (or fading in): tiles already in keep showing until then, but no more are loaded.
  *
  * @param levels the tile levels this device may load (none on phones and small GPUs, see deviceLimit)
  * @param have width of the whole texture on screen
  * @param inView how many tiles of the first level the view shows
+ * @param coming width of the whole texture that is fading in over it, if one is
  */
-export function closeUp<T extends { w: number }>(want: number, levels: readonly T[], have: number, inView: () => number): { whole: number; tiles?: T; hold?: boolean } {
+export function closeUp<T extends { w: number }>(want: number, levels: readonly T[], have: number, inView: () => number, coming = have): { whole: number; tiles?: T; hold?: boolean } {
   if (want < 6000 || have < STAGE_BEFORE) return { whole: want };
   const level = levelFor(levels, want);
   if (level) return { whole: STAGE_BEFORE, tiles: level };
   const whole = Math.max(want, 8192);
   if (!levels.length || have >= 8192) return { whole };
-  if (inView() <= FEW_TILES) return { whole: STAGE_BEFORE, tiles: levels[0] };
+  if (coming < 8192 && inView() <= FEW_TILES) return { whole: STAGE_BEFORE, tiles: levels[0] };
   return { whole, tiles: levels[0], hold: true };
 }
 

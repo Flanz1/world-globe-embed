@@ -220,6 +220,7 @@ async function loadAll(): Promise<void> {
 async function load(): Promise<void> {
   loadProblem = null;
   $("#main").hidden = $("#tabs").hidden = false;
+  showError(null);
   setStatus("Loading…");
   updateStrip();
   try {
@@ -233,7 +234,8 @@ async function load(): Promise<void> {
   }
   loaded = true;
   updateStrip();
-  setStatus("Ready.");
+  // (Unless part of it couldn't be read, or a save failed meanwhile: that message stays.)
+  if ($("#status").className !== "error") setStatus("Ready.");
   void loadUsage();
   void refreshLive();
   void refreshRuns();

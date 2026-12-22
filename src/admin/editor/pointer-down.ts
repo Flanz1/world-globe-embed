@@ -128,6 +128,8 @@ export function attachPointerDown(c: EditorCtx): void {
       const ins = edges.length > 1 ? insertOnEdges(parts(), edges, m.pos) : (({ parts: ps, v: nv }) => ({ parts: ps, refs: [nv] }))(insertVertex(parts(), m.p, m.r, m.i, m.pos));
       const grab = ins.refs.find((q) => q.p === m.p && q.r === m.r) ?? ins.refs[0];
       hist.preview({ ...hist.state, parts: ins.parts });
+      // A drag keeps who is attached to whom from before it, but here the vertices were just renumbered.
+      c.prefs.glueCache.parts = null;
       tsel.selection = new Map([[vkey(grab), grab]]);
       gest.drag = {
         kind: "vertex",

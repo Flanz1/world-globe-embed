@@ -50,6 +50,12 @@ describe("closeUp", () => {
     for (const want of [6000, 9000, 11959]) for (const n of [1, FEW_TILES, MANY]) expect(closeUp(want, tiles, 8192, () => n)).toEqual({ whole: Math.max(want, 8192) });
     expect(closeUp(11961, tiles, 8192, () => 1).tiles?.url).toBe("t16");
   });
+  it("starts no tiles while an 8192 fades in that will replace them, but keeps those that are in", () => {
+    for (const want of [6000, 9000, 11959]) for (const n of [1, MANY]) expect(closeUp(want, tiles, 4096, () => n, 8192), `${want}`).toMatchObject({ tiles: tiles[0], hold: true });
+    // Closer in, tiles show over the 8192 too: those may load at once. And a 4096 fading in holds nothing up.
+    expect(closeUp(15000, tiles, 4096, () => 1, 8192).hold).toBeUndefined();
+    expect(closeUp(7000, tiles, 4096, () => 1, 4096)).toEqual({ whole: 4096, tiles: tiles[0] });
+  });
   it("counts the tiles only when that decides it", () => {
     const count = vi.fn(() => 1);
     for (const want of [2048, 5999, 11961, 40000]) closeUp(want, tiles, 4096, count);
