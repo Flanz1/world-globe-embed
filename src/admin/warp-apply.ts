@@ -11,7 +11,7 @@ import { h } from "./dom.ts";
 import { plural, stamp } from "./helpers.ts";
 import { modal } from "./region-dialogs.ts";
 import { account, currentUser } from "./session.ts";
-import { GitHubError, type FileChange } from "./github.ts";
+import { GitHubError, mapLimit, READS_AT_ONCE, type FileChange, type GitHub } from "./github.ts";
 import { linesOf, routeGeometry, routeShapeProblem, type RouteFeature } from "../shared/routes.ts";
 import type { RegionFeature } from "../shared/region.ts";
 import type { PinFeature } from "../shared/pins.ts";
@@ -27,6 +27,17 @@ export const heldText = (items: Item[]): string => {
   const r = items.filter((i) => i.kind === "route").length;
   return r ? `${plural(p, "pin")} and ${plural(r, "route")}` : plural(p, "pin");
 };
+
+/** The files of one save as they are now, in the batch's order; null for one that was deleted meanwhile. */
+export const readBatch = (gh: Pick<GitHub, "readFile">, batch: Item[]): Promise<(string | null)[]> =>
+  mapLimit(batch, READS_AT_ONCE, async (it) => {
+    try {
+      return (await gh.readFile(it.path)).text;
+    } catch (err) {
+      if (err instanceof GitHubError && err.status === 404) return null;
+      throw err;
+    }
+  });
 
 /** Rewrites one region or pin file for the new map, from its current text. null = nothing to do (moved already, or gone). */
 export function rewrite(it: Item, text: string, f: WarpFit, from: string, toMap: string): { content: string } | { problem: string } | null {
@@ -154,16 +165,12 @@ export function createWarpApply(o: WarpApplyOptions): WarpApply {
             wrote = [];
             batchSkipped = [];
             const changes: FileChange[] = [];
-            for (const it of batch) {
-              let text: string;
-              try {
-                text = (await gh.readFile(it.path)).text;
-              } catch (err) {
-                if (err instanceof GitHubError && err.status === 404) {
-                  batchSkipped.push(`${it.name}: it was deleted meanwhile`);
-                  continue;
-                }
-                throw err;
+            const texts = await readBatch(gh, batch);
+            for (const [i, it] of batch.entries()) {
+              const text = texts[i];
+              if (text === null) {
+                batchSkipped.push(`${it.name}: it was deleted meanwhile`);
+                continue;
               }
               const r = rewrite(it, text, f, from, toMap);
               if (!r) continue;

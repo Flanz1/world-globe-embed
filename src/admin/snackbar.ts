@@ -84,10 +84,24 @@ export function initSnackbar(): void {
   el.addEventListener("focusout", () => setTimeout(resume, 0));
 }
 
-/** An error stays on the page, at the top of the content, until dismissed or replaced; it is announced at once. */
-export function showError(text: string | null): void {
+/** An error stays on the page, at the top of the content, until dismissed or replaced; it is announced at once. `action` puts a button beside Dismiss (Try again). */
+export function showError(text: string | null, action?: SnackbarAction): void {
   const el = document.getElementById("error-banner");
   if (!el) return;
+  el.querySelector("[data-action]")?.remove();
+  if (text && action) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "text";
+    btn.textContent = action.label;
+    btn.dataset.action = "error-action";
+    btn.style.marginLeft = "auto"; // beside Dismiss, at the end of the row
+    btn.onclick = () => {
+      showError(null);
+      action.run();
+    };
+    document.getElementById("error-banner-close")?.before(btn);
+  }
   el.querySelector<HTMLElement>("#error-banner-text")!.textContent = text ?? "";
   el.hidden = !text;
 }

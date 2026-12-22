@@ -14,6 +14,8 @@ export interface RegionEntry {
   feature: RegionFeature | null;
   /** Why the file can't be used, if it can't. */
   problem?: string;
+  /** The file couldn't be downloaded (see Loaded in helpers.ts). */
+  unread?: boolean;
   /** A linked combined region: the linked ids that have no usable region. (`feature` is rebuilt from the linked regions.) */
   linkMissing?: string[];
   commit?: FileCommit | null;
@@ -26,6 +28,8 @@ export interface RegionsDeps {
   act: (label: string, fn: () => Promise<string>) => Promise<void>;
   /** After a commit made outside act() (the editor): status, run polling and a reload. */
   afterCommit: (sha: string) => Promise<void>;
+  /** "Try again" after a load that failed, or that left files out. */
+  reload: () => void;
 }
 
 export const regionPath = (id: string) => `content/regions/${id}.json`;

@@ -50,6 +50,11 @@ sequenceDiagram
   A-->>P: new token from now: 30 days, or 12 h and still tab-only
 ```
 
+Only a 401 (the session is over) leads back to the sign-in screen, and only `notListed` to the waiting screen. When
+`GET /session` or the first load fails for any other reason (the network, a 5xx), the page keeps the session and offers
+Try again. Signing out, a 401 and the waiting screen also empty the files the page keeps between visits
+([`blob-store.ts`](../../src/admin/blob-store.ts)).
+
 ## Code
 
 | Step | Where |

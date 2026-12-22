@@ -120,6 +120,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/back-to-top.ts` | "Back to top" pill on phones that appears after scrolling past the first screen of the Regions tab. |
 | `src/admin/base-maps.ts` | The Base maps tab: the slot cards and base map cards, the slot settings page (`#maps/slot/<slug>`, followed with `onRoute`), the + Slot… and Upload base map… dialogs and renaming a base map. `main.ts` hands it the loaded slots and base maps with `initBaseMaps`. |
 | `src/admin/slot-settings.ts` | The form of the slot settings page: live preview iframe, View / Base map / Scale and travel groups, the unsaved-changes bar and *Save to slot* (hands a `SlotPatch` to `base-maps.ts`). `preview.ts` is only a base map card's Preview. |
+| `src/admin/blob-store.ts` | The map, pin and route files this browser has already downloaded, kept in IndexedDB between visits (per repository, by blob SHA, only while the branch lists them; emptied on sign-out). Optional: without it, or with an entry that isn't what its SHA names, the page downloads as before. |
 | `src/admin/bulk.ts` | Bulk-selection mode (state and bottom action bar) shared by the Regions tab and the region editor's Pins list. |
 | `src/admin/categories.ts` | Region folders (categories) on the admin page: the state (content/categories.json), who may change what, and the dialogs to add, rename, reorder, move and delete folders and to move regions between them. |
 | `src/admin/comments.ts` | Reviewer comments on the admin page: one list read once and kept up to date by the person's own actions (never polled). |
@@ -173,6 +174,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/suggestions.ts` | Suggested changes, on the Regions tab. |
 | `src/admin/theme.ts` | The account's colour theme: an accent colour (a seed the whole palette is made from, src/shared/hct.ts) and light / dark / follow the system. |
 | `src/admin/trash.ts` | "Recently deleted": regions and map pins deleted in the last few days, with a Restore button. |
+| `src/admin/unread.ts` | Files that couldn't be downloaded in the latest load: how many there are, and the Health check without them (a failed download isn't a broken file). |
 | `src/admin/upload-image.ts` | Getting an upload ready in the browser. |
 | `src/admin/usage-health.ts` | Health tab section "Broken embeds": embeds in published notes that point at a slot or region that no longer exists. |
 | `src/admin/usage.ts` | Embed usage on the admin page: reads usage.json, gives cards "Used in N notes" and the delete / change-id dialogs their "These N notes will show a broken embed" warning. |

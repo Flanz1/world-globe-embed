@@ -54,12 +54,14 @@ export async function loadRegions(): Promise<void> {
   // Categories are optional: if the file can't be read, regions just show uncategorized. Read alongside the regions.
   const categoriesDone = loadCategories().catch(() => {});
   const files = (await gh.listTree("content/regions")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
-  const loaded: RegionEntry[] = await loadParsed(gh, files, parsed, parseRegion, "This file isn't a valid map (broken JSON or wrong shape).");
+  const loaded: RegionEntry[] = await loadParsed(gh, "content/regions", files, parsed, parseRegion, "This file isn't a valid map (broken JSON or wrong shape).");
   if (mine !== loadSeq) return;
   // Linked combined regions show their linked regions as they are now (the file holds a snapshot from its last save).
   const byId = new Map(loaded.map((e) => [e.id, e]));
   for (const e of loaded) {
     if (!e.feature?.properties.linked) continue;
+    // One of them didn't download: it isn't missing, so the map stays as its file has it.
+    if (e.feature.properties.linked.some((id) => byId.get(id)?.unread)) continue;
     const r = resolveLinked(e.feature, (id) => byId.get(id)?.feature ?? undefined);
     e.linkMissing = r.missing;
     if (r.feature) e.feature = r.feature;

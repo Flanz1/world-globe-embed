@@ -126,12 +126,16 @@ export function card(e: RegionEntry): HTMLElement {
   const slots = deps.slots().slots;
   const maps = deps.maps();
   if (!e.feature) {
+    // A download that failed says nothing about the file, so there the way out is to load again, not to delete it.
+    const way = e.unread
+      ? h("button", { type: "button", className: "ghost", textContent: "Try again", dataset: { action: "reload" }, onclick: () => deps.reload() })
+      : h("button", { type: "button", className: "ghost", textContent: "Delete", disabled: !canDelete(null), onclick: () => del(e) });
     return h(
       "div",
       { className: "rcard broken", dataset: { region: e.id } },
-      h("div", {}, h("strong", { textContent: e.id }), " ", h("span", { className: "badge error", textContent: "Can't be read" })),
+      h("div", {}, h("strong", { textContent: e.id }), " ", h("span", { className: "badge error", textContent: e.unread ? "Didn't load" : "Can't be read" })),
       h("p", { className: "error small", textContent: e.problem ?? "" }),
-      h("div", { className: "actions" }, h("button", { type: "button", className: "ghost", textContent: "Delete", disabled: !canDelete(null), onclick: () => del(e) })),
+      h("div", { className: "actions" }, way),
     );
   }
   const f = e.feature;

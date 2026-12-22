@@ -9,12 +9,13 @@ import { SITE, copyText, h } from "./dom.ts";
 import { plural, stamp } from "./helpers.ts";
 import { optimistic } from "./optimistic.ts";
 import type { EditorOptions } from "./editor/editor.ts";
-import type { FileChange } from "./github.ts";
+import { mapLimit, READS_AT_ONCE, type FileChange } from "./github.ts";
 import { restoredFile } from "./trash.ts";
 import { showSnackbar } from "./snackbar.ts";
 import { alertBox, modal, openDelete } from "./region-dialogs.ts";
 import { usageWarning } from "./usage.ts";
 import { pendingFor } from "./suggestions.ts";
+import { unreadText } from "./unread.ts";
 import { OWNER_ID, account, can, canDelete, canEdit, currentUser, ownerOf, refusal } from "./session.ts";
 import type { AccessFile, Account } from "../shared/access.ts";
 import { newIdProblem, renameInCategories, renameInPin, renameInRegion } from "../shared/rename.ts";
@@ -39,6 +40,8 @@ export function linkedNoRename(e: RegionEntry, f: RegionFeature): string {
   if (!can("renameIds")) return "Only administrators can change a map's id.";
   if (!canEdit(f) || !canDelete(f)) return canEdit(f) ? "You can't delete other people's maps, and changing an id removes the old one." : "You can't change other people's maps.";
   if (pendingFor(e.id)) return "Decide the suggestions waiting for this map first: they would point at the old id.";
+  const unread = unreadText();
+  if (unread) return `${unread} didn't load, and may refer to this map by its id. Try again first (the message at the top of the page).`;
   return "";
 }
 
@@ -145,12 +148,10 @@ export function changeId(e: RegionEntry): void {
     const oldId = e.id;
     void deps.act(`Changing the id of ${oldId} to ${id}…`, async () => {
       const sha = await gh.commit(`Change map id ${oldId} to ${id}`, async () => {
-        const cur = JSON.parse((await gh.readFile(e.path)).text) as RegionFeature;
-        const referring: { path: string; feature: RegionFeature }[] = [];
-        for (const x of refs) referring.push({ path: x.path, feature: JSON.parse((await gh.readFile(x.path)).text) as RegionFeature });
-        const pins: { path: string; feature: Held }[] = [];
-        for (const x of pinRefs) pins.push({ path: x.path, feature: JSON.parse((await gh.readFile(x.path)).text) as Held });
-        return rewrite(id, cur, referring, pins).map((d): FileChange => (d.after ? { path: d.path, content: serialize(d.after) } : { path: d.path, content: "", delete: true }));
+        const [cur, ...rest] = await mapLimit([e, ...refs, ...pinRefs], READS_AT_ONCE, async (x) => ({ path: x.path, feature: JSON.parse((await gh.readFile(x.path)).text) as unknown }));
+        const referring = rest.slice(0, refs.length) as { path: string; feature: RegionFeature }[];
+        const pins = rest.slice(refs.length) as { path: string; feature: Held }[];
+        return rewrite(id, cur.feature as RegionFeature, referring, pins).map((d): FileChange => (d.after ? { path: d.path, content: serialize(d.after) } : { path: d.path, content: "", delete: true }));
       });
       // The folder it sits in follows in a second save: the API only accepts a region in a folder once it exists.
       let last = sha;
@@ -388,6 +389,8 @@ export function linkProblem(e: RegionEntry): string {
   if (!f || !canEdit(f)) return "";
   const ids = (f.properties.linked ?? []).filter((id) => !e.linkMissing?.includes(id));
   if (!ids.length) return "None of the maps this links exist any more.";
+  const lost = ids.filter((id) => entries.find((y) => y.id === id)?.unread);
+  if (lost.length) return `Editing this edits ${lost.join(", ")}, which didn't load. Try again first.`;
   const no = ids.filter((id) => {
     const x = entries.find((y) => y.id === id)?.feature;
     return !x || !canEdit(x);

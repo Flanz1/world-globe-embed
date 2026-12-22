@@ -98,9 +98,12 @@ export const heldOf = (id: string): { path: string; feature: Held }[] => [...own
 /** The routes that belong to the region (its own routes). */
 export const routesOf = (id: string): RouteFeature[] => ownRoutes(id).map((x) => x.feature);
 
+/** Why there is nothing to show of a map: its download failed, or its file is broken. */
+const notRead = (e: RegionEntry): string => (e.unread ? "didn't load" : "can't be read");
+
 /** "3 parts · 5 pins · 2 routes": what the region holds, leaving out a count of none ("no parts or pins" when it holds nothing). */
 const countsText = (e: RegionEntry): string => {
-  if (!e.feature) return "can't be read";
+  if (!e.feature) return notRead(e);
   const n = polygonsOf(e.feature.geometry).length;
   const k = pinsOf(e.id).length;
   const r = routesOf(e.id).length;
@@ -109,7 +112,7 @@ const countsText = (e: RegionEntry): string => {
 
 /** The pane's Shows fact: parts, pins and routes, always all three ("no parts · 2 pins · no routes"), as the mockup words it. */
 export const showsText = (e: RegionEntry): string => {
-  if (!e.feature) return "can't be read";
+  if (!e.feature) return notRead(e);
   const n = polygonsOf(e.feature.geometry).length;
   const k = pinsOf(e.id).length;
   const r = routesOf(e.id).length;
@@ -164,7 +167,7 @@ export function row(e: RegionEntry, k: Category | null): HTMLElement {
       thumbOf(e),
       h("span", { className: "rrow-name", textContent: regionTitle(e), title: regionTitle(e) === e.id ? "" : `${regionTitle(e)} (${e.id})` }),
       pinnedHere ? h("span", { className: "badge rrow-pin", title: "Pinned to the top of this folder", textContent: "pinned" }) : null,
-      e.problem || !e.feature ? h("span", { className: "badge error", textContent: e.feature ? "invalid shape" : "can't be read" }) : null,
+      e.problem || !e.feature ? h("span", { className: "badge error", textContent: e.feature ? "invalid shape" : notRead(e) }) : null,
       rowSlotBadge(e),
       datesBadge(e, calOf(e)),
       notLiveBadge("region", e.id),

@@ -26,7 +26,9 @@ function fakeGh(taken: Set<string>): GitHub & { commits: string[] } {
   return {
     commits,
     fileSha: async (path: string) => (taken.has(path) ? "abc" : null),
-    commit: async (message: string) => {
+    wrote: new Map(),
+    commit: async (message: string, build: (head: string) => Promise<unknown>) => {
+      await build("head"); // the save's checks run here, on the state the commit builds on
       commits.push(message);
       return `sha${commits.length}`;
     },

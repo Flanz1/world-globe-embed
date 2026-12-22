@@ -70,11 +70,13 @@ describe("an App token GitHub no longer takes", () => {
     const e = await gh.readText("content/regions/ann-land.json").catch((x: unknown) => x);
     expect(e).toBeInstanceOf(GitHubError);
     expect(e).toMatchObject({ status: 502, message: expect.stringMatching(/GitHub refused the admin API's access/) });
-    // Once more, not for ever.
-    expect(given).toBe(2);
     for (const [method, path, body] of [["GET", `/gh/repos/${REPO}/git/ref/heads/main`, null], ["PATCH", `/gh/repos/${REPO}/git/refs/heads/main`, { sha: "a".repeat(40) }]] as const) {
+      // Asked directly: the page itself sends a read that got a 502 again.
+      given = 0;
       const r = await fetch(`${API}${path}`, { method, headers: await bearer(SIMON), ...(body ? { body: JSON.stringify(body) } : {}) });
       expect(r.status, path).toBe(502);
+      // The refused token was dropped before, so: one new token, and once more, not for ever.
+      expect(given, path).toBe(2);
     }
   });
 

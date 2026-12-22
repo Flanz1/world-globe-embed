@@ -6,7 +6,7 @@
 import type { MapMeta, Slot, SlotsFile, ViewMode } from "../shared/types.ts";
 import { escapeHtml } from "../shared/page.ts";
 import { EMBED_FRAME_STYLE } from "../shared/embed.ts";
-import type { FileChange, GitHub } from "./github.ts";
+import { retrying, type FileChange, type GitHub } from "./github.ts";
 import { openPreview } from "./preview.ts";
 import { initSlotSettings, type SlotPatch, type SlotSettings } from "./slot-settings.ts";
 import { confirmBox, modal, nameDialog } from "./region-dialogs.ts";
@@ -503,7 +503,9 @@ function wireUpload(): void {
           const label = parts > 1 ? ` (part ${i + 1} of ${parts})` : "";
           const say = (sent: number) => step(`Uploading ${img.w}×${img.h} ${img.ext.toUpperCase()}, ${mb(done + sent)} of ${mb(size)}${label}…${img.note}`, (done + sent) / size);
           say(0);
-          const sha = await gh().createBlob(await blobToBase64(part), (loaded, total) => say((loaded / total) * part.size));
+          // A dropped part goes up again by itself: one hiccup mustn't cost the parts already sent.
+          const data = await blobToBase64(part);
+          const sha = await retrying(() => gh().createBlob(data, (loaded, total) => say((loaded / total) * part.size)));
           done += part.size;
           changes.push({ path: parts > 1 ? `${name}.part${String(i + 1).padStart(3, "0")}` : name, content: "", sha });
         }

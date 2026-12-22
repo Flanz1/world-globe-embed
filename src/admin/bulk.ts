@@ -6,7 +6,7 @@
  */
 import { TRASH_DAYS } from "../shared/trash.ts";
 import { h } from "./dom.ts";
-import type { GitHub } from "./github.ts";
+import { mapLimit, READS_AT_ONCE, type GitHub } from "./github.ts";
 import { plural } from "./helpers.ts";
 import { optimistic } from "./optimistic.ts";
 import { modal } from "./region-dialogs.ts";
@@ -208,7 +208,8 @@ interface Stored<F> {
 
 /**
  * Changes or deletes the ticked files, `size` per save: for each batch the change shows at once (optimistic), is checked against the
- * save rules first, and is one commit that re-reads each file and applies `change` to it (null: deletes them). Batches go one after another.
+ * save rules first, and is one commit that re-reads each file and applies `change` to it (null: deletes them). Batches go one after another,
+ * and the page reads everything back once, after the last.
  */
 export async function saveInBatches<F, E extends Stored<F>>(o: {
   all: E[];
@@ -224,6 +225,8 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
    * holds as many items as fit in `size` files, the item's own file and these together.
    */
   along?: (e: E) => { path: string; text: string }[];
+  /** Deleting only: throws when the file, as of the commit the save builds on, mustn't be deleted (someone else changed it). */
+  checkDelete?: (e: E, head: string) => Promise<void>;
   entries: { get: () => E[]; set: (next: E[]) => void };
   gh: () => GitHub;
   render: () => void;
@@ -237,12 +240,13 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
     if (last && files(last) + 1 + along(e).length <= size) last.push(e);
     else parts.push([e]);
   }
-  for (const part of parts) {
+  for (const [i, part] of parts.entries()) {
     const partIds = new Set(part.map((x) => x.id));
     const label = o.label(part);
     // A batch that was refused or failed (and undone) stops the rest: they'd be saved without it, in a state nobody chose.
     const failed = await optimistic<E[]>({
       label,
+      more: i < parts.length - 1,
       check: () => {
         for (const e of part) {
           const why = refusal({ path: e.path, before: serialize(e.feature), after: change ? serialize(change(e.feature!)) : null });
@@ -263,11 +267,10 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
       undo: (before) => entries.set(before),
       render: o.render,
       commit: () =>
-        o.gh().commit(label, async () => {
+        o.gh().commit(label, async (head) => {
+          if (!change && o.checkDelete) await mapLimit(part, READS_AT_ONCE, (e) => o.checkDelete!(e, head));
           if (!change) return part.flatMap((e) => [e, ...along(e)].map((x) => ({ path: x.path, content: "", delete: true })));
-          const out: { path: string; content: string }[] = [];
-          for (const e of part) out.push({ path: e.path, content: serialize(change(JSON.parse((await o.gh().readFile(e.path)).text) as F)) });
-          return out;
+          return mapLimit(part, READS_AT_ONCE, async (e) => ({ path: e.path, content: serialize(change(JSON.parse((await o.gh().readFile(e.path)).text) as F)) }));
         }),
     });
     if (failed) break;

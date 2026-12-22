@@ -6,7 +6,7 @@
  * a rolling 30-day session. It is never logged.
  */
 import type { MapMeta, SlotsFile } from "../shared/types.ts";
-import { GitHub, isSignedOut, NotListed, SIGNED_OUT_MESSAGE, type WorkflowRun } from "./github.ts";
+import { GitHub, isSignedOut, NotListed, SIGNED_OUT_MESSAGE, type Me, type WorkflowRun } from "./github.ts";
 import { hasPendingSaves, initOptimistic } from "./optimistic.ts";
 import { initBaseMaps, renderMaps, renderSlots } from "./base-maps.ts";
 import { $, h, svg } from "./dom.ts";
@@ -19,7 +19,8 @@ import { can, setMe } from "./session.ts";
 import { adopt, colourMenu, connectAccount, forgetTheme, initTheme, modeButton, parsePrefs } from "./theme.ts";
 import { sessionRemembers } from "./session-token.ts";
 import { Renewer } from "./renew.ts";
-import { initUsers, loadUsers } from "./users.ts";
+import { forgetKept } from "./blob-store.ts";
+import { initUsers, loadUsers, usersUnsaved } from "./users.ts";
 import { initAccountMenu } from "./account-menu.ts";
 import { initBackToTop } from "./back-to-top.ts";
 import { initLive, liveWaiting, refreshLive } from "./live.ts";
@@ -28,6 +29,8 @@ import { initStrip, setBranch, setChecks, setDeploysBadge, setStrip, type Check 
 import { ago } from "../shared/activity.ts";
 import { tryStorage } from "../shared/storage.ts";
 import { initErrorBanner, initSnackbar, showError, showSnackbar } from "./snackbar.ts";
+import { confirmBox } from "./region-dialogs.ts";
+import { unreadText } from "./unread.ts";
 import { currentRoute, navigate, onRoute, type Route } from "./router.ts";
 import { initEditorRoute } from "./editor-route.ts";
 
@@ -69,13 +72,14 @@ let slots: SlotsFile = { slots: {} };
 
 /**
  * The popup's Checks pane keeps the latest line (saving…, results, errors). Successes also pop up as a snackbar so they are seen
- * wherever you are on the page; errors also show in the banner at the top. A new action clears the old error.
+ * wherever you are on the page; errors also show in the banner at the top, with "Try again" when there is a `retry`.
+ * A new action clears the old error.
  */
-function setStatus(text: string, kind: "muted" | "error" | "ok" = "muted"): void {
+function setStatus(text: string, kind: "muted" | "error" | "ok" = "muted", retry?: () => void): void {
   const el = $("#status");
   el.textContent = text;
   el.className = kind;
-  if (kind === "error") showError(text);
+  if (kind === "error") showError(text, retry && { label: "Try again", run: retry });
   else if (kind === "ok") {
     showError(null);
     showSnackbar(text);
@@ -135,12 +139,15 @@ const latestPerWorkflow = (runs: WorkflowRun[]): WorkflowRun[] => {
 /** What `act` is doing right now (a commit the page waits for), or null. */
 let acting: string | null = null;
 let loaded = false;
+/** Why the first load failed (until one works), or null. */
+let loadProblem: string | null = null;
 /** Whether the latest load read the maps, pins and routes without an error (a slot's Delete depends on all three). */
 let contentRead = false;
 function updateStrip(): void {
   if (!gh) return;
   const test = gh.branch !== gh.defaultBranch;
   const runs = latestPerWorkflow(lastRuns);
+  if (!loaded && loadProblem) return setStrip({ state: "failed", long: `The maps couldn't be loaded · ${loadProblem}`, short: "Not loaded · Details", pane: "checks" });
   if (!loaded) return setStrip({ state: "loading", long: "Loading…", short: "Loading…" });
   // `act` labels already say what is happening ("Adding slot x…"); background saves name the change ("Move region x to …").
   const saving = acting ? acting.replace(/…$/, "") : saveCheck?.state === "pending" ? `Saving · ${saveCheck.detail ?? "your change"}` : null;
@@ -177,8 +184,8 @@ async function loadAll(): Promise<void> {
   const regionsDone = loadRegions();
   // A failed read leaves that list empty: what a slot holds can't be judged then (contentRead).
   let allRead = true;
-  const pinsDone = loadPins().catch((e) => ((allRead = false), setStatus(`Couldn't read the pins: ${(e as Error).message}`, "error")));
-  const routesDone = loadRoutes().catch((e) => ((allRead = false), setStatus(`Couldn't read the routes: ${(e as Error).message}`, "error")));
+  const pinsDone = loadPins().catch((e) => ((allRead = false), setStatus(`Couldn't read the pins: ${(e as Error).message}`, "error", load)));
+  const routesDone = loadRoutes().catch((e) => ((allRead = false), setStatus(`Couldn't read the routes: ${(e as Error).message}`, "error", load)));
   // Don't leave these unhandled if the maps read below throws first.
   regionsDone.catch(() => {});
   const files = (await gh!.listDir("content/maps")).filter((f) => f.type === "file" && f.name.endsWith(".json"));
@@ -195,11 +202,40 @@ async function loadAll(): Promise<void> {
   await pinsDone;
   await routesDone;
   loaded = true;
-  contentRead = allRead;
+  const unread = unreadText();
+  contentRead = allRead && !unread;
   // The slot cards were drawn before the content they depend on (Delete) was read; the base map cards' flagged items link into it.
   renderSlots();
   renderMaps();
   renderHealth();
+  if (unread) setStatus(`${unread} couldn't be downloaded. Everything else is here.`, "error", load);
+}
+
+/**
+ * Loads everything: after sign-in, and again when someone presses Try again. A load that fails leaves the person signed
+ * in, with the page as it is (or none yet, before the first one that works: maps without their slots all look broken).
+ * Only the admin API saying that the session is over (signedOut) or that they aren't on the list any more leads away.
+ */
+async function load(): Promise<void> {
+  loadProblem = null;
+  $("#main").hidden = $("#tabs").hidden = false;
+  setStatus("Loading…");
+  updateStrip();
+  try {
+    await loadAll();
+  } catch (e) {
+    if (e instanceof NotListed) return showWaiting(e.login);
+    loadProblem = (e as Error).message;
+    $("#main").hidden = $("#tabs").hidden = !loaded;
+    setStatus(`Couldn't load the maps: ${loadProblem}`, "error", isSignedOut(e) ? undefined : load);
+    return updateStrip();
+  }
+  loaded = true;
+  updateStrip();
+  setStatus("Ready.");
+  void loadUsage();
+  void refreshLive();
+  void refreshRuns();
 }
 
 let pollTimer = 0;
@@ -239,7 +275,7 @@ async function afterCommit(sha: string, reload = true): Promise<void> {
   else setStatus(`Saved ${sha.slice(0, 7)} to ${gh!.branch}. Publishing…`, "ok");
   pollRuns();
   if (can("users")) void loadUsers();
-  if (reload) await loadAll().catch((e) => setStatus((e as Error).message, "error"));
+  if (reload) await loadAll().catch((e) => setStatus((e as Error).message, "error", load));
   void refreshLive();
 }
 
@@ -369,6 +405,8 @@ function takeFragment(): { session?: string; error?: string } {
 }
 
 function showSignIn(error = ""): void {
+  // Nobody is signed in here (a tab-only session ends with its tab, without a sign-out): the files it kept go too.
+  void forgetKept(__REPO__);
   $("#signin").hidden = false;
   $("#main").hidden = true;
   $("#tabs").hidden = true;
@@ -379,64 +417,61 @@ function showSignIn(error = ""): void {
   $("#signin-setup").hidden = ready;
 }
 
+/** Signed in, but nobody has added them yet (or they were taken off the list): the owner sees them in the Users tab. */
+function showWaiting(login: string): void {
+  renewer.stop();
+  clearTimeout(pollTimer);
+  watchEditing(false);
+  void forgetKept(__REPO__);
+  $("#theme-ctl").hidden = false;
+  account.setLogin(login);
+  account.show(true);
+  $("#signin").hidden = true;
+  $("#main").hidden = true;
+  $("#tabs").hidden = true;
+  $("#strip-bar").hidden = true;
+  $("#waiting").hidden = false;
+  $("#waiting-who").textContent = login;
+  // Who to ask: the owner of the repository the site is built from.
+  const owner = __REPO__.split("/")[0];
+  $<HTMLAnchorElement>("#waiting-owner").textContent = owner;
+  $<HTMLAnchorElement>("#waiting-owner").href = `https://github.com/${encodeURIComponent(owner)}`;
+}
+
 async function signIn(token: string): Promise<void> {
   const client = new GitHub(token, __REPO__, ADMIN_API);
+  let me: Me;
   try {
-    const me = await client.whoAmI();
-    setMe(me);
-    gh = client;
-    client.onSignedOut = signedOut;
-    keepFresh(client, token);
-    // The account's saved theme (null: never chose, so the defaults), and where later changes are saved.
-    adopt(parsePrefs(me.prefs));
-    connectAccount((p) => client.savePrefs(p), () => setStatus("Couldn't save your colour theme to your account; it only applies in this browser for now.", "error"));
-    $("#theme-ctl").hidden = false;
-    setWho(`${__REPO__} · signed in as ${me.login}`);
-    account.setLogin(me.login);
-    setBranch(client.branch, client.defaultBranch);
-    $("#strip-bar").hidden = false;
-    account.show(true);
-    $("#signin").hidden = true;
-    $("#waiting").hidden = true;
-    $("#main").hidden = false;
-    $("#tabs").hidden = false;
-    showTab(tabOf(currentRoute()));
-    setStatus("Loading…");
-    updateStrip();
-    await loadAll();
-    loaded = true;
-    updateStrip();
-    setStatus("Ready.");
-    void loadUsage();
-    void refreshLive();
-    void refreshRuns();
+    me = await client.whoAmI();
   } catch (e) {
-    if (e instanceof NotListed) {
-      // Signed in, but nobody has added them yet: the owner sees them in the Users tab.
-      $("#theme-ctl").hidden = false;
-      account.setLogin(e.login);
-      account.show(true);
-      $("#signin").hidden = true;
-      $("#waiting").hidden = false;
-      $("#waiting-who").textContent = e.login;
-      // Who to ask: the owner of the repository the site is built from.
-      const owner = __REPO__.split("/")[0];
-      $<HTMLAnchorElement>("#waiting-owner").textContent = owner;
-      $<HTMLAnchorElement>("#waiting-owner").href = `https://github.com/${encodeURIComponent(owner)}`;
-      return;
+    if (e instanceof NotListed) return showWaiting(e.login);
+    if (isSignedOut(e)) {
+      store.clear();
+      return showSignIn((e as Error).message);
     }
-    if (isSignedOut(e)) store.clear();
-    // Undo what got started before the failure, so the sign-in screen isn't backed by a live session.
-    renewer.stop();
-    clearTimeout(pollTimer);
-    watchEditing(false);
-    connectAccount(null);
-    account.show(false);
-    $("#theme-ctl").hidden = true;
-    gh = null;
-    setMe(null);
-    showSignIn((e as Error).message);
+    // The network or the admin API failed, not the sign-in: the session is kept, and signing in again wouldn't help.
+    account.show(true);
+    return setStatus(`Couldn't open the admin page: ${(e as Error).message}. You're still signed in.`, "error", () => void signIn(store.get() ?? token));
   }
+  setMe(me);
+  gh = client;
+  client.onSignedOut = signedOut;
+  keepFresh(client, token);
+  // The account's saved theme (null: never chose, so the defaults), and where later changes are saved.
+  adopt(parsePrefs(me.prefs));
+  connectAccount((p) => client.savePrefs(p), () => setStatus("Couldn't save your colour theme to your account; it only applies in this browser for now.", "error"));
+  $("#theme-ctl").hidden = false;
+  setWho(`${__REPO__} · signed in as ${me.login}`);
+  account.setLogin(me.login);
+  setBranch(client.branch, client.defaultBranch);
+  $("#strip-bar").hidden = false;
+  account.show(true);
+  $("#signin").hidden = true;
+  $("#waiting").hidden = true;
+  $("#main").hidden = false;
+  $("#tabs").hidden = false;
+  showTab(tabOf(currentRoute()));
+  await load();
 }
 
 /** Set when the session ended under the page: the reload that follows says so on the sign-in screen (once). */
@@ -455,7 +490,7 @@ function signedOut(): void {
   clearTimeout(pollTimer);
   store.clear();
   tryStorage(() => sessionStorage.setItem(SIGNED_OUT_KEY, "1"), undefined);
-  location.reload();
+  void forgetKept(__REPO__).then(() => location.reload());
 }
 
 /**
@@ -467,16 +502,28 @@ function keepFresh(client: GitHub, token: string): void {
   void renewer.start(client, token, (t) => store.set(t, sessionRemembers(t)));
 }
 
-function signOut(): void {
+/** Set once someone chose to sign out: they have been asked. */
+let leaving = false;
+/** What would be lost by leaving now and has no leave prompt of its own: a save the page waits for, and the Users table's changes. */
+const unsavedHere = (): boolean => !leaving && ((!!acting && !sessionEnded) || usersUnsaved());
+window.addEventListener("beforeunload", (e) => {
+  if (unsavedHere()) e.preventDefault();
+});
+
+async function signOut(): Promise<void> {
+  // Asked before anything is forgotten, so staying leaves the page working.
+  if (unsavedHere() && !(await confirmBox("Sign out?", acting ? "A save is still under way and may be lost." : "The changes on the Users tab aren't saved yet and would be lost.", "Sign out", "Stay", true))) return;
+  leaving = true;
   renewer.stop();
   store.clear();
   // Signing out on purpose: the sign-in screen needn't say the session expired.
   tryStorage(() => sessionStorage.removeItem(SIGNED_OUT_KEY), undefined);
   connectAccount(null);
   forgetTheme();
+  clearTimeout(pollTimer);
+  await forgetKept(__REPO__);
   gh = null;
   setMe(null);
-  clearTimeout(pollTimer);
   location.reload();
 }
 
@@ -495,16 +542,16 @@ if (framed) {
   $("#theme-ctl").append(modeButton(), colourMenu());
   initStrip(__REPO__);
   railIcons();
-  account = initAccountMenu(signOut);
-  $("#waiting-out").addEventListener("click", signOut);
+  account = initAccountMenu(() => void signOut());
+  $("#waiting-out").addEventListener("click", () => void signOut());
   $("#signin-github").addEventListener("click", signInWithGitHub);
   initOptimistic({ setCheck: (c) => { saveCheck = c; renderChecks(lastRuns); updateStrip(); }, setStatus, committed: afterCommit, reload: loadAll });
   initActivity({ gh: () => gh!, openRegion: openRegionById, regionName: regionDisplayName });
   initBaseMaps({ gh: () => gh!, maps: () => maps, slots: () => slots, loaded: () => loaded && contentRead, act, setStatus, afterCommit });
-  initRegions({ gh: () => gh!, maps: () => maps, slots: () => slots, act, afterCommit });
+  initRegions({ gh: () => gh!, maps: () => maps, slots: () => slots, act, afterCommit, reload: () => void load() });
   initPins({ gh: () => gh!, regions: regionFeatures });
   initRoutes({ gh: () => gh! });
-  initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById });
+  initHealth({ slots: () => slots, loaded: () => loaded, openRegion: openRegionById, reload: () => void load() });
   initEditorRoute(openRegionById, () => loaded, editorOpening);
   // Embed usage (usage.json) and "Not live yet" both add to the cards; when either learns something the open tab redraws.
   const redraw = () => {
@@ -526,6 +573,6 @@ if (framed) {
   const ended = tryStorage(() => sessionStorage.getItem(SIGNED_OUT_KEY), null) !== null;
   tryStorage(() => sessionStorage.removeItem(SIGNED_OUT_KEY), undefined);
   if (back.error) showSignIn(back.error);
-  else if (saved) void signIn(saved);
+  else if (saved && ADMIN_API) void signIn(saved);
   else showSignIn(ended ? SIGNED_OUT_MESSAGE : "");
 }

@@ -6,7 +6,8 @@ fast-forward, authored by the caller, and every changed file must pass the acces
 (someone else moved `main` first) shows up as a 422 "not a fast forward", and the page rebuilds the commit on the new
 head and tries again. A real conflict (the same map's file changed since it was opened) is caught earlier, by the
 editor's own `build()` callback, which compares the file's blob SHA with the one it loaded and asks the person what to
-do.
+do. The pin and route saves and deletes (`feature-store.ts`) check in `build()` too, against the very commit the attempt
+builds on, and are refused with the reason; a file as the page's own last commit left it is not a conflict.
 
 ```mermaid
 sequenceDiagram
@@ -20,7 +21,7 @@ sequenceDiagram
   loop up to 3 attempts
     C->>A: GET git/ref/heads/main, GET commit
     A->>GH: same (App token)
-    C->>E: build() on top of head
+    C->>E: build(head) on top of head
     alt the map's file changed since it was opened (blob sha differs)
       E-->>C: throw Conflict
       C-->>E: Conflict
@@ -64,7 +65,7 @@ sequenceDiagram
 
 | Step | Where |
 |---|---|
-| Starting a save, optimistic list update | [`src/admin/optimistic.ts`](../../src/admin/optimistic.ts), [`src/admin/map-saves.ts`](../../src/admin/map-saves.ts); the editor's own save in [`src/admin/editor/editor.ts`](../../src/admin/editor/editor.ts) (`save`, `saveLive`, `conflict`) |
+| Starting a save, optimistic list update | [`src/admin/optimistic.ts`](../../src/admin/optimistic.ts), [`src/admin/map-saves.ts`](../../src/admin/map-saves.ts); pins and routes in [`src/admin/feature-store.ts`](../../src/admin/feature-store.ts); the editor's own save in [`src/admin/editor/editor.ts`](../../src/admin/editor/editor.ts) (`save`, `saveLive`, `conflict`) |
 | Commit loop, 422 retry | [`src/admin/github.ts`](../../src/admin/github.ts) `GithubClient.commit` |
 | `/gh/…` proxy: read routes, blobs, tree, commit, ref PATCH | `proxy` in [`worker/src/gh-proxy.ts`](../../worker/src/gh-proxy.ts) (routed from [`handler.ts`](../../worker/src/handler.ts)) |
 | Commit review | `changedFiles` (`diffTrees`), `reviewCommit`, `checkMapsFile`, `SCHEMA_OF` in [`review.ts`](../../worker/src/review.ts); the per-file rules are `fileProblems` in [`src/shared/content-rules.ts`](../../src/shared/content-rules.ts), shared with the build |
@@ -80,6 +81,10 @@ its cap, or over 100,000 list entries and fields in all) is refused before the s
 commit, the access list with the trees, files ahead of the check), but their answers are used in the order above: which
 refusal the person gets, and that a failed read stops the save, doesn't depend on which answer comes first
 (`early` in [`worker/src/github.ts`](../../worker/src/github.ts)).
+
+**Several saves in a row** (a bulk action over more files than one save may change, `saveInBatches` in
+[`src/admin/bulk.ts`](../../src/admin/bulk.ts)) read everything back once, after the last one; a save that fails or is
+refused stops the rest and reads back at once.
 
 **Live editing** (several maps at once) uses the same commit path with all the maps' files in one commit; its
 `build()` checks every map's SHA, and `liveConflict` offers to reload every map from GitHub.
