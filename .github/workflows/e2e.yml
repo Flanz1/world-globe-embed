@@ -5,7 +5,8 @@ name: E2E
 # "E2E" job at the end is the one result to look at.
 #  - Pull requests: only when code that can affect them changes (content/ and docs PRs skip it),
 #    and only the suites scripts/e2e/select.mjs picks for the changed files.
-#  - Nightly: the full suite on main.  By hand: all suites, or the ones you name.
+#  - By hand: all suites, or the ones you name.
+#  - Called by e2e-nightly.yml: the full suite on main.
 #  - Called by Deploy before every deploy of main: the suites for what changed since the last deploy,
 #    so main is never deployed while a fast-track merge's checks are still unknown.
 on:
@@ -24,8 +25,6 @@ on:
       - "eslint.config.js"
       - ".github/workflows/e2e.yml"
       - ".github/actions/**"
-  schedule:
-    - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
       suites:
@@ -46,7 +45,7 @@ on:
 permissions:
   contents: read
 
-# Pull requests: a new push cancels the older run. Deploy's and nightly runs each get their own group
+# Pull requests: a new push cancels the older run. Deploy's, nightly and manual runs each get their own group
 # (a cancelled pre-deploy run would block that deploy).
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('e2e-{0}', github.ref) || format('e2e-run-{0}-{1}', github.run_id, inputs.ref) }}
@@ -104,7 +103,7 @@ jobs:
           git fetch -q --filter=blob:none origin main
           SELECTED=no
           if [ "$CALLED" = true ]; then
-            # From Deploy: the suites for what changed since the last deploy; no base = all suites.
+            # From Deploy: the suites for what changed since the last deploy; no base (or the nightly run) = all suites.
             if [ -n "$SINCE" ]; then SUITES=$(node scripts/e2e/select.mjs "$SINCE" --explain); SELECTED=yes; else SUITES=""; fi
           elif [ "$EVENT" = pull_request ]; then
             git fetch -q --filter=blob:none origin "$BASE"

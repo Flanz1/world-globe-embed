@@ -1,4 +1,4 @@
-// The failure issue of deploy.yml and process-maps.yml (review finding B6), reused by wiki-theme.yml: one step, the same text in both, opens the
+// The failure issue of deploy.yml and process-maps.yml (review finding B6), reused by wiki-theme.yml and e2e-nightly.yml: one step, the same text in all, opens the
 // issue when a run fails (or comments on the open one) and closes it when a later run goes through, as health.yml does.
 // fantasy-timeline ports this step, so it keeps to `gh` and bash, with its inputs in env.
 import { execFileSync } from "node:child_process";
@@ -6,11 +6,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import deploy from "../.github/workflows/deploy.yml?raw";
+import e2e from "../.github/workflows/e2e.yml?raw";
+import nightly from "../.github/workflows/e2e-nightly.yml?raw";
 import processMaps from "../.github/workflows/process-maps.yml?raw";
 import wikiTheme from "../.github/workflows/wiki-theme.yml?raw";
 import { tempDir } from "./temp.ts";
 
 const STEP = "      - name: Open, comment on or close the failure issue\n";
+/** As the runner starts bash. Without `--norc`, bash takes a socket on stdin (which Node gives it) for a remote login and reads
+ *  ~/.bashrc, which can put another folder before the stand-in `gh` in PATH: the real `gh` would run. */
+const BASH = ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c"];
 
 /** The step's text, from its name to the end of the file (it is the last step of the last job). */
 const stepOf = (workflow: string): string => {
@@ -29,9 +34,10 @@ const scriptOf = (workflow: string): string =>
     .join("\n");
 
 describe("the failure issue step", () => {
-  it("is the same in deploy.yml, process-maps.yml and wiki-theme.yml", () => {
+  it("is the same in deploy.yml, process-maps.yml, wiki-theme.yml and e2e-nightly.yml", () => {
     expect(stepOf(processMaps)).toBe(stepOf(deploy));
     expect(stepOf(wikiTheme)).toBe(stepOf(deploy));
+    expect(stepOf(nightly)).toBe(stepOf(deploy));
   });
 
   it("reports every wiki theme sync that wasn't cancelled, except on pull requests", () => {
@@ -47,6 +53,7 @@ describe("the failure issue step", () => {
     for (const [wf, title, passed] of [
       [deploy, '"Deploy failed"', "${{ needs.deploy.result == 'success' }}"],
       [processMaps, '"Process maps failed"', "${{ needs.push.result == 'success' }}"],
+      [nightly, '"Nightly E2E failed"', "${{ needs.e2e.result == 'success' }}"],
     ]) {
       const job = reportOf(wf);
       expect(job).toContain("    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}\n");
@@ -58,13 +65,28 @@ describe("the failure issue step", () => {
     }
   });
 
+  it("tells what an upload left in content/incoming/ holds back, and how to process it again", () => {
+    const job = reportOf(processMaps);
+    expect(job).toMatch(/still be in \\`content\/incoming\/\\`.*other saves still go live, unless something already needs the new map/);
+    expect(job).toContain("**Re-run all jobs**"); // the push job refuses again when only the failed jobs are re-run
+  });
+
+  it("covers the nightly run of every suite, and leaves e2e.yml callable by Deploy", () => {
+    expect(nightly).toMatch(/\n {2}schedule:\n {4}- cron: /);
+    expect(nightly).toContain("    uses: ./.github/workflows/e2e.yml\n");
+    expect(nightly).not.toMatch(/\n {6}base:/); // no base = all suites
+    // One nightly run, not two; and no job that asks for more than the read access Deploy grants when it calls e2e.yml.
+    expect(e2e).not.toMatch(/\n {2}schedule:/);
+    expect(e2e).not.toMatch(/: write\b/);
+  });
+
   // The script against a stand-in `gh` that records its calls (bash is on the CI runners; Windows has no plain bash).
   const run = (env: Record<string, string>, openIssue: string): string[] => {
     const dir = tempDir("wge-issue-");
     const log = path.join(dir, "calls");
     fs.writeFileSync(path.join(dir, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1 $2" = "issue list" ]; then echo "${openIssue}"; fi\n`, { mode: 0o755 });
     fs.writeFileSync(path.join(dir, "body.md"), "body\n");
-    execFileSync("bash", ["-e", "-o", "pipefail", "-c", scriptOf(deploy)], {
+    execFileSync("bash", [...BASH, scriptOf(deploy)], {
       cwd: dir,
       env: { PATH: `${dir}:${process.env.PATH}`, TITLE: "Deploy failed", SHA: "abc1234", RUN_URL: "https://example.test/run/1", ...env },
     });
@@ -106,7 +128,7 @@ describe("the embed usage issue step", () => {
       .split("\n")
       .map((l) => l.replace(/^ {10}/, ""))
       .join("\n");
-    execFileSync("bash", ["-e", "-o", "pipefail", "-c", script], { cwd: dir, env: { PATH: `${dir}:${process.env.PATH}`, RUN_URL: "https://example.test/run/1", WARNING: "", ...env } });
+    execFileSync("bash", [...BASH, script], { cwd: dir, env: { PATH: `${dir}:${process.env.PATH}`, RUN_URL: "https://example.test/run/1", WARNING: "", ...env } });
     return fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
   };
 

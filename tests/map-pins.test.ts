@@ -294,6 +294,20 @@ describe("content with maps that hold pins", () => {
     expect(r.errors.join("\n")).toMatch(/content\/pins\/b\.json/);
     expect(r.content).toBeNull();
   });
+  it("shows a pins-only map with its pins as a layer of another map (what the old pin maps became)", () => {
+    const layerGroups = [{ name: "Holy sites", regions: [{ id: "holy-sites" }], on: true }];
+    const paths = project(
+      { "holy-sites.json": region("holy-sites", { name: "Holy sites" }, EMPTY), "faith.json": region("faith", { layerGroups }) },
+      { "a.json": pin("a", { region: "holy-sites" }), "b.json": pin("b", { region: "holy-sites" }) },
+    );
+    expect(Object.keys(paths)).not.toContain("pinMaps");
+    const r = loadContent(paths);
+    expect(r.errors).toEqual([]);
+    const c = r.content as Required<Content>;
+    expect(validateRegion(c.regions.get("holy-sites")!)).toBe(true);
+    expect(c.regions.get("faith")!.properties.layerGroups).toEqual(layerGroups);
+    expect(regionIndex(c, "inara").faith.rp).toEqual(["holy-sites"]);
+  });
   it("still refuses a Polygon with no ring", () => {
     const r = loadContent(project({ "bad.json": region("bad", {}, { type: "Polygon", coordinates: [] }) }, {}));
     expect(r.errors.join("\n")).toMatch(/content\/regions\/bad\.json/);
@@ -320,25 +334,5 @@ describe("health of pins that belong to a region", () => {
     expect(checkHealth(i)[0]).toMatchObject({ severity: "problem", subject: { kind: "pin" } });
     expect(checkHealth(i)[0].message).toMatch(/"gone".*doesn't exist/);
     expect(checkHealth(i)[1].message).toMatch(/another slot/);
-  });
-});
-
-describe("the pin map that became a map (the real content)", () => {
-  const real = loadContent();
-  it("loads cleanly, with no pin maps file left", () => {
-    expect(real.errors).toEqual([]);
-    expect(Object.keys(contentPaths())).not.toContain("pinMaps");
-  });
-  it("is a region with no parts on the same slot, holding the five pins, and shows as a layer of zuhurism", () => {
-    const c = real.content as Required<Content>;
-    const m = c.regions.get("zuhurist-holy-sites")!;
-    expect(m.properties).toMatchObject({ name: "Zuhurist holy sites", slot: "inara" });
-    expect(m.geometry).toEqual({ type: "MultiPolygon", coordinates: [] });
-    expect(validateRegion(m)).toBe(true);
-    const own = [...c.pins.values()].filter((p) => p.properties.region === "zuhurist-holy-sites");
-    expect(own).toHaveLength(5);
-    for (const p of c.pins.values()) expect(p.properties.region).toBeTruthy();
-    expect(c.regions.get("zuhurism")!.properties.layerGroups).toContainEqual({ name: "Zuhurist holy sites", regions: [{ id: "zuhurist-holy-sites" }], on: true });
-    expect(regionIndex(c, "inara").zuhurism.rp).toEqual(["zuhurist-holy-sites"]);
   });
 });

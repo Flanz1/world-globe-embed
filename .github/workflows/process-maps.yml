@@ -239,14 +239,16 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           {
-            echo "The [Process maps run]($RUN_URL) for \`$SHA\` failed: the uploads in \`content/incoming/\` were not processed or not pushed, so the site was not updated."
+            echo "The [Process maps run]($RUN_URL) for \`$SHA\` failed: the uploads in \`content/incoming/\` were not processed or not pushed, so the site doesn't show them."
             echo
             echo "| Job | Result |"
             echo "| --- | --- |"
             echo "| process | $PROCESS |"
             echo "| push | $PUSH |"
             echo
-            echo "Check the run's log, fix the upload or re-run the failed jobs. This issue closes itself when a later run processes the maps."
+            echo "The upload may still be in \`content/incoming/\`. While it is, the site keeps the old version of that map; other saves still go live, unless something already needs the new map: then nothing is published until this is sorted out."
+            echo
+            echo "Check the run's log, then use **Re-run all jobs** on it (not only the failed ones: the maps have to be processed again on the current main), or delete the upload from \`content/incoming/\` and send a corrected one. This issue closes itself when a later run processes the maps."
           } > body.md
       # The same step as in deploy.yml / process-maps.yml (tests/failure-issue.test.ts keeps them equal): a failed run
       # opens the issue or comments on the open one; a run that went through closes it, as health.yml does.

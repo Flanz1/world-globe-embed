@@ -55,10 +55,11 @@ env VITE_ADMIN_API=https://admin-api.garmeley.com npm run build
 env SLUG=inara QUERY='region=old-kingdom' npm run measure
 env SLUG=inara QUERY='region=old-kingdom&view=flat' npm run measure
 
-# Browser checks for regions: builds a throwaway copy with test content (removed again when the suite exits) and
-# drives the embeds and the admin editor in headless Chromium against a fake GitHub API (nothing is pushed).
+# Browser checks: each suite builds a throwaway copy with test content (removed again when the suite exits) and drives
+# the embeds or the admin page in headless Chromium against a fake GitHub API (nothing is pushed).
 # Screenshots and report.json go to .e2e/<suite>/. `npm run e2e` runs every suite, `npm run e2e -- <name> …` just those named.
-npm run e2e -- regions
+npm run e2e -- regions       # the Maps tab and the region editor: draw, save, combine, history, conflicts; .e2e/regions/
+npm run e2e -- region-embed  # region embeds in a page on another origin: label, lock, legend, alignment shots; .e2e/region-embed/
 npm run e2e -- layers     # layered parts and colour folders (embeds and editor), moving parts; .e2e/layers/
 npm run e2e -- cut        # Cut and Split in the region editor (holes, splits, zones, antimeridian); .e2e/cut/
 npm run e2e -- locks      # locked parts in the region editor: no moving, vertices and midpoints still edit; .e2e/locks/
@@ -94,7 +95,7 @@ worker/                 the admin API (Cloudflare Worker): sign-in, permission c
 scripts/                processing, validation, page generation, sample, measurement; scripts/e2e/ are the browser suites, scripts/e2e/lib/ their shared helpers
 tests/                  unit tests (vitest)
 docs/                   see below
-.github/workflows/      ci.yml (PR checks), e2e.yml, deploy.yml, process-maps.yml, admin-api.yml (Worker tests on PRs, deploy on main), health.yml, diagrams.yml, copies.yml, wiki-theme.yml
+.github/workflows/      ci.yml (PR checks), e2e.yml, e2e-nightly.yml, deploy.yml, process-maps.yml, admin-api.yml (Worker tests on PRs, deploy on main), health.yml, diagrams.yml, copies.yml, wiki-theme.yml
 .github/actions/setup/  the Node + npm ci setup every workflow job runs after its checkout
 ```
 
