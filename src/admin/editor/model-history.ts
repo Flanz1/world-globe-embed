@@ -1,5 +1,6 @@
 /** The editor's undo/redo (model.ts): a command stack of whole states, merging quick edits of the same kind. */
-import { cloneState, cloneStateOf, type EditorState } from "./model-state.ts";
+import type { Position } from "../../shared/geo.ts";
+import { cloneStateOf, type EditorState } from "./model-state.ts";
 
 /* ── Undo / redo ── */
 
@@ -15,6 +16,29 @@ interface Command {
 export const HISTORY_LIMIT = 200;
 
 const MERGE_MS = 1200;
+
+/**
+ * A state's own copy of everything but the geometry, which it shares: no edit writes to a ring or a list of rings, it
+ * makes new ones for what it changes (tests/editor-history.test.ts holds them to that). So a step costs only what it
+ * changed, not the whole map twice.
+ */
+const copyOf = (s: EditorState): EditorState => cloneStateOf(s, s);
+
+const sameRings = (a: readonly Position[][], b: readonly Position[][]): boolean =>
+  a === b || (a.length === b.length && a.every((ring, i) => ring === b[i] || (ring.length === b[i].length && ring.every((q, k) => q === b[i][k] || (q[0] === b[i][k][0] && q[1] === b[i][k][1])))));
+/** `next`, with every part (and the province borders) that says the same as in `now` taken from it: an edit helper may have copied them all, and what is worked out from a ring is kept by its object. */
+function sharing(next: EditorState, now: EditorState): EditorState {
+  const lines = next.lines && now.lines && sameRings(next.lines, now.lines) ? now.lines : next.lines;
+  if (next.parts === now.parts) return { ...next, lines };
+  const parts = next.parts.map((rings, p) => (now.parts[p] && sameRings(rings, now.parts[p]) ? now.parts[p] : rings));
+  return { ...next, lines, parts: parts.length === now.parts.length && parts.every((rings, p) => rings === now.parts[p]) ? now.parts : parts };
+}
+/** Whether two states say the same: rings both share are the same without reading them. */
+const sameState = (a: EditorState, b: EditorState): boolean =>
+  sameRings(a.lines ?? [], b.lines ?? []) &&
+  a.parts.length === b.parts.length &&
+  a.parts.every((rings, p) => sameRings(rings, b.parts[p])) &&
+  JSON.stringify({ ...a, parts: null, lines: null }) === JSON.stringify({ ...b, parts: null, lines: null });
 
 /**
  * A command stack over editor states. Every edit (geometry, name, colour, …) goes through apply() or
@@ -48,26 +72,24 @@ export class History {
     return this.undos[this.undos.length - 1]?.label ?? "";
   }
 
-  apply(label: string, next: EditorState, merge?: string, now = Date.now()): void {
+  apply(label: string, edited: EditorState, merge?: string, now = Date.now()): void {
+    const next = sharing(edited, this.state);
     const last = this.undos[this.undos.length - 1];
-    // Same geometry objects as now (a property edit): share them instead of copying every vertex.
-    const same = next.parts === this.state.parts && next.lines === this.state.lines;
-    const cloneState = same ? (s: EditorState) => cloneStateOf(s, { parts: next.parts, lines: next.lines }) : cloneStateOf;
     if (merge && last && last.merge === merge && now - last.t < MERGE_MS && !this.redos.length) {
-      last.after = cloneState(next);
+      last.after = copyOf(next);
       last.t = now;
     } else {
-      this.undos.push({ label, before: cloneState(this.state), after: cloneState(next), merge, t: now });
+      this.undos.push({ label, before: copyOf(this.state), after: copyOf(next), merge, t: now });
       if (this.undos.length > this.limit) this.undos.shift();
     }
     this.redos = [];
-    this.state = cloneState(next);
+    this.state = copyOf(next);
     this.version++;
   }
 
   /** Start of a drag: later preview() calls change the state without history entries. */
   begin(): void {
-    this.dragStart = cloneState(this.state);
+    this.dragStart = copyOf(this.state);
   }
   preview(next: EditorState): void {
     this.state = next;
@@ -77,7 +99,7 @@ export class History {
   commit(label: string): void {
     const start = this.dragStart;
     this.dragStart = null;
-    if (!start || JSON.stringify(start) === JSON.stringify(this.state)) return;
+    if (!start || sameState(start, this.state)) return;
     const next = this.state;
     this.state = start;
     this.apply(label, next);
@@ -95,7 +117,7 @@ export class History {
     const c = this.undos.pop();
     if (!c) return false;
     this.redos.push(c);
-    this.state = cloneState(c.before);
+    this.state = copyOf(c.before);
     this.version++;
     return true;
   }
@@ -104,7 +126,7 @@ export class History {
     const c = this.redos.pop();
     if (!c) return false;
     this.undos.push(c);
-    this.state = cloneState(c.after);
+    this.state = copyOf(c.after);
     this.version++;
     return true;
   }

@@ -3,8 +3,13 @@ import type { Position } from "../../shared/geo.ts";
 import { partAt, ringProblem, translate } from "./model.ts";
 import { carryLines, findSnap } from "./snap.ts";
 import type { EditorCtx } from "./ctx.ts";
+import type { GestureState } from "./gesture-state.ts";
 
 export const SNAP_PX = 10;
+
+/** Whether two snap hints draw the same ring and read the same in the hint bar. */
+const sameHint = (a: GestureState["snapHint"], b: GestureState["snapHint"]): boolean =>
+  a === b || (!!a && !!b && a.rings === b.rings && a.snap.ring === b.snap.ring && a.snap.kind === b.snap.kind && a.snap.pos[0] === b.snap.pos[0] && a.snap.pos[1] === b.snap.pos[1]);
 
 export function attachPointerMove(c: EditorCtx): void {
   const { canvas, pinsLayer, local, gest, wx, wy, pointers, cam, ky, zoomAt, tsel, parts, hist, setHoverPart, setMsg, sx, sy, prefs, nearest, changed } = c;
@@ -30,6 +35,7 @@ export function attachPointerMove(c: EditorCtx): void {
       return c.draw();
     }
     const free = e.ctrlKey || e.metaKey;
+    const hinted = gest.snapHint;
     if (tsel.tool === "polygon" || tsel.tool === "freehand") {
       const sn = free || c.simp.preview ? null : c.snapAt(gest.cursor);
       gest.snapHint = sn ? { snap: sn, rings: c.snapRings() } : null;
@@ -41,7 +47,8 @@ export function attachPointerMove(c: EditorCtx): void {
         canvas.style.cursor = gest.spaceHeld ? "grab" : over ? "pointer" : under >= 0 && hist.state.locked[under] === false ? "move" : "default";
         setHoverPart(under);
       }
-      return c.draw();
+      // Only the outline being drawn and the snap ring follow the pointer on the map; otherwise its place is all that changed.
+      return gest.drawing || !sameHint(hinted, gest.snapHint) ? c.draw() : c.updateReadout();
     }
     if (gest.drag.kind === "pan") {
       cam.view.cx = gest.drag.v0.cx - (x - gest.drag.x0) / cam.view.k;

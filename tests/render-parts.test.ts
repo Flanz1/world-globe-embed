@@ -59,7 +59,6 @@ describe("the overlaps between the parts (render-clashes.ts)", () => {
     const hist = new History(st([[square(0, 0)], [square(5, 5)], [square(40, 40)]]));
     const c = clashesOf(hist);
     const a = c.clashState();
-    c.beginClashDrag([1]);
     hist.begin();
     hist.preview({ ...hist.state, parts: [hist.state.parts[0], [square(41, 41)], hist.state.parts[2]] });
     const b = c.clashState();
@@ -68,7 +67,6 @@ describe("the overlaps between the parts (render-clashes.ts)", () => {
     expect(b.preps[1]).not.toBe(a.preps[1]);
     expect(b.clashes.internal.map((p) => [...p].sort())).toEqual([[1, 2]]);
     hist.commit("Move");
-    c.endClashDrag();
   });
 });
 

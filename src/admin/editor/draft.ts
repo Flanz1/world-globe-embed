@@ -128,18 +128,31 @@ export function moveDraft(d: Pick<Draft, "at" | "state">, map: Pick<MapMeta, "al
   return { state: { ...state, parts, ...(lines ? { lines } : {}) }, moved: true, seam, truncated };
 }
 
-export async function loadDraft(key: string): Promise<Draft | null> {
-  const d = await run("readonly", (s) => s.get(key));
-  if (!validDraft(d)) return null;
-  if (Date.now() - d.at > MAX_AGE_MS) {
-    void clearDraft(key);
-    return null;
-  }
-  return d;
+/** Where a draft goes when newer work takes its place before anyone answered for it. */
+export const olderKey = (key: string, at: number): string => `${key}|older:${at}`;
+
+/** The draft kept under `key` and the ones put aside for it, newest first. */
+export async function loadDrafts(key: string): Promise<{ key: string; draft: Draft }[]> {
+  const newest = await run("readonly", (s) => s.get(key));
+  const older = (await run("readonly", (s) => s.getAll(IDBKeyRange.bound(`${key}|older:`, `${key}|older:\uffff`)))) ?? [];
+  const found = [{ key, draft: newest as unknown }, ...older.map((d) => ({ key: olderKey(key, (d as Draft | null)?.at ?? 0), draft: d as unknown }))];
+  return found
+    .filter((x): x is { key: string; draft: Draft } => {
+      if (!validDraft(x.draft)) return false;
+      if (Date.now() - x.draft.at <= MAX_AGE_MS) return true;
+      void clearDraft(x.key);
+      return false;
+    })
+    .sort((a, b) => b.draft.at - a.draft.at);
 }
 
-export async function saveDraft(key: string, d: Draft): Promise<void> {
-  await run("readwrite", (s) => s.put(d, key));
+/** Keeps the draft (with `aside`, also an older one under a key of its own: both or neither). False when it couldn't. */
+export async function saveDraft(key: string, d: Draft, aside?: { key: string; draft: Draft }): Promise<boolean> {
+  const put = await run("readwrite", (s) => {
+    if (aside) s.put(aside.draft, aside.key);
+    return s.put(d, key);
+  });
+  return put !== null;
 }
 
 export async function clearDraft(key: string): Promise<void> {

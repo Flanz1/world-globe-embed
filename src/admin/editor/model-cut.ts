@@ -2,6 +2,7 @@
 import { checkGeometry, openRing, pointInRing, signedArea, toStoredGeometry, unwrapRing, type Position, type Ring } from "../../shared/geo.ts";
 import { OWN_COLOUR } from "../../shared/region.ts";
 import { cloneState, type EditorState, type Parts } from "./model-state.ts";
+import { mayContain } from "./ring-box.ts";
 import * as clip from "polygon-clipping";
 
 /* ── Cutting and splitting ── */
@@ -187,7 +188,7 @@ export function partsAt(parts: Parts, pos: Position, contested: readonly number[
   const out: number[] = [];
   for (let p = parts.length - 1; p >= 0; p--) {
     const rings = parts[p];
-    if (!rings[0] || !pointInRing(pos, rings[0])) continue;
+    if (!rings[0] || !mayContain(rings[0], pos) || !pointInRing(pos, rings[0])) continue;
     if (rings.slice(1).some((h) => pointInRing(pos, h))) continue;
     out.push(p);
   }

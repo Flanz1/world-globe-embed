@@ -22,6 +22,7 @@ import type { BaseMapState } from "./base-map-state.ts";
 import type { CombineTool } from "./combine-tool.ts";
 import type { CommentTool } from "./comments.ts";
 import type { DocState } from "./doc-state.ts";
+import type { DraftKeeper } from "./draft-keeper.ts";
 import type { DrawTools } from "./draw-tools.ts";
 import type { Edits } from "./edits.ts";
 import type { EraPanel } from "./era.ts";
@@ -298,8 +299,8 @@ export interface EditorBase {
   dirty: () => boolean;
   /** The state as it splits back into the regions edited together. */
   splitNow: () => LiveSplit[];
-  draftName: () => string;
-  draftSync: (now?: boolean) => void;
+  /** The crash-recovery draft of what is open. */
+  drafts: DraftKeeper;
   dropDraftAndClose: () => void;
 
   /* Switches and helpers the pointer and keys share. */

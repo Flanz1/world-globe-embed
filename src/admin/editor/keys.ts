@@ -71,6 +71,9 @@ export function attachKeys(c: EditorCtx): void {
       gest.traceFlip = !gest.traceFlip;
       return c.draw();
     }
+    // While a vertex, border point or part is held, its move becomes one undo step when it is let go: an edit in the
+    // middle would end up inside that step, and undoing it would take back both.
+    if (hist.dragging && !mod && /^(Delete|Backspace|Arrow.*|\[|\]|l)$/i.test(e.key)) return e.preventDefault();
     if ((e.key === "Delete" || e.key === "Backspace") && tsel.tool === "select" && tsel.selection.size) {
       e.preventDefault();
       // A fully selected outline is a whole part: that goes through the same warning as deleting the part.
@@ -126,7 +129,6 @@ export function attachKeys(c: EditorCtx): void {
       if (gest.drag.kind === "shape") canvas.style.cursor = "default";
       gest.drag = null;
       tsel.problem = null;
-      c.endClashDrag();
       gest.snapHint = null;
       gest.edgePick = null;
       setMsg("Move cancelled.");

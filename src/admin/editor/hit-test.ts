@@ -1,6 +1,7 @@
 /** What is under the pointer on the editor's map (G1 step 9), in screen pixels and at the nearest copy of each point: vertices, edge midpoints, edges, province borders and their points; and picking a whole ring. */
 import type { Position } from "../../shared/geo.ts";
 import { pointSegmentDistance, ringRefs, vkey, type VRef } from "./model.ts";
+import { ringBox } from "./ring-box.ts";
 import type { EditorCtx } from "./ctx.ts";
 
 const HIT = 8;
@@ -18,20 +19,34 @@ export interface HitTest {
 
 export function createHitTest(c: EditorCtx): HitTest {
   const { hist, tsel, wx, sx, nearest, sy, parts, setMsg } = c;
+  /** Whether a ring can have anything within `px` pixels of (x, y), in any copy of the map: most rings are ruled out by their bounds. */
+  function reach(x: number, y: number, px: number): (ring: Position[]) => boolean {
+    // (A pixel to spare for rounding: the exact distance is measured below.)
+    const lo = wx(x - px - 1);
+    const hi = wx(x + px + 1);
+    return (ring) => {
+      const [w, s, e, n] = ringBox(ring);
+      if (sy(n) > y + px + 1 || sy(s) < y - px - 1) return false;
+      // The last copy that starts by `hi`: does it get to `lo`?
+      return e + 360 * Math.floor((hi - w) / 360) >= lo;
+    };
+  }
   function hitVertex(x: number, y: number): VRef | null {
     const cl = wx(x);
     let best: VRef | null = null;
     let bestD = HIT;
+    const near = reach(x, y, HIT);
     parts().forEach((rings, p) =>
-      rings.forEach((ring, r) =>
+      rings.forEach((ring, r) => {
+        if (!near(ring)) return;
         ring.forEach((pt, i) => {
           const d = Math.hypot(sx(nearest(pt[0], cl)) - x, sy(pt[1]) - y);
           if (d <= bestD) {
             bestD = d;
             best = { p, r, i };
           }
-        }),
-      ),
+        });
+      }),
     );
     return best;
   }
@@ -39,8 +54,10 @@ export function createHitTest(c: EditorCtx): HitTest {
     const cl = wx(x);
     let best: { p: number; r: number; i: number; pos: Position } | null = null;
     let bestD = HIT - 1;
+    const near = reach(x, y, HIT - 1);
     parts().forEach((rings, p) =>
       rings.forEach((ring, r) => {
+        if (!near(ring)) return;
         for (let i = 0; i < ring.length; i++) {
           const a = ring[i];
           const b = ring[(i + 1) % ring.length];
@@ -61,8 +78,10 @@ export function createHitTest(c: EditorCtx): HitTest {
     const cl = wx(x);
     let best: { p: number; r: number } | null = null;
     let bestD = EDGE_HIT;
+    const near = reach(x, y, EDGE_HIT);
     parts().forEach((rings, p) =>
       rings.forEach((ring, r) => {
+        if (!near(ring)) return;
         for (let i = 0; i < ring.length; i++) {
           const a = ring[i];
           const b = ring[(i + 1) % ring.length];

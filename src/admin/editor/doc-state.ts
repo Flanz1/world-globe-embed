@@ -19,7 +19,7 @@ export interface DocState {
   creator: Creator | null;
   /** A commit is in flight. */
   saving: boolean;
-  /** True until the stored draft has been looked at and answered, so a new edit can't overwrite it unseen. */
+  /** No draft is written: true until the stored ones have been looked at, so a new edit can't overwrite one unseen, and again once the editor closes. */
   draftHold: boolean;
   /** The pending draft write (a timeout id), or 0. */
   draftTimer: number;

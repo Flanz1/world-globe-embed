@@ -6,7 +6,8 @@
  *
  * Opens a region in the editor (mocked GitHub API), edits it and closes the page without saving (a
  * crash or closed tab), then opens it again: the editor offers the unsaved work back (Restore /
- * Discard). Also checks that saving or discarding on purpose leaves nothing to recover, that a draft
+ * Discard). Also checks that saving or discarding on purpose leaves nothing to recover, that an offer
+ * nobody answered survives closing the editor and editing on (and a second crash), that a draft
  * of a region that changed on GitHub since says so, and that a region never leaks into another's draft.
  *
  * Screenshots and report.json go to .e2e/recovery/. Exits non-zero if any check fails.
@@ -124,6 +125,38 @@ await step(A, "Discard throws the draft away", async () => {
   check(A, "Discard keeps the saved shape and hides the bar", lon0(await ed.state()) === BASE && (await ed.barText()) === null);
   await openRegion("rec-a");
   check(A, "nothing is offered the next time", (await ed.barText()) === null);
+});
+
+await step(A, "closing without an answer keeps the offer", async () => {
+  await openRegion("rec-a");
+  await moveA();
+  await openRegion("rec-a");
+  check(A, "the lost work is offered", (await ed.barText()) !== null);
+  await page.click("dialog.editor .ed-close");
+  await page.waitForSelector("dialog.editor", { state: "detached" });
+  await openRegion("rec-a");
+  check(A, "and offered again after closing the editor without an answer", (await ed.barText()) !== null);
+});
+
+await step(A, "editing on without an answer keeps both", async () => {
+  await moveA();
+  await moveA();
+  check(A, "the bar stays while you work", (await ed.barText()) !== null);
+  check(A, "two moves on from the saved shape", lon0(await ed.state()) === BASE + 4, String(lon0(await ed.state())));
+  await openRegion("rec-a");
+  check(A, "the second loss is offered too", (await ed.barText()) !== null);
+  await page.click("dialog.editor [data-draft=restore]");
+  await page.waitForTimeout(200);
+  check(A, "the newest work comes first", lon0(await ed.state()) === BASE + 4, String(lon0(await ed.state())));
+  check(A, "then the bar offers the work from before it", (await ed.barText()) !== null);
+  await page.click("dialog.editor [data-draft=restore]");
+  await page.waitForTimeout(300);
+  check(A, "which comes back as well", lon0(await ed.state()) === BASE + 2 && (await ed.barText()) === null, String(lon0(await ed.state())));
+  await page.click("dialog.editor .ed-close");
+  await page.click('dialog.small-dlg[open] button:has-text("Discard changes")');
+  await page.waitForSelector("dialog.editor", { state: "detached" });
+  await openRegion("rec-a");
+  check(A, "both answered, then discarded at Close: nothing is left", (await ed.barText()) === null);
 });
 
 await step(A, "drafts are per map", async () => {

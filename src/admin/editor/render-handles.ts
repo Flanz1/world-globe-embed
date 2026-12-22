@@ -1,13 +1,14 @@
 /** The editor's vertex handles (render.ts): the selected border's points and midpoints, and every ring's (thinned on dense rings, diamonds where glued). */
 import type { Position } from "../../shared/geo.ts";
 import { vkey } from "./model.ts";
+import { ringBox } from "./ring-box.ts";
 import type { EditorCtx } from "./ctx.ts";
 
 const HANDLE = 5;
 export const SNAP_COLOUR = "#4dd0e1";
 
 export interface RenderHandles {
-  drawHandles: (offs: number[]) => void;
+  drawHandles: (g: CanvasRenderingContext2D, offs: number[]) => void;
   drawLineHandles: (offs: number[]) => void;
 }
 
@@ -39,47 +40,36 @@ export function createRenderHandles(c: EditorCtx): RenderHandles {
     });
     g.restore();
   }
-  /** Rings with more vertices than this get thinned handles (see drawHandles). */
-  const DENSE_RING = 1500;
+  /** With more vertices than this in the rings on screen, their handles are thinned (see drawHandles). */
+  const DENSE = 1500;
   const MIN_HANDLE_GAP = 5;
   const MIN_MIDPOINT_EDGE = 14;
-  /** Bounds of each ring [west, south, east, north], kept for as long as the ring object lives (rings are never mutated). */
-  const ringBoxes = new WeakMap<Position[], [number, number, number, number]>();
-  function ringBox(ring: Position[]): [number, number, number, number] {
-    let b = ringBoxes.get(ring);
-    if (!b) {
-      b = [Infinity, Infinity, -Infinity, -Infinity];
-      for (const [x, y] of ring) {
-        if (x < b[0]) b[0] = x;
-        if (x > b[2]) b[2] = x;
-        if (y < b[1]) b[1] = y;
-        if (y > b[3]) b[3] = y;
-      }
-      ringBoxes.set(ring, b);
-    }
-    return b;
-  }
-  function drawHandles(offs: number[]): void {
+  function drawHandles(g: CanvasRenderingContext2D, offs: number[]): void {
     const { w, h: hh } = size();
     const glued = c.glue().glued;
     const vis = (x: number, y: number) => x > -10 && x < w + 10 && y > -10 && y < hh + 10;
+    // A ring that's entirely off screen (in every copy of the map) has no handle to draw: skip its whole loop
+    // (a part you aren't dragging, a long way off, costs nothing per frame).
+    const onScreen = (ring: Position[]): boolean => {
+      const [bw, bs, be, bn] = ringBox(ring);
+      const top = sy(bn) - 10;
+      const bottom = sy(bs) + 10;
+      return bottom >= 0 && top <= hh && offs.some((off) => sx(be + off) + 10 >= 0 && sx(bw + off) - 10 <= w);
+    };
+    // A big ring (a combined map's coastline), or many small ones, has more handles than pixels when zoomed out: draw
+    // one every few pixels, and no midpoints on edges too short to grab. Every vertex is still hit-testable.
+    let shown = 0;
+    for (const rings of parts()) for (const ring of rings) if (onScreen(ring)) shown += ring.length;
+    const dense = shown > DENSE;
     g.save();
     parts().forEach((rings, p) =>
       rings.forEach((ring, r) => {
         const n = ring.length;
-        // A ring that's entirely off screen (in every copy of the map) has no handle to draw: skip its whole loop
-        // (a part you aren't dragging, a long way off, costs nothing per frame).
-        const [bw, bs, be, bn] = ringBox(ring);
-        const top = sy(bn) - 10;
-        const bottom = sy(bs) + 10;
-        if (bottom < 0 || top > hh || !offs.some((off) => sx(be + off) + 10 >= 0 && sx(bw + off) - 10 <= w)) return;
+        if (!onScreen(ring)) return;
         // Midpoints first (under the vertices).
         g.fillStyle = "rgba(255,255,255,.55)";
         g.strokeStyle = "rgba(0,0,0,.6)";
         g.lineWidth = 1;
-        // A big ring (a combined map's coastline) has more handles than pixels when zoomed out: draw
-        // one every few pixels, and no midpoints on edges too short to grab. Every vertex is still hit-testable.
-        const dense = n > DENSE_RING;
         for (let i = 0; i < n; i++) {
           const a = ring[i];
           const b = ring[(i + 1) % n];

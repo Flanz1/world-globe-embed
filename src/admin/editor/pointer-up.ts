@@ -112,7 +112,6 @@ export function attachPointerUp(c: EditorCtx): void {
         if (gest.edgePick) c.pickRing(gest.edgePick, e.shiftKey);
       }
       gest.edgePick = null;
-      c.endClashDrag();
       return changed();
     }
     if (d.kind === "vertex") {
@@ -128,17 +127,18 @@ export function attachPointerUp(c: EditorCtx): void {
         hist.cancel();
         if (d.toggle) tsel.selection.delete(vkey(d.grab));
       }
-      c.endClashDrag();
       changed();
     }
   };
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
   canvas.addEventListener("pointerleave", () => {
+    const followed = !!gest.drawing || !!gest.snapHint;
     gest.cursor = null;
     if (!gest.drag) gest.snapHint = null;
     setHoverPart(-1);
-    c.draw();
+    if (followed) c.draw();
+    else c.updateReadout();
   });
 
 }

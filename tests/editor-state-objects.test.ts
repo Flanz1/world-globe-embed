@@ -50,7 +50,7 @@ describe("editor state objects", () => {
 
   it("snapping and the coastline are on, the open line off, when nothing is stored or storage is blocked", () => {
     vi.stubGlobal("localStorage", storage({}));
-    expect(createSnapPrefs()).toMatchObject({ snapOn: true, keepOpen: false, coast: null, coastOn: true, gridOn: false, ringCache: { version: -1, rings: [] } });
+    expect(createSnapPrefs()).toMatchObject({ snapOn: true, keepOpen: false, coast: null, coastOn: true, gridOn: false, ringCache: { parts: null, rings: [] } });
     vi.stubGlobal("localStorage", {
       getItem: () => {
         throw new DOMException("blocked", "SecurityError");

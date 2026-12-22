@@ -42,6 +42,8 @@ export interface RouteTool {
   edit: (f: RouteFeature) => Promise<void>;
   /** Paints the routes (after the pins layer). */
   draw: (g: CanvasRenderingContext2D) => void;
+  /** Moves what was painted along with a frame that was only slid (see Render.slide). */
+  slide: (dx: number, dy: number) => void;
 }
 
 export function createRouteTool(c: EditorCtx): RouteTool {
@@ -153,7 +155,7 @@ export function createRouteTool(c: EditorCtx): RouteTool {
 
   /* ── Drawing ── */
 
-  const { draw } = createRouteLayer({ c, st, editable });
+  const { draw, slide } = createRouteLayer({ c, st, editable });
 
   /* ── Pointer ── */
 
@@ -213,6 +215,7 @@ export function createRouteTool(c: EditorCtx): RouteTool {
     key,
     reposition,
     draw,
+    slide,
     edit: async (f) => {
       if (!(await toggle(true))) return;
       await open(f);

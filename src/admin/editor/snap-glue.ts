@@ -64,7 +64,8 @@ export function sharedEdges(parts: Parts, p: number, r: number, i: number, index
  * line's copy of the map. Returns the new parts and the new vertices.
  */
 export function insertOnEdges(parts: Parts, edges: readonly VRef[], pos: Position): { parts: Parts; refs: VRef[] } {
-  const out = parts.map((rings) => rings.map((ring) => ring.map(([x, y]) => [x, y] as Position)));
+  const cut = new Set(edges.map((e) => parts[e.p][e.r]));
+  const out = parts.map((rings) => rings.map((ring) => (cut.has(ring) ? [...ring] : ring)));
   // Later lines of a ring first, so earlier indices stay valid.
   const order = [...edges].sort((a, b) => a.p - b.p || a.r - b.r || b.i - a.i);
   const refs: VRef[] = [];

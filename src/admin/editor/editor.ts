@@ -74,7 +74,8 @@ import { createCombineTool } from "./combine-tool.ts";
 import { createGroupsPanel } from "./groups-panel.ts";
 import { editorTestHook } from "./test-hook.ts";
 import { movedNote } from "../../shared/align-history.ts";
-import { clearDraft, draftKey, loadDraft, moveDraft, saveDraft, type Draft } from "./draft.ts";
+import { draftKey, moveDraft, type Draft } from "./draft.ts";
+import { createDraftKeeper } from "./draft-keeper.ts";
 import { Coast, loadCoast } from "./coast.ts";
 import { createBaseMap } from "./base-map.ts";
 import { createBaseMapState } from "./base-map-state.ts";
@@ -96,9 +97,6 @@ import { createDrawTools } from "./draw-tools.ts";
 import type { EditorBase, EditorCtx, EditorOptions, EditorUi, LegendSection, MsgKind, PlaceTool } from "./ctx.ts";
 
 export type { EditorOptions } from "./ctx.ts";
-
-/** How long after the last change the local draft is written (a closed tab flushes it at once). */
-const DRAFT_DELAY_MS = 800;
 
 export function openEditor(o: EditorOptions): void {
   const slotName = o.feature?.properties.slot ?? o.slot!;
@@ -233,7 +231,7 @@ export function openEditor(o: EditorOptions): void {
     cam.view.cx -= dx / cam.view.k;
     cam.view.cy = Math.max(-90, Math.min(90, cam.view.cy + dy / (cam.view.k * ky)));
     cam.touched = true;
-    c.draw();
+    c.slide();
   }
 
   /** The slot's pins and routes. */
@@ -272,7 +270,7 @@ export function openEditor(o: EditorOptions): void {
     meId: o.neighbourMeta?.meId,
     pinned: review || spotNb.size ? new Set([...(review ? [neighbours.length - 1] : []), ...spotNb]) : undefined,
     onChange: () => {
-      prefs.ringCache.version = -1;
+      prefs.ringCache.parts = null;
       c.draw();
     },
   });
@@ -281,7 +279,7 @@ export function openEditor(o: EditorOptions): void {
   const spotBar = spot ? createSpotBar(spot, { snap: () => c.snapToSpot(), onHide: () => c.draw() }) : null;
   spotBar?.setSnap(spotNb.size ? "" : "The other map isn't on this slot, so there is nothing to snap to.");
 
-  /* ── Crash recovery: a local copy of unsaved work (draft.ts) ── */
+  /* ── Crash recovery: a local copy of unsaved work (draft.ts, kept by draft-keeper.ts) ── */
   /**
    * The draft's key, from what is open now: a new map's changes from `new:<slot>` to `region:<id>` once it's saved. A
    * suggestion (sent or reviewed) has a key of its own, so declining or sending one never touches the region's own draft.
@@ -293,42 +291,27 @@ export function openEditor(o: EditorOptions): void {
   };
   const draftBar = h("div", { className: "ed-draft", hidden: true, role: "status", dataset: { draft: "bar" } });
   const draftShas = (): Draft["shas"] => (live ? { ...Object.fromEntries(live.map((x) => [x.id, x.sha])), ...(link ? { [`link:${link.id}`]: link.sha } : {}) } : doc.isNew ? {} : { [doc.id]: doc.sha });
-  async function draftWrite(): Promise<void> {
-    doc.draftTimer = 0;
-    if (doc.draftHold) return;
-    if (!dirty() || (doc.isNew && !hist.state.parts.length)) return clearDraft(draftName());
-    await saveDraft(draftName(), { v: 1, at: Date.now(), shas: draftShas(), state: hist.state, ...(doc.isNew ? { id: doc.id } : {}) });
-  }
-  /** Writes the draft soon after a change, or removes it when nothing is unsaved. */
-  function draftSync(now = false): void {
-    if (doc.draftHold) return;
-    window.clearTimeout(doc.draftTimer);
-    if (now) void draftWrite();
-    else doc.draftTimer = window.setTimeout(() => void draftWrite(), DRAFT_DELAY_MS);
-  }
-  const draftFlush = () => {
-    if (doc.draftTimer) draftSync(true);
-  };
+  const drafts = createDraftKeeper({
+    doc,
+    key: draftName,
+    draft: () => (!dirty() || (doc.isNew && !hist.state.parts.length) ? null : { v: 1, at: Date.now(), shas: draftShas(), state: hist.state, ...(doc.isNew ? { id: doc.id } : {}) }),
+    show: showDraft,
+    closed: () => !dlg.isConnected,
+  });
   const onHide = () => {
-    if (document.visibilityState === "hidden") draftFlush();
+    if (document.visibilityState === "hidden") drafts.flush();
   };
   document.addEventListener("visibilitychange", onHide);
-  window.addEventListener("pagehide", draftFlush);
-  async function draftOffer(): Promise<void> {
-    const d = await loadDraft(draftName());
-    if (!dlg.isConnected) return; // closed while the draft was read
-    if (!d) {
-      doc.draftHold = false;
-      return draftSync();
-    }
+  window.addEventListener("pagehide", drafts.flush);
+  function showDraft(d: Draft | null): void {
+    draftBar.hidden = !d;
+    if (!d) return;
     // Written before the map's image was replaced: the draft is still in the old image's frame, and restoring moves it.
     const mv = moveDraft(d, map);
     const note = movedNote(mv, "Made");
     const now = draftShas();
     const stale = Object.keys(now).some((k) => k in d.shas && d.shas[k] !== now[k]);
     const done = (restore: boolean) => {
-      doc.draftHold = false;
-      draftBar.hidden = true;
       if (restore) {
         hist.apply("Restore unsaved work", mv.state);
         if (doc.isNew && d.id && REGION_ID.test(d.id)) {
@@ -337,11 +320,8 @@ export function openEditor(o: EditorOptions): void {
         }
         changed();
         setMsg(`Restored your unsaved work. Undo (Ctrl+Z) goes back to the saved version.${note ? ` ${note}` : ""}`, mv.seam || mv.truncated ? "error" : "ok");
-      } else {
-        void clearDraft(draftName()).then(() => draftSync());
-        return;
       }
-      draftSync(true);
+      void drafts.answer(restore);
     };
     draftBar.replaceChildren(
       h("span", { textContent: `Unsaved work from ${new Date(d.at).toLocaleString()} was kept after the editor closed.${stale ? " The map changed on GitHub since then; restoring replaces those changes when you save (undo brings them back)." : ""}${note ? ` ${note}` : ""}` }),
@@ -350,7 +330,6 @@ export function openEditor(o: EditorOptions): void {
         h("button", { type: "button", className: "ghost", textContent: "Discard", dataset: { draft: "discard" }, onclick: () => done(false) }),
       ),
     );
-    draftBar.hidden = false;
   }
 
   /* ── DOM ── */
@@ -656,9 +635,7 @@ export function openEditor(o: EditorOptions): void {
   const partsFoot = h("div", { className: "ed-parts-foot" }, dock, overlapsBox, h("div", { className: "ed-foot-line" }, stats, clashChip));
   const saveBtn = h("button", { type: "button", textContent: review ? "Accept suggestion" : propose ? "Send suggestion" : "Save", className: "ed-save" });
   function dropDraftAndClose(): void {
-    doc.draftHold = true;
-    window.clearTimeout(doc.draftTimer);
-    void clearDraft(draftName());
+    void drafts.stop();
     close();
   }
   // One decline at a time, and not while the suggestion is being accepted; a failure is said, not lost.
@@ -705,7 +682,7 @@ export function openEditor(o: EditorOptions): void {
     size, sx, sy, wx, wy, lonLat, toScreen, nearest, local, panBy, zoomAt, fitNow,
     parts, setParts, setProp, moveSet, pickedNow, partLabel, tryMerge, selectPart, togglePick, clearPicks, setHoverPart, dockPart, groupsNow,
     setMsg, changed, typed, syncPanel, syncLayerBar, histTitles, renderId, syncOwn,
-    regionName, idFor, dirty, splitNow, draftName, draftSync, dropDraftAndClose,
+    regionName, idFor, dirty, splitNow, drafts, dropDraftAndClose,
     toggleGrid, toggleCoast, coastActive, lineBase, dragSnap,
     toolHome, otherToolsOff, placeToolToggled, slotPins, slotRoutes,
     showHelp, tryClose, close, openEditor,
@@ -947,7 +924,7 @@ export function openEditor(o: EditorOptions): void {
     if (!data || !dlg.isConnected) return;
     prefs.coast = new Coast(data, ky);
     coastBtn.hidden = false;
-    prefs.ringCache.version = -1;
+    prefs.ringCache.parts = null;
     c.draw();
   });
   Object.assign(c, createBaseMap(c));
@@ -1126,7 +1103,7 @@ export function openEditor(o: EditorOptions): void {
   }
   /** After any state change: redraw, update the panel and the globe. */
   function changed(only?: "panel"): void {
-    draftSync();
+    drafts.sync();
     chipSoon();
     if (only === "panel") {
       // An edit that neither moves nor recolours anything (the description): skip the map redraw and the globe update.
@@ -1182,7 +1159,7 @@ export function openEditor(o: EditorOptions): void {
     if (!prefs.coast) return;
     prefs.coastOn = !prefs.coastOn;
     tryStorage(() => localStorage.setItem(COAST_PREF, prefs.coastOn ? "on" : "off"), undefined);
-    prefs.ringCache.version = -1;
+    prefs.ringCache.parts = null;
     gest.snapHint = null;
     if (prefs.coastOn && !prefs.snapOn) c.toggleSnap();
     setMsg(
@@ -1279,15 +1256,13 @@ export function openEditor(o: EditorOptions): void {
     if (doc.saving) return setMsg("Saving… The editor can close once it's done.");
     if (!(await c.pinTool.okToLeave()) || !(await c.routeTool.okToLeave()) || !(await c.commentTool.okToLeave())) return;
     if (dirty() && !(await confirmBox("Unsaved changes", "Leave the editor and lose the changes you haven't saved?", "Discard changes", "Keep editing"))) return;
-    // Closed on purpose (saved, or discarded): nothing to recover. (A crash or a closed tab never gets here, so the draft stays.)
-    doc.draftHold = true;
-    window.clearTimeout(doc.draftTimer);
-    await clearDraft(draftName());
+    // Closed on purpose (saved, or discarded): nothing of this session to recover. (A crash or a closed tab never gets here, so the draft stays.)
+    await drafts.stop();
     close();
   }
   function close(): void {
     window.removeEventListener("beforeunload", beforeUnload);
-    window.removeEventListener("pagehide", draftFlush);
+    window.removeEventListener("pagehide", drafts.flush);
     document.removeEventListener("visibilitychange", onHide);
     sheetQuery.removeEventListener("change", placeRail);
     palette.dispose();
@@ -1303,7 +1278,7 @@ export function openEditor(o: EditorOptions): void {
     panel.typingTimer = 0;
     window.clearTimeout(panel.chipTimer);
     c.combineTool.stop();
-    draftFlush();
+    drafts.flush();
     presence.stop();
     ro.disconnect();
     ovPlace.disconnect();
@@ -1351,7 +1326,7 @@ export function openEditor(o: EditorOptions): void {
   } else if (propose) setMsg("Change the map here, then Send suggestion.");
   canvas.focus();
   if (o.openComments) c.commentTool.toggle(true);
-  void draftOffer();
+  void drafts.offer();
   // Test hook: lets the browser tests read the editor's state; exposes nothing the page doesn't already have.
   (dlg as HTMLDialogElement & { wgeEditor?: unknown }).wgeEditor = editorTestHook(c);
 }

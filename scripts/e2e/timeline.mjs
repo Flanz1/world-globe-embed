@@ -289,7 +289,32 @@ await step(A, "Add this map at another date… in the editor", async () => {
   check(A, "the copy is tied to its date, belongs to the base, with the same outline", next.id === "duchy-1250-2-9" && next.properties.from === 1250.0209 && next.properties.to === undefined && next.properties.eraOf === "duchy" && JSON.stringify(next.geometry) === JSON.stringify(cur.geometry), JSON.stringify({ from: next.properties.from, eraOf: next.properties.eraOf }));
   check(A, "the copy is a new map of whoever made it", !!next.properties.createdBy?.login && next.properties.created === next.properties.updated);
   check(A, "the Dates fields are as they were", (await to.inputValue()) === "" && (await from.inputValue()) === "1000");
-  await page.click(`${D} .ed-close`).catch(() => {});
+  // An edit made while the commit is on its way isn't in it, so it must still count as unsaved.
+  let release;
+  const held = new Promise((r) => (release = r));
+  await ctx.route(/\/git\/refs\/heads\//, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    await held;
+    await route.fallback();
+  });
+  await page.click(`${D} [data-act="new-era"]`);
+  await dlg.waitFor();
+  await dlg.locator('input[name="era-year"]').fill("1400");
+  await save.click();
+  await page.waitForFunction(() => /Saving/.test(document.querySelector("dialog.editor .ed-msg").textContent));
+  await to.fill("1350");
+  await page.waitForSelector(`${D} .ed-chip[data-state="dirty"]`);
+  release();
+  await page.waitForFunction(() => /Saved in commit/.test(document.querySelector("dialog.editor .ed-msg").textContent));
+  const saved = JSON.parse(mock.read(BRANCH, "content/regions/duchy.json"));
+  const typed = await to.inputValue();
+  // Close looks at the work itself (the Unsaved changes chip follows a moment later): it asks, or the editor is gone.
+  await page.click(`${D} .ed-close`);
+  await page.waitForFunction(() => document.querySelector("dialog.small-dlg[open]") || !document.querySelector("dialog.editor"));
+  const discard = page.locator('dialog.small-dlg[open] button:has-text("Discard changes")');
+  const asked = await discard.isVisible();
+  check(A, "a date typed while the copy was being saved isn't in the commit, and Close still asks about it", saved.properties.to === undefined && typed === "1350" && asked, JSON.stringify({ to: saved.properties.to, typed, asked }));
+  if (asked) await discard.click();
   check(A, "no errors in the admin page", errors.length === 0, errors.join(" | ") || "none");
   await ctx.close();
 });

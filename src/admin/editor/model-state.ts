@@ -112,7 +112,7 @@ export const cloneStateOf = (s: EditorState, share?: Pick<EditorState, "parts" |
   contested: [...(s.contested ?? [])],
   locked: [...(s.locked ?? [])],
   ...(s.owners ? { owners: [...s.owners] } : {}),
-  lines: share ? share.lines : (s.lines ?? []).map((l) => l.map(([x, y]) => [x, y] as Position)),
+  lines: share ? (share.lines ?? []) : (s.lines ?? []).map((l) => l.map(([x, y]) => [x, y] as Position)),
   props: { ...s.props, legend: s.props.legend.map((e) => ({ ...e })) },
 });
 

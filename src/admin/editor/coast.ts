@@ -27,6 +27,15 @@ export async function loadCoast(url: string | null): Promise<CoastData | null> {
 /** Douglas–Peucker tolerance levels (degrees of longitude), each twice the one before. */
 const LEVEL0 = 0.005;
 const LEVELS = 10;
+const levelOf = (tol: number): number => Math.min(LEVELS - 1, Math.floor(Math.log2(tol / LEVEL0)));
+
+/** How long one go at making a level may take (ms); a single long line can take longer. */
+const SLICE_MS = 8;
+/** (Safari has no requestIdleCallback.) */
+const idle = (f: () => void): void => {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 500 });
+  else setTimeout(f, 16);
+};
 
 export class Coast {
   readonly data: CoastData;
@@ -34,6 +43,10 @@ export class Coast {
   private readonly ky: number;
   private readonly full: SnapRing[];
   private readonly levels = new Map<number, SnapRing[]>();
+  /** Levels begun but not finished: the lines made so far, and the next one of `full` to do. */
+  private readonly partly = new Map<number, { rings: SnapRing[]; next: number }>();
+  /** The level to draw with next, being made in idle time. */
+  private wanted: { level: number; better: () => void } | null = null;
 
   constructor(data: CoastData, ky: number) {
     this.data = data;
@@ -58,31 +71,62 @@ export class Coast {
   /** Coast lines simplified to about `tol` degrees (rounded down to a level); lines smaller than that are left out. */
   ringsAt(tol: number): SnapRing[] {
     if (tol < LEVEL0) return this.full;
-    const level = Math.min(LEVELS - 1, Math.floor(Math.log2(tol / LEVEL0)));
-    let rings = this.levels.get(level);
-    if (!rings) {
-      const t = LEVEL0 * 2 ** level;
-      rings = [];
-      for (const r of this.full) {
-        const [w, s, e, n] = r.box;
-        if (e - w < t && (n - s) * this.ky < t) continue;
-        const scaled = r.pts.map(([x, y]) => [x, y * this.ky] as Position);
-        let pts: Position[];
-        // An open line keeps both its ends (simplifyRing would treat it as a ring and could drop the last one).
-        if (r.open) pts = douglasPeuckerIndices(scaled, t).map((i) => r.pts[i]);
-        else if (wrapsRound(r)) {
-          // Simplified as the line it is, on to its start one turn on, which is then left off again.
-          const [x0, y0] = scaled[0];
-          const end = x0 + 360 * Math.round((scaled[scaled.length - 1][0] - x0) / 360);
-          pts = douglasPeuckerIndices([...scaled, [end, y0]], t)
-            .slice(0, -1)
-            .map((i) => r.pts[i]);
-        } else pts = simplifyRing(scaled, t).map(([x, y]) => [x, y / this.ky] as Position);
-        rings.push(snapRing(pts, r.src, r.open));
-      }
-      this.levels.set(level, rings);
+    const level = levelOf(tol);
+    return this.levels.get(level) ?? this.build(level, Infinity)!;
+  }
+
+  /**
+   * The lines to draw at about `tol` degrees, at once: a level takes a fifth of a second to make, too long for a zoom
+   * step. So the one that isn't made yet is made in idle time, and until `better` is called for it the nearest one
+   * that is (or every line at full detail) stands in. Only for drawing: what goes into a map comes from ringsAt.
+   */
+  ringsToDraw(tol: number, better: () => void): SnapRing[] {
+    if (tol < LEVEL0) return this.full;
+    const level = levelOf(tol);
+    const done = this.levels.get(level);
+    if (done) return done;
+    if (!this.wanted) idle(() => this.buildOn());
+    this.wanted = { level, better };
+    const near = [...this.levels.keys()].sort((a, b) => Math.abs(a - level) - Math.abs(b - level) || a - b)[0];
+    return this.levels.get(near) ?? this.full;
+  }
+
+  /** A slice of the level last wanted for drawing. */
+  private buildOn(): void {
+    if (!this.wanted) return;
+    const { level, better } = this.wanted;
+    if (!this.levels.has(level) && !this.build(level, performance.now() + SLICE_MS)) return idle(() => this.buildOn());
+    this.wanted = null;
+    better();
+  }
+
+  /** Makes a level's lines, going on from where the last call for it stopped, until `until` (performance.now()). Null when it isn't done. */
+  private build(level: number, until: number): SnapRing[] | null {
+    const t = LEVEL0 * 2 ** level;
+    const part = this.partly.get(level) ?? { rings: [], next: 0 };
+    this.partly.set(level, part);
+    while (part.next < this.full.length) {
+      if (performance.now() > until) return null;
+      const r = this.full[part.next++];
+      const [w, s, e, n] = r.box;
+      if (e - w < t && (n - s) * this.ky < t) continue;
+      const scaled = r.pts.map(([x, y]) => [x, y * this.ky] as Position);
+      let pts: Position[];
+      // An open line keeps both its ends (simplifyRing would treat it as a ring and could drop the last one).
+      if (r.open) pts = douglasPeuckerIndices(scaled, t).map((i) => r.pts[i]);
+      else if (wrapsRound(r)) {
+        // Simplified as the line it is, on to its start one turn on, which is then left off again.
+        const [x0, y0] = scaled[0];
+        const end = x0 + 360 * Math.round((scaled[scaled.length - 1][0] - x0) / 360);
+        pts = douglasPeuckerIndices([...scaled, [end, y0]], t)
+          .slice(0, -1)
+          .map((i) => r.pts[i]);
+      } else pts = simplifyRing(scaled, t).map(([x, y]) => [x, y / this.ky] as Position);
+      part.rings.push(snapRing(pts, r.src, r.open));
     }
-    return rings;
+    this.partly.delete(level);
+    this.levels.set(level, part.rings);
+    return part.rings;
   }
 }
 

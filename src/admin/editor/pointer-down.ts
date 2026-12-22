@@ -18,7 +18,6 @@ export function attachPointerDown(c: EditorCtx): void {
       if (gest.drag && gest.drag.kind !== "pan" && hist.dragging) hist.cancel();
       gest.drag = null;
       tsel.problem = null;
-      c.endClashDrag();
       gest.snapHint = null;
       const [a, b] = [...pointers.values()];
       gest.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
@@ -103,7 +102,6 @@ export function attachPointerDown(c: EditorCtx): void {
       // Attached vertices (other parts' vertices on the same spot) come along, unless Ctrl pulls this one free.
       const refs = free ? chosen : c.glued(chosen);
       const vp = parts()[v.p][v.r][v.i];
-      c.beginClashDrag(refs.map((r) => r.p));
       hist.begin();
       gest.drag = {
         kind: "vertex",
@@ -126,7 +124,6 @@ export function attachPointerDown(c: EditorCtx): void {
       // On a shared border the vertex goes into both sides, attached.
       const edges = [{ p: m.p, r: m.r, i: m.i }, ...(free ? [] : sharedEdges(parts(), m.p, m.r, m.i, c.glue().index))];
       if (countVertices(parts()) + edges.length > vertexCap) return setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
-      c.beginClashDrag(edges.map((q) => q.p));
       hist.begin();
       const ins = edges.length > 1 ? insertOnEdges(parts(), edges, m.pos) : (({ parts: ps, v: nv }) => ({ parts: ps, refs: [nv] }))(insertVertex(parts(), m.p, m.r, m.i, m.pos));
       const grab = ins.refs.find((q) => q.p === m.p && q.r === m.r) ?? ins.refs[0];
@@ -182,7 +179,6 @@ export function attachPointerDown(c: EditorCtx): void {
         return;
       }
       const moving = plan.parts;
-      c.beginClashDrag(moving ?? parts().map((_, k) => k));
       hist.begin();
       const baseLines = hist.state.lines ?? [];
       gest.drag = { kind: "shape", base: parts(), part: moving, w0, moved: false, baseLines, carry: lineCarry(parts(), baseLines, hist.state.contested) };

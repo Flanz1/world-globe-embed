@@ -11,7 +11,6 @@ import { askText, confirmBox } from "../region-dialogs.ts";
 import { regionPath } from "../regions-store.ts";
 import { account } from "../session.ts";
 import { creatorOf } from "./doc-state.ts";
-import { clearDraft } from "./draft.ts";
 import { askNewEra } from "./era.ts";
 import { stateOf, toStyledGeometry, type EditorState } from "./model.ts";
 import type { EditorCtx } from "./ctx.ts";
@@ -42,7 +41,7 @@ export interface Save {
 export function createSave(c: EditorCtx): Save {
   const { o, doc, hist, live, link, slot, slotName, review, propose } = c;
   const { eraUi, nameIn, saveBtn } = c.ui;
-  const { regionName, idFor, dirty, draftName, draftSync, dropDraftAndClose, renderId, syncOwn, syncPanel, changed, setMsg } = c;
+  const { regionName, idFor, dirty, drafts, dropDraftAndClose, renderId, syncOwn, syncPanel, changed, setMsg } = c;
   /** Editing together: the legend words of each region's own pins (`pinLegend`) are its own, kept as they were (the Legend names… dialog is for one map). */
   const keptPinLegend = (fid: string): PinLegend | undefined => live?.find((x) => x.id === fid)?.feature.properties.pinLegend;
   function creatorFields(fresh: boolean): Pick<RegionFeature["properties"], "created" | "createdBy"> {
@@ -147,7 +146,7 @@ export function createSave(c: EditorCtx): Save {
       try {
         await propose.send(feature, note);
         doc.saved = snap;
-        draftSync(!dirty());
+        drafts.sync(!dirty());
         setMsg("Suggestion sent. The people who can edit this map will see it in their Maps tab. Sending again replaces it.", "ok");
       } catch (e) {
         setMsg((e as Error).message, "error");
@@ -169,8 +168,8 @@ export function createSave(c: EditorCtx): Save {
       doc.sha = await gitBlobSha(text);
       doc.lastFeature = feature;
       const wasNew = doc.isNew;
-      // A new map's draft was kept under its slot; from now on it is under the map's id (draftSync below).
-      if (wasNew) void clearDraft(draftName());
+      // A new map's draft was kept under its slot; from now on it is under the map's id (drafts.sync below).
+      if (wasNew) void drafts.forget();
       doc.isNew = false;
       o.takenIds.add(doc.id);
       // Saved for the first time: it has an id now, so pins can be placed on it, and an address to reload.
@@ -184,7 +183,7 @@ export function createSave(c: EditorCtx): Save {
         }
       }
       doc.saved = snap;
-      draftSync(!dirty());
+      drafts.sync(!dirty());
       setMsg(`Saved in commit ${commitSha.slice(0, 7)} to ${o.gh.branch}.`, "ok");
       syncPanel();
       if (review) await review.accepted().catch(() => setMsg(`Saved in commit ${commitSha.slice(0, 7)}, but the suggestion couldn't be marked as accepted. Close it in the Maps tab.`, "error"));
@@ -210,6 +209,7 @@ export function createSave(c: EditorCtx): Save {
     if (!(await c.pinTool.okToLeave()) || !(await c.routeTool.okToLeave())) return;
     if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
     if (!hist.state.parts.length) return setMsg("Draw the map first.", "error");
+    const snap = JSON.stringify(hist.state);
     const built = featureOf(hist.state, doc.id);
     if (typeof built === "string") return setMsg(built, "error");
     const base = built.properties.eraOf ?? doc.id;
@@ -264,8 +264,9 @@ export function createSave(c: EditorCtx): Save {
       o.takenIds.add(next.id);
       erasMade.set(next.id, next.properties);
       doc.lastFeature = cur;
-      doc.saved = JSON.stringify(hist.state);
-      draftSync(!dirty());
+      // What was written, not what is on the map now: the map can be edited while the commit is on its way.
+      doc.saved = snap;
+      drafts.sync(!dirty());
       changed();
       setMsg(`Saved in commit ${commitSha.slice(0, 7)}: "${next.id}" is this map from ${date}. Open it from the Maps tab to redraw its borders.`, "ok");
       void o.afterCommit(commitSha);
@@ -304,7 +305,7 @@ export function createSave(c: EditorCtx): Save {
       doc.creator = creatorOf(fresh);
       hist.apply("Reload from GitHub", stateOf(fresh, hist.state.props.color, { region: regionName }));
       doc.saved = JSON.stringify(hist.state);
-      draftSync(true);
+      drafts.sync(true);
       setMsg("Reloaded the latest version from GitHub.", "ok");
       changed();
     } catch (e) {

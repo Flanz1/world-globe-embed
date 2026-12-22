@@ -17,7 +17,7 @@ import type { EditorCtx } from "./ctx.ts";
 export interface SnapTargets {
   toggleSnap: () => void;
   toggleKeepOpen: () => void;
-  /** Which vertices are attached to others (cached per history version). */
+  /** Which vertices are attached to others (worked out once per change of the parts). */
   glue: () => SnapPrefs["glueCache"];
   /** Whether a click at screen (x, y) would close the outline on its first point. */
   closesAt: (x: number, y: number) => boolean;
@@ -59,7 +59,8 @@ export function createSnapTargets(c: EditorCtx): SnapTargets {
   };
   /** Every snap target for the current parts: the region's own rings, then the neighbours'. */
   function snapRings(): SnapRing[] {
-    if (prefs.ringCache.version !== hist.version) prefs.ringCache = { version: hist.version, rings: [...partRings(parts()), ...lineRings(), ...shownNbRings(), ...coastRings()] };
+    // (An edit of anything but the outlines and borders keeps them; the other maps and the coast clear them when they change.)
+    if (prefs.ringCache.parts !== parts() || prefs.ringCache.lines !== hist.state.lines) prefs.ringCache = { parts: parts(), lines: hist.state.lines, rings: [...partRings(parts()), ...lineRings(), ...shownNbRings(), ...coastRings()] };
     return prefs.ringCache.rings;
   }
   /** The coastline as snap targets, when coast snapping is on (at full detail, or simplified to `tol` degrees). */
@@ -111,11 +112,11 @@ export function createSnapTargets(c: EditorCtx): SnapTargets {
   }
   function glue(): typeof prefs.glueCache {
     // While a drag moves vertices, the attached ones move together, so who is attached doesn't change.
-    if (prefs.glueCache.version === hist.version || (hist.dragging && prefs.glueCache.version >= 0)) return prefs.glueCache;
+    if (prefs.glueCache.parts === parts() || (hist.dragging && prefs.glueCache.parts)) return prefs.glueCache;
     const index = vertexIndex(parts());
     const glued = new Set<string>();
     for (const list of index.values()) if (list.length > 1) for (const v of list) glued.add(vkey(v));
-    prefs.glueCache = { version: hist.version, index, glued };
+    prefs.glueCache = { parts: parts(), index, glued };
     return prefs.glueCache;
   }
   /** `refs` with the vertices attached to them. */

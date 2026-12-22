@@ -4,6 +4,7 @@ import { createRouteState, prefs } from "../src/admin/editor/route-state.ts";
 import type { EditorCtx } from "../src/admin/editor/ctx.ts";
 import type { GlobeFrame, Position } from "../src/shared/geo.ts";
 import type { RouteFeature } from "../src/shared/routes.ts";
+import { recordingCanvas } from "./recording-canvas.ts";
 
 /**
  * Parts of the Route tool (src/admin/editor/route-tool.ts) that run without a canvas: the flat-map geometry, the state
@@ -18,6 +19,7 @@ g.document = { querySelector: () => null, addEventListener: () => {}, removeEven
 afterAll(() => Object.assign(g, saved));
 
 const { createRouteSave } = await import("../src/admin/editor/route-save.ts");
+const { createRouteLayer } = await import("../src/admin/editor/route-layer.ts");
 
 const frame: GlobeFrame = { north: 0, south: 0, shift: 0 };
 
@@ -60,6 +62,31 @@ describe("the Route tool's state", () => {
     expect(b.lines).toEqual([]);
     expect(prefs.snapPins).toBe(true);
     expect(prefs.lastKind).toBe("road");
+  });
+});
+
+describe("the Route tool's layer", () => {
+  const line = (id: string, at: Position[]) => ({ type: "Feature", id, properties: { slot: "s", region: "a", name: id, kind: "road" }, geometry: { type: "LineString", coordinates: at } }) as unknown as RouteFeature;
+  const open = line("r1", [[-40, 10], [0, 30], [35, 5]]);
+  /** What a click can hit after painting the routes with the view's centre at (cx, cy). */
+  function drawnAt(cx: number, cy: number) {
+    const k = 2;
+    const [w, h] = [1000, 600];
+    const c = { frame, slotName: "s", slotRoutes: () => [open, line("r2", [[60, 0], [170, -20]])], doc: { ownSet: new Set(["a"]) }, pinsLayer: { on: () => false }, cam: { view: { cx, cy, k } }, size: () => ({ w, h, vw: w }), sx: (lon: number) => (lon - cx) * k + w / 2, sy: (lat: number) => h / 2 - (lat - cy) * k, wx: (x: number) => (x - w / 2) / k + cx, lonLat: (x: number, y: number) => [(x - w / 2) / k + cx, cy - (y - h / 2) / k] } as unknown as EditorCtx;
+    const st = Object.assign(createRouteState(), { selected: "r1", draft: open, lines: [(open.geometry.coordinates as Position[]).slice()] });
+    const layer = createRouteLayer({ c, st, editable: () => true });
+    layer.draw(recordingCanvas(w, h).getContext());
+    const hits = () => [...st.vertexHandles, ...st.midHandles, ...[...st.drawn.values()].flat(2)].map((q) => [Math.round(q.x * 1e6) / 1e6, Math.round(q.y * 1e6) / 1e6]);
+    return { layer, hits };
+  }
+
+  it("slid along with the map, its points and lines are where a fresh painting puts them", () => {
+    const a = drawnAt(0, 0);
+    expect(a.hits().length).toBeGreaterThan(10);
+    // The map's centre goes 6° east and 4° north, in two goes: at 2 px a degree the picture goes 12 px left and 8 px down.
+    a.layer.slide(-5, 8);
+    a.layer.slide(-7, 0);
+    expect(a.hits()).toEqual(drawnAt(6, 4).hits());
   });
 });
 
