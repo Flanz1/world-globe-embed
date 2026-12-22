@@ -7,13 +7,19 @@
  *
  * Builds a throwaway copy of the repo with a map at least 16384 wide, then checks that:
  * - processing the map (process-maps' processImage) writes the 16384 (and 32768) tile levels;
- * - a region embed at max zoom loads 1024 → 4096 → 8192, then only the tiles under the view,
- *   16384 before 32768, and shows them (globe and flat);
+ * - a region embed at max zoom loads 1024 → 4096, then only the tiles under the view (never the 8192 they would
+ *   cover), 16384 before 32768, and shows them (globe and flat);
+ * - the globe asks for each stage without waiting for the one before to have shown;
  * - the default zoom loads no tiles, and a phone loads none;
  * - panning at max zoom loads the new tiles under the view and keeps within the tile budget;
+ * - a view between the 4096 and the tiles loads the 8192 if it would need many tiles, and a small embed there the few
+ *   tiles it needs, until it grows: then the 8192, which it keeps;
+ * - a request that fails once, of the 8192 or of a tile, is made again;
+ * - the globe's tiles come back after a lost WebGL context;
+ * - without WebGL2 a region embed opens in the flat viewer, region and all;
  * - the admin region editor zoomed far in shows the same tiles (against the in-memory GitHub API).
  *
- * Screenshots (the region at 8192 and with tiles) and report.json go to .e2e/tiles/.
+ * Screenshots (the region at 4096 and with tiles) and report.json go to .e2e/tiles/.
  */
 import { cpSync, readFileSync, writeFileSync, existsSync, statSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -101,6 +107,7 @@ console.log(`Fixture: ${dir}`);
 
 const browser = await serve(DIST, { port: port(4175) });
 
+const top = levels[levels.length - 1];
 const label = (u) => {
   const t = /-(\d+)-(\d+)-(\d+)\.webp$/.exec(u);
   if (t) return `${t[1]}:${t[2]},${t[3]}`;
@@ -116,6 +123,8 @@ async function settle(page, requested) {
     last = now;
   }
 }
+/** Waits until every tile of level `w` under the view is in; the check after it says so if they never came. */
+const tilesIn = (page, w = top) => page.waitForFunction((w) => document.documentElement.dataset.tiles === w, w, { timeout: 120000 }).catch(() => {});
 let stage = "starting";
 // A bare TimeoutError says nothing: name the step and the first lines of Playwright's message (run.mjs prints lines with "Error").
 for (const ev of ["uncaughtException", "unhandledRejection"]) {
@@ -124,7 +133,12 @@ for (const ev of ["uncaughtException", "unhandledRejection"]) {
     process.exit(1);
   });
 }
-async function open(query, { context = {}, shots = false, failFirst8192 = false } = {}) {
+/**
+ * `cut`: the first request it matches fails, as a dropped connection would. `holdFirst`: the 1024 arrives only once the
+ * 4096 has been asked for (or after 20 s). `noWebgl`: a browser without WebGL2. `finest`: the view is close enough for
+ * the finest tiles, so wait for them.
+ */
+async function open(query, { context = {}, shots = false, finest = shots, cut, holdFirst = false, noWebgl = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, ...context });
   const page = await ctx.newPage();
   const errors = [];
@@ -132,16 +146,39 @@ async function open(query, { context = {}, shots = false, failFirst8192 = false 
   pageErrors(page, errors);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("console", (m) => m.type() === "warning" && console.log(`[browser warning] ${m.text()}`));
+  let sharper = () => {};
+  const askedSharper = new Promise((r) => (sharper = () => r(true)));
   page.on("request", (r) => {
     const l = label(r.url());
     if (l) requested.push(l);
+    if (l === "4096") sharper();
   });
-  // A transient failure of the 8192 download: the first request is cut, the viewer retries once.
-  if (failFirst8192) {
-    let cut = false;
-    await page.route(/-8192\.webp$/, (route) => (cut ? route.continue() : ((cut = true), route.abort())));
+  let early = false;
+  if (holdFirst)
+    await page.route(/-1024\.webp$/, async (route) => {
+      early = await Promise.race([askedSharper, new Promise((r) => setTimeout(() => r(false), 20000))]);
+      await route.continue();
+    });
+  if (noWebgl)
+    await ctx.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+        return kind === "webgl2" ? null : get.call(this, kind, ...rest);
+      };
+    });
+  // When each whole texture finished showing (data-tex), on the clock resource timings use.
+  await ctx.addInitScript(() => {
+    window.__shownAt = {};
+    new MutationObserver(() => {
+      const w = document.documentElement.dataset.tex;
+      if (w) window.__shownAt[w] ??= performance.now();
+    }).observe(document, { attributes: true, subtree: true, attributeFilter: ["data-tex"] });
+  });
+  if (cut) {
+    let done = false;
+    await page.route(cut, (route) => (done ? route.continue() : ((done = true), route.abort())));
   }
-  // Hold the tiles back until the 8192 stage is captured.
+  // Hold the tiles back until the 4096 stage is captured.
   let release = () => {};
   if (shots) {
     const held = new Promise((r) => (release = r));
@@ -149,22 +186,23 @@ async function open(query, { context = {}, shots = false, failFirst8192 = false 
   }
   stage = `${query}: loading the page`;
   await page.goto(`${SITE}/${query}`);
-  stage = `${query}: waiting for the first upgrade (tex 8192 or state hires)`;
-  await page.waitForFunction(() => document.documentElement.dataset.tex === "8192" || document.documentElement.dataset.state === "hires", null, { timeout: 120000 });
+  stage = `${query}: waiting for the first upgrade (state hires)`;
+  await page.waitForFunction(() => document.documentElement.dataset.state === "hires", null, { timeout: 120000 });
   const view = query.includes("flat") ? "flat" : "globe";
   if (shots) {
-    stage = `${query}: waiting for tex 8192 (tiles held back)`;
+    stage = `${query}: waiting for tex 4096 (tiles held back)`;
     // A texture that failed to load says so in data-tex-error: report that instead of waiting out the timeout.
-    await page.waitForFunction(() => document.documentElement.dataset.tex === "8192" || document.documentElement.dataset.texError === "8192", null, { timeout: 120000 });
+    await page.waitForFunction(() => document.documentElement.dataset.tex === "4096" || document.documentElement.dataset.texError === "4096", null, { timeout: 120000 });
     const failed = await page.evaluate(() => document.documentElement.dataset.texError ?? "");
     if (failed) console.log(`[${query}] the ${failed} texture failed to load once (a retry follows); tex now ${await page.evaluate(() => document.documentElement.dataset.tex)}`);
-    await page.waitForFunction(() => document.documentElement.dataset.tex === "8192", null, { timeout: 120000 });
+    await page.waitForFunction(() => document.documentElement.dataset.tex === "4096", null, { timeout: 120000 });
     await page.waitForTimeout(900);
-    stage = `${query}: screenshot at 8192`;
-    await page.screenshot({ path: path.join(OUT, `${view}-8192.png`) });
+    stage = `${query}: screenshot at 4096`;
+    await page.screenshot({ path: path.join(OUT, `${view}-4096.png`) });
     release();
   }
   stage = `${query}: letting the tiles load (settle)`;
+  if (finest) await tilesIn(page);
   await settle(page, requested);
   if (shots) {
     await page.waitForTimeout(600);
@@ -172,24 +210,28 @@ async function open(query, { context = {}, shots = false, failFirst8192 = false 
     await page.screenshot({ path: path.join(OUT, `${view}-tiles.png`) });
   }
   const tilesShown = await page.evaluate(() => document.documentElement.dataset.tiles ?? "");
-  return { ctx, page, requested, errors, tilesShown };
+  return { ctx, page, requested, errors, tilesShown, early };
 }
 const whole = (r) => r.filter((x) => !x.includes(":"));
 const tiles = (r, w) => r.filter((x) => x.startsWith(`${w}:`));
-const top = levels[levels.length - 1];
 
 for (const view of ["globe", "flat"]) {
   // zoom=99: the embed's closest zoom.
   const q = `v/tiles/?region=close-up&zoom=99${view === "flat" ? "&view=flat" : ""}`;
-  const e = await open(q, { shots: true });
-  check(`${view}: whole textures 1024 → 4096 → 8192 first`, whole(e.requested).join() === "1024,4096,8192", whole(e.requested).join(" → "));
+  const e = await open(q, { shots: true, holdFirst: view === "globe" });
+  check(`${view}: whole textures 1024 → 4096 first, and no 8192 under the tiles`, whole(e.requested).join() === "1024,4096", whole(e.requested).join(" → "));
+  if (view === "globe") {
+    check("globe: asks for the 4096 without waiting for the first frame", e.early);
+    const t = await e.page.evaluate(() => ({ shown: window.__shownAt[4096], asked: Math.min(...performance.getEntriesByType("resource").filter((r) => /-\d+-\d+-\d+\.webp$/.test(r.name)).map((r) => r.startTime)) }));
+    check("globe: asks for the tiles while the 4096 still fades in", t.asked < t.shown, `tiles from ${Math.round(t.asked)} ms, 4096 shown at ${Math.round(t.shown)} ms`);
+  }
   const t16 = tiles(e.requested, 16384);
   const tTop = tiles(e.requested, top);
   check(`${view}: then only the tiles under the view`, t16.length > 0 && t16.length <= 8 && tTop.length <= 16, `${levels.map((w) => `${tiles(e.requested, w).length} × ${w}`).join(", ")}`);
   if (levels.length > 1) {
     const first32 = e.requested.findIndex((x) => x.startsWith("32768:"));
     const last16 = e.requested.map((x) => x.startsWith("16384:")).lastIndexOf(true);
-    check(`${view}: the 16384 tiles before the 32768 ones`, first32 > last16, e.requested.slice(3).join(" "));
+    check(`${view}: the 16384 tiles before the 32768 ones`, first32 > last16, e.requested.slice(2).join(" "));
   }
   check(`${view}: shows the finest level`, e.tilesShown === top, `data-tiles=${e.tilesShown}`);
   check(`${view}: no errors`, e.errors.length === 0, e.errors.join("; "));
@@ -205,6 +247,7 @@ for (const view of ["globe", "flat"]) {
     await e.page.mouse.up();
   }
   await settle(e.page, e.requested);
+  await tilesIn(e.page);
   const more = e.requested.slice(before).filter((x) => x.includes(":"));
   check(`${view}: panning loads the tiles that come into view`, more.length > 0, more.join(" "));
   check(`${view}: still shows the finest level after the pan`, (await e.page.evaluate(() => document.documentElement.dataset.tiles)) === top);
@@ -220,16 +263,85 @@ for (const view of ["globe", "flat"]) {
   await phone.ctx.close();
 }
 
-// A cut 8192 download is retried once, not given up on for good.
+// Between the 4096 and the tiles comes the 8192, if the view would need many tiles (6 here). A cut download of it is retried once, not given up on for good.
 for (const view of ["globe", "flat"]) {
-  const q = `v/tiles/?region=close-up&zoom=99${view === "flat" ? "&view=flat" : ""}`;
-  const e = await open(q, { failFirst8192: true });
+  // Views that want about 7000 px (globe, 2x) and 10000 px (flat, 1x, as far out as the embed goes): under the first tile level.
+  const q = view === "flat" ? "v/tiles/?region=close-up&zoom=0.47&view=flat" : "v/tiles/?region=close-up&zoom=1.1";
+  const e = await open(q, { cut: /-8192\.webp$/, context: view === "flat" ? { deviceScaleFactor: 1 } : {} });
   // open() returns once the 4096 stage is in (state hires); the retried 8192 arrives 1.5 s after the cut plus its decode,
   // which on busy CI can outlast settle(). Wait for it rather than reading too early.
   stage = `${q}: waiting for the retried 8192`;
   await e.page.waitForFunction(() => document.documentElement.dataset.tex === "8192", null, { timeout: 60000 }).catch(() => {});
   const tex = await e.page.evaluate(() => document.documentElement.dataset.tex);
   check(`${view}: a cut 8192 download is retried and shown`, tex === "8192", `data-tex=${tex}, requested ${whole(e.requested).join(" → ")}`);
+  check(`${view}: no tiles at that distance`, e.requested.every((x) => !x.includes(":")), e.requested.join(" "));
+  await e.ctx.close();
+}
+
+// In a small embed a few tiles fill such a view (8085 px on the globe, 8677 flat): they come instead of the 8192.
+for (const view of ["globe", "flat"]) {
+  const q = view === "flat" ? "v/tiles/?region=close-up&zoom=0.47&view=flat" : "v/tiles/?region=close-up&zoom=2.3";
+  const e = await open(q, { context: { viewport: { width: 400, height: 300 }, deviceScaleFactor: 1 } });
+  stage = `${q}: a small embed's tiles`;
+  await tilesIn(e.page, "16384");
+  const shown = await e.page.evaluate(() => document.documentElement.dataset.tiles);
+  const few = tiles(e.requested, 16384).length;
+  check(`${view}: a small embed shows a few tiles there instead of the 8192`, shown === "16384" && few > 0 && few <= 4 && e.requested.length === few + 2 && whole(e.requested).join() === "1024,4096", e.requested.join(" "));
+  if (view === "globe") {
+    // Wider, it needs more: the 8192 comes after all, and stays when the embed shrinks again.
+    stage = `${q}: resizing the embed`;
+    await e.page.setViewportSize({ width: 1200, height: 300 });
+    await e.page.waitForFunction(() => document.documentElement.dataset.tex === "8192", null, { timeout: 60000 }).catch(() => {});
+    await e.page.setViewportSize({ width: 400, height: 300 });
+    await settle(e.page, e.requested);
+    const now = await e.page.evaluate(() => ({ ...document.documentElement.dataset }));
+    check("globe: once the embed grows it loads the 8192, and keeps it when it shrinks again", now.tex === "8192" && now.tiles === "0" && e.requested.length === few + 3, `${e.requested.join(" ")}, data-tiles=${now.tiles}`);
+  }
+  check(`${view}: no errors in the small embed`, e.errors.length === 0, e.errors.join("; "));
+  await e.ctx.close();
+}
+
+// A cut tile request is made again too, and costs no other tile.
+for (const view of ["globe", "flat"]) {
+  const q = `v/tiles/?region=close-up&zoom=99${view === "flat" ? "&view=flat" : ""}`;
+  const e = await open(q, { cut: /-\d+-\d+-\d+\.webp$/, finest: true });
+  const twice = e.requested.filter((x, i) => x.includes(":") && e.requested.indexOf(x) !== i);
+  check(`${view}: a cut tile request is made again, and every tile shows`, e.tilesShown === top && twice.length === 1, `data-tiles=${e.tilesShown}, asked twice: ${twice.join(" ")}`);
+  // A tile's decoded image is released once it is uploaded, so after a lost WebGL context the tiles must be fetched again.
+  if (view === "globe") {
+    stage = `${q}: losing the WebGL context`;
+    const shot = async () => sharp(await e.page.locator("#globe").screenshot()).removeAlpha().raw().toBuffer();
+    await e.page.waitForTimeout(600);
+    const before = await shot();
+    const asked = e.requested.length;
+    await e.page.evaluate(() => {
+      window.__lose = document.getElementById("globe").getContext("webgl2").getExtension("WEBGL_lose_context");
+      window.__lose.loseContext();
+    });
+    await e.page.waitForFunction(() => document.documentElement.dataset.context === "lost", null, { timeout: 30000 });
+    await e.page.evaluate(() => window.__lose.restoreContext());
+    await e.page.waitForFunction(() => document.documentElement.dataset.context !== "lost", null, { timeout: 30000 });
+    await tilesIn(e.page);
+    await e.page.waitForTimeout(1500); // past the poster's fade
+    const after = await shot();
+    let off = 0;
+    for (let i = 0; i < before.length; i++) if (Math.abs(before[i] - after[i]) > 24) off++;
+    const share = off / before.length;
+    check("globe: the tiles come back after a lost context", e.requested.length > asked && share < 0.01, `${e.requested.length - asked} tiles fetched again, ${(share * 100).toFixed(2)}% of the picture differs`);
+    const errors = e.errors.filter((x) => !/^Failed to load resource/.test(x)); // the cut tile
+    check("globe: no errors around the lost context", errors.length === 0, errors.join("; "));
+  }
+  await e.ctx.close();
+}
+
+// Without WebGL2 the globe can't run: the flat viewer shows the region instead of a bare picture of the map.
+{
+  const e = await open("v/tiles/?region=close-up&label=1", { noWebgl: true });
+  const s = await e.page.evaluate(() => ({ url: location.href, state: document.documentElement.dataset.state, flat: document.documentElement.classList.contains("flatview"), label: document.querySelector(".rlabel")?.textContent ?? "", image: !!document.querySelector("img.flat"), view: document.getElementById("btn-view").hidden, ui: document.getElementById("ui").hidden }));
+  await e.page.screenshot({ path: path.join(OUT, "no-webgl.png") });
+  check("no WebGL2: the region embed opens in the flat viewer", s.flat && /[?&]view=flat/.test(s.url) && s.state === "hires" && !s.image, JSON.stringify(s));
+  check("no WebGL2: with the region's label and the controls, but no way to a globe that can't show", s.label === "Close-up" && !s.ui && s.view, JSON.stringify(s));
+  check("no WebGL2: no errors", e.errors.length === 0, e.errors.join("; "));
   await e.ctx.close();
 }
 

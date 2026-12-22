@@ -12,12 +12,12 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/viewer/contract.ts` | The JSON inlined into each slot page (`#wge-data`): the shape the page generator writes and the boot script and viewers read; and the `wge-` postMessage types (preview, region, pins, theme). Types only: the admin page imports it with `import type`. |
 | `src/viewer/flat-grid.ts` | The flat viewer's grid: the globe's 15° lines drawn where they fall on the map image, and the grid button that turns them (and the grid legend) on and off. |
 | `src/viewer/flat-input.ts` | The flat viewer's input: drag to pan, pinch and wheel to zoom about the pointer, while the view is unlocked; no inertia. |
-| `src/viewer/flat-textures.ts` | The flat viewer's map image: the first 1024 px texture, sharper textures as the view asks for them, and the tiles past 8192 under the view. |
+| `src/viewer/flat-textures.ts` | The flat viewer's map image: the first 1024 px texture, sharper textures as the view asks for them, and close up the tiles under the view. |
 | `src/viewer/flat.ts` | The flat (2D) viewer for view=flat. |
 | `src/viewer/globe-overlay.ts` | The globe's region overlay: the region painted into the map's UV space on a patch of the map's sphere band around it (`overlay-patch.ts`), or on all of it with `?dim=1`, near a pole or right round the world (by `overlay-worker.ts`, or on the main thread without workers), and the region's labels, legend and visibility switches. |
 | `src/viewer/globe-tiles.ts` | The globe's tile layers above 8192 (see shared/tiles.ts). |
 | `src/viewer/globe.ts` | The 3D globe, ported from GlobePanel in Fantasy-World-Visualizer (src/App.jsx) as plain TypeScript with no React. |
-| `src/viewer/gpu-sync.ts` | Checks a big texture upload for GPU out-of-memory without stalling the page (a WebGL fence, then `getError()` once it has signalled). |
+| `src/viewer/gpu-sync.ts` | Checks a big texture upload for GPU out-of-memory without stalling the page (a WebGL fence, then `getError()` once it has signalled), one upload at a time. |
 | `src/viewer/overlay-patch.ts` | Which part of the globe the region overlay covers (the globe mesh's cells around what is painted), how many pixels it gets, and painting that cut of the world picture; for `globe-overlay.ts` and `overlay-worker.ts`. |
 | `src/viewer/overlay-worker.ts` | Paints the globe's region overlay off the main thread (`OffscreenCanvas`), so rasterising fills, hatching and borders never blocks dragging or zooming. |
 | `src/viewer/inset.ts` | The locator inset: a small orthographic globe in the corner of a region embed (or any embed with ?inset=1) showing where the region lies and what the main view shows, drawn on a 2D canvas from the 1024 px texture the embed already has; shared by the globe and flat viewers through one hook each. |
@@ -94,7 +94,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/shared/timeline.ts` | Dates on regions, pins and routes (`from` inclusive, `to` exclusive) and a slot's timeline. Date numbers (year, month and day in one number), typed dates and `?year=`, the slot's calendar (months, formats) and the names its timeline gives dates, `activeAt`, overlap, the scrubber's stops, and the checks. Pure, generic over anything with `from`/`to`. |
 | `src/shared/storage.ts` | `tryStorage(fn, fallback)`: every localStorage and sessionStorage use goes through it, so blocked storage (a private window, blocked site data, a sandboxed frame), which throws even when `localStorage` is only read, falls back instead. No DOM of its own. |
 | `src/shared/theme-prefs.ts` | The colour theme of an account (accent seed + light/dark/system), as the admin page and the admin API both see it. |
-| `src/shared/tiers.ts` | Which texture to load next. |
+| `src/shared/tiers.ts` | Which texture to load next, and when tiles take over from whole textures. |
 | `src/shared/tiles.ts` | Tile levels above 8192: the map at 16384 (and 32768) px wide, cut into square tiles, so a zoomed-in view loads only the few tiles it shows instead of a whole texture of half a gigabyte or more. |
 | `src/shared/trash.ts` | The trash for deleted regions and map pins (a region's pins deleted with it are listed under it and restored with it). |
 | `src/shared/types.ts` | Shapes shared by the viewer, the build scripts and the admin page. |
@@ -161,7 +161,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `src/admin/regions-bulk.ts` | The Maps tab's selection: ticking several maps, the selection bar's Move to…, Recolour…, Combine…, Edit together and Delete…, the Delete key, and More → Rename… (a map's display name). |
 | `src/admin/regions-card.ts` | The Maps tab's map card, the body of the detail pane: the thumbnail (outline, pins and routes over the base map), its facts, Edit / Suggest changes, Embed code, Preview and the More… menu. |
 | `src/admin/regions-dnd.ts` | The Maps tab's folder arrows (open or shut, remembered in localStorage), dragging maps and folders onto folders, and pinning maps to the top of a folder. |
-| `src/admin/regions-open.ts` | The Maps tab's ways into the editor: edit, suggest changes, review a suggestion, a new map (filed into the picked folder), and `openRegionById` for the Activity and Health tabs. |
+| `src/admin/regions-open.ts` | The Maps tab's ways into the editor: edit, suggest changes, review a suggestion, a new map (filed into the picked folder), and `openRegionById` for the Activity and Health tabs; fetches the editor in the background once the page has loaded. |
 | `src/admin/regions-render.ts` | The Maps tab's list drawing: who has a map open in an editor, the folder tree and the Grid view's groups, filters, `renderRegions`, Collapse all, and what the search sees of a map. |
 | `src/admin/regions-rows.ts` | The Maps tab's list items and detail pane: map rows, Grid tiles and folders, picking (`pick`), the folder pane, the map pane and the overview. |
 | `src/admin/regions-state.ts` | The Maps tab's shared state: the variables several regions-*.ts modules assign (the loaded maps, what is picked, what is dragged…), read as live bindings and set through one setter each. |

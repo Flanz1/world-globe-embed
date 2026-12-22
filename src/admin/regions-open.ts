@@ -107,6 +107,18 @@ export function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbo
   return (opening = done);
 }
 
+/**
+ * Fetches the editor in the background, for people who can edit, once the page has loaded. The first Edit then opens at
+ * once, also after the site was redeployed meanwhile and the chunk this page would ask for is gone.
+ */
+export function warmEditor(): void {
+  if (!can("regions") && !can("editOthers")) return;
+  // Quietly: if it fails, openIn fetches it again and says so.
+  const load = () => void import("./editor/editor.ts").catch(() => {});
+  if (typeof requestIdleCallback === "function") requestIdleCallback(load, { timeout: 10_000 });
+  else setTimeout(load, 2000);
+}
+
 export function edit(e: RegionEntry, comments = false, spot?: SpotFocus): void {
   if (!e.feature || !canEdit(e.feature)) return;
   if (e.feature.properties.linked) return editLinked(e);

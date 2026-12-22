@@ -4,14 +4,46 @@
  * Up to 4096 the viewer jumps straight to the size the screen needs (1024 → 2048, or 1024 → 4096).
  * 8192 is never the first upgrade: when it's wanted, the 4096 loads and shows first (a few hundred KB),
  * then the 8192 (a few MB) replaces it. So a zoomed-in region gets sharp quickly, then sharper.
+ * Closer still, a map with tiles shows those straight over the 4096 (see closeUp).
  */
+import { levelFor } from "./tiles.ts";
 
-/** Sizes above this are only loaded once this size is on screen. */
+/** Sizes above this, and tiles, are only loaded once this size is in. */
 export const STAGE_BEFORE = 4096;
 
 export interface Tier {
   w: number;
   url: string;
+}
+
+/**
+ * Most tiles of the first level (16384) shown in place of the 8192 by a view that would do with the 8192. On the GPU, with
+ * mipmaps, one takes 21 MB: four take 85, against about 300 for the 8192 with the image kept for it, and stay far below
+ * what is cached (TILE_BUDGET) on any screen. They are also about as big a download as the 8192; more would be a bigger one.
+ */
+export const FEW_TILES = 4;
+
+/**
+ * What a view that calls for `want` px gets: the whole texture to ask nextTier for, and the finest tile level over it.
+ *
+ * Where the map has tiles for that width, whole textures stop at 4096: the tiles in view replace everything the 8192 would
+ * show there. From 6000 up to there it is the first level too if a few tiles fill the view, else the 8192, as on maps
+ * without tiles. An 8192 that is in is always used, so a view changing a little never goes back and forth between the two.
+ *
+ * With `hold` the 8192 is still to come: tiles already in keep showing until then, but no more are loaded.
+ *
+ * @param levels the tile levels this device may load (none on phones and small GPUs, see deviceLimit)
+ * @param have width of the whole texture on screen
+ * @param inView how many tiles of the first level the view shows
+ */
+export function closeUp<T extends { w: number }>(want: number, levels: readonly T[], have: number, inView: () => number): { whole: number; tiles?: T; hold?: boolean } {
+  if (want < 6000 || have < STAGE_BEFORE) return { whole: want };
+  const level = levelFor(levels, want);
+  if (level) return { whole: STAGE_BEFORE, tiles: level };
+  const whole = Math.max(want, 8192);
+  if (!levels.length || have >= 8192) return { whole };
+  if (inView() <= FEW_TILES) return { whole: STAGE_BEFORE, tiles: levels[0] };
+  return { whole, tiles: levels[0], hold: true };
 }
 
 /**

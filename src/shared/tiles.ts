@@ -11,6 +11,10 @@ export type TileLevelWidth = (typeof TILE_LEVELS)[number];
 export const TILE_SIZE = 2048;
 /** Most tiles a viewer keeps decoded at once (2048² RGBA without mipmaps is 16 MB each). */
 export const TILE_BUDGET = 16;
+/** Tiles fetched at once: the round trip, not the decode, is what makes a new area slow to appear. */
+export const TILE_PARALLEL = 4;
+/** Wait before a failed tile is asked for again. */
+export const TILE_RETRY_MS = 1500;
 
 /** One tile level as stored in map metadata and handed to the viewer. */
 export interface TileLevel {
@@ -100,5 +104,30 @@ export class TileCache<V> {
   }
   get size(): number {
     return this.m.size;
+  }
+}
+
+/**
+ * Tiles whose download or decode failed. One dropped request says nothing about the next, so a tile is asked for once
+ * more after a moment, and only then given up on: what lies under it (a lower level, or the whole map) keeps showing there.
+ */
+export class TileFailures {
+  private m = new Map<string, "waiting" | "again" | "given up">();
+  /** `again` runs when a failed tile may be asked for a second time. */
+  constructor(private again: () => void) {}
+  failed(k: string): void {
+    if (this.m.has(k)) return void this.m.set(k, "given up");
+    this.m.set(k, "waiting");
+    setTimeout(() => {
+      this.m.set(k, "again");
+      this.again();
+    }, TILE_RETRY_MS);
+  }
+  loaded(k: string): void {
+    this.m.delete(k);
+  }
+  /** Not to be asked for now: its second try is still to come, or failed too. */
+  blocked(k: string): boolean {
+    return this.m.has(k) && this.m.get(k) !== "again";
   }
 }

@@ -33,6 +33,7 @@ import { confirmBox } from "./region-dialogs.ts";
 import { unreadText } from "./unread.ts";
 import { currentRoute, navigate, onRoute, type Route } from "./router.ts";
 import { initEditorRoute } from "./editor-route.ts";
+import { warmEditor } from "./regions-open.ts";
 
 declare const __REPO__: string;
 /** The admin API (worker/). Set with VITE_ADMIN_API at build time; empty means it isn't set up yet. */
@@ -236,6 +237,7 @@ async function load(): Promise<void> {
   void loadUsage();
   void refreshLive();
   void refreshRuns();
+  warmEditor();
 }
 
 let pollTimer = 0;

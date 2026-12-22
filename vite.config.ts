@@ -123,7 +123,9 @@ export default defineConfig({
   build: {
     target: "es2022",
     manifest: true,
-    modulePreload: false,
+    // The admin page's HTML names its script's imports, so they load alongside it (slot pages have a list of their own, see
+    // preloadList in features.ts). No polyfill: a browser without modulepreload just finds them later.
+    modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       input: { globe: "src/viewer/globe.ts", flat: "src/viewer/flat.ts", admin: "admin/index.html" },

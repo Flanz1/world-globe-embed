@@ -90,3 +90,16 @@ export async function uploadChecked(gl: FenceGL, upload: () => void, o?: GpuWait
   }
   return !oom;
 }
+
+/**
+ * `uploadChecked` for uploads that may overlap: each waits for the one before it. Two under way at once would clear, or
+ * be blamed for, each other's errors.
+ */
+export function uploadQueue(gl: FenceGL, o?: GpuWaitOptions): (upload: () => void) => Promise<boolean> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (upload) => {
+    const done = last.then(() => uploadChecked(gl, upload, o));
+    last = done.catch(() => {});
+    return done;
+  };
+}

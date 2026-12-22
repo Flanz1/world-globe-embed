@@ -60,6 +60,14 @@ const $ = (id: string) => document.getElementById(id)!;
 }
 // The slot's default view (cfg.view), or ?view= when given. Pages built without the flat viewer always show the globe.
 const view: ViewMode = cfg.view === "flat" && data.flat ? "flat" : "globe";
+/** In the address of a flat view that stands in for the globe (see go), so it doesn't offer the globe this browser can't show. */
+const NO_GLOBE = "#no-webgl";
+function openView(v: ViewMode, hash = location.hash): void {
+  const u = new URL(location.href);
+  u.searchParams.set("view", v);
+  u.hash = hash;
+  location.replace(u.href);
+}
 
 /** A small, unobtrusive note in the corner (never a broken page). */
 function note(text: string): void {
@@ -298,15 +306,11 @@ if (region) $("btn-lock").hidden = false;
 // Globe/flat switch: on every embed that has both viewers. The admin preview has its own switch beside the iframe.
 if (data.flat && (region || !data.maps)) {
   const vb = $("btn-view") as HTMLButtonElement;
-  vb.hidden = !cfg.controls;
+  vb.hidden = !cfg.controls || location.hash === NO_GLOBE;
   vb.dataset.view = view;
   const other = view === "flat" ? "Show globe" : "Show flat map";
   vb.setAttribute("aria-label", other);
-  vb.addEventListener("click", () => {
-    const u = new URL(location.href);
-    u.searchParams.set("view", view === "flat" ? "globe" : "flat");
-    location.replace(u.href);
-  });
+  vb.addEventListener("click", () => openView(view === "flat" ? "globe" : "flat"));
 }
 
 if (!cfg.textures.length) throw new Error("no map");
@@ -338,7 +342,7 @@ const firstVector: Promise<unknown> | undefined = cfg.vector
   : undefined;
 
 function fallback(): void {
-  // No WebGL (or the viewer failed to load): show the flat map instead.
+  // The viewer failed to load (or no WebGL, on a page without the flat viewer): show the map as a plain image instead.
   const img = document.createElement("img");
   const t = cfg.textures;
   img.src = (t.find((x) => x.w === 2048) ?? t[t.length - 1]).url;
@@ -364,7 +368,12 @@ function go(): void {
   } catch {
     gl = null;
   }
-  if (!gl) return fallback();
+  if (!gl) {
+    // The flat viewer needs no WebGL, and shows the region, pins and controls a plain image would leave out. It is a fresh
+    // page rather than an import here: everything above was worked out for the globe.
+    if (data.flat) return openView("flat", NO_GLOBE);
+    return fallback();
+  }
   const ctx: StartContext = { cfg, canvas, gl, firstTexture, region, firstPins, firstVector };
   import(/* @vite-ignore */ data.globe)
     .then((m: { start: (c: StartContext) => Promise<void> }) => m.start(ctx))

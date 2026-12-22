@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gpuIdle, uploadChecked, type FenceGL } from "../src/viewer/gpu-sync.ts";
+import { gpuIdle, uploadChecked, uploadQueue, type FenceGL } from "../src/viewer/gpu-sync.ts";
 
 const C = { SYNC_GPU_COMMANDS_COMPLETE: 0x9117, SYNC_STATUS: 0x9114, SIGNALED: 0x9119, UNSIGNALED: 0x9118, NO_ERROR: 0, OUT_OF_MEMORY: 0x0505 };
 
@@ -112,5 +112,36 @@ describe("uploadChecked", () => {
     const f = fakeGl({ uploadError: C.OUT_OF_MEMORY });
     const p = uploadChecked(f.gl, () => (f.upload(), f.lose()), { later });
     expect(await p).toBe(true);
+  });
+});
+
+describe("uploadQueue", () => {
+  it("runs overlapping uploads one after another, so each is blamed for its own error only", async () => {
+    const f = fakeGl();
+    const upload = uploadQueue(f.gl, { later });
+    const errors: number[] = [];
+    const run = (name: string, error?: number) => () => {
+      f.log.push(name);
+      if (error) errors.push(error);
+    };
+    const gl = f.gl as unknown as { getError: () => number };
+    const read = gl.getError;
+    gl.getError = () => (read(), errors.shift() ?? C.NO_ERROR);
+    const both = await Promise.all([upload(run("a", C.OUT_OF_MEMORY)), upload(run("b")), upload(run("c", C.OUT_OF_MEMORY)), upload(run("d"))]);
+    expect(both).toEqual([false, true, false, true]);
+    expect(f.log.filter((l) => l.length === 1)).toEqual(["a", "b", "c", "d"]);
+    // Nothing of b's before a's error has been read.
+    expect(f.log.slice(f.log.indexOf("a"), f.log.indexOf("b"))).toContain("getError");
+  });
+
+  it("goes on after an upload that throws", async () => {
+    const f = fakeGl();
+    const upload = uploadQueue(f.gl, { later });
+    const bad = upload(() => {
+      throw new Error("closed image");
+    });
+    const good = upload(f.upload);
+    await expect(bad).rejects.toThrow("closed image");
+    expect(await good).toBe(true);
   });
 });

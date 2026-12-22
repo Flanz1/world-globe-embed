@@ -13,7 +13,7 @@ by `postMessage`.
 ```mermaid
 flowchart LR
   subgraph shell["Admin shell"]
-    regions["Maps tab: regions-open.ts,<br/>regions-actions.ts → openEditor(options),<br/>fetched on first open (regions-open.ts openIn)"]
+    regions["Maps tab: regions-open.ts,<br/>regions-actions.ts → openEditor(options),<br/>fetched once the page is idle (regions-open.ts<br/>warmEditor), or on first open (openIn)"]
     route["editor-route.ts<br/>#regions/{id}/edit"]
   end
 

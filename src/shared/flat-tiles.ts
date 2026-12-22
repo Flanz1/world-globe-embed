@@ -5,27 +5,48 @@
  * What differs between the two is passed in: how a tile is loaded, which level the view wants, what to repaint, and
  * the element that gets `data-tiles` once everything under the view is there.
  */
-import { TILE_BUDGET, TileCache, tileRect, tilesAt, tileUrl, type TileLevel } from "./tiles.ts";
+import type { FlatView } from "./region.ts";
+import { TILE_BUDGET, TILE_PARALLEL, TileCache, TileFailures, tileRect, tilesAt, tileUrl, type TileLevel } from "./tiles.ts";
 
-const TILE_PARALLEL = 4;
 /** Where the view is sampled to find its tiles, as fractions of its width and height: a 9×9 grid reaching just past the edges. */
 const STEPS = [-0.15, 0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1, 1.15];
 
 export interface FlatTilesOptions<I extends CanvasImageSource> {
   /** The tile levels, smallest first. */
   levels: readonly TileLevel[];
-  /** Fetches and decodes one tile. A rejection stops all tile loading (keeping what is there). */
+  /** Fetches and decodes one tile. After a rejection it is asked for once more, then left out (see TileFailures). */
   load(url: string): Promise<I>;
   /** The level the view wants right now, or undefined for no tiles. Every level up to it is loaded. */
   want(): TileLevel | undefined;
+  /** True: only draw the tiles that are in, load no more. */
+  hold?(): boolean;
   /** Gets `data-tiles` = the wanted level's width once all tiles under the view are in. */
   stateEl: HTMLElement;
-  /** A tile arrived: repaint (the repaint calls `update` again for the next ones). */
+  /** A tile arrived, or one failed: repaint (the repaint calls `update` again for the next ones). */
   repaint(): void;
   /** False once the owner is gone (the editor dialog closed): nothing loads, and arriving tiles are dropped. */
   alive?(): boolean;
   /** An evicted tile's image is released (an ImageBitmap's close). */
   dispose?(img: I): void;
+}
+
+/** A canvas's CSS size, and the width its centre is in when less than the whole of it (`vw`). */
+interface Size {
+  w: number;
+  h: number;
+  vw?: number;
+}
+
+/** Points all over a view and just past its edges, its centre first, in image fractions (for tilesAt). `ky`: the map's height-to-width factor. */
+export function flatPoints(view: FlatView, ky: number, { w, h, vw = w }: Size): [number, number][] {
+  const pts: [number, number][] = [];
+  for (const [fx, fy] of [[0.5, 0.5], ...STEPS.flatMap((a) => STEPS.map((b) => [a, b]))]) {
+    const lon = view.cx + (fx * w - vw / 2) / view.k;
+    const lat = view.cy - (fy * h - h / 2) / (view.k * ky);
+    if (lat > 90 || lat < -90) continue;
+    pts.push([(lon + 180) / 360, (90 - lat) / 180]);
+  }
+  return pts;
 }
 
 export function flatTiles<I extends CanvasImageSource>(o: FlatTilesOptions<I>) {
@@ -34,7 +55,9 @@ export function flatTiles<I extends CanvasImageSource>(o: FlatTilesOptions<I>) {
   const cache = new TileCache<Tile>(TILE_BUDGET, (t) => o.dispose?.(t.img));
   const keyOf = (l: number, c: number, r: number) => `${l}:${c}:${r}`;
   const flight = new Set<string>();
-  let off = false;
+  const failures = new TileFailures(() => {
+    if (!o.alive || o.alive()) o.repaint();
+  });
   /** Index of the finest level that is drawn, -1 for none. */
   let topIdx = -1;
   const pick = (): TileLevel | undefined => {
@@ -68,18 +91,11 @@ export function flatTiles<I extends CanvasImageSource>(o: FlatTilesOptions<I>) {
      * Loads what the view is missing: `view` is its centre and scale, `ky` the map's height-to-width factor, `size` the
      * canvas's CSS size (`vw`: the width its centre is in, when less than the whole of it; read only if tiles are wanted).
      */
-    update(view: { cx: number; cy: number; k: number }, ky: number, size: () => { w: number; h: number; vw?: number }): void {
+    update(view: FlatView, ky: number, size: () => Size): void {
       if (o.alive && !o.alive()) return;
       const top = pick();
-      if (!top || off) return;
-      const { w, h, vw = w } = size();
-      const pts: [number, number][] = [];
-      for (const [fx, fy] of [[0.5, 0.5], ...STEPS.flatMap((a) => STEPS.map((b) => [a, b]))]) {
-        const lon = view.cx + (fx * w - vw / 2) / view.k;
-        const lat = view.cy - (fy * h - h / 2) / (view.k * ky);
-        if (lat > 90 || lat < -90) continue;
-        pts.push([(lon + 180) / 360, (90 - lat) / 180]);
-      }
+      if (!top || o.hold?.()) return;
+      const pts = flatPoints(view, ky, size());
       // Lower levels first.
       const need: [number, number, number][] = [];
       for (let li = 0; li <= topIdx; li++) for (const [c, r] of tilesAt(levels[li], pts)) need.push([li, c, r]);
@@ -92,22 +108,24 @@ export function flatTiles<I extends CanvasImageSource>(o: FlatTilesOptions<I>) {
         return;
       }
       const keep = new Set(need.map(([l, c, r]) => keyOf(l, c, r)));
-      // Several tiles at once (the round trip, not the decode, is what makes a new area slow to appear).
       for (const [l, c, r] of missing) {
         if (flight.size >= TILE_PARALLEL) break;
         const key = keyOf(l, c, r);
-        if (flight.has(key)) continue;
+        if (flight.has(key) || failures.blocked(key)) continue;
         flight.add(key);
         void o.load(tileUrl(levels[l], c, r)).then(
           (img) => {
             flight.delete(key);
             if (o.alive && !o.alive()) return o.dispose?.(img);
+            failures.loaded(key);
             cache.set(key, { img, level: l, c, r }, keep);
             o.repaint();
           },
           () => {
             flight.delete(key);
-            off = true; // a broken tile: keep what's there, load no more
+            if (o.alive && !o.alive()) return;
+            failures.failed(key);
+            o.repaint();
           },
         );
       }

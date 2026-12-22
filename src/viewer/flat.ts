@@ -276,7 +276,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   });
 
   /* ── Textures and tiles: flat-textures.ts ── */
-  const textures = createFlatTextures({ cfg, root, mobile, dpr, view, schedule });
+  const textures = createFlatTextures({ cfg, root, mobile, dpr, view, ky, size, schedule });
   const { tiles, maybeUpgrade } = textures;
 
   /* ── Input: direct manipulation only, while unlocked (flat-input.ts) ── */

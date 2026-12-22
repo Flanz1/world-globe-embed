@@ -41,12 +41,12 @@ import {
 import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, dragRadPerPx, parseHex, spinFrameMs } from "../shared/params.ts";
 import { globeToImage, imageToGlobe, polygonsOf, type Position } from "../shared/geo.ts";
 import type { RegionData } from "../shared/region.ts";
-import { deviceLimit, deviceMemory, nextTier } from "../shared/tiers.ts";
+import { STAGE_BEFORE, closeUp, deviceLimit, deviceMemory, nextTier } from "../shared/tiers.ts";
 import { RELOCK_MS, closeImage, decode, isMobileDevice, loadParts, markHires, onDensityChange, setupFullscreen, showInteractive, type Decoded } from "./common.ts";
 import { createGlobeOverlay, globeSegments, OVERLAY_R, spawnOverlayWorker } from "./globe-overlay.ts";
 import { createGlobeTiles } from "./globe-tiles.ts";
 import type { PreviewMessage, StartContext } from "./contract.ts";
-import { uploadChecked } from "./gpu-sync.ts";
+import { uploadQueue } from "./gpu-sync.ts";
 import type { PinLayer } from "./pins.ts";
 import type { Inset } from "./inset.ts";
 import type { Lock } from "./region-kit.ts";
@@ -137,6 +137,13 @@ export async function start(ctx: StartContext): Promise<void> {
   const maxTex = renderer.capabilities.maxTextureSize;
   /** Largest map texture this device loads: 8192 on desktops whose GPU takes it, otherwise 4096. */
   let texLimit = deviceLimit(device.mobile, maxTex);
+  /** The map's tile levels above 8192, on devices that may load them: the same desktops. */
+  const tileLevels = texLimit >= 8192 ? (cfg.tiles ?? []) : [];
+  // The sharper texture the first view needs is known already, unless its region still has to be framed (or the map is
+  // drawn from vectors): its download starts now, not after the first frame.
+  const soon = cfg.vector || (R && !R.fitted) ? undefined : nextTier(cfg.textures, cfg.textures[0].w, textureWant(distanceForZoom(cfg.zoom)), texLimit);
+  let early = soon ? { w: soon.w, blob: fetchBlob(soon.url) } : null;
+  early?.blob.catch(() => {}); // handled where it is used (upgradeTexture)
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
   const scene = new Scene();
@@ -192,7 +199,7 @@ export async function start(ctx: StartContext): Promise<void> {
   let shift = clamp(cfg.shift, -180, 180);
   /** The map's padding and shift, for converting between the map image's frame and the globe's. */
   const mapFrame = () => ({ north: pad.north, south: pad.south, shift });
-  /** Tile levels above 8192, once the 8192 is on screen (created below). */
+  /** The tiles shown from tileLevels (created below). */
   let tiles: ReturnType<typeof createGlobeTiles> | null = null;
   const makeTexture = (d: Decoded) => {
     const t = new Texture(d.src);
@@ -247,13 +254,14 @@ export async function start(ctx: StartContext): Promise<void> {
   let reg: RegionData | null = null;
   /**
    * Texture width that matches the screen: 2π × the pixels per radian at the point under the camera,
-   * so a region embed zoomed in close asks for the 4096 map, and closer still for the 8192 one.
+   * so a region embed zoomed in close asks for the 4096 map, and closer still for the 8192 one or the tiles.
    * Phones get 4096 only when zoomed in, and never 8192 (see deviceLimit).
    */
-  function textureWant(): number {
-    const f = (stage.clientHeight * dpr()) / 2 / Math.tan((camera.fov * DEG) / 2);
-    const want = (2 * Math.PI * f) / Math.max(0.05, view.distance - 1);
-    if (want >= 6000 && !device.mobile) return Math.round(want); // 8192, or a tile level (see globe-tiles.ts)
+  function textureWant(distance = view.distance): number {
+    // The field of view spans the shorter side (see resize).
+    const f = (Math.min(stage.clientWidth, stage.clientHeight) * dpr()) / 2 / Math.tan((FOV_DEG * DEG) / 2);
+    const want = (2 * Math.PI * f) / Math.max(0.05, distance - 1);
+    if (want >= 6000 && !device.mobile) return Math.round(want); // 8192, or a tile level (see closeUp)
     return want >= 3000 && (!device.mobile || want >= 4500) ? 4096 : 2048;
   }
   let onZoom = (): void => {};
@@ -782,39 +790,52 @@ export async function start(ctx: StartContext): Promise<void> {
   });
 
   /* Then a sharper texture to match what's on screen: 2048, or 4096 when zoomed in or on a large, dense
-   * screen, and when zoomed in further 8192, always after the 4096 has shown (see nextTier). */
+   * screen, and when zoomed in further 8192 or the tiles under the view, always after the 4096 (see nextTier, closeUp). */
+  /** Width of the sharpest texture so far, on screen or fading in. */
   let texW = cfg.textures[0].w;
   let upgrading = false;
+  /** Settles when the crossfade under way ends. */
+  let faded = Promise.resolve();
   const failedTiers = new Set<number>();
+  const upload = uploadQueue(gl);
+  if (tileLevels.length)
+    tiles = createGlobeTiles({
+      levels: tileLevels,
+      world,
+      camera,
+      renderer,
+      upload,
+      band: () => band,
+      shift: () => shift,
+      anisotropy: Math.min(8, maxAniso),
+      load: async (url) => decode(await fetchBlob(url), true),
+      invalidate,
+      onShown: (w) => (root.dataset.tiles = String(w)),
+    });
+  /** Shows the tiles the view calls for (see closeUp); returns the whole texture it calls for. */
+  function updateTiles(): number {
+    // An 8192 fading in doesn't count yet: the tiles it takes over from show until it is there.
+    const have = fade ? Math.min(texW, STAGE_BEFORE) : texW;
+    const close = closeUp(textureWant(), tileLevels, have, () => tiles!.inView());
+    tiles?.update(close.tiles, close.hold);
+    return close.whole;
+  }
   async function upgradeTexture(): Promise<void> {
-    if (upgrading || fade) return;
     // A vector map is drawn at full detail already: no sharper textures or tiles.
     if (vector) return markHires(root);
-    const pick = nextTier(cfg.textures, texW, textureWant(), texLimit);
+    const whole = updateTiles();
+    if (upgrading) return;
+    const pick = nextTier(cfg.textures, texW, whole, texLimit);
     if (!pick) {
-      markHires(root);
-      // Past 8192: the tiles under the view (16384, then 32768), desktop only like the 8192.
-      if (texW >= 8192 && cfg.tiles?.length && texLimit >= 8192) {
-        tiles ??= createGlobeTiles({
-          levels: cfg.tiles,
-          world,
-          camera,
-          renderer,
-          gl,
-          band: () => band,
-          shift: () => shift,
-          anisotropy: Math.min(8, maxAniso),
-          load: async (url) => decode(await fetchBlob(url), true),
-          invalidate,
-          onShown: (w) => (root.dataset.tiles = String(w)),
-        });
-        void tiles.update(textureWant());
-      }
+      if (!fade) markHires(root); // else when it ends
       return;
     }
     upgrading = true;
     try {
-      const next = makeTexture(await decode(await fetchBlob(pick.url), true));
+      const blob = early?.w === pick.w ? early.blob : fetchBlob(pick.url);
+      early = null;
+      const next = makeTexture(await decode(await blob, true));
+      await faded; // the stage before may still be fading in
       // The vector map arrived meanwhile: it replaces the texture, so no crossfade to a sharper one.
       if (vector) {
         releaseTexture(next);
@@ -823,7 +844,7 @@ export async function start(ctx: StartContext): Promise<void> {
       }
       // An 8192 texture can be too big for the GPU's free memory even when its size limit allows it. The check waits
       // for the upload on a fence instead of a getError() straight after it, which froze the page until the GPU was done.
-      if (!(await uploadChecked(gl, () => renderer.initTexture(next)))) {
+      if (!(await upload(() => renderer.initTexture(next)))) {
         releaseTexture(next);
         throw new Error("out of GPU memory");
       }
@@ -839,6 +860,8 @@ export async function start(ctx: StartContext): Promise<void> {
       const layer = new Mesh(geo, mat);
       layer.renderOrder = 1;
       world.add(layer);
+      let ended = () => {};
+      faded = new Promise((r) => (ended = r));
       fade = {
         mesh: layer,
         mat,
@@ -851,14 +874,17 @@ export async function start(ctx: StartContext): Promise<void> {
           mat.dispose();
           releaseTexture(old);
           fade = null;
-          texW = pick.w;
-          upgrading = false;
           markHires(root);
           root.dataset.tex = String(pick.w);
-          void upgradeTexture(); // the next stage (8192 after 4096), or zoomed in further meanwhile?
+          ended();
+          void upgradeTexture(); // the next stage if it hasn't started below, or zoomed in further meanwhile?
         },
       };
+      texW = pick.w;
+      upgrading = false;
       invalidate();
+      // The next stage (the 8192, or the tiles) loads during the crossfade, but not for an embed nobody is looking at.
+      if (active()) void upgradeTexture();
     } catch (e) {
       console.warn("[wge] texture upgrade failed", pick.w, e);
       root.dataset.texError = String(pick.w);
@@ -892,9 +918,21 @@ export async function start(ctx: StartContext): Promise<void> {
     })
     .catch((e) => console.warn("[wge] vector map failed, keeping the texture", e));
   void upgradeTexture();
+  canvas.addEventListener("webglcontextlost", () => tiles?.contextLost(true));
+  canvas.addEventListener("webglcontextrestored", () => {
+    tiles?.contextLost(false);
+    void upgradeTexture();
+  });
   // Zooming in can call for a sharper texture: look again once a zoom settles.
   let zoomTimer = 0;
+  let tilesT = 0;
   onZoom = () => {
+    // A long drag never settles: load the tiles it uncovers along the way.
+    const now = performance.now();
+    if (!vector && now - tilesT >= 250) {
+      tilesT = now;
+      updateTiles();
+    }
     clearTimeout(zoomTimer);
     zoomTimer = window.setTimeout(() => {
       void upgradeTexture();
