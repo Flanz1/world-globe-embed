@@ -9,7 +9,7 @@ When dispatched for code review (`role: "review"` or asked to review commits/dif
 - On re-reviews, verify each prior finding explicitly (`Resolved` / `Still Open` / `Objection Accepted`).
 - Output using the exact verdict + severity template in `.claude/agents/reviewer.md`.
 
-## Subagent Role (e.g. Gemini 3.8 Flash / Gemini 4 Neon)
+## Subagent Role
 - Execute scoped research, codebase exploration, verification, or targeted subtasks directly under a parent thread.
 - Never spawn nested subagents unless explicitly instructed. Never create worktrees, switch branches, or push/PR.
 - Report exact file paths, line numbers, commit SHAs, and verbatim command outputs.
