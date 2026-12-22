@@ -2,9 +2,9 @@
 import { pathKind } from "../../src/shared/access.ts";
 import { withPageTrailer } from "../../src/shared/history.ts";
 import { syncCommentOwners } from "./collab.ts";
-import { gh, ghJson } from "./github.ts";
+import { early, gh, ghJson } from "./github.ts";
 import { branchOf, json, MAX_COMMIT_BODY, MAX_TREE_BODY, readCapped, readObject, repoPath } from "./http.ts";
-import { MAX_CHANGED_FILES, reviewCommit } from "./review.ts";
+import { changedFiles, MAX_CHANGED_FILES, reviewCommit } from "./review.ts";
 import { actorOf, canWriteAnything, clearAccessCache, listedActor, loadAccess, noreplyEmail } from "./session.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
 
@@ -78,17 +78,21 @@ export async function proxy(req: Request, env: Env, up: Upstream, path: string, 
     if (branch !== branchOf(env)) throw new HttpError(403, `The admin API only writes to the branch ${branchOf(env)}.`);
     const body = await readObject(req);
     if (typeof body.sha !== "string" || !/^[0-9a-f]{40}$/.test(body.sha) || body.force) throw new HttpError(422, "Bad branch update.");
-    const head = (await ghJson<{ object: { sha: string } }>(env, up, `${base}/git/ref/heads/${branch}`)).object.sha;
-    const commit = await ghJson<{ parents?: { sha: string }[]; author?: { email?: string } }>(env, up, `${base}/git/commits/${body.sha}`);
+    // Each step below waits for GitHub, so what doesn't depend on the step before is asked for early and awaited in its place.
+    const ref = early(ghJson<{ object: { sha: string } }>(env, up, `${base}/git/ref/heads/${branch}`));
+    const wanted = early(ghJson<{ tree: { sha: string }; parents?: { sha: string }[]; author?: { email?: string } }>(env, up, `${base}/git/commits/${body.sha}`));
+    const head = (await ref).object.sha;
+    const commit = await wanted;
     // Same answer GitHub gives, so the admin page rebuilds its commit on the new head and tries again.
     if (commit.parents?.length !== 1 || commit.parents[0].sha !== head) throw new HttpError(422, "Update is not a fast forward");
     // The commit must be credited to the person moving the branch (the API itself wrote it that way in POST /git/commits), not to someone else.
     if (commit.author?.email?.toLowerCase() !== noreplyEmail(actor).toLowerCase()) throw new HttpError(403, "That commit isn't credited to you, so it can't be put on the branch.");
+    const changes = early(changedFiles(env, up, head, commit.tree.sha));
     // Permissions as of the commit being built on, read fresh (not from the cache).
     const fresh = actorOf({ id: actor.id, login: actor.login, exp: 0 }, await loadAccess(env, up, head), env);
     if (!fresh) throw new HttpError(403, `${actor.login} isn't on the admin list any more.`);
     const owners: Record<string, number> = {};
-    const { problems, schemaErrors } = await reviewCommit(env, up, fresh, head, body.sha, owners);
+    const { problems, schemaErrors } = await reviewCommit(env, up, fresh, head, body.sha, await changes, owners);
     if (problems.length) throw new HttpError(403, problems.length === 1 ? problems[0] : `${problems[0]} (and ${problems.length - 1} more)`, { errors: problems, ...(schemaErrors.length ? { schemaErrors } : {}) });
     const r = await gh(env, up, `${base}/git/refs/heads/${branch}`, { method: "PATCH", body: JSON.stringify({ sha: body.sha, force: false }) });
     if (r.ok) {

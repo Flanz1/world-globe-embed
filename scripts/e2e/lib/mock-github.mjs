@@ -172,6 +172,8 @@ export class MockGitHub {
     }
     if (method === "GET" && (m = /^\/git\/blobs\/([0-9a-f]{40})$/.exec(p.slice(base.length)))) {
       const b = this.blobs.get(m[1]);
+      // What the admin API asks for: the file itself instead of base64 in JSON.
+      if (b && req.headers()["accept"]?.includes("raw")) return route.fulfill({ status: 200, contentType: "text/plain; charset=utf-8", headers: { "access-control-allow-origin": "*" }, body: b });
       return b ? json(200, { sha: m[1], encoding: "base64", content: b.toString("base64"), size: b.length }) : json(404, { message: "Not Found" });
     }
     if (method === "POST" && p === `${base}/git/blobs`) {

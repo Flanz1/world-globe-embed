@@ -139,10 +139,11 @@ export async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
     if (await confirmBox("Map gone", `"${s.region}" doesn't exist as an editable map any more. Decline ${s.by.login}'s suggestion?`, "Decline", "Keep")) await declineSuggestion(s);
     return;
   }
+  // The list may be older than this: from here on it is about the version that was fetched, which is the one they see.
   const full = await deps.gh().suggestion(s.id);
   const cur = e.feature.properties;
   // Sent before the map's image was replaced: the suggestion is still in the old image's frame, the current map is not.
-  const mv = moveSuggestion(full.feature, s.at, deps.maps());
+  const mv = moveSuggestion(full.feature, full.at, deps.maps());
   const rest: Record<string, unknown> = { ...mv.feature.properties };
   delete rest.createdBy;
   delete rest.created;
@@ -156,12 +157,12 @@ export async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
     suggest: {
       kind: "review",
       by: s.by.login,
-      note: s.note,
-      warning: [s.base === e.sha ? "" : "The map has changed since this was sent: accepting replaces the current version.", movedNote(mv)].filter(Boolean).join(" "),
+      note: full.note,
+      warning: [full.base === e.sha ? "" : "The map has changed since this was sent: accepting replaces the current version.", movedNote(mv)].filter(Boolean).join(" "),
       current: e.feature,
       commitMessage: `Accept ${s.by.login}'s suggestion for map ${s.region}`,
-      accepted: () => markAccepted(s),
-      decline: () => declineSuggestion(s),
+      accepted: () => markAccepted(full),
+      decline: () => declineSuggestion(full),
     },
   });
 }

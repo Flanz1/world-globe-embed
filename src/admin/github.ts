@@ -327,8 +327,9 @@ export class GitHub {
     return (await this.send<SuggestionSummary>("/proposals", { method: "POST", body: JSON.stringify({ region, feature, note }) }, this.root)).data;
   }
 
-  async decideSuggestion(id: string, status: "accepted" | "declined", reason?: string): Promise<void> {
-    await this.send(`/proposals/${encodeURIComponent(id)}/${status}`, { method: "POST", body: JSON.stringify({ reason: reason ?? "" }) }, this.root);
+  /** `at` is when the version being decided was sent: the API answers 409 when a newer one has replaced it. */
+  async decideSuggestion(id: string, status: "accepted" | "declined", reason?: string, at?: string): Promise<void> {
+    await this.send(`/proposals/${encodeURIComponent(id)}/${status}`, { method: "POST", body: JSON.stringify({ reason: reason ?? "", at }) }, this.root);
   }
 
   async removeSuggestion(id: string): Promise<void> {

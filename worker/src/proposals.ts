@@ -234,8 +234,12 @@ export async function propose(c: ProposalCtx, body: { region?: unknown; feature?
   return summary;
 }
 
-/** Declines (with an optional reason) or marks accepted. Only people who may edit the region, as it is now. */
-export async function decide(c: ProposalCtx, id: string, status: "accepted" | "declined", reason?: unknown): Promise<ProposalSummary> {
+/**
+ * Declines (with an optional reason) or marks accepted. Only people who may edit the region, as it is now.
+ * `at` is when the version they looked at was sent: sending again replaces a suggestion under the same id, and a version
+ * the reviewer never saw mustn't be decided with it. Left out by admin pages loaded before it existed: then not checked.
+ */
+export async function decide(c: ProposalCtx, id: string, status: "accepted" | "declined", reason?: unknown, at?: unknown): Promise<ProposalSummary> {
   const p = await load(c, id);
   const cur = await c.region(p.region);
   // A region deleted since: whoever could see the suggestion may close it, as the stored owner.
@@ -244,6 +248,8 @@ export async function decide(c: ProposalCtx, id: string, status: "accepted" | "d
   if (p.by.id === c.actor.id) throw new StoreError(403, "You can't accept or decline your own suggestion: someone else has to. (You can withdraw it.)");
   if (!mayReview(c.actor, owner)) throw new StoreError(403, `You can't decide suggestions for "${p.region}": someone else created it.`);
   if (p.status !== "pending") throw new StoreError(409, `That suggestion was already ${p.status}.`);
+  // Different either way: a newer one is stored, or (KV is read from a cache) not here yet. Neither may be written over.
+  if (at !== undefined && at !== p.at) throw new StoreError(409, `${p.by.login} has sent a newer version of this suggestion, so it is still waiting. Review it again (a new version can take a minute to show up).`);
   const why = status === "declined" ? clipMeta(reason, REASON_MAX, REASON_MAX_JSON_BYTES) : "";
   const next: Proposal = { ...p, owner, status, decidedBy: c.actor.login, decidedAt: new Date().toISOString(), ...(why ? { reason: why } : {}) };
   await save(c, next);

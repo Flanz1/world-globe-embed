@@ -68,8 +68,9 @@ export async function suggestions(req: Request, env: Env, up: Upstream, p: strin
     }
     if (req.method === "GET" && (m = /^\/proposals\/([^/]+)$/.exec(p))) return json(200, await proposals.getProposal(ctx, decodeParam(m[1])));
     if (req.method === "POST" && (m = /^\/proposals\/([^/]+)\/(accepted|declined)$/.exec(p))) {
-      const body = m[2] === "declined" ? await readObject(req) : {};
-      return json(200, await proposals.decide(ctx, decodeParam(m[1]), m[2] as "accepted" | "declined", body.reason));
+      // Accepting needs no body.
+      const body = m[2] === "declined" || req.body ? await readObject(req) : {};
+      return json(200, await proposals.decide(ctx, decodeParam(m[1]), m[2] as "accepted" | "declined", body.reason, body.at));
     }
     if (req.method === "DELETE" && (m = /^\/proposals\/([^/]+)$/.exec(p))) {
       await proposals.remove(ctx, decodeParam(m[1]));

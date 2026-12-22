@@ -5,13 +5,15 @@ import { fileProblems } from "../../src/shared/content-rules.ts";
 import { ID_PATTERN } from "../../src/shared/ids.ts";
 import { checkTimeline, type SlotTimeline } from "../../src/shared/timeline.ts";
 import { validateAccess, validateAlign, validateCategories, validateMap, validatePin, validateRegion, validateRoute, validateSlots, type ValidateFn } from "./generated/validators.js";
-import { blobText, gh, ghJson, regionInfo } from "./github.ts";
+import { blobText, early, gh, ghJson, regionInfo } from "./github.ts";
 import { MAX_SCHEMA_ERRORS, ownerId, readJson, repoPath, schemaError, type SchemaFailure } from "./http.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
 
 export const MAX_CHANGED_FILES = 400;
 /** Region and access files whose text a single commit may make the API read (each is a subrequest). */
 const MAX_READ_FILES = MAX_MOVED_PER_COMMIT;
+/** Files whose text is asked for ahead of the one being checked. The runtime sends six requests at a time anyway, and a bigger window would hold more big maps in memory at once. */
+const READ_AHEAD = 6;
 
 interface TreeEntry {
   path: string;
@@ -59,6 +61,12 @@ async function diffTrees(env: Env, up: Upstream, a: string | null, b: string | n
     } else out.push({ path: full, before: x?.sha ?? null, after: y?.sha ?? null, mode: y?.mode, type: y?.type });
   }
   return out;
+}
+
+/** Every file the commit with tree `tree` changes compared to `parentSha`, the commit it builds on. */
+export async function changedFiles(env: Env, up: Upstream, parentSha: string, tree: string): Promise<Changed[]> {
+  const parent = await ghJson<{ tree: { sha: string } }>(env, up, `${repoPath(env)}/git/commits/${parentSha}`);
+  return diffTrees(env, up, parent.tree.sha, tree);
 }
 
 /** Ids of the regions a categories.json change moves between folders (empty if the file doesn't parse; the checks report that). */
@@ -135,14 +143,10 @@ export interface Review {
 
 /**
  * Checks a commit the admin page wants to put on the branch; returns the reasons it's refused (no problems = fine).
+ * `changes` is what it changes compared to its parent (changedFiles).
  * `owners`, when given, gets the creator of every region the commit writes (by id), for the comments' owner snapshots.
  */
-export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentSha: string, commitSha: string, owners?: Record<string, number>): Promise<Review> {
-  const [parent, next] = await Promise.all([
-    ghJson<{ tree: { sha: string } }>(env, up, `${repoPath(env)}/git/commits/${parentSha}`),
-    ghJson<{ tree: { sha: string } }>(env, up, `${repoPath(env)}/git/commits/${commitSha}`),
-  ]);
-  const changes = await diffTrees(env, up, parent.tree.sha, next.tree.sha);
+export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentSha: string, commitSha: string, changes: Changed[], owners?: Record<string, number>): Promise<Review> {
   const problems: string[] = [];
   const schemaErrors: string[] = [];
   const schemaFailed = (f: SchemaFailure) => {
@@ -154,12 +158,26 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
   if (reads.length > maxReads) return { problems: [`That commit changes ${reads.length} maps; the admin page saves at most ${maxReads} at a time.`], schemaErrors };
   const idProblem = checkIdChange(changes.map((c) => ({ path: c.path, before: !!c.before, after: !!c.after })), actor);
   if (idProblem) return { problems: [idProblem], schemaErrors };
+  const notPlain = (c: Changed) => !!c.after && (c.type !== "blob" || c.mode !== "100644");
+  /** A file's text before and after. */
+  const readTexts = (c: Changed) => {
+    const kind = pathKind(c.path);
+    // The owner may change any region, so what one was before doesn't matter: not reading it halves the subrequests of a big save.
+    const skipBefore = actor.owner && (kind === "region" || kind === "pin" || kind === "route") && c.after !== null;
+    return Promise.all([c.before ? (skipBefore ? "{}" : blobText(env, up, c.before)) : null, c.after ? blobText(env, up, c.after) : null]);
+  };
+  const texts = new Map<Changed, ReturnType<typeof readTexts>>();
+  const toRead = reads.filter((c) => !notPlain(c));
+  const readAhead = (from: number) => {
+    for (const c of toRead.slice(from, from + READ_AHEAD)) if (!texts.has(c)) texts.set(c, early(readTexts(c)));
+  };
+  readAhead(0);
   for (const c of changes) {
     if (c.type === "tree") {
       problems.push(checkChange({ path: c.path, before: null, after: null }, actor, ownerId(env)) ?? `${c.path} can't be changed here.`);
       continue;
     }
-    if (c.after && (c.type !== "blob" || c.mode !== "100644")) {
+    if (notPlain(c)) {
       problems.push(`${c.path} must be a plain file.`);
       continue;
     }
@@ -167,9 +185,10 @@ export async function reviewCommit(env: Env, up: Upstream, actor: Actor, parentS
     const schema = SCHEMA_OF[kind];
     const d: FileDiff = { path: c.path, before: null, after: null };
     if (schema) {
-      // The owner may change any region, so what one was before doesn't matter: not reading it halves the subrequests of a big save.
-      const skipBefore = actor.owner && (kind === "region" || kind === "pin" || kind === "route") && c.after !== null;
-      [d.before, d.after] = await Promise.all([c.before ? (skipBefore ? "{}" : blobText(env, up, c.before)) : null, c.after ? blobText(env, up, c.after) : null]);
+      const at = toRead.indexOf(c);
+      readAhead(at);
+      [d.before, d.after] = await texts.get(c)!;
+      texts.delete(c); // Checked files' texts needn't stay in memory.
       if (kind === "categories" && !actor.owner) {
         const moved = movedRegions(d);
         if (moved.length > MAX_READ_FILES) {

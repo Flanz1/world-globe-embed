@@ -39,8 +39,14 @@ sequenceDiagram
     else author is not the caller
       A-->>C: 403
     else
-      A->>GH: read access.json at head (fresh)
-      A->>A: reviewCommit: diffTrees → for each file<br/>access (src/shared/access.ts), id changes,<br/>maps file, schema (generated validators),<br/>fileProblems (non-owners)
+      par
+        A->>GH: read access.json at head (fresh)
+      and
+        A->>GH: read both trees (changedFiles)
+      end
+      Note over A: a caller no longer listed gets a 403 here
+      A->>GH: read the changed files, 6 ahead of the check
+      A->>A: reviewCommit: for each file, in order<br/>access (src/shared/access.ts), id changes,<br/>maps file, schema (generated validators),<br/>fileProblems (non-owners)
       alt problems
         A-->>C: 403 {message, errors, schemaErrors}
       else ok
@@ -61,7 +67,7 @@ sequenceDiagram
 | Starting a save, optimistic list update | [`src/admin/optimistic.ts`](../../src/admin/optimistic.ts), [`src/admin/map-saves.ts`](../../src/admin/map-saves.ts); the editor's own save in [`src/admin/editor/editor.ts`](../../src/admin/editor/editor.ts) (`save`, `saveLive`, `conflict`) |
 | Commit loop, 422 retry | [`src/admin/github.ts`](../../src/admin/github.ts) `GithubClient.commit` |
 | `/gh/…` proxy: read routes, blobs, tree, commit, ref PATCH | `proxy` in [`worker/src/gh-proxy.ts`](../../worker/src/gh-proxy.ts) (routed from [`handler.ts`](../../worker/src/handler.ts)) |
-| Commit review | `reviewCommit`, `diffTrees`, `checkMapsFile`, `SCHEMA_OF` in [`review.ts`](../../worker/src/review.ts); the per-file rules are `fileProblems` in [`src/shared/content-rules.ts`](../../src/shared/content-rules.ts), shared with the build |
+| Commit review | `changedFiles` (`diffTrees`), `reviewCommit`, `checkMapsFile`, `SCHEMA_OF` in [`review.ts`](../../worker/src/review.ts); the per-file rules are `fileProblems` in [`src/shared/content-rules.ts`](../../src/shared/content-rules.ts), shared with the build |
 | Permission per file | [`src/shared/access.ts`](../../src/shared/access.ts) |
 | Schemas | [`schema/`](../../schema), compiled to [`worker/src/generated/validators.js`](../../worker/src/generated/validators.js) and its generated `.d.ts` (one table: [`scripts/lib/schemas.ts`](../../scripts/lib/schemas.ts)) |
 | Schema errors | `sizeProblem` and `schemaError` in [`worker/src/http.ts`](../../worker/src/http.ts), worded by [`src/shared/schema-errors.ts`](../../src/shared/schema-errors.ts) as `npm run validate` words them |
@@ -70,7 +76,12 @@ sequenceDiagram
 schema error (at most 100), where `message` names only the first and how many more. A file too big to check (a list over
 its cap, or over 100,000 list entries and fields in all) is refused before the schema runs, with one such line.
 
+**What the Worker reads together.** Reads that don't depend on each other are sent at the same time (the head with the
+commit, the access list with the trees, files ahead of the check), but their answers are used in the order above: which
+refusal the person gets, and that a failed read stops the save, doesn't depend on which answer comes first
+(`early` in [`worker/src/github.ts`](../../worker/src/github.ts)).
+
 **Live editing** (several maps at once) uses the same commit path with all the maps' files in one commit; its
 `build()` checks every map's SHA, and `liveConflict` offers to reload every map from GitHub.
 **Suggestions** from people who may not write go to `/proposals` (stored in KV by
-[`worker/src/proposals.ts`](../../worker/src/proposals.ts)) instead; an owner accepting one makes an ordinary save.
+[`worker/src/proposals.ts`](../../worker/src/proposals.ts)) instead; an owner accepting one makes an ordinary save, then marks the version they saw as accepted.

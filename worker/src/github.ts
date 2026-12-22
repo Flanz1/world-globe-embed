@@ -1,6 +1,6 @@
 /** GitHub as the site's App: the installation token (cached per Worker instance), API calls, and reading files and regions. */
 import { regionOwner } from "../../src/shared/access.ts";
-import { appJwt } from "./crypto.ts";
+import { appJwt, fromB64url } from "./crypto.ts";
 import { branchOf, ownerId, readJson, repoPath } from "./http.ts";
 import { HttpError, type Env, type Upstream } from "./types.ts";
 
@@ -29,10 +29,25 @@ export function clearInstallToken(): void {
   installToken = null;
 }
 
+/**
+ * Token requests on their way, by the upstream they go through: index.ts makes one per request, so parallel reads of one
+ * request share a token request, and no request waits for another's (a Worker can't).
+ */
+const asking = new WeakMap<Upstream, Promise<string>>();
+
 /** An installation token for the App, limited to this repository (contents write, actions read). */
 async function appToken(env: Env, up: Upstream): Promise<string> {
   const key = `${env.APP_ID}:${env.REPO}`;
   if (installToken && installToken.key === key && installToken.until > Date.now()) return installToken.token;
+  let p = asking.get(up);
+  if (!p) {
+    p = newAppToken(env, up, key).finally(() => asking.delete(up));
+    asking.set(up, p);
+  }
+  return p;
+}
+
+async function newAppToken(env: Env, up: Upstream, key: string): Promise<string> {
   const jwt = await appJwt(env.APP_ID, env.APP_PRIVATE_KEY);
   const inst = await up(`${API}${repoPath(env)}/installation`, { headers: ghHeaders(jwt) });
   if (!inst.ok) throw new HttpError(502, `The admin API's GitHub App isn't installed on ${env.REPO} (GitHub said ${inst.status}).`);
@@ -49,26 +64,53 @@ async function appToken(env: Env, up: Upstream): Promise<string> {
   return t.token;
 }
 
-/** Calls the GitHub API as the App. */
-export async function gh(env: Env, up: Upstream, path: string, init: RequestInit = {}): Promise<Response> {
-  const token = await appToken(env, up);
-  return up(`${API}${path}`, { ...init, headers: ghHeaders(token, !!init.body) });
+/**
+ * Calls the GitHub API as the App; `accept` asks for another media type than JSON. A 401 here is about the App's token
+ * (taken back before its time), never about the person asking, and the admin page signs people out on a 401: so the
+ * token is dropped, the call made once more with a new one, and a second 401 becomes a 502. A refused call did nothing,
+ * so repeating it is safe for writes too.
+ */
+export async function gh(env: Env, up: Upstream, path: string, init: RequestInit = {}, accept?: string): Promise<Response> {
+  for (let retried = false; ; retried = true) {
+    const token = await appToken(env, up);
+    const r = await up(`${API}${path}`, { ...init, headers: { ...ghHeaders(token, !!init.body), ...(accept ? { Accept: accept } : {}) } });
+    if (r.status !== 401) return r;
+    // Only the token that was refused: a parallel call may have fetched a new one already.
+    if (installToken?.token === token) clearInstallToken();
+    await r.body?.cancel();
+    if (retried) throw new HttpError(502, "GitHub refused the admin API's access. Try again in a minute.");
+  }
+}
+
+/** A failed call as the error the API answers with: GitHub's status and message. */
+async function failed(r: Response): Promise<HttpError> {
+  const b = await readJson<{ message?: string }>(r);
+  return new HttpError(r.status, b.message ?? `GitHub answered ${r.status}.`);
 }
 
 export async function ghJson<T>(env: Env, up: Upstream, path: string, init: RequestInit = {}): Promise<T> {
   const r = await gh(env, up, path, init);
-  if (!r.ok) {
-    const b = await readJson<{ message?: string }>(r);
-    throw new HttpError(r.status, b.message ?? `GitHub answered ${r.status}.`);
-  }
+  if (!r.ok) throw await failed(r);
   return readJson<T>(r);
 }
 
-const utf8 = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+/**
+ * Marks a read as started ahead of the place that awaits it, so reads that don't depend on each other run together while
+ * their results (and the first failure) are still taken in order. A failure nobody gets to is dropped, not unhandled.
+ */
+export function early<T>(p: Promise<T>): Promise<T> {
+  p.catch(() => {});
+  return p;
+}
 
+/** GitHub's base64 has line breaks and padding, which fromB64url doesn't take. */
+const utf8 = (b64: string) => new TextDecoder().decode(fromB64url(b64.replace(/[\s=]/g, "")));
+
+/** A blob's text, asked for raw: decoding base64 was most of the CPU time of checking a big map. */
 export async function blobText(env: Env, up: Upstream, sha: string): Promise<string> {
-  const b = await ghJson<{ content: string; encoding: string }>(env, up, `${repoPath(env)}/git/blobs/${sha}`);
-  return b.encoding === "base64" ? utf8(b.content) : b.content;
+  const r = await gh(env, up, `${repoPath(env)}/git/blobs/${sha}`, {}, "application/vnd.github.raw+json");
+  if (!r.ok) throw await failed(r);
+  return r.text();
 }
 
 /** Text of a /contents/ response, falling back to its git blob when GitHub leaves `content` out (>1 MB). */
