@@ -19,6 +19,7 @@ import { angleBetween, capBorder, globeToImage, polygonsOf, type GlobeFrame, typ
 import { INSET_FLOOR, insetSize, insetWanted, onLimb, orthoInverse, orthoProject, ringOnDisc, viewCentre, viewFootprint, wholeWorldVisible, type FootLine, type InsetView } from "../shared/inset.ts";
 import { parseInset } from "../shared/params.ts";
 import { regionFit, regionLayers, type RegionData } from "../shared/region.ts";
+import { onDensityChange } from "./common.ts";
 import type { RegionContext } from "./contract.ts";
 
 export interface Inset {
@@ -121,9 +122,10 @@ export function setupInset(host: InsetHost): Inset | null {
     let room = Infinity;
     if (ui && !ui.hidden && ui.getClientRects().length) room = ui.getBoundingClientRect().top - stage.getBoundingClientRect().top - (EDGE + 2 * PAD + 6);
     const next = insetSize(stage.clientWidth, stage.clientHeight, room);
-    if (next === size) return;
+    const density = Math.min(window.devicePixelRatio || 1, 2);
+    if (next === size && density === dpr) return;
     size = next;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = density;
     if (size) {
       cv.width = cv.height = Math.round(size * dpr);
       cv.style.width = cv.style.height = `${size}px`;
@@ -350,6 +352,7 @@ export function setupInset(host: InsetHost): Inset | null {
     const bk = [S, centre[0], centre[1], frame.north, frame.south, frame.shift].join();
     if (!base || bk !== baseKey) {
       base = renderBase(S, centre, frame);
+      base.addEventListener("contextrestored", repaint);
       baseKey = bk;
     }
     g!.setTransform(1, 0, 0, 1, 0, 0);
@@ -358,6 +361,13 @@ export function setupInset(host: InsetHost): Inset | null {
     paintFootprint(S, centre, viewFootprint(v, frame));
     el.dataset.paints = String(++paints);
   }
+
+  /** The browser dropped the picture of the inset or of its cached disc (a GPU reset) and gave a blank one back. */
+  function repaint(): void {
+    base = null;
+    draw(true);
+  }
+  cv.addEventListener("contextrestored", repaint);
 
   /* ── Pressable while the view is unlocked: re-lock it, which glides back to the region ── */
   const lockBtn = document.getElementById("btn-lock");
@@ -394,6 +404,7 @@ export function setupInset(host: InsetHost): Inset | null {
   ro.observe(stage);
   const ui = document.getElementById("ui");
   if (ui) ro.observe(ui);
+  onDensityChange(layout);
 
   const stop = () => {
     gone = true;
@@ -438,8 +449,7 @@ export function setupInset(host: InsetHost): Inset | null {
         if (gone) return;
         setShape(next);
         interactive();
-        base = null;
-        draw(true);
+        repaint();
       });
     }
     layout();

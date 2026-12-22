@@ -5,7 +5,8 @@
  *   npm run e2e -- view
  *
  * 1. Embeds: a slot with view "flat" opens flat (no Three.js), ?view=globe overrides it, and the
- *    corner switch shows on plain slot embeds and swaps the view.
+ *    corner switch shows on plain slot embeds and swaps the view. Dragging a flat region embed uncovers map, not
+ *    blanks; the globe's canvas is only cleared by the frame that draws it again; both follow the pixel density.
  * 2. Slot settings page (#maps/slot/<slug>): "Opens as" reloads the preview in the chosen view, keeps the
  *    padding and grid live in the flat view, and "Save to slot" commits view to slots.json
  *    (and removes it again when set back to globe). The address, Back, the unsaved-changes bar and the
@@ -65,6 +66,60 @@ await step(E, "slot defaults", async () => {
   check(E, "controls=0 hides the switch", !(await page.locator("#btn-view").isVisible()));
   check(E, "no page errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
+});
+
+await step(E, "dragging a flat region embed", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 480 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  await page.goto(`${SITE}/v/${SLOT.slug}/?region=landmark-disc&view=flat&lock=0&inset=0`);
+  await ready(page.mainFrame());
+  await page.waitForTimeout(300);
+  await page.mouse.move(300, 240);
+  await page.mouse.down();
+  // Read in the frame after each move, well before the pointer counts as resting.
+  const uncovered = [];
+  for (let x = 330; x <= 600; x += 30) {
+    await page.mouse.move(x, 240);
+    uncovered.push(
+      await page.evaluate(
+        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(document.getElementById("globe").getContext("2d").getImageData(5, 240, 1, 1).data[3])))),
+      ),
+    );
+  }
+  await page.screenshot({ path: path.join(OUT, "embed-flat-dragging.png") });
+  await page.mouse.up();
+  check(E, "the map shows where a drag uncovers it, while it moves", uncovered.every((a) => a === 255), uncovered.join());
+  await ctx.close();
+});
+
+await step(E, "resizing, and a change of pixel density", async () => {
+  for (const view of ["globe", "flat"]) {
+    const ctx = await browser.newContext({ viewport: { width: 800, height: 480 }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    await page.goto(`${SITE}/v/${SLOT.slug}/?view=${view}`);
+    await ready(page.mainFrame());
+    await page.waitForTimeout(300);
+    const width = () => page.evaluate(() => document.getElementById("globe").width);
+    // Observers run after a frame has been drawn: a canvas resized (so cleared) there would show blank for that frame.
+    const atObserver = await page.evaluate(
+      () =>
+        new Promise((r) => {
+          const stage = document.getElementById("stage");
+          let calls = 0;
+          new ResizeObserver(() => ++calls === 2 && r(document.getElementById("globe").width)).observe(stage);
+          requestAnimationFrame(() => requestAnimationFrame(() => (stage.style.width = "600px")));
+        }),
+    );
+    check(E, `${view}: a resize leaves the picture up until the next frame`, atObserver === 800, `${atObserver}`);
+    await page.waitForTimeout(300);
+    check(E, `${view}: …which draws it at the new size`, (await width()) === 600, `${await width()}`);
+    const cdp = await ctx.newCDPSession(page);
+    // The page a pixel wider too, or Chromium's emulation leaves the media queries as they were; the stage keeps its size.
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 801, height: 480, deviceScaleFactor: 2, mobile: false });
+    await page.waitForTimeout(500);
+    check(E, `${view}: a denser screen gets a denser picture without a resize`, (await width()) === 1200, `${await width()}`);
+    await ctx.close();
+  }
 });
 
 /* ═════════════ 2. Slot settings page ═════════════ */

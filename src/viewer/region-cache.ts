@@ -2,8 +2,8 @@
  * The flat map's region layer, kept on a canvas of its own. Painting every part, border and hatch is the slow part
  * of a flat frame, and most frames don't change it: a tile arriving, the legend resizing, pins or routes loading,
  * a label moving. Those now copy the cached layer; it is repainted only when the region, the view or the canvas size
- * changes. While a wheel or pinch zoom is under way the cached layer is scaled into place instead, and painted
- * properly once the zoom settles.
+ * changes. While a drag or a wheel or pinch zoom is under way the cached layer is moved or scaled into place instead,
+ * and painted properly once the view settles.
  */
 
 /** The flat view: centre (map-image lon/lat) and CSS px per degree of longitude. */
@@ -40,9 +40,10 @@ export function layerBlit(from: LayerView, to: LayerView, w: number, h: number, 
 }
 
 type Ctx2D = Pick<CanvasRenderingContext2D, "setTransform" | "clearRect" | "drawImage">;
-type LayerCanvas = { width: number; height: number; getContext(id: "2d"): CanvasRenderingContext2D | null };
+type LayerCanvas = { width: number; height: number; getContext(id: "2d"): CanvasRenderingContext2D | null; addEventListener(type: "contextrestored", listener: () => void): void };
 
-export function makeRegionLayer(create: () => LayerCanvas = () => document.createElement("canvas")) {
+/** `restored`: the browser dropped the layer's picture (a GPU reset) and gave a blank one back, so it needs painting again. */
+export function makeRegionLayer(restored: () => void = () => {}, create: () => LayerCanvas = () => document.createElement("canvas")) {
   let cv: LayerCanvas | null = null;
   let key: LayerKey | null = null;
   return {
@@ -53,7 +54,13 @@ export function makeRegionLayer(create: () => LayerCanvas = () => document.creat
     draw(g: Ctx2D, k: LayerKey, paint: (lg: CanvasRenderingContext2D) => void): boolean {
       let painted = false;
       if (!sameLayer(key, k)) {
-        cv ??= create();
+        if (!cv) {
+          cv = create();
+          cv.addEventListener("contextrestored", () => {
+            key = null;
+            restored();
+          });
+        }
         if (cv.width !== k.w || cv.height !== k.h) {
           cv.width = k.w;
           cv.height = k.h;
@@ -72,13 +79,15 @@ export function makeRegionLayer(create: () => LayerCanvas = () => document.creat
       return painted;
     },
     /**
-     * During a zoom: draws the cached layer scaled and moved to view `to`, without repainting. False (nothing drawn)
-     * when there is no layer for this region, canvas size and look, or the view has wrapped round since.
+     * During a drag or a zoom: draws the cached layer scaled and moved to view `to`, without repainting. False (nothing
+     * drawn) when there is no layer for this region, canvas size and look, or the view has wrapped round since.
      */
     blit(g: Ctx2D, to: LayerView, spec: unknown, dim: boolean, cw: number, ch: number, d: number, ky: number): boolean {
       if (!cv || !key || key.spec !== spec || key.dim !== dim || key.w !== cw || key.h !== ch || key.d !== d || Math.abs(key.cx - to.cx) > 360) return false;
       const { s, tx, ty } = layerBlit(key, to, cw / d, ch / d, d, ky);
-      g.setTransform(s, 0, 0, s, tx, ty);
+      // Only moved: by whole pixels, so its thin borders stay sharp.
+      if (s === 1) g.setTransform(1, 0, 0, 1, Math.round(tx), Math.round(ty));
+      else g.setTransform(s, 0, 0, s, tx, ty);
       g.drawImage(cv as CanvasImageSource, 0, 0);
       g.setTransform(1, 0, 0, 1, 0, 0);
       return true;

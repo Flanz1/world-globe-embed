@@ -73,15 +73,23 @@ function unwrappedPoly(rings: Position[][]): { rings: { ring: Position[]; shift:
 /** Space left around a shape's bounds (canvas units, on top of its stroke) so culling never touches an antialiased pixel. */
 const CULL_PAD = 4;
 
+/** The canvas being painted, in the units of `x(lon)` and `y(lat)`: w × h with its top left corner at (x, y), which is 0, 0 unless it is cut out of a larger picture. */
+export interface Area {
+  w: number;
+  h: number;
+  x?: number;
+  y?: number;
+}
+
 /** What a paint can show: the canvas area and the margin to keep around shapes (both in canvas units). */
 export interface View {
   canvas: Box;
   pad: number;
 }
 
-export const viewOf = (area: { w: number; h: number }, lineWidth: number): View => {
+export const viewOf = ({ w, h, x = 0, y = 0 }: Area, lineWidth: number): View => {
   const pad = lineWidth * 2 + CULL_PAD;
-  return { canvas: [-pad, -pad, area.w + pad, area.h + pad], pad };
+  return { canvas: [x - pad, y - pad, x + w + pad, y + h + pad], pad };
 };
 
 // Written so that a NaN never counts as "apart": nothing is culled that can't be measured.
@@ -95,6 +103,9 @@ function copyBox(box: Box, off: number, x: (lon: number) => number, y: (lat: num
   const yb = y(box[3]);
   return [Math.min(xa, xb) - pad, Math.min(ya, yb) - pad, Math.max(xa, xb) + pad, Math.max(ya, yb) + pad];
 }
+
+/** A polygon's bounds in unwrapped degrees: one across the antimeridian passes ±180. */
+export const polyBounds = (rings: Position[][]): Box => unwrappedPoly(rings).box;
 
 /** The canvas bounds of every copy of a polygon that reaches the canvas (none: it can't be seen). */
 export function polyBoxes(rings: Position[][], x: (lon: number) => number, y: (lat: number) => number, offsets: number[], view: View): Box[] {

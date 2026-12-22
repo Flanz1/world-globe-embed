@@ -38,12 +38,12 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, dragRadPerPx, parseHex } from "../shared/params.ts";
+import { BASE_DISTANCE, FOV_DEG, MAX_DISTANCE, MIN_DISTANCE, clamp, clampPadding, distanceForZoom, dragRadPerPx, parseHex, spinFrameMs } from "../shared/params.ts";
 import { globeToImage, imageToGlobe, polygonsOf, type Position } from "../shared/geo.ts";
 import type { RegionData } from "../shared/region.ts";
 import { deviceLimit, deviceMemory, nextTier } from "../shared/tiers.ts";
-import { RELOCK_MS, closeImage, decode, isMobileDevice, loadParts, markHires, setupFullscreen, showInteractive, type Decoded } from "./common.ts";
-import { createGlobeOverlay, OVERLAY_R, spawnOverlayWorker } from "./globe-overlay.ts";
+import { RELOCK_MS, closeImage, decode, isMobileDevice, loadParts, markHires, onDensityChange, setupFullscreen, showInteractive, type Decoded } from "./common.ts";
+import { createGlobeOverlay, globeSegments, OVERLAY_R, spawnOverlayWorker } from "./globe-overlay.ts";
 import { createGlobeTiles } from "./globe-tiles.ts";
 import type { PreviewMessage, StartContext } from "./contract.ts";
 import { uploadChecked } from "./gpu-sync.ts";
@@ -150,10 +150,7 @@ export async function start(ctx: StartContext): Promise<void> {
   fill.position.set(-3, -1, -2);
   scene.add(fill);
 
-  const small = Math.min(stage.clientWidth, stage.clientHeight) * dpr() < 600;
-  const lowGeo = device.mobile || small;
-  const wSegs = lowGeo ? 64 : 128;
-  const hSegs = lowGeo ? 48 : 96;
+  const [wSegs, hSegs] = globeSegments(device.mobile);
 
   /* ── Pole padding, as in the desktop app: the map covers only the band between the
    * padded areas, and the caps are filled with a solid pole colour. Instead of redrawing the
@@ -224,7 +221,7 @@ export async function start(ctx: StartContext): Promise<void> {
     new MeshBasicMaterial({ color: 0x6699cc, transparent: true, opacity: 0.08, depthWrite: false }),
   );
   atmosphere.renderOrder = 2;
-  const grid = buildGrid(lowGeo ? 64 : 128);
+  const grid = buildGrid(wSegs);
 
   const world = new Group();
   world.add(globe, caps, atmosphere, grid);
@@ -268,6 +265,7 @@ export async function start(ctx: StartContext): Promise<void> {
     kit,
     R,
     device,
+    dpr,
     maxTex,
     maxAniso,
     wSegs,
@@ -456,6 +454,8 @@ export async function start(ctx: StartContext): Promise<void> {
   let dirty = true;
   let lastT = 0;
   let onScreen = true;
+  /** The stage or the screen's pixel density changed: the canvas is resized by the next frame. */
+  let resized = false;
   /** The GPU dropped the WebGL context (a reset, or the tab backgrounded on a phone): nothing renders until it's back. */
   let contextLost = gl.isContextLost(); // (it can go while the first texture loads, before the listeners below)
   if (contextLost) root.dataset.context = "lost";
@@ -486,6 +486,13 @@ export async function start(ctx: StartContext): Promise<void> {
       lastT = 0;
       return;
     }
+    if (resized) {
+      resized = false;
+      resize();
+    }
+    // Only the spin asks for this frame: skip it if the globe has hardly turned. (A vector map takes its pace from the
+    // time between spin frames, so it gets them all.)
+    if (spinning && !dirty && !ease && !fade && !vector && lastT && t - lastT < spinFrameMs(SPIN_RAD_PER_S, dragRadPerPx(view.distance, stageH, camera.fov))) return schedule();
     const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0;
     lastT = t;
     if (spinning) {
@@ -548,10 +555,13 @@ export async function start(ctx: StartContext): Promise<void> {
     schedule();
   }
 
-  new ResizeObserver(() => {
-    resize();
+  // Resizing clears the canvas, and these run after the frame's drawing is done: left to the next frame, which draws again.
+  const resizeSoon = () => {
+    resized = true;
     invalidate();
-  }).observe(stage);
+  };
+  new ResizeObserver(resizeSoon).observe(stage);
+  onDensityChange(resizeSoon);
   new IntersectionObserver((entries) => {
     onScreen = entries[entries.length - 1].isIntersecting;
     if (onScreen) invalidate();
@@ -672,7 +682,8 @@ export async function start(ctx: StartContext): Promise<void> {
     buildBand(Number(d.north) || 0, Number(d.south) || 0);
     if (typeof d.shift === "number" && Number.isFinite(d.shift)) {
       shift = clamp(d.shift, -180, 180);
-      for (const t of [globeMat.map, fade?.mat.map, overlay.texture()]) if (t) t.offset.x = -shift / 360;
+      for (const t of [globeMat.map, fade?.mat.map]) if (t) t.offset.x = -shift / 360;
+      overlay.buildOverlayGeometry();
       tiles?.relayout();
     }
     const pole = parseHex(d.pole);
