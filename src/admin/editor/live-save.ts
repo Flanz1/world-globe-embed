@@ -10,7 +10,6 @@ import { stamp } from "../helpers.ts";
 import { confirmBox, modal } from "../region-dialogs.ts";
 import { regionPath } from "../regions-store.ts";
 import { account, currentUser } from "../session.ts";
-import { clearDraft } from "./draft.ts";
 import { linkedNamesOf, liveState, splitLive } from "./live.ts";
 import type { EditorState } from "./model.ts";
 import { Conflict, gitBlobSha } from "./save.ts";
@@ -25,7 +24,7 @@ export interface LiveSave {
 export function createLiveSave(c: EditorCtx): LiveSave {
   const { o, doc, hist, live, link, liveSources, liveMax, slot, slotName } = c;
   const { saveBtn } = c.ui;
-  const { splitNow, groupsNow, dirty, draftName, draftSync, dropDraftAndClose, syncPanel, setMsg, close, openEditor } = c;
+  const { splitNow, groupsNow, dirty, drafts, dropDraftAndClose, syncPanel, setMsg, close, openEditor } = c;
   /** Each region's file as the editor would write it (without the save stamps), to save only the regions that changed. */
   const coreText = (sp: { id: string; state: EditorState }): string => {
     const f = c.featureOf(sp.state, sp.id);
@@ -131,7 +130,7 @@ export function createLiveSave(c: EditorCtx): LiveSave {
         done += chunk.length;
       }
       doc.saved = snap;
-      draftSync(!dirty());
+      drafts.sync(!dirty());
       void o.afterCommit(lastSha);
       setMsg(`Saved ${ids.length > 6 ? `${ids.length} maps` : ids.join(", ")} in ${chunks.length > 1 ? `${chunks.length} commits` : `commit ${lastSha.slice(0, 7)}`} to ${o.gh.branch}.${linkWarning}`, linkWarning ? "error" : "ok");
       syncPanel();
@@ -153,9 +152,7 @@ export function createLiveSave(c: EditorCtx): LiveSave {
   function reopen(sources: NonNullable<EditorOptions["live"]>["sources"], keepLinkEdits = true): void {
     if (!o.live) return;
     // The new editor (other set of regions) keeps its own draft; this set's is stale.
-    doc.draftHold = true;
-    window.clearTimeout(doc.draftTimer);
-    void clearDraft(draftName());
+    void drafts.stop();
     // Names of the linked region's own that haven't been saved yet come along.
     if (link && keepLinkEdits) {
       const names = linkedNamesOf(hist.state, liveSources);

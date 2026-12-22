@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,src/shared/usage.ts,src/shared/live.ts weight=4
+// e2e-suite: roots=ADMIN,src/shared/usage.ts,src/shared/live.ts weight=1
 /**
  * Browser checks for the admin page's embed usage ("Used in N notes", the delete and change-id warnings, Health → Broken embeds)
  * and for "Not live yet" (the badges on regions, pins and slots, the strip's "N changes waiting to go live · about 4 min", and

@@ -12,14 +12,14 @@
  * suites use that package (not lint/typecheck/unit-test tools), and a suite whose header only changed its
  * `weight=` doesn't run. `--explain` says which changed file picked each suite.
  * Docs, tests/ and content/ select nothing, and `check` already typechecks, lints and builds everything.
- * The full suite runs nightly (e2e.yml), which covers what this leaves out.
+ * The full suite runs nightly (e2e-nightly.yml), which covers what this leaves out.
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { reach } from "../lib/import-graph.mjs";
+import { adjacency, importEdges, importsOf, reach, sourceFiles, workersOf } from "../lib/import-graph.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const HERE = path.join(ROOT, "scripts/e2e");
@@ -45,7 +45,7 @@ const EDITOR_CUT = ["src/admin/regions.ts", "src/admin/regions-store.ts", "src/a
  * roots: the entry files its page or process loads (GROUPS names or repo paths). A suite whose roots
  *        include EDITOR is an editor suite: the import graph is cut at EDITOR_CUT for it.
  * weight: optional rough runtime, about seconds/15 on a CI job (default 1); the runner starts slow suites first
- *         and CI splits the jobs by it (shard). Refresh from the PASS lines of a full run when they drift.
+ *         and CI splits the jobs by it (shard). On CI the runner warns when one no longer fits (underweight).
  * cut:    optional comma-separated files to cut the import graph at (changes there don't select the
  *         suite), for suites that load a page but test only part of it. Editor suites default to EDITOR_CUT.
  *
@@ -84,14 +84,14 @@ export const SUITE_ROOTS = Object.fromEntries(SUITES.map((s) => [s.name, s.roots
 const EDITOR_SUITES = new Set(SUITES.filter((s) => s.editor).map((s) => s.name));
 const CUTS = Object.fromEntries(SUITES.map((s) => [s.name, s.cut]));
 
-/** [pattern, suites | (match) => suites]; first match wins. [] = no e2e needed. */
+/** [pattern (or anything with a test()), suites | (match) => suites]; first match wins. [] = no e2e needed. */
 const RULES = [
   [/^(docs|tests|content)\//, []],
   [/\.md$/, []],
   [/^scripts\/(e2e\/select|lib\/import-graph)\.(mjs|d\.mts)$/, []], // unit-tested in tests/e2e-select.test.ts and tests/layers.test.ts
   [/^scripts\/check-diagrams\.mjs$/, []], // checks docs/architecture only (its own workflow, diagrams.yml)
   [/^scripts\/e2e\/run\.mjs$/, ["view", "ring-select"]], // a quick smoke of the runner
-  [/^scripts\/e2e\/shards\.mjs$/, ["view", "ring-select"]], // e2e.yml builds its job matrix with it: a quick smoke of that
+  [/^scripts\/(e2e\/shards|playwright-version)\.mjs$/, ["view", "ring-select"]], // e2e.yml gets its job matrix and container from them: a quick smoke of that
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
   [/^\.github\/actions\//, ["view", "ring-select"]], // the setup action, which e2e runs inside the Playwright container
   [/^scripts\/e2e\/(lib\/.*|(admin-api|temp)\.(mjs|d\.mts))$/, ALL], // the helpers every suite shares
@@ -109,28 +109,48 @@ const RULES = [
   [/^src\/admin\/(editor\/.*|css\/editor)\.css$/, () => [...EDITOR_SUITES]],
   [/^src\/admin\/routes\.css$/, () => [...new Set([...EDITOR_SUITES, "routes"])]],
   [/^(src\/admin\/.*\.css|admin\/.*)$/, ["regions", "roles"]],
-  [/^src\/(viewer|shared)\/.*\.css$/, ["view", "regions"]],
+  [/^src\/(viewer|shared)\/.*\.css$/, ["view", "region-embed"]],
   [/^(schema\/|scripts\/build-worker-validators|scripts\/lib\/schemas\.ts$)/, ["regions", "roles"]],
   // Worker code (including the generated validators.js) goes through the import graph; the rest (wrangler.toml…) runs roles.
   [/^worker\/(?!src\/.*\.(ts|js)$)/, ["roles"]],
-  [/^scripts\/(process-maps|import-map|coast)\.ts$|^scripts\/lib\/(process|coast)/, ["tiers", "tiles", "upload", "coast"]],
-  // Build and page generation: every suite builds a fixture, and `regions` covers the admin and embed pages.
-  [/^scripts\//, ["regions"]],
+  // Command-line tools, reports and other workflows' scripts: no suite would notice a change to them.
+  [{ test: (f) => f.startsWith("scripts/") && !suiteScripts().has(f) }, []],
+  [/^scripts\/(process-maps\.ts$|lib\/(process|coast|realign|svg-map))/, ["tiers", "tiles", "upload", "coast"]],
+  // What every embed page is made of: the suites that open one.
+  [/^scripts\/lib\/(pages|build-boot)\.ts$/, () => ALL.filter((s) => SUITE_ROOTS[s].includes("src/viewer/boot.ts"))],
+  [/^scripts\/lib\/facts\.ts$/, ["facts", "regions", "region-embed"]],
+  // The rest of the build and page generation: every suite builds a fixture, and these two cover the admin and embed pages.
+  [/^scripts\//, ["regions", "region-embed"]],
 ];
+
+/** The scripts a suite runs or imports: what `npm run build` and the fixture run (and Vite's config), what the suites import, and what those import. */
+let scripts;
+function suiteScripts() {
+  if (scripts) return scripts;
+  const edges = importEdges(ROOT, ["scripts"]);
+  const config = importsOf("vite.config.ts", readFileSync(path.join(ROOT, "vite.config.ts"), "utf8")).map((e) => e.to);
+  const next = adjacency(edges);
+  scripts = reach(["scripts/validate-content.ts", "scripts/generate-pages.ts", "scripts/process-maps.ts", ...config, ...ALL.map((s) => `scripts/e2e/${s}.mjs`)], (f) => next.get(f) ?? []);
+  return scripts;
+}
 
 let graph;
 /**
  * suite → Set of repo-relative files its entries import. Built once with esbuild.
  * The cut is applied by walking the metafile's import edges (reach, scripts/lib/import-graph.mjs) rather than through
  * esbuild's `external`, which doesn't match absolute paths on Windows (so the cut silently did nothing there).
+ * esbuild doesn't follow `new Worker(new URL(…))`, so the workers are entry points of their own and an edge leads to
+ * each from the file that starts it: a suite whose page never starts one still doesn't run for it.
  */
 function importGraph() {
   if (graph) return graph;
   const { buildSync } = createRequire(path.join(ROOT, "package.json"))("esbuild");
   graph = {};
+  const workers = new Map(sourceFiles(ROOT, "src").map((f) => [f, workersOf(f, readFileSync(path.join(ROOT, f), "utf8"))]).filter(([, w]) => w.length));
+  const started = [...new Set([...workers.values()].flat())];
   for (const [suite, entries] of Object.entries(SUITE_ROOTS)) {
     const r = buildSync({
-      entryPoints: entries.map((e) => path.join(ROOT, e)),
+      entryPoints: [...new Set([...entries, ...started])].map((e) => path.join(ROOT, e)),
       absWorkingDir: ROOT,
       bundle: true,
       write: false,
@@ -144,7 +164,7 @@ function importGraph() {
     });
     const norm = (f) => f.replace(/\\/g, "/");
     const inputs = Object.fromEntries(Object.entries(r.metafile.inputs).map(([f, v]) => [norm(f), v]));
-    const next = (f) => (inputs[f]?.imports ?? []).filter((imp) => !imp.external).map((imp) => norm(imp.path)).filter((p) => p in inputs);
+    const next = (f) => [...(inputs[f]?.imports ?? []).filter((imp) => !imp.external).map((imp) => norm(imp.path)), ...(workers.get(f) ?? [])].filter((p) => p in inputs);
     graph[suite] = reach(entries, next, new Set(CUTS[suite]));
   }
   return graph;
@@ -296,6 +316,14 @@ export function shard(names, maxShards = 8, target = 20) {
     g.cost += cost(n);
   }
   return groups.map((g) => g.names);
+}
+
+/** A weight of 1 is about this many seconds on a CI job. */
+const WEIGHT_SECONDS = 15;
+/** The suites that took more than twice the time their weight stands for, with the weight that fits: they make one CI job run long. */
+export function underweight(results, suites = EVERY) {
+  const weight = Object.fromEntries(suites.map((s) => [s.name, s.weight]));
+  return results.filter((r) => r.secs > 2 * WEIGHT_SECONDS * weight[r.name]).map((r) => ({ name: r.name, weight: weight[r.name], fits: Math.round(r.secs / WEIGHT_SECONDS) }));
 }
 
 /** Markdown: which suites run and why (for the job summary). */

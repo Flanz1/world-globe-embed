@@ -60,6 +60,22 @@ describe("tracing", () => {
     expect(tracePath(ring, { pos: ring[1], at: 1.5 }, { at: 3.2 }, 1).map((t) => t.at)).toEqual([2, 3]);
     expect(tracePath(ring, { pos: ring[1], at: 6.5 }, { at: 0.5 }, 1).map((t) => t.at)).toEqual([7, 0]);
   });
+  it("tracePath gives what sorting every vertex by its distance gives, for any two places on a ring or a line", () => {
+    // The definition: every vertex that lies between, in the order they're passed.
+    const sorted = (at: number, to: number, dir: 1 | -1, open: boolean): number[] => {
+      const n = ring.length;
+      const dist = (x: number) => (open ? (dir === 1 ? x - at : at - x) : (((dir === 1 ? x - at : at - x) % n) + n) % n);
+      return ring.map((_, i) => i).filter((i) => dist(to) >= 1e-9 && dist(i) > 1e-9 && dist(i) < dist(to) - 1e-9).sort((a, b) => dist(a) - dist(b));
+    };
+    const places = Array.from({ length: 8 }, (_, i) => [i, i + 0.4, i + 1 - 1e-6, i + 1e-12]).flat();
+    for (const open of [false, true])
+      for (const at of places)
+        for (const to of places)
+          for (const dir of [1, -1] as const) {
+            if (open && Math.max(at, to) > 7) continue;
+            expect([at, to, dir, tracePath(ring, { pos: ring[Math.floor(at)], at }, { at: to }, dir, open).map((t) => t.at)]).toEqual([at, to, dir, sorted(at, to, dir, open)]);
+          }
+  });
   it("traceBetween takes the shorter way, or the other when flipped", () => {
     const a = { pos: ring[1], ring: 0, at: 1, kind: "vertex" as const };
     const b = { pos: ring[3], ring: 0, at: 3, kind: "vertex" as const };

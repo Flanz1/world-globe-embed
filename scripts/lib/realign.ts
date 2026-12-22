@@ -8,7 +8,7 @@
  * `alignments` entry already record what moved, when and why. The admin page's own bulk edits (Warp) do stamp, but
  * there the signed-in person is the author.
  */
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import {
@@ -140,10 +140,6 @@ export function planRealign(c: MapContent, mapId: string, placement: Placement, 
   }
   return { placement, result, verify, flagged, writes };
 }
-
-export const writePlan = (plan: RealignPlan): void => {
-  for (const w of plan.writes) writeFileSync(w.file, w.text);
-};
 
 /* ══════════════════════════════ Images ══════════════════════════════ */
 

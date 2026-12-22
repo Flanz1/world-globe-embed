@@ -1,12 +1,12 @@
 /**
  * The flat viewer's map image: the 1024 the boot script fetched first, then sharper textures as the view asks for them
- * (2048, 4096, 8192 on desktops; see nextTier), and past 8192 the tiles under the view (see shared/flat-tiles.ts).
+ * (2048, 4096, 8192 on desktops; see nextTier), and closer still the tiles under the view (see shared/flat-tiles.ts).
  * flat.ts paints the image and tiles this holds; the image, its width and the device's texture limit stay private here.
  */
-import { deviceLimit, nextTier } from "../shared/tiers.ts";
-import { flatTiles } from "../shared/flat-tiles.ts";
+import { closeUp, deviceLimit, nextTier } from "../shared/tiers.ts";
+import { flatPoints, flatTiles } from "../shared/flat-tiles.ts";
 import type { FlatView } from "../shared/region.ts";
-import { levelFor } from "../shared/tiles.ts";
+import { tilesAt } from "../shared/tiles.ts";
 import type { ViewerConfig } from "../shared/types.ts";
 import { closeImage, decode, markHires } from "./common.ts";
 
@@ -22,6 +22,9 @@ export interface FlatTexturesOptions {
   dpr: () => number;
   /** The flat view (flat.ts changes it in place). */
   view: FlatView;
+  /** The map's height-to-width factor, and the stage's CSS size. */
+  ky: number;
+  size: () => { w: number; h: number };
   /** Asks for a frame. */
   schedule: () => void;
 }
@@ -39,21 +42,30 @@ export interface FlatTextures {
 }
 
 export function createFlatTextures(o: FlatTexturesOptions): FlatTextures {
-  const { cfg, root, mobile, dpr, view, schedule } = o;
+  const { cfg, root, mobile, dpr, view, ky, size, schedule } = o;
 
   let img: Img | null = null;
   let imgW = 0;
 
   /* ── Textures: the 1024 the boot script already fetched, then 2048, or 4096 when the crop is small on a
-   * big screen, and 8192 when zoomed in further on a desktop, always after the 4096 has shown (see nextTier). ── */
+   * big screen, and 8192 when zoomed in further on a desktop, always after the 4096 has shown (see nextTier); where
+   * a few of the map's tiles do for the view, those instead of the 8192 (see closeUp). ── */
   let loading = false;
   const failedTiers = new Set<number>();
   let texLimit = deviceLimit(mobile);
+  /** The map's tile levels, on devices that may load them: the same desktops as the 8192. */
+  const tileLevels = texLimit >= 8192 ? (cfg.tiles ?? []) : [];
+  /** The whole texture and the tiles this view calls for. */
+  const wanted = () => {
+    const needPx = 360 * view.k * dpr();
+    const want = needPx > 5200 ? Math.max(needPx, 8192) : needPx > 2600 && !mobile ? 4096 : 2048;
+    // Under 8192 px a 16384 tile is drawn at less than half its size, which breaks up small lettering in Firefox and WebKit
+    // whatever imageSmoothingQuality says: there no number of tiles will do.
+    return closeUp(want, tileLevels, imgW, () => (needPx < 8192 ? Infinity : tilesAt(tileLevels[0], flatPoints(view, ky, size())).length));
+  };
   function maybeUpgrade(): void {
     if (loading || !img) return;
-    const needPx = 360 * view.k * dpr();
-    const want = needPx > 5200 ? 8192 : needPx > 2600 && !mobile ? 4096 : 2048;
-    const pick = nextTier(cfg.textures, imgW, want, texLimit);
+    const pick = nextTier(cfg.textures, imgW, wanted().whole, texLimit);
     if (!pick) return;
     loading = true;
     void fetch(pick.url)
@@ -87,8 +99,7 @@ export function createFlatTextures(o: FlatTexturesOptions): FlatTextures {
       });
   }
 
-  /* ── Tiles past 8192 (16384, then 32768), only those under the view; see shared/tiles.ts ── */
-  const tileLevels = cfg.tiles ?? [];
+  /* ── Tiles (16384, then 32768), only those under the view, once the 4096 is in; see shared/tiles.ts ── */
   const tiles = flatTiles<Img>({
     levels: tileLevels,
     load: (url) =>
@@ -98,7 +109,8 @@ export function createFlatTextures(o: FlatTexturesOptions): FlatTextures {
           return res.blob();
         })
         .then(decodeImg),
-    want: () => (tileLevels.length && imgW >= 8192 && texLimit >= 8192 ? levelFor(tileLevels, 360 * view.k * dpr()) : undefined),
+    want: () => wanted().tiles,
+    hold: () => !!wanted().hold,
     stateEl: root,
     repaint: schedule,
     dispose: closeImage,

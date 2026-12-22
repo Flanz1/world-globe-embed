@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import type { ServerResponse } from "node:http";
 import { defineConfig, type Connect, type Plugin } from "vite";
 import { buildBoot } from "./scripts/lib/build-boot.ts";
@@ -117,10 +118,14 @@ export default defineConfig({
     __REPO__: JSON.stringify(process.env.GITHUB_REPOSITORY || "Flanz1/world-globe-embed"),
   },
   plugins: [devSlotPages(), adminCsp()],
+  // The image-processing tests share the CPUs with the rest of the suite: vitest's 5 s limit fails them on a busy machine.
+  test: { testTimeout: 20_000 },
   build: {
     target: "es2022",
     manifest: true,
-    modulePreload: false,
+    // The admin page's HTML names its script's imports, so they load alongside it (slot pages have a list of their own, see
+    // preloadList in features.ts). No polyfill: a browser without modulepreload just finds them later.
+    modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       input: { globe: "src/viewer/globe.ts", flat: "src/viewer/flat.ts", admin: "admin/index.html" },

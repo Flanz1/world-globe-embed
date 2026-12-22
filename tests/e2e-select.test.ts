@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { select, shard, explain, runtimePackages, ALL, GROUPS, QUARANTINED, readSuites } from "../scripts/e2e/select.mjs";
+import { transformSync } from "esbuild";
+import { importsOf, sourceFiles } from "../scripts/lib/import-graph.mjs";
+import { select, shard, explain, runtimePackages, underweight, ALL, GROUPS, QUARANTINED, readSuites } from "../scripts/e2e/select.mjs";
 
 const E2E = path.resolve(import.meta.dirname, "../scripts/e2e");
 
@@ -15,7 +17,7 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select(["scripts/check-copies.mjs", "scripts/check-copies.d.mts", "scripts/hand-kept-copies.json", ".github/workflows/copies.yml"])).toEqual([]);
   });
   it("a Regions tab / categories change runs only the admin-page suites", () => {
-    expect(select(["src/admin/regions.ts", "src/admin/regions-store.ts", "src/admin/categories.ts", "src/shared/categories.ts", "src/admin/admin.css", "admin/index.html", "schema/categories.schema.json", "worker/src/handler.ts", "scripts/lib/content.ts"])).toEqual(ALL.filter((x) => ["regions", "maps-list", "maps-keys", "comments", "rename", "roles", "theme", "live", "live-many", "trash", "health", "health-gaps", "bulk", "bulk-pins", "warp", "align", "snackbar", "header", "usage-live"].includes(x)));
+    expect(select(["src/admin/regions.ts", "src/admin/regions-store.ts", "src/admin/categories.ts", "src/shared/categories.ts", "src/admin/admin.css", "admin/index.html", "schema/categories.schema.json", "worker/src/handler.ts", "scripts/lib/content.ts"])).toEqual(ALL.filter((x) => ["regions", "region-embed", "maps-list", "maps-keys", "comments", "rename", "roles", "theme", "live", "live-many", "trash", "health", "health-gaps", "bulk", "bulk-pins", "warp", "align", "snackbar", "header", "usage-live", "admin-load"].includes(x)));
   });
   it("an editor change runs the editor suites", () => {
     const s = select(["src/admin/editor/snap.ts"]);
@@ -56,6 +58,28 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   it("shards.mjs (e2e.yml's job matrix) runs the workflow smoke", () => {
     expect(select(["scripts/e2e/shards.mjs"])).toEqual(select([".github/workflows/e2e.yml"]));
   });
+  it("a script no suite runs needs no e2e: command-line tools, reports, other workflows' scripts", () => {
+    for (const f of ["align.ts", "lib/align-cli.ts", "content-health.ts", "coast.ts", "deploy-scope.mjs", "embed-usage.ts", "lib/usage-scan.ts", "import-map.ts", "preflight.mjs", "readme-shots.mjs", "sync-wiki-theme.mjs", "lib/wiki-theme.mjs"])
+      expect(select([`scripts/${f}`]), f).toEqual([]);
+    // It writes the version of the container e2e.yml runs in.
+    expect(select(["scripts/playwright-version.mjs"])).toEqual(select([".github/workflows/e2e.yml"]));
+  });
+  it("a script the build, the fixture or a suite uses runs the suites that show what it makes", () => {
+    for (const f of ["process-maps.ts", "lib/process.ts", "lib/realign.ts", "lib/svg-map.ts", "lib/coast-build.ts"]) expect(select([`scripts/${f}`]).sort(), f).toEqual(["coast", "tiers", "tiles", "upload"]);
+    for (const f of ["generate-pages.ts", "validate-content.ts", "lib/content.ts", "lib/paths.ts", "lib/atlas.ts", "lib/landing.ts"]) expect(select([`scripts/${f}`]).sort(), f).toEqual(["region-embed", "regions"]);
+    expect(select(["scripts/lib/facts.ts"])).toContain("facts");
+    // The page around every embed: each suite whose header names the viewer.
+    for (const f of ["pages.ts", "build-boot.ts"]) expect(select([`scripts/lib/${f}`]).sort(), f).toEqual(readSuites().filter((s) => !s.quarantine && s.roots.includes("src/viewer/boot.ts")).map((s) => s.name).sort());
+    for (const s of ["view", "embed-small", "region-embed", "regions"]) expect(select(["scripts/lib/pages.ts"])).toContain(s);
+  });
+  it("the embed half and the admin half of the regions checks each run for their own page", () => {
+    expect(select(["src/viewer/globe.ts"])).toContain("region-embed");
+    expect(select(["src/viewer/globe.ts"])).not.toContain("regions");
+    // The editor's preview is the viewer, fed by messages: the files that take them run the admin half too.
+    for (const f of ["src/viewer/boot.ts", "src/viewer/region-ui.ts"]) expect(select([f]), f).toEqual(expect.arrayContaining(["regions", "region-embed"]));
+    expect(select(["src/admin/regions.ts"])).toContain("regions");
+    expect(select(["src/admin/regions.ts"])).not.toContain("region-embed");
+  });
   it("the worker's generated validators go through the import graph like its TypeScript", () => {
     expect(select(["worker/src/generated/validators.js"])).toEqual(select(["worker/src/handler.ts"]));
     expect(select(["worker/wrangler.toml"])).toEqual(["roles"]);
@@ -69,11 +93,24 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(s).toEqual(select(["worker/src/handler.ts"]));
     for (const x of ["comments", "health", "roles", "theme"]) expect(s).toContain(x);
   });
+  it("a web worker counts as imported by the file that starts it", () => {
+    expect(importsOf("src/viewer/a.ts", 'const w = new Worker(new URL("./b-worker.ts", import.meta.url), { type: "module" });')).toEqual([{ from: "src/viewer/a.ts", to: "src/viewer/b-worker.ts", typeOnly: false }]);
+    expect(importsOf("src/viewer/a.ts", 'const u = new URL("./b.png", import.meta.url);')).toEqual([]);
+    expect(select(["src/viewer/overlay-worker.ts"])).toEqual(select(["src/viewer/globe-overlay.ts"]));
+    expect(select(["src/viewer/overlay-worker.ts"])).toContain("view");
+    expect(select(["src/admin/align-worker.ts"])).toEqual(select(["src/admin/align-client.ts"]));
+    expect(select(["src/admin/align-worker.ts"])).toContain("align");
+  });
+  it("every source file with code in it is covered by some suite", () => {
+    // Files that are only types (contract.ts, ctx.ts) compile to nothing, so no browser check can see them.
+    const code = (f: string) => transformSync(readFileSync(path.resolve(E2E, "../..", f), "utf8"), { loader: "ts" }).code.trim() !== "";
+    expect([...sourceFiles(path.resolve(E2E, "../.."), "src"), ...sourceFiles(path.resolve(E2E, "../.."), "worker/src")].filter((f) => select([f]).length === 0 && code(f))).toEqual([]);
+  });
 });
 
 describe("e2e suite registry (the header line of each scripts/e2e/<name>.mjs)", () => {
   it("finds the suites, slowest first", () => {
-    for (const s of ["layers", "regions", "roles", "view", "recovery"]) expect(ALL).toContain(s);
+    for (const s of ["layers", "regions", "region-embed", "roles", "view", "recovery"]) expect(ALL).toContain(s);
     const w = readSuites().map((s) => s.weight);
     expect(w).toEqual([...w].sort((a, b) => b - a));
   });
@@ -115,6 +152,11 @@ describe("e2e CI shards", () => {
   it("keeps a couple of small suites in one job", () => {
     expect(shard(["header", "snackbar"])).toEqual([["header", "snackbar"]]);
     expect(shard([])).toEqual([]);
+  });
+  it("names the suites that take more than twice their weight (15 s each), with the weight that fits", () => {
+    const suites = [{ name: "a", weight: 2 }, { name: "b", weight: 2 }];
+    expect(underweight([{ name: "a", secs: 60 }, { name: "b", secs: 61 }], suites)).toEqual([{ name: "b", weight: 2, fits: 4 }]);
+    expect(underweight([{ name: "view", secs: 10_000 }])).toHaveLength(1);
   });
   it("balances jobs by weight", () => {
     const w = Object.fromEntries(readSuites().map((s) => [s.name, s.weight + 1]));

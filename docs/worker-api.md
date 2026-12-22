@@ -23,7 +23,7 @@ Rate limit, per caller IP (`ratelimit.ts`): 20 requests a minute on `/auth/*` an
 | `GET /editing/live` | listed user | WebSocket upgrade to the "X is editing" room (Durable Object). `501` if not bound. |
 | `GET /proposals`, `POST /proposals` | listed user; sending needs `regions` | List suggested changes visible to you / send one (`{ region, feature, note }`). |
 | `GET /proposals/<id>` | proposer or reviewer | One suggestion. |
-| `POST /proposals/<id>/accepted`, `…/declined` | reviewer, never of their own | Mark a suggestion decided (declined takes `{ reason }`). Accepting only records it; the reviewer then saves the region normally. |
+| `POST /proposals/<id>/accepted`, `…/declined` | reviewer, never of their own | Mark a suggestion decided: `{ at, reason }`, where `at` is the `at` of the version the reviewer looked at and `reason` is for declining. `409` when that isn't the version stored now (the sender sent it again) or it was already decided. Without `at`, as admin pages loaded before it existed send it, whatever is stored is decided. Accepting only records it, after the reviewer saved the region normally. |
 | `DELETE /proposals/<id>` | proposer; or a reviewer once it is decided | Withdraw a suggestion, or clear a decided one. |
 | `GET /comments` | listed user | Reviewer comments you may see (your own, and those on regions you may edit). Query `region` narrows it. One read of the comment list, never a KV list. |
 | `POST /comments` | listed user | Drops a comment `{ region, text (240 chars), lon, lat }`. Up to 20 open per person. |
@@ -48,6 +48,8 @@ Writes (need at least one change permission): `POST git/blobs` (size capped), `P
 The other cross-file rules are only checked by the build; see [content-model.md](content-model.md).
 
 Problems come back as `403` with `errors: [...]`; a clean commit moves the branch and clears the permissions cache.
+
+When GitHub refuses the App's own token (`401`), the call is made once more with a new one, and a second refusal is answered with `502`: a `401` from the API always means the person's own session, and signs them out.
 
 **Schema failures** (`schemaError` in `http.ts`, also used for suggestions, which answer `422`) add `schemaErrors`: one line per error as `npm run validate` words it, at most 100 (`MAX_SCHEMA_ERRORS`), each cut to 300 characters; `message` names the first and counts them all. Before the schema runs, `sizeProblem` refuses a file too big to check, as a schema failure of one line: a list over its cap (the schema's `maxItems`, or one no real file comes near), an object with over 100 fields (5,000 for the slots map), or over 100,000 list entries and fields in all, where a geometry position counts once. Lists under fields no schema knows, and anything deeper than 8 levels, aren't counted: the schema refuses them without looking inside. `PUT /prefs` runs the same check before its schema. The limits are ported from fantasy-timeline's `worker/src/check.ts`; the caps are this repository's (`MAX_ITEMS` and `GEOMETRY_ITEMS` in `http.ts`, checked against `schema/` by `tests/worker-size.test.ts`).
 

@@ -12,7 +12,8 @@ import { createRenderBackdrop } from "./render-backdrop.ts";
 import { createRenderBadges } from "./render-badges.ts";
 import { asGeometry, createRenderClashes, type ClashState } from "./render-clashes.ts";
 import { SNAP_COLOUR, createRenderHandles } from "./render-handles.ts";
-import { createRenderStatus } from "./render-status.ts";
+import { keptLayer } from "./render-layer.ts";
+import { createRenderStatus, type RenderStatus } from "./render-status.ts";
 import { createRenderUnderlays } from "./render-underlays.ts";
 import { drawSpotRing } from "./spot-ui.ts";
 import type { EditorCtx } from "./ctx.ts";
@@ -25,18 +26,17 @@ export type { ClashState } from "./render-clashes.ts";
 export interface Render {
   /** Paints at the next frame (once, however often it is asked). */
   draw: () => void;
+  /** Like draw, when nothing but the view's centre moved (a tool's own pan): slides the last frame along until it rests. */
+  slide: () => void;
   /** The longitude offsets (multiples of 360) the map repeats at on screen. */
   offsets: () => number[];
   clashState: () => ClashState;
-  /** A drag of these parts starts: the other parts' clashes are kept while it lasts. */
-  beginClashDrag: (moving: Iterable<number>) => void;
-  /** The drag ended: clashes are worked out from scratch again. */
-  endClashDrag: () => void;
   /** The part whose badge is at (x, y) on screen, or -1. */
   hitBadge: (x: number, y: number) => number;
   partColour: (p: number) => string;
   partName: (p: number) => string;
-  updateStatus: () => void;
+  updateStatus: RenderStatus["updateStatus"];
+  updateReadout: () => void;
   /** The editor closed: no frame or pan settle left pending. */
   stopRender: () => void;
 }
@@ -47,7 +47,13 @@ export function createRender(c: EditorCtx): Render {
   /** The canvas: the draw helpers paint on it (the cached background layer is painted with its own context). */
   const g = mainCtx;
   let raf = 0;
+  /** Something asked for a real repaint since the last frame. */
+  let whole = false;
   function draw(): void {
+    whole = true;
+    slide();
+  }
+  function slide(): void {
     if (!c.dlg.isConnected) return;
     if (!raf) raf = requestAnimationFrame(render);
   }
@@ -60,11 +66,23 @@ export function createRender(c: EditorCtx): Render {
     for (let n = first; n <= last; n++) out.push(n * 360);
     return out;
   }
-  const { beginClashDrag, clashState, endClashDrag, partName, syncClashList } = createRenderClashes(c);
+  const { clashState, partName, syncClashList } = createRenderClashes(c);
 
   const { drawUnder } = createRenderUnderlays(c);
 
   let bg: { key: string; img: HTMLImageElement | null; canvas: HTMLCanvasElement } | null = null;
+  /** Counts the times bg was painted. */
+  let bgPaints = 0;
+  /** The background with the underlays and the parts on it, and the vertex handles: a hover or the line being drawn changes neither. */
+  const scene = keptLayer();
+  const handles = keptLayer();
+  /** The selected vertices' keys as the handles were last painted: the same array for as long as the selection (edited in place) is the same. */
+  let selected: string[] = [];
+  function selectedNow(): string[] {
+    const keys = tsel.selection.keys();
+    if (tsel.selection.size !== selected.length || !selected.every((k) => k === keys.next().value)) selected = [...tsel.selection.keys()];
+    return selected;
+  }
   /*
    * Panning: repainting the map, tiles and every part at each pointer move is the slow part (a region with
    * many parts costs ~100 ms a frame). While the map is dragged the last full frame is just slid across
@@ -74,6 +92,8 @@ export function createRender(c: EditorCtx): Render {
   let panSnap: HTMLCanvasElement | null = null;
   let panSettled = false;
   let panTimer = 0;
+  /** How far panFrame has slid the last frame, in CSS pixels. */
+  let slid = { x: 0, y: 0 };
   function panFrame(dpr: number): void {
     if (!panSnap) {
       panSnap = document.createElement("canvas");
@@ -88,7 +108,11 @@ export function createRender(c: EditorCtx): Render {
     mainCtx.fillRect(0, 0, canvas.width, canvas.height);
     mainCtx.drawImage(panSnap, Math.round(dx), Math.round(dy));
     c.tiles.update(cam.view, ky, size); // load what the drag is about to reveal while it is still moving
+    const at = { x: dx / dpr, y: dy / dpr };
+    c.routeTool.slide(at.x - slid.x, at.y - slid.y);
+    slid = at;
     c.pinTool.reposition();
+    c.routeTool.reposition();
     c.commentTool.reposition();
     updateStatus();
     window.clearTimeout(panTimer);
@@ -109,9 +133,12 @@ export function createRender(c: EditorCtx): Render {
       panSnap = null;
       drawnView = null;
     }
-    if (gest.drag?.kind === "pan" && !panSettled && drawnView && drawnView.k === cam.view.k) return panFrame(dpr);
+    const sliding = gest.drag?.kind === "pan" || !whole;
+    whole = false;
+    if (sliding && !panSettled && drawnView && drawnView.k === cam.view.k) return panFrame(dpr);
     window.clearTimeout(panTimer);
     panSettled = false;
+    slid = { x: 0, y: 0 };
     panSnap = null;
     const offs = offsets();
     // Everything under the region (map, tiles, grid, coast, neighbour outlines) only changes with the view, so it's
@@ -136,7 +163,11 @@ export function createRender(c: EditorCtx): Render {
         c.tiles.draw(g, sx, w, hh, offs, 360 * cam.view.k, sy(90), 180 * cam.view.k * ky);
       }
       if (prefs.gridOn) drawGrid(g, offs);
-      if (coastActive()) drawCoast(g, offs);
+      if (coastActive())
+        drawCoast(g, offs, () => {
+          if (bg) bg.key = "";
+          draw();
+        });
       // Neighbours on the same slot: thin grey outlines to trace against.
       if (shownNb.length) {
         g.save();
@@ -149,19 +180,31 @@ export function createRender(c: EditorCtx): Render {
         g.restore();
       }
       bg = { key: bgKey, img: baseMap.img, canvas: layer };
+      bgPaints++;
     }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(bg.canvas, 0, 0);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const p = simp.preview ?? parts();
     const s = hist.state.props;
     const cs = clashState();
     syncClashList(cs);
-    // The layers are shown under the region (as in the embed): it keeps its borders, its fill follows fillUnderLayers.
-    // The underlays only change with the view (not with tiles loading or the grid): their layer is keyed on it alone.
-    const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, viewKey), s.underClip === false);
+    const blit = (from: HTMLCanvasElement) => {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(from, 0, 0);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    // The parts, their colours and the underlays follow the history's version (and Simplify's preview); the view is in bgKey.
+    const sceneKey = [bgPaints, hist.version, simp.preview];
+    const painted = scene.get(sceneKey);
+    if (painted) blit(painted);
+    else {
+      blit(bg.canvas);
+      // The layers are shown under the region (as in the embed): it keeps its borders, its fill follows fillUnderLayers.
+      // The underlays only change with the view (not with tiles loading or the grid): their layer is keyed on it alone.
+      const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, viewKey), s.underClip === false);
+      if (p.length) paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simp.preview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
+      // (Not while a drag changes the parts at every frame: nothing would be copied from it.)
+      if (!hist.dragging) scene.set(sceneKey, canvas, (l) => l.drawImage(canvas, 0, 0));
+    }
     if (p.length) {
-      paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simp.preview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
       const sl = (hist.state.lines ?? [])[tsel.selLine];
       if (sl) {
         g.save();
@@ -247,11 +290,21 @@ export function createRender(c: EditorCtx): Render {
     c.commentTool.reposition();
     if (c.combineTool.state) c.combineTool.draw(g, offs);
     if (tsel.tool === "select" && !simp.preview && !c.combineTool.state) {
-      drawHandles(offs);
+      if (hist.dragging) drawHandles(g, offs);
+      else {
+        const key = [viewKey, parts(), c.glue().glued, selectedNow()];
+        const paint = (l: CanvasRenderingContext2D) => {
+          l.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawHandles(l, offs);
+        };
+        blit(handles.get(key) ?? handles.set(key, canvas, paint));
+      }
       drawLineHandles(offs);
     }
     if ((parts().length > 1 || hist.state.locked.some((l) => l !== false)) && !simp.preview) drawBadges(offs);
     else clearBadges();
+    // What the next click would add: from the last point to the pointer, along a border where it would trace one.
+    const tail = c.pendingTail();
     if (gest.drawing || gest.drag?.kind === "free") {
       const pts = gest.drawing ?? (gest.drag as { pts: Position[] }).pts;
       g.save();
@@ -271,8 +324,6 @@ export function createRender(c: EditorCtx): Render {
         }
         g.stroke();
       }
-      // From the last point to the pointer, along a border where the next click would trace one.
-      const tail = gest.drawing ? c.pendingTail() : null;
       if (tail && gest.drawing) {
         const last = gest.drawing[gest.drawing.length - 1];
         g.beginPath();
@@ -342,7 +393,7 @@ export function createRender(c: EditorCtx): Render {
       g.restore();
     }
     drawnView = { cx: cam.view.cx, cy: cam.view.cy, k: cam.view.k };
-    updateStatus();
+    updateStatus(tail);
   }
 
   const { clearBadges, drawBadges, hitBadge, partColour } = createRenderBadges(c);
@@ -351,7 +402,7 @@ export function createRender(c: EditorCtx): Render {
 
   const { drawCoast, drawGrid } = createRenderBackdrop(c);
 
-  const { updateStatus } = createRenderStatus(c);
+  const { updateReadout, updateStatus } = createRenderStatus(c);
 
   function stopRender(): void {
     if (raf) cancelAnimationFrame(raf);
@@ -359,5 +410,5 @@ export function createRender(c: EditorCtx): Render {
     window.clearTimeout(panTimer);
     panTimer = 0;
   }
-  return { draw, offsets, clashState, beginClashDrag, endClashDrag, hitBadge, partColour, partName, updateStatus, stopRender };
+  return { draw, slide, offsets, clashState, hitBadge, partColour, partName, updateReadout, updateStatus, stopRender };
 }

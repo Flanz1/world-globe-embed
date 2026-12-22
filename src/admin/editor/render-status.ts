@@ -5,17 +5,21 @@ import { flatFit } from "../../shared/region.ts";
 import { TOOL_HINTS, type Hint } from "./hint.ts";
 import { countVertices, toGeometry } from "./model.ts";
 import { activeTool } from "./tool-groups.ts";
+import type { SnapTargets } from "./snap-targets.ts";
 import type { EditorCtx } from "./ctx.ts";
 
 export interface RenderStatus {
-  updateStatus: () => void;
+  /** `tail`: what the next click would add, when the caller has worked it out already. */
+  updateStatus: (tail?: ReturnType<SnapTargets["pendingTail"]>) => void;
+  /** Where the pointer is, at the end of the hint bar (cheap: for pointer moves that change nothing on the map). */
+  updateReadout: () => void;
 }
 
 export function createRenderStatus(c: EditorCtx): RenderStatus {
   const { gest, prefs, tsel, parts, size, cam, aspect, hint, hist, histTitles, toolFacts, live, doc, coastActive, frame, slot } = c;
   const { undoBtn, redoBtn, gridBtn, snapBtn, optBar, keepOpenBtn, coastBtn, stats } = c.ui;
   /** The hint bar's words (hint.ts): the tool, then the next step with its keys, then the selected part and its vertices. */
-  function hintNow(): Hint {
+  function hintNow(tail: ReturnType<SnapTargets["pendingTail"]>): Hint {
     if (c.commentTool.active()) return { tool: "Comment", steps: TOOL_HINTS.comment };
     if (c.pinTool.active()) return { tool: "Pin", steps: TOOL_HINTS.pin };
     if (c.routeTool.active()) return { tool: "Route", steps: TOOL_HINTS.route };
@@ -31,7 +35,7 @@ export function createRenderStatus(c: EditorCtx): RenderStatus {
     const label = what ? `${name} (${what})` : name;
     if (tsel.tool === "freehand" && gest.drawing && !c.lineTarget()) return { tool: "Open line", steps: [`${gest.drawing.length} points`, "tap the first point or press {Enter} to close", "{Backspace} takes a stroke back", ...snapStep] };
     if (gest.drawing && tsel.tool === "polygon") {
-      const traced = c.pendingTail()?.traced ? [`follows the border${gest.traceFlip ? " the other way" : ""} ({Tab}: ${gest.traceFlip ? "back" : "other way"})`] : [];
+      const traced = tail?.traced ? [`follows the border${gest.traceFlip ? " the other way" : ""} ({Tab}: ${gest.traceFlip ? "back" : "other way"})`] : [];
       const close = c.lineTarget() ? "double-click or {Enter} finishes" : "click the first point or {Enter} closes";
       return { tool: label, steps: [`${gest.drawing.length} points`, close, "{Backspace} takes one back", "{Esc} cancels", ...traced, ...snapStep] };
     }
@@ -44,11 +48,14 @@ export function createRenderStatus(c: EditorCtx): RenderStatus {
     return (cam.view.k / cam.fullFit.k) * 100;
   }
 
-  function updateStatus(): void {
+  function updateReadout(): void {
+    hint.at(gest.cursor ? `lon ${round(wrapLonHalfOpen(gest.cursor[0]), 3)}, lat ${round(gest.cursor[1], 3)}` : "");
+  }
+  function updateStatus(tail = c.pendingTail()): void {
     const n = countVertices(parts());
     const parts_ = parts().length;
-    hint.set(hintNow());
-    hint.at(gest.cursor ? `lon ${round(wrapLonHalfOpen(gest.cursor[0]), 3)}, lat ${round(gest.cursor[1], 3)}` : "");
+    hint.set(hintNow(tail));
+    updateReadout();
     c.zoomCtl.setPercent(zoomPercent());
     undoBtn.disabled = !hist.canUndo;
     redoBtn.disabled = !hist.canRedo;
@@ -82,5 +89,5 @@ export function createRenderStatus(c: EditorCtx): RenderStatus {
     if (!live && n >= WARN_VERTICES) stats.textContent += ` · close to the ${MAX_VERTICES.toLocaleString()}-vertex limit`;
   }
 
-  return { updateStatus };
+  return { updateReadout, updateStatus };
 }

@@ -30,6 +30,8 @@ let draft: AccessUser[] = [];
 const clone = (u: AccessUser[]) => u.map((x) => ({ ...x, permissions: [...x.permissions] }));
 const sortPerms = (p: Permission[]) => PERMISSIONS.filter((x) => p.includes(x));
 const dirty = () => JSON.stringify(draft) !== JSON.stringify(loaded.users);
+/** Whether the table holds changes that aren't saved: leaving the page asks first. */
+export const usersUnsaved = dirty;
 
 /** The open permissions popup; a change redraws the table, so the popup is reopened on the new row (and the focused switch kept). */
 let permPopup: { login: string; close(): void } | null = null;

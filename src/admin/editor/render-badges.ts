@@ -1,7 +1,7 @@
 /** The editor's part badges (render.ts): each part's colour, the numbered badges with their padlocks, and which badge a click hits. */
 import type { Position } from "../../shared/geo.ts";
 import { partColours } from "../../shared/region-paint.ts";
-import { partAnchor } from "./model.ts";
+import { partAnchor, type Parts } from "./model.ts";
 import type { EditorCtx } from "./ctx.ts";
 
 export interface RenderBadges {
@@ -24,8 +24,17 @@ export function createRenderBadges(c: EditorCtx): RenderBadges {
     }
     return colours.at[p] ?? st.props.color;
   };
-  // Badge positions, recomputed only when the parts change (not on every pan or hover).
-  let anchors: { version: number; at: (Position | null)[] } = { version: -1, at: [] };
+  // Badge positions, recomputed only when the parts change (not on every pan or hover), and then only for the parts that did.
+  let anchors: { parts: Parts | null; at: (Position | null)[] } = { parts: null, at: [] };
+  /** Where a part's badge goes, by its outer ring (rings are never edited in place), with the holes it was worked out with. */
+  const anchorOf = new WeakMap<Position[], { holes: Position[][]; at: Position | null }>();
+  function anchor(rings: Position[][]): Position | null {
+    const [outer, ...holes] = rings;
+    if (!outer) return null;
+    let a = anchorOf.get(outer);
+    if (!a || a.holes.length !== holes.length || holes.some((ring, r) => ring !== a!.holes[r])) anchorOf.set(outer, (a = { holes, at: partAnchor(rings) }));
+    return a.at;
+  }
   /** Badge positions as last drawn (none when badges aren't shown), for clicking them. */
   let badgeAt: (Position | null)[] = [];
   /** No badges this frame: none to click. */
@@ -62,7 +71,7 @@ export function createRenderBadges(c: EditorCtx): RenderBadges {
   }
   /** Numbered badges ("1", "2", …) on each part, matching the Parts list in the side panel. */
   function drawBadges(offs: number[]): void {
-    if (anchors.version !== hist.version) anchors = { version: hist.version, at: parts().map((rings) => partAnchor(rings)) };
+    if (anchors.parts !== parts()) anchors = { parts: parts(), at: parts().map(anchor) };
     badgeAt = anchors.at;
     const { w, h: hh } = size();
     g.save();

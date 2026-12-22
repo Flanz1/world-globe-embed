@@ -1,7 +1,7 @@
 /**
  * The flat viewer's input: direct manipulation only, while unlocked. One pointer drags the map, two pinch-zoom about
  * their midpoint and the wheel zooms about the pointer, with no inertia. flat.ts reads the pointers down (to drop a
- * drag) and whether a pan is under way (to slide the last frame); the pinch state stays private here.
+ * drag) and whether a pan is under way (to move the painted region along); the pinch state stays private here.
  */
 import type { FlatView } from "../shared/region.ts";
 

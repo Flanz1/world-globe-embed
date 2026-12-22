@@ -1,9 +1,10 @@
-/** Overlaps between the region's own parts (render.ts): worked out once per change (only the moving parts' pairs during a drag), and the side panel's list of them. */
-import { findClashes, prepare, type Prepared } from "../../shared/clash.ts";
+/** Overlaps between the region's own parts (render.ts): worked out once per change (clash-cache.ts), and the side panel's list of them. */
+import type { Prepared } from "../../shared/clash.ts";
 import { closeRing, type RegionGeometry } from "../../shared/geo.ts";
 import { paintSpecOf, type Clashes } from "../../shared/region-paint.ts";
 import { h } from "../dom.ts";
 import { plural } from "../helpers.ts";
+import { overlapsOf, type Overlaps } from "./clash-cache.ts";
 import { isOccupied, type Parts } from "./model.ts";
 import type { EditorCtx } from "./ctx.ts";
 
@@ -14,9 +15,7 @@ export type ClashState = { version: number; parts: Parts; preps: Prepared[]; cla
 export const asGeometry = (p: Parts): RegionGeometry => ({ type: "MultiPolygon", coordinates: p.map((rings) => rings.map(closeRing)) });
 
 export interface RenderClashes {
-  beginClashDrag: (moving: Iterable<number>) => void;
   clashState: () => ClashState;
-  endClashDrag: () => void;
   partName: (p: number) => string;
   syncClashList: (cs: ClashState) => void;
 }
@@ -30,49 +29,21 @@ export function createRenderClashes(c: EditorCtx): RenderClashes {
    * and snap to, but never compared with this region, so they never cover or mark its parts.
    */
   let clashCache: ClashState | null = null;
-  /** During a drag: the clashes where it began, and which parts the drag moves. */
-  let dragBase: { cs: ClashState; moving: Set<number> } | null = null;
-  /**
-   * Clashes and the paint spec for the current parts, recomputed only when they change (not on pan or
-   * zoom). While a drag moves some parts, only the pairs involving those parts are tested again.
-   */
-  const own0 = () => !!hist.state.owners;
+  /** The overlaps last worked out: the next state's start from them. */
+  let found: Overlaps | null = null;
+  /** Clashes and the paint spec for the current parts, recomputed only when they change (not on pan or zoom). */
   function clashState(): ClashState {
     if (clashCache && clashCache.version === hist.version) return clashCache;
     const ps = parts();
-    let preps: Prepared[];
-    let clashes: Clashes;
-    const base = dragBase && hist.dragging && dragBase.cs.preps.length === ps.length ? dragBase : null;
-    if (clashCache && clashCache.parts === ps && !own0()) {
-      // Only a property changed (colour, label, opacity…): the geometry is the same objects, so the overlaps are too.
-      preps = clashCache.preps;
-      clashes = clashCache.clashes;
-    } else if (ps.length < 2) {
-      // One part can't overlap anything: nothing to prepare (a big ring would cost milliseconds per drag move).
-      preps = [];
-      clashes = { internal: [] };
-    } else if (base && base.moving.size < ps.length) {
-      const mv = base.moving;
-      preps = ps.map((r, i) => (mv.has(i) ? prepare(r) : base.cs.preps[i]));
-      clashes = {
-        internal: [...base.cs.clashes.internal.filter(([i, j]) => !mv.has(i) && !mv.has(j)), ...findClashes(preps, mv)],
-      };
-    } else {
-      preps = ps.map((r) => prepare(r));
-      clashes = { internal: findClashes(preps) };
-    }
+    found = overlapsOf(ps, found);
     const st = hist.state;
     const occupied = ps.map((_, p) => isOccupied(st, p));
     // Editing several regions together: each region is its own map, so only its own parts overlap (as in the embed).
     const own = st.owners;
-    if (own) clashes = { internal: clashes.internal.filter(([i, j]) => own[i] === own[j]) };
+    const clashes: Clashes = { internal: own ? found.pairs.filter(([i, j]) => own[i] === own[j]) : found.pairs };
     const spec = paintSpecOf({ color: st.props.color, legend: st.props.legend, parts: st.styles, ...(occupied.some(Boolean) ? { occupied } : {}), geometry: asGeometry(ps), ...(st.lines?.length ? { provinceBorders: st.lines } : {}), ...(st.props.nationalBorders ? { nationalBorders: true } : {}) }, clashes);
-    clashCache = { version: hist.version, parts: ps, preps, clashes, spec };
+    clashCache = { version: hist.version, parts: ps, preps: found.preps, clashes, spec };
     return clashCache;
-  }
-  /** Call when a drag starts: later clashState() calls only re-test the moving parts. */
-  function beginClashDrag(moving: Iterable<number>): void {
-    dragBase = { cs: clashState(), moving: new Set(moving) };
   }
   const partName = (p: number): string => {
     const t = hist.state.labels[p]?.trim();
@@ -114,9 +85,5 @@ export function createRenderClashes(c: EditorCtx): RenderClashes {
     }
   }
 
-  function endClashDrag(): void {
-    dragBase = null;
-  }
-
-  return { beginClashDrag, clashState, endClashDrag, partName, syncClashList };
+  return { clashState, partName, syncClashList };
 }

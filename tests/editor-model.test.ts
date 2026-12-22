@@ -40,7 +40,12 @@ import { MAX_VERTICES, checkGeometry, pointInRing, type Position } from "../src/
 
 const square = (x: number, y: number, s = 10): Position[] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const props = { color: "#c0392b", fillOpacity: 0.35, label: true, description: "", legendTitle: "", colorLabel: "", legend: [] };
-const st = (parts: Parts): EditorState => ({ parts, styles: parts.map(() => -1), labels: parts.map(() => ""), contested: parts.map(() => -1), locked: parts.map(() => false), labelHidden: parts.map(() => false), props: { ...props, legend: [] } });
+/** The undo steps share their rings, so nothing may write to the state it is given: a frozen one makes that throw. */
+const frozen = <T>(o: T): T => {
+  if (o && typeof o === "object" && !Object.isFrozen(o)) Object.values(Object.freeze(o)).forEach(frozen);
+  return o;
+};
+const st = (parts: Parts): EditorState => frozen({ parts, styles: parts.map(() => -1), labels: parts.map(() => ""), contested: parts.map(() => -1), locked: parts.map(() => false), labelHidden: parts.map(() => false), props: { ...props, legend: [] } });
 
 describe("editor model", () => {
   it("round-trips stored geometry, unwrapping across the antimeridian", () => {
@@ -129,7 +134,7 @@ describe("undo/redo", () => {
     h.apply("Description", { ...h.state, props: { ...h.state.props, description: "a" } }, "description", 1000);
     h.apply("Description", { ...h.state, props: { ...h.state.props, description: "ab" } }, "description", 1100);
     expect(h.state.parts).toBe(geo);
-    // A geometry edit still copies (the undo steps don't alias the live state).
+    // A geometry edit makes new rings, and undoing it brings the old ones back.
     h.apply("Move", { ...h.state, parts: moveVertices(h.state.parts, [{ p: 0, r: 0, i: 0 }], 1, 0) });
     expect(h.state.parts).not.toBe(geo);
     expect(h.undo() && h.undo()).toBe(true);
@@ -195,7 +200,7 @@ describe("undo/redo", () => {
 });
 
 describe("editor model: part colours and legend", () => {
-  const legendState = (): EditorState => ({
+  const legendState = (): EditorState => frozen({
     parts: [[square(0, 0)], [square(20, 0)], [square(40, 0)]],
     styles: [0, 1, -1],
     labels: ["North", "", "South"],
@@ -303,7 +308,7 @@ describe("editor model: part badges", () => {
 
 describe("editor model: contested zones", () => {
   // Part 0 (normal), 1 (zone of 0), 2 (normal), 3 (zone of 2).
-  const zoneState = (): EditorState => ({
+  const zoneState = (): EditorState => frozen({
     parts: [[square(0, 0)], [square(8, 0, 6)], [square(40, 0)], [square(48, 0, 6)]],
     styles: [-1, -1, -1, -1],
     labels: ["A", "", "B", ""],
@@ -392,7 +397,7 @@ describe("editor model: contested zones", () => {
 
 describe("editor model: locked parts", () => {
   // Part 0 (normal), 1 (zone of 0), 2 (normal).
-  const lockState = (locked: boolean[]): EditorState => ({
+  const lockState = (locked: boolean[]): EditorState => frozen({
     parts: [[square(0, 0)], [square(8, 0, 6)], [square(40, 0)]],
     styles: [-1, -1, -1],
     labels: ["Heartland", "", ""],

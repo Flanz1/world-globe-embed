@@ -1,15 +1,17 @@
 /**
- * The globe's region overlay: the region rasterised into the same equirectangular UV space as the map, on a sphere
- * band with the same padding and shift, painted off the main thread by overlay-worker.ts (or on this thread when
- * workers can't), plus the region's visibility switches, labels and legend. globe.ts creates it once the first
- * texture has decoded and passes the state it owns (band, shift, zoom, the region) as getters; the overlay mesh, its
- * texture and the paint and GPU-upload queues stay private here.
+ * The globe's region overlay: the region rasterised into the same equirectangular UV space as the map, on a patch of
+ * the map's sphere band round the region (see overlay-patch.ts) or, where a patch won't do, on all of it, with the same
+ * padding and shift, painted off the main thread by overlay-worker.ts (or on this thread when workers can't), plus the
+ * region's visibility switches, labels and legend. globe.ts creates it once the first texture has decoded and passes the
+ * state it owns (band, shift, zoom, the region) as getters; the overlay mesh, its texture and the paint and GPU-upload
+ * queues stay private here.
  */
-import { Group, Mesh, MeshBasicMaterial, MeshPhongMaterial, RepeatWrapping, SphereGeometry, SRGBColorSpace, Texture, type Material, type PerspectiveCamera } from "three";
+import { ClampToEdgeWrapping, Group, Mesh, MeshBasicMaterial, MeshPhongMaterial, RepeatWrapping, SphereGeometry, SRGBColorSpace, Texture, type Material, type PerspectiveCamera } from "three";
 import type { LabelPoint, RegionData } from "../shared/region.ts";
 import type { PaintLayer } from "../shared/raster.ts";
 import { closeImage } from "./common.ts";
 import type { StartContext } from "./contract.ts";
+import type { Patch } from "./overlay-patch.ts";
 
 type Kit = typeof import("./region-kit.ts");
 
@@ -20,6 +22,16 @@ const DEG = Math.PI / 180;
  * skips the depth test instead; front-face culling still hides the far side of the (convex) sphere.
  */
 export const OVERLAY_R = 1;
+
+/**
+ * Segments of the globe's sphere, round and down. The map tiles of a close view lie on a denser sphere just above it (see
+ * globe-tiles.ts) and the region's outline on its flat facets: too few, and the two part by several pixels towards the
+ * edges of the view, however small the embed. Phones get no tiles.
+ */
+export const globeSegments = (mobile: boolean): [number, number] => (mobile ? [64, 48] : [128, 96]);
+
+/** Border width on screen in CSS pixels (same as the flat map). */
+const FLAT_LINE_PX = 1.2;
 
 /** The overlay's paint worker, started early (see spawnOverlayWorker); `failed` if its script didn't load. */
 export type EarlyWorker = { wk: Worker; failed: boolean };
@@ -39,6 +51,14 @@ export function spawnOverlayWorker(): { wk: Worker; failed: boolean } | null {
   }
 }
 
+/** The overlay's mesh: the sphere band, or the cells of it that `patch` covers (vertex for vertex the band's own). */
+export function overlayGeometry(patch: Patch | null, { t0, t1 }: { t0: number; t1: number }, shift: number, wSegs: number, rows: number): SphereGeometry {
+  if (!patch) return new SphereGeometry(OVERLAY_R, wSegs, rows, 0, Math.PI * 2, t0, t1 - t0);
+  const turn = (deg: number) => (deg / 360) * Math.PI * 2;
+  const down = (deg: number) => (deg / 180) * (t1 - t0);
+  return new SphereGeometry(OVERLAY_R, patch.cols, patch.rows, turn(patch.west + 180 + shift), turn(patch.east - patch.west), t0 + down(90 - patch.north), down(patch.north - patch.south));
+}
+
 export interface GlobeOverlayOptions {
   stage: HTMLElement;
   camera: PerspectiveCamera;
@@ -49,6 +69,8 @@ export interface GlobeOverlayOptions {
   kit: Kit | null;
   R: StartContext["region"];
   device: { mobile: boolean };
+  /** Device pixels per CSS pixel the globe is drawn at. */
+  dpr: () => number;
   maxTex: number;
   maxAniso: number;
   wSegs: number;
@@ -81,10 +103,8 @@ export interface GlobeOverlay {
   regionKey: ReturnType<Kit["makeLegend"]> | null;
   /** Where the region's labels go (one per label the labels element shows). */
   labelAt: () => LabelPoint[];
-  /** Rebuilds the overlay sphere and its dimmed caps for the current band (no-op before the overlay exists). */
+  /** Rebuilds the overlay sphere and its dimmed caps for the current band and shift (no-op before the overlay exists). */
   buildOverlayGeometry: () => void;
-  /** The overlay texture, once it exists (its offset follows the map's shift). */
-  texture: () => Texture | undefined;
   /** Paints the region (and lays out its labels and legend). */
   drawRegion: () => void;
   /** Repaints the overlay with the latest region as soon as the GPU is done with the last upload. */
@@ -100,20 +120,43 @@ export interface GlobeOverlay {
 export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
   const { stage, camera, gl, world, kit, R, device, maxTex, maxAniso, wSegs, rows, setCaps, textureWant, invalidate } = host;
   let labelAt: LabelPoint[] = [];
-  let overlay: { mesh: Mesh; canvas: HTMLCanvasElement | null; tex: Texture; mat: MeshPhongMaterial; dimCaps: Group; w: number; worker: Worker | null } | null = null;
+  /** `patch`: what the texture shown covers (null: the whole world), `fill`: see patchArea. `w`, `fine`: see plan(). */
+  let overlay: { mesh: Mesh; canvas: HTMLCanvasElement | null; tex: Texture; mat: MeshPhongMaterial; dimCaps: Group; w: number; fine: number; patch: Patch | null; fill: number; worker: Worker | null } | null = null;
   const dimMat = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false });
   const dimOn = () => !!R?.dim;
+  const bandRows = () => rows((host.band().t1 - host.band().t0) / Math.PI);
+  /** Puts the overlay's mesh and texture where its patch goes for the current band and shift. */
+  function place(o: NonNullable<typeof overlay>): void {
+    const { t0, t1 } = host.band();
+    o.mesh.geometry.dispose();
+    o.mesh.geometry = overlayGeometry(o.patch, { t0, t1 }, host.shift(), wSegs, bandRows());
+    // The whole world's texture wraps round to follow the shift; a patch's mesh is shifted itself.
+    o.tex.wrapS = o.patch ? ClampToEdgeWrapping : RepeatWrapping;
+    o.tex.offset.x = o.patch ? 0 : -host.shift() / 360;
+    o.tex.repeat.y = o.fill;
+    setCaps(o.dimCaps, OVERLAY_R, dimMat, t0, t1, dimOn());
+    if (dimOn()) o.dimCaps.traverse((c) => (c.renderOrder = 1.5));
+  }
   function buildOverlayGeometry(): void {
     if (!overlay) return;
-    const { t0, t1 } = host.band();
-    overlay.mesh.geometry.dispose();
-    overlay.mesh.geometry = new SphereGeometry(OVERLAY_R, wSegs, rows((t1 - t0) / Math.PI), 0, Math.PI * 2, t0, t1 - t0);
-    setCaps(overlay.dimCaps, OVERLAY_R, dimMat, t0, t1, dimOn());
-    if (dimOn()) overlay.dimCaps.traverse((o) => (o.renderOrder = 1.5));
+    place(overlay);
+    // A patch lies on the cells of the globe's mesh, which are others now: cut it again.
+    if (overlay.patch || painting?.patch) requestPaint();
+  }
+  /** Shows what was just painted: a paint of another patch moves the mesh along with the texture. */
+  function show(o: NonNullable<typeof overlay>, { patch, fill }: { patch: Patch | null; fill: number }): void {
+    const moved = !!(patch || o.patch);
+    o.patch = patch;
+    o.fill = fill;
+    if (moved) place(o);
+    o.tex.needsUpdate = true;
+    o.mesh.visible = true;
+    uploadQueued = true;
   }
   /**
-   * Overlay canvas width. Desktop starts at 4096 (borders were visibly soft at 2048 on a normal screen) and
-   * goes to 8192 once zoomed in close, matching the 8192 map tier. Phones stay at 2048, 4096 when zoomed in.
+   * Width of the world picture when all of it is painted, and the least a patch is cut from. Desktop starts at 4096
+   * (borders were visibly soft at 2048 on a normal screen) and goes to 8192 once zoomed in close, matching the 8192
+   * map tier. Phones stay at 2048, 4096 when zoomed in.
    */
   function overlayWidth(): number {
     const want = textureWant();
@@ -123,11 +166,8 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
   }
   function ensureOverlay(): NonNullable<typeof overlay> {
     if (overlay) return overlay;
-    const w = overlayWidth();
     const tex = new Texture();
     tex.colorSpace = SRGBColorSpace;
-    tex.wrapS = RepeatWrapping;
-    tex.offset.x = -host.shift() / 360;
     tex.anisotropy = Math.min(8, maxAniso);
     tex.premultiplyAlpha = true;
     const mat = new MeshPhongMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, premultipliedAlpha: true, specular: 0x333333, shininess: 15 });
@@ -135,8 +175,8 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
     mesh.renderOrder = 1.5;
     mesh.visible = false;
     const dimCaps = new Group();
-    overlay = { mesh, canvas: null, tex, mat, dimCaps, w, worker: adoptOverlayWorker() };
-    buildOverlayGeometry();
+    overlay = { mesh, canvas: null, tex, mat, dimCaps, w: overlayWidth(), fine: screenWidth(), patch: null, fill: 1, worker: adoptOverlayWorker() };
+    place(overlay);
     world.add(mesh, dimCaps);
     return overlay;
   }
@@ -160,15 +200,37 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
     }
     return o.canvas;
   }
-  /** Border width in texture pixels that shows as FLAT_LINE_PX CSS pixels on screen at the current zoom (same as the flat map). */
-  const FLAT_LINE_PX = 1.2;
-  let drawnLineW = 0;
-  function overlayLineWidth(W: number): number {
-    // At least one pixel tall: a hidden (0-height) embed would make the width Infinity.
+  /** CSS pixels per radian of the globe's surface, at the point under the camera. */
+  function screenPxPerRad(): number {
+    // At least one pixel tall: a hidden (0-height) embed would make the border width Infinity.
     const fCss = Math.max(1, stage.clientHeight) / 2 / Math.tan((camera.fov * DEG) / 2);
-    const screenPxPerRad = fCss / Math.max(0.05, host.distance() - 1);
+    return fCss / Math.max(0.05, host.distance() - 1);
+  }
+  /** Width of a world picture with one pixel per device pixel there. */
+  const screenWidth = () => 2 * Math.PI * screenPxPerRad() * host.dpr();
+  let drawnW = 0;
+  let drawnLineW = 0;
+  /** Border width in texture pixels, for the whole world at `W` wide, that shows as FLAT_LINE_PX on screen at the current zoom. */
+  function overlayLineWidth(W: number): number {
     // Never below one texel: a thinner stroke fades out instead of getting thinner once the texture is magnified.
-    return Math.max(1, (FLAT_LINE_PX * (W / (2 * Math.PI))) / screenPxPerRad);
+    return Math.max(1, (FLAT_LINE_PX * (W / (2 * Math.PI))) / screenPxPerRad());
+  }
+  /** A patch's canvas: no more pixels than the smallest whole-world one, however large the region. */
+  const PATCH_LIMITS = { side: Math.min(4096, maxTex), area: device.mobile ? 2048 * 1024 : 4096 * 2048 };
+  /**
+   * What the next paint covers, the width of the world picture it is cut from, and the border width: as sharp as the
+   * screen (`fine`) for a patch and never less than `w`, which is what the whole world is painted at. Dimming covers the
+   * whole world.
+   */
+  function plan(o: NonNullable<typeof overlay>): { patch: Patch | null; W: number; lineWidth: number } {
+    const grid = { cols: wSegs, rows: bandRows(), shift: host.shift() };
+    const line = overlayLineWidth(o.w);
+    // Room for the widest border (its casing and round ends) and its blur in the coarser mip levels.
+    const margin = ((4 * line + 8) * 360) / o.w;
+    const patch = dimOn() ? null : kit!.patchAround(kit!.paintedBox(spec!), grid, margin);
+    const W = patch ? kit!.pictureWidth(patch, grid, o.fine, o.w, PATCH_LIMITS) : o.w;
+    // A patch has more pixels for the same border: it and the hatching it scales are as wide on screen either way.
+    return { patch, W, lineWidth: (line * W) / o.w };
   }
   /*
    * The overlay is painted by a worker (see overlay-worker.ts), so a repaint (new zoom detail, a layer switch,
@@ -186,8 +248,7 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
     try {
       const wk = early.wk;
       wk.onmessage = (e: MessageEvent<{ id: number; bitmap: ImageBitmap }>) => {
-        if (!overlay || e.data.id !== paintSeq) return e.data.bitmap.close();
-        paintBusy = false;
+        if (!overlay || !painting || e.data.id !== paintSeq) return e.data.bitmap.close();
         const old = overlay.tex.image;
         const { width, height } = e.data.bitmap;
         if (uploadedW && (width !== uploadedW || height !== uploadedH)) overlay.tex.dispose();
@@ -198,9 +259,8 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
         uploadedW = width;
         uploadedH = height;
         closeImage(old);
-        overlay.tex.needsUpdate = true;
-        overlay.mesh.visible = true;
-        uploadQueued = true;
+        show(overlay, painting);
+        painting = null;
         invalidate();
         if (paintWanted) requestPaint();
       };
@@ -215,7 +275,7 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
         overlay.tex.dispose();
         uploadedW = uploadedH = 0;
         overlay.mesh.visible = false;
-        paintBusy = false;
+        painting = null;
         requestPaint();
         invalidate();
       };
@@ -227,36 +287,36 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
   let uploadedW = 0;
   let uploadedH = 0;
   let paintSeq = 0;
-  let paintBusy = false;
+  /** What the worker is painting now. */
+  let painting: { patch: Patch | null; fill: number } | null = null;
   let paintWanted = false;
   let sentLayers: PaintLayer[] | null = null;
   function requestPaint(): void {
     const o = overlay;
     if (!o || !host.reg() || !spec) return;
-    const W = o.w;
-    const H = W / 2;
-    drawnLineW = overlayLineWidth(W);
+    const { patch, W, lineWidth } = plan(o);
+    const { fill, ...area } = kit!.patchArea(patch, W);
+    const dim = dimOn();
+    drawnW = W;
+    drawnLineW = lineWidth;
     if (!o.worker) {
-      const c = ensureOverlayCanvas(o, W, H);
+      const c = ensureOverlayCanvas(o, area.w, area.h);
       const g = c.getContext("2d")!;
-      g.clearRect(0, 0, W, H);
-      // Map-image frame → texture pixels, exactly like the map texture's own UVs.
-      kit!.paintLayerStack(g, spec, (lon) => ((lon + 180) / 360) * W, (lat) => ((90 - lat) / 180) * H, [-360, 0, 360], { lineWidth: drawnLineW, dim: dimOn() }, { w: W, h: H });
-      o.tex.needsUpdate = true;
-      o.mesh.visible = true;
-      uploadQueued = true;
+      g.clearRect(0, 0, area.w, area.h);
+      kit!.paintOverlay(g, spec, W, area, { lineWidth, dim });
+      show(o, { patch, fill });
       return;
     }
     // One paint at a time: while one runs, the latest request waits and the ones before it are dropped.
-    if (paintBusy) {
+    if (painting) {
       paintWanted = true;
       return;
     }
-    paintBusy = true;
+    painting = { patch, fill };
     paintWanted = false;
     const layers = sentLayers !== spec ? spec : undefined;
     sentLayers = spec;
-    o.worker.postMessage({ id: ++paintSeq, w: W, h: H, layers, lineWidth: drawnLineW, dim: dimOn() });
+    o.worker.postMessage({ id: ++paintSeq, W, area, layers, lineWidth, dim });
   }
   function drawRegion(): void {
     const reg = host.reg();
@@ -276,7 +336,7 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
   }
   /*
    * Live repaints (the admin editor streams every edit, undo and redo here) wait until the GPU has finished the
-   * previous overlay upload. The overlay is up to 8192×4096, so each repaint uploads 128 MB; with software GL a
+   * previous overlay upload. A whole-world one is up to 8192×4096, so each repaint uploads 128 MB; with software GL a
    * burst of edits queued uploads faster than they were consumed and the GPU process grew to many GB, stalling
    * the page (screenshots and clicks waited minutes). A real GPU finishes within a frame, so this rarely waits.
    */
@@ -327,19 +387,18 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
   const keyBox = stage.querySelector(".rstack");
   if (keyBox) new ResizeObserver(() => invalidate()).observe(keyBox);
 
-  /** A region overlay re-rasterised to match the zoom (never smaller than it already is, to avoid flapping). */
+  /** A region overlay re-rasterised to match the zoom (never coarser than it already is, to avoid flapping). */
   function zoomed(): void {
-    const reg = host.reg();
-    if (overlay && reg && overlayWidth() > overlay.w) {
-      overlay.w = overlayWidth();
-      drawRegion();
-      if (!overlay.worker) invalidate();
-    } else if (overlay && reg && Math.abs(overlayLineWidth(overlay.w) / drawnLineW - 1) > 0.3) {
-      // Keep the borders about the same on-screen thickness as the flat map. (A repaint of a big overlay is
-      // expensive, so it waits for a clear change rather than following every zoom step.)
-      drawRegion();
-      invalidate();
-    }
+    if (!overlay || !host.reg() || !spec) return;
+    overlay.w = Math.max(overlay.w, overlayWidth());
+    // A repaint waits for a clear change rather than following every zoom step.
+    if (screenWidth() > overlay.fine * 1.25) overlay.fine = screenWidth();
+    const { W, lineWidth } = plan(overlay);
+    // More pixels, or borders that keep about the same on-screen thickness as the flat map. The labels and the legend
+    // don't change with the zoom.
+    if (W <= drawnW && Math.abs(lineWidth / drawnLineW - 1) <= 0.3) return;
+    requestPaint();
+    if (!overlay.worker) invalidate();
   }
 
   return {
@@ -348,7 +407,6 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
     regionKey,
     labelAt: () => labelAt,
     buildOverlayGeometry,
-    texture: () => overlay?.tex,
     drawRegion,
     repaintSoon,
     fenceUpload,

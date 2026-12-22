@@ -22,16 +22,22 @@ export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (x:
   return out;
 }
 
+/** How many files are read at the same time (as on load): before a save that re-reads each file it changes, for one. */
+export const READS_AT_ONCE = 8;
+
 /** Whether a failed request is worth sending again: the network dropped it, GitHub is busy, or a rate limit. */
 const transient = (e: unknown): boolean => e instanceof GitHubError ? [0, 429, 500, 502, 503, 504].includes(e.status) || (e.status === 403 && /rate limit|abuse/i.test(e.message)) : e instanceof TypeError;
 
+/** A read also goes again when it failed for a passing reason, except when told to slow down: more requests would only make that last. */
+const passing = (e: unknown): boolean => transient(e) && !(e instanceof GitHubError && [403, 429].includes(e.status));
+
 /** Runs `fn`, again up to `tries` times (with a growing pause) when it fails for a passing reason. */
-export async function retrying<T>(fn: () => Promise<T>, tries = 3, pause = 1000): Promise<T> {
+export async function retrying<T>(fn: () => Promise<T>, tries = 3, pause = 1000, again = transient): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
     } catch (e) {
-      if (attempt >= tries || !transient(e)) throw e;
+      if (attempt >= tries || !again(e)) throw e;
       await new Promise((r) => setTimeout(r, pause * attempt));
     }
   }
@@ -155,8 +161,16 @@ const utf8ToBase64 = (s: string): string => {
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 };
-const base64ToUtf8 = (b64: string): string =>
-  new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+/** The browser's own decoder where it has one: the maps are a few MB of base64 on every load. */
+const nativeFromBase64 = (Uint8Array as { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> }).fromBase64;
+export function base64ToBytes(b64: string, native: typeof nativeFromBase64 | null = nativeFromBase64): Uint8Array<ArrayBuffer> {
+  if (native) return native.call(Uint8Array, b64); // skips GitHub's line breaks, as atob does
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+const base64ToUtf8 = (b64: string): string => new TextDecoder().decode(base64ToBytes(b64));
 
 /** The admin API refused a request because the person isn't on the admin list (yet). */
 export class NotListed extends GitHubError {
@@ -250,9 +264,16 @@ export class GitHub {
     });
   }
 
-  private async send<T>(path: string, init: RequestInit = {}, base = this.API): Promise<{ data: T; headers: Headers }> {
+  /** One request. A read that fails for a passing reason is sent again; a write never is (its caller knows whether it may be). */
+  private send<T>(path: string, init: RequestInit = {}, base = this.API): Promise<{ data: T; headers: Headers }> {
+    const once = () => this.sendOnce<T>(path, init, base);
+    return init.method ? once() : retrying(once, 3, 500, passing);
+  }
+
+  private async sendOnce<T>(path: string, init: RequestInit, base: string): Promise<{ data: T; headers: Headers }> {
+    // The admin API's own answers say what may be kept: "no-store" on all but blobs and trees by hash. Asking for
+    // "no-store" here as well would only make the browser forget its preflights, and send one before every request.
     const r = await fetch(`${base}${path}`, {
-      cache: "no-store",
       ...init,
       headers: {
         Accept: "application/vnd.github+json",
@@ -327,8 +348,9 @@ export class GitHub {
     return (await this.send<SuggestionSummary>("/proposals", { method: "POST", body: JSON.stringify({ region, feature, note }) }, this.root)).data;
   }
 
-  async decideSuggestion(id: string, status: "accepted" | "declined", reason?: string): Promise<void> {
-    await this.send(`/proposals/${encodeURIComponent(id)}/${status}`, { method: "POST", body: JSON.stringify({ reason: reason ?? "" }) }, this.root);
+  /** `at` is when the version being decided was sent: the API answers 409 when a newer one has replaced it. */
+  async decideSuggestion(id: string, status: "accepted" | "declined", reason?: string, at?: string): Promise<void> {
+    await this.send(`/proposals/${encodeURIComponent(id)}/${status}`, { method: "POST", body: JSON.stringify({ reason: reason ?? "", at }) }, this.root);
   }
 
   async removeSuggestion(id: string): Promise<void> {
@@ -369,10 +391,10 @@ export class GitHub {
     return { text: base64ToUtf8(f.content), sha: f.sha };
   }
 
-  /** Blob SHA of a file on the branch, or null if it doesn't exist. */
-  async fileSha(path: string): Promise<string | null> {
+  /** Blob SHA of a file on the branch (or as of a commit), or null if it doesn't exist. */
+  async fileSha(path: string, ref = this.branch): Promise<string | null> {
     try {
-      return (await this.request<{ sha: string }>(`/repos/${this.repo}/contents/${path}?ref=${encodeURIComponent(this.branch)}`)).sha;
+      return (await this.request<{ sha: string }>(`/repos/${this.repo}/contents/${path}?ref=${encodeURIComponent(ref)}`)).sha;
     } catch (e) {
       if (e instanceof GitHubError && e.status === 404) return null;
       throw e;
@@ -403,7 +425,7 @@ export class GitHub {
   /** A file as it was in an earlier save (a commit SHA from the save log), or null if it didn't exist then. */
   async readFileAt(path: string, sha: string): Promise<string | null> {
     try {
-      const f = await this.request<{ content: string; encoding: string; sha: string; size?: number }>(`/repos/${this.repo}/contents/${path}?ref=${encodeURIComponent(sha)}`, { cache: "default" });
+      const f = await this.request<{ content: string; encoding: string; sha: string; size?: number }>(`/repos/${this.repo}/contents/${path}?ref=${encodeURIComponent(sha)}`);
       if (f.encoding === "none" || (!f.content && (f.size ?? 0) > 0)) return await this.readBlob(f.sha);
       return base64ToUtf8(f.content);
     } catch (e) {
@@ -459,12 +481,12 @@ export class GitHub {
   }
 
   private treeAt(sha: string): Promise<{ tree: { path: string; type: string; sha: string }[]; truncated?: boolean }> {
-    return this.shared(`tree:${sha}`, () => this.request(`/repos/${this.repo}/git/trees/${sha}`, { cache: "default" }));
+    return this.shared(`tree:${sha}`, () => this.request(`/repos/${this.repo}/git/trees/${sha}`));
   }
 
   /** A file's text by blob SHA. A blob never changes, so the browser caches it and the next listing only fetches new ones. */
   async readBlob(sha: string): Promise<string> {
-    const b = await this.request<{ content: string; encoding: string }>(`/repos/${this.repo}/git/blobs/${sha}`, { cache: "default" });
+    const b = await this.request<{ content: string; encoding: string }>(`/repos/${this.repo}/git/blobs/${sha}`);
     return b.encoding === "base64" ? base64ToUtf8(b.content) : b.content;
   }
 
@@ -477,15 +499,19 @@ export class GitHub {
     }
   }
 
+  /** The blob SHA this page's own commits last gave each file they wrote (null: deleted it), to tell them from someone else's until the file is read back (see feature-store.ts). */
+  readonly wrote = new Map<string, string | null>();
+
   /**
    * Makes exactly one commit containing all `changes`, via the Git Data API.
-   * `build` is called with fresh state on each attempt, so a concurrent push just causes a retry.
+   * `build` is called with fresh state on each attempt, so a concurrent push just causes a retry. It gets the commit
+   * this attempt builds on: a check against that one can't miss a push, since a later push makes the attempt fail.
    */
-  async commit(message: string, build: () => Promise<FileChange[]>): Promise<string> {
+  async commit(message: string, build: (head: string) => Promise<FileChange[]>): Promise<string> {
     for (let attempt = 0; ; attempt++) {
       const ref = await this.request<{ object: { sha: string } }>(`/repos/${this.repo}/git/ref/heads/${this.branch}`);
       const parent = await this.request<{ tree: { sha: string } }>(`/repos/${this.repo}/git/commits/${ref.object.sha}`);
-      const changes = await build();
+      const changes = await build(ref.object.sha);
       // A few uploads at a time, each retried when GitHub or the network hiccups: a save of dozens of big files
       // sent all at once trips GitHub's rate limits and the Worker's limits, and one failure loses the whole save.
       const tree = await mapLimit(changes, 4, async (c) => {
@@ -511,6 +537,7 @@ export class GitHub {
         });
         // A branch head read that started before this commit is out of date now: later reads mustn't join it.
         this.inflight.delete(`head:${this.branch}`);
+        for (const t of tree) this.wrote.set(t.path, t.sha);
         return commit.sha;
       } catch (e) {
         // 422 = not a fast-forward: someone else pushed in between. Rebuild on the new head.

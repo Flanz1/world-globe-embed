@@ -1,14 +1,17 @@
 /**
  * The repo's import graph, shared by tests/layers.test.ts (folder layering and value-import cycles, from a regex scan of
  * every source file) and scripts/e2e/select.mjs (which files each e2e suite's pages load, from esbuild's metafile).
- * Relative specifiers only: packages are never part of it. Plain Node (no TypeScript) so select.mjs can run it as is;
- * the types are in import-graph.d.mts.
+ * Relative specifiers only: packages are never part of it. A web worker counts as an import of the file that starts it.
+ * Plain Node (no TypeScript) so select.mjs can run it as is; the types are in import-graph.d.mts.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 /** `import … from`, `export … from` (with `type`), a bare `import "…"`, and a dynamic `import("…")`. */
 const IMPORT = /^\s*(import|export)\s+(type\s+)?([^'";]*?)\s*from\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/gm;
+
+/** A web worker started with `new Worker(new URL("…", import.meta.url))`: the bundlers ship the file, but it is no import. */
+const WORKER = /new (?:Shared)?Worker\(\s*new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g;
 
 /**
  * Comments that start a line (`// …` and `/* … *\/` blocks) are blanked so a commented-out import is not read as
@@ -27,13 +30,20 @@ export function sourceFiles(root, dir, out = []) {
   return out;
 }
 
-/** The relative imports in `text`, the source of the repo file `file`, as edges to repo paths. */
+const resolveFrom = (file, spec) => path.posix.normalize(path.posix.join(path.posix.dirname(file), spec));
+
+/** The repo files `text`, the source of the repo file `file`, starts as web workers. */
+export function workersOf(file, text) {
+  return [...text.replace(COMMENTS, "").matchAll(WORKER)].filter((m) => m[1].startsWith(".")).map((m) => resolveFrom(file, m[1]));
+}
+
+/** The relative imports in `text`, the source of the repo file `file`, and the workers it starts, as edges to repo paths. */
 export function importsOf(file, text) {
-  const out = [];
+  const out = workersOf(file, text).map((to) => ({ from: file, to, typeOnly: false }));
   for (const m of text.replace(COMMENTS, "").matchAll(IMPORT)) {
     const spec = m[4] ?? m[5] ?? m[6];
     if (!spec?.startsWith(".")) continue;
-    const to = path.posix.normalize(path.posix.join(path.posix.dirname(file), spec));
+    const to = resolveFrom(file, spec);
     // `import type …`, or `import { type A, type B }` where every name is a type.
     const names = m[3] ?? "";
     const braces = /^\{([^}]*)\}$/.exec(names.trim());

@@ -103,7 +103,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
       return false;
     }
-    if (tsel.target === "cut") return applyCut(cutParts(hist.state, [ring]), "Cut");
+    if (tsel.target === "cut") return applyCut(() => cutParts(hist.state, [ring]), "Cut");
     if (tsel.target === "extend") return finishExtend(ring);
     const owner = doc.newPartOwner ?? doc.newOwner;
     let style = tsel.newPartStyle >= 0 && tsel.newPartStyle < hist.state.props.legend.length ? tsel.newPartStyle : OWN_COLOUR;
@@ -140,7 +140,16 @@ export function createDrawTools(c: EditorCtx): DrawTools {
   }
 
   /** Commits a cut or split (one undo step) and says what it did. False if it changed nothing. */
-  function applyCut(res: CutResult, label: string): boolean {
+  function applyCut(make: () => CutResult, label: string): boolean {
+    let res: CutResult;
+    try {
+      res = make();
+    } catch (err) {
+      // The geometry library gives up on a few lines that run too close to an outline.
+      console.warn(`${label.toLowerCase()} failed`, err);
+      setMsg(`Can't ${label.toLowerCase()} there. Move the line a little and try again.`, "error");
+      return false;
+    }
     if (!res.cut.length) {
       setMsg(
         label === "Split" ? "The line has to go right across a part, from outside it to outside it." : "That doesn't overlap any part, so there's nothing to cut.",
@@ -216,7 +225,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       return false;
     }
     if (tsel.target === "border") return addBorder(line);
-    return applyCut(splitParts(hist.state, line, undefined, ky), "Split");
+    return applyCut(() => splitParts(hist.state, line, undefined, ky), "Split");
   }
   /** Adds a province border (one undo step). */
   function addBorder(line: Position[]): boolean {

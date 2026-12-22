@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Slowest first, so the long ones start immediately and short ones fill the gaps.
-import { ALL, QUARANTINED, changes, explain } from "./select.mjs";
+import { ALL, QUARANTINED, changes, explain, underweight } from "./select.mjs";
 import { TEMPLATE_ENV, makeTemplate } from "./lib/fixture.mjs";
 
 const args = process.argv.slice(2);
@@ -122,5 +122,9 @@ if (retry.length) {
   }
 }
 const failed = results.filter((r) => r.code !== 0);
+// Weights are times on a CI job, so only CI can tell that one is off.
+if (process.env.GITHUB_ACTIONS) {
+  for (const s of underweight(results.filter((r) => r.code === 0))) console.log(`::warning title=E2E suite weight::${s.name} took more than twice as long as its weight says: set weight=${s.fits} (now ${s.weight}) in the first line of scripts/e2e/${s.name}.mjs`);
+}
 console.log(`\n${results.length - failed.length}/${results.length} suites passed in ${((Date.now() - t00) / 1000).toFixed(1)}s (${jobs} parallel)`);
 process.exit(failed.length ? 1 : 0);

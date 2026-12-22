@@ -17,6 +17,8 @@ export interface RouteLayerOptions {
 
 export interface RouteLayer {
   draw: (g: CanvasRenderingContext2D) => void;
+  /** The last frame was slid by (dx, dy) pixels instead of painted again: what a click can hit goes along. */
+  slide: (dx: number, dy: number) => void;
 }
 
 export function createRouteLayer(host: RouteLayerOptions): RouteLayer {
@@ -122,5 +124,12 @@ export function createRouteLayer(host: RouteLayerOptions): RouteLayer {
     g.restore();
   }
 
-  return { draw };
+  function slide(dx: number, dy: number): void {
+    for (const p of [...st.vertexHandles, ...st.midHandles, ...[...st.drawn.values()].flat(2)]) {
+      p.x += dx;
+      p.y += dy;
+    }
+  }
+
+  return { draw, slide };
 }

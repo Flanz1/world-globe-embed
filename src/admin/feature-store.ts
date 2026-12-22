@@ -25,6 +25,8 @@ export interface FeatureEntry<F> {
   sha: string;
   feature: F | null;
   problem?: string;
+  /** The file couldn't be downloaded (see Loaded in helpers.ts). */
+  unread?: boolean;
 }
 
 export interface FeatureStoreOptions<F> {
@@ -48,8 +50,6 @@ const PER_COMMIT = 16;
 export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: client, isShape, check, idPattern, path: pathOf, mapTitle }: FeatureStoreOptions<F>) {
   type Entry = FeatureEntry<F>;
   let entries: Entry[] = [];
-  /** Items with a save still being committed (id → count). */
-  const inFlight = new Map<string, number>();
   const parsed = new Map<string, Parsed<F>>();
   const entryOf = (id: string | null) => entries.find((e) => e.id === id);
 
@@ -66,14 +66,40 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
     return { feature, problem: check(feature)[0] };
   };
 
+  /** The loads begun, and the latest of them whose list is shown. */
+  let begun = 0;
+  let shown = 0;
   async function load(): Promise<void> {
     const gh = client();
+    const turn = ++begun;
+    const ownSaves = [...gh.wrote].filter(([path]) => path.startsWith(`content/${noun}s/`));
     const files = (await gh.listTree(`content/${noun}s`)).filter((f) => f.type === "file" && f.name.endsWith(".json"));
-    const loaded: Entry[] = await loadParsed(gh, files, parsed, parse, `This file isn't a valid ${noun} (broken JSON or wrong shape).`);
+    const loaded: Entry[] = await loadParsed(gh, `content/${noun}s`, files, parsed, parse, `This file isn't a valid ${noun} (broken JSON or wrong shape).`);
     // A save is still on its way: this read may predate it. The save reloads when it's done.
     if (hasPendingSaves()) return;
+    // Two loads can overlap: the older list may come last, and would undo the newer one.
+    if (turn < shown) return;
+    shown = turn;
     entries = loaded;
+    // The list holds this page's saves from before it was asked for: from here on its SHAs say what this page has seen.
+    for (const [path, sha] of ownSaves) if (gh.wrote.get(path) === sha) gh.wrote.delete(path);
     notify();
+  }
+
+  /**
+   * Whether an entry's file, as of the commit a save builds on, holds what someone else put there since the entry was
+   * loaded. The entry keeps the SHA it was loaded with until the next reload, so a file as this page's own last save
+   * left it (the second of two quick saves) is fine too. An entry with no SHA is a new one that hasn't been read back.
+   */
+  async function changedByOthers(e: { path: string; sha: string }, head: string): Promise<boolean> {
+    const gh = client();
+    const now = await gh.fileSha(e.path, head);
+    return now !== (e.sha || null) && now !== gh.wrote.get(e.path);
+  }
+
+  /** Stops a delete that would throw away someone else's change. */
+  async function checkDelete(e: Entry, head: string): Promise<void> {
+    if (await changedByOthers(e, head)) throw new Error(`"${e.feature!.properties.name}" was changed or deleted by someone else since this page loaded it. Look at it again first.`);
   }
 
   /* ── Saving one ── */
@@ -127,9 +153,6 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
     const { f, path, text, label } = prepared;
     const gh = client();
     const baseSha = entryOf(f.id)?.sha;
-    // A second save of the same one while the first is still being committed would find the file changed (by us).
-    const followsOwnSave = (inFlight.get(f.id) ?? 0) > 0;
-    inFlight.set(f.id, (inFlight.get(f.id) ?? 0) + 1);
     const why = await optimistic<Entry[]>({
       label,
       apply: () => {
@@ -140,17 +163,13 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
       },
       undo: (before) => void (entries = before),
       render: notify,
-      commit: async () => {
-        try {
-          if (!isNew && baseSha && !followsOwnSave && (await gh.fileSha(path)) !== baseSha) throw new Error(`"${f.properties.name}" was changed by someone else since you opened it. Close it and open it again.`);
-          if (isNew && (await gh.fileSha(path)) !== null) throw new Error(`A ${noun} with the id "${f.id}" already exists. Try a different name.`);
-          return await gh.commit(`${label} on slot "${f.properties.slot}"`, async () => [{ path, content: text }]);
-        } finally {
-          const n = (inFlight.get(f.id) ?? 1) - 1;
-          if (n > 0) inFlight.set(f.id, n);
-          else inFlight.delete(f.id);
-        }
-      },
+      commit: () =>
+        // Checked inside the commit, on the state each attempt builds on: a push in between makes it run again.
+        gh.commit(`${label} on slot "${f.properties.slot}"`, async (head) => {
+          if (isNew && (await gh.fileSha(path, head)) !== null) throw new Error(`A ${noun} with the id "${f.id}" already exists. Try a different name.`);
+          if (!isNew && (await changedByOthers({ path, sha: baseSha ?? "" }, head))) throw new Error(`"${f.properties.name}" was changed by someone else since you opened it. Close it and open it again.`);
+          return [{ path, content: text }];
+        }),
     });
     if (!why) saved?.(f);
     return why;
@@ -172,7 +191,11 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
       },
       undo: (before) => void (entries = before),
       render: notify,
-      commit: () => client().commit(label, async () => [{ path: e.path, content: "", delete: true }]),
+      commit: () =>
+        client().commit(label, async (head) => {
+          await checkDelete(e, head);
+          return [{ path: e.path, content: "", delete: true }];
+        }),
     });
   }
 
@@ -220,6 +243,6 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
       }),
     /** Deletes them (the caller has asked first): batched saves, shown at once. */
     deleteMany: (ids: string[]): Promise<void> =>
-      saveInBatches<F, Entry>({ ...batches, all: byIds(ids), size: PER_COMMIT, label: (part) => `Delete ${nameOf(part)}`, change: null, verb: "delete" }),
+      saveInBatches<F, Entry>({ ...batches, all: byIds(ids), size: PER_COMMIT, label: (part) => `Delete ${nameOf(part)}`, change: null, checkDelete, verb: "delete" }),
   };
 }

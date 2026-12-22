@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN weight=4
+// e2e-suite: roots=ADMIN weight=10
 /**
  * Browser checks for self-aligning re-uploads, in headless Chromium against the mock GitHub and admin API.
  *

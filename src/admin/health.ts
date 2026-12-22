@@ -6,7 +6,7 @@
  */
 import { $, h } from "./dom.ts";
 import { plural } from "./helpers.ts";
-import { HEALTH_CHECKS, checkHealth, groupIssues, type HealthInput, type HealthIssue, type HealthSpot } from "../shared/health.ts";
+import { HEALTH_CHECKS, groupIssues, type HealthInput, type HealthIssue, type HealthSpot } from "../shared/health.ts";
 import { finish, spotJobs, type SpotJob } from "../shared/health-gaps.ts";
 import { vertexCount } from "../shared/geo.ts";
 import { categories } from "./categories.ts";
@@ -14,6 +14,7 @@ import { pinEntries } from "./pins.ts";
 import { routeEntries } from "./routes.ts";
 import { regionDisplayName, regionEntries } from "./regions.ts";
 import { canEdit } from "./session.ts";
+import { checkRead, unreadText } from "./unread.ts";
 import { brokenEmbedsSection, currentBrokenEmbeds } from "./usage-health.ts";
 import type { SlotsFile } from "../shared/types.ts";
 
@@ -23,6 +24,8 @@ export interface HealthDeps {
   loaded: () => boolean;
   /** Opens a map in the editor (the Maps list when it can't be edited), centred on `spot` when one is given. Returns false when it no longer exists. */
   openRegion: (id: string, spot?: HealthSpot & { text?: string }) => boolean;
+  /** Loads everything again: the way out for files that didn't download. */
+  reload: () => void;
 }
 
 let deps: HealthDeps;
@@ -90,7 +93,8 @@ export function renderHealth(checked = false): void {
     else if (!panel.hidden) findSpots(input, key, checked);
   }
   const pending = loaded && !spots;
-  const issues = loaded ? checkHealth(input, { spots: spots?.issues ?? [] }) : [];
+  const issues = loaded ? checkRead(input, { spots: spots?.issues ?? [] }) : [];
+  const unread = loaded ? unreadText() : "";
   // Broken embeds are listed in their own section below, but they're problems too: they count here and keep "All clear" away.
   const broken = loaded ? currentBrokenEmbeds(deps.slots()).length : 0;
   const problems = issues.filter((i) => i.severity === "problem").length + broken;
@@ -105,7 +109,7 @@ export function renderHealth(checked = false): void {
   btn.setAttribute("aria-label", total ? `Health, ${count}` : "Health");
 
   const counts = [problems ? `✕ ${plural(problems, "problem")}` : "", notices ? `! ${plural(notices, "notice")}` : ""].filter(Boolean);
-  const summary = !loaded ? "Loading…" : pending ? [...counts, "Looking for gaps and slivers…"].join(" · ") : !total ? "✓ All clear · nothing to fix" : counts.join(" · ");
+  const summary = !loaded ? "Loading…" : pending ? [...counts, "Looking for gaps and slivers…"].join(" · ") : !total ? (unread ? "Nothing to fix in what loaded" : "✓ All clear · nothing to fix") : counts.join(" · ");
 
   // Groups holding a problem first (open), then notice-only groups (closed).
   const groups = groupIssues(issues);
@@ -132,6 +136,9 @@ export function renderHealth(checked = false): void {
         h("strong", { id: "hl-summary", textContent: summary }),
         h("span", { className: "muted small", ariaLive: "polite", textContent: checked ? "Checked just now" : "" }),
       ),
+      unread
+        ? h("p", { className: "warn small", dataset: { unread: "" } }, `${unread} couldn't be downloaded, so ${/^1 \w+$/.test(unread) ? "it wasn't" : "they weren't"} checked. `, h("button", { type: "button", className: "text tiny", textContent: "Try again", dataset: { action: "reload" }, onclick: () => deps.reload() }))
+        : "",
       ...ordered.map((g) =>
         h(
           "details",

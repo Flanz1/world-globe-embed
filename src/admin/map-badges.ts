@@ -4,7 +4,7 @@
  * for a folder. Read from what the page has already loaded, so it costs no requests. The Health tab keeps its own copy
  * of the check (src/admin/health.ts); this file only counts.
  */
-import { checkHealth, type HealthIssue } from "../shared/health.ts";
+import type { HealthIssue } from "../shared/health.ts";
 import type { CategoriesFile } from "../shared/categories.ts";
 import type { SlotsFile } from "../shared/types.ts";
 import { h } from "./dom.ts";
@@ -13,6 +13,7 @@ import { pinEntries } from "./pins.ts";
 import { routeEntries } from "./routes.ts";
 import { openCountFor } from "./comments.ts";
 import { pendingFor } from "./suggestions.ts";
+import { checkRead } from "./unread.ts";
 import type { RegionEntry } from "./regions.ts";
 
 export interface Look {
@@ -35,7 +36,7 @@ export function healthByMap(regions: readonly RegionEntry[], categories: Categor
   if (cache && cache.key.every((k, i) => k === key[i])) return cache.issues;
   const out = new Map<string, HealthIssue[]>();
   try {
-    const issues = checkHealth({ regions: regions as RegionEntry[], pins: pinEntries(), routes: routeEntries(), categories, slots });
+    const issues = checkRead({ regions: regions as RegionEntry[], pins: pinEntries(), routes: routeEntries(), categories, slots });
     for (const i of issues) {
       if (i.subject.kind !== "region") continue;
       const list = out.get(i.subject.id);

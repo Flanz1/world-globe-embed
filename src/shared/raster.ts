@@ -4,7 +4,7 @@
  */
 import { traceLine } from "./borders.ts";
 import type { Position, RegionGeometry } from "./geo.ts";
-import { fillBoxes, intersectBoxes, meets, polyBoxes, tracePoly, traceVisible, viewOf, type Box, type Ctx, type View } from "./raster-trace.ts";
+import { fillBoxes, intersectBoxes, meets, polyBoxes, tracePoly, traceVisible, viewOf, type Area, type Box, type Ctx, type View } from "./raster-trace.ts";
 
 export { traceGeometry, traceOutline, traceRing, traceRingOutline } from "./raster-trace.ts";
 
@@ -27,7 +27,7 @@ export function paintRegion(
   y: (lat: number) => number,
   offsets: number[],
   s: RegionStyle,
-  area: { w: number; h: number },
+  area: Area,
 ): void {
   paintLayers(ctx, [{ color: s.color, geometry: g }], x, y, offsets, s, area);
 }
@@ -43,14 +43,14 @@ export function paintLayers(
   y: (lat: number) => number,
   offsets: number[],
   s: Omit<RegionStyle, "color">,
-  area: { w: number; h: number },
+  area: Area,
 ): void {
   const view = viewOf(area, s.lineWidth);
   ctx.save();
   if (s.dim) {
     ctx.fillStyle = "rgba(0,0,0,0.5)";
     ctx.beginPath();
-    ctx.rect(0, 0, area.w, area.h);
+    ctx.rect(area.x ?? 0, area.y ?? 0, area.w, area.h);
     for (const l of layers) traceVisible(ctx, l.geometry, x, y, offsets, view);
     ctx.fill("evenodd");
   }
@@ -188,21 +188,21 @@ const contestedStripes = (ctx: Ctx, colors: readonly string[], lw: number) => st
  * Clips to outside each of the parts in `front` (the layers above one part), so it shows only where they don't cover it.
  * `target` is where the painting that follows can land: a part that doesn't reach it would clip nothing away.
  */
-function clipOutside(ctx: Ctx, spec: PaintSpec, front: readonly number[], x: (lon: number) => number, y: (lat: number) => number, offsets: number[], area: { w: number; h: number }, view: View, target: Box[]): void {
+function clipOutside(ctx: Ctx, spec: PaintSpec, front: readonly number[], x: (lon: number) => number, y: (lat: number) => number, offsets: number[], area: Area, view: View, target: Box[]): void {
   for (const j of front) {
     const q = spec.parts[j];
     if (!q) continue;
     if (!polyBoxes(q.rings, x, y, offsets, view).some((b) => target.some((t) => meets(b, t)))) continue;
     ctx.beginPath();
     // A rectangle well past the canvas, plus the part: with evenodd that's everywhere but the part (its holes included).
-    ctx.rect(-area.w * 2, -area.h * 2, area.w * 5, area.h * 5);
+    ctx.rect((area.x ?? 0) - area.w * 2, (area.y ?? 0) - area.h * 2, area.w * 5, area.h * 5);
     tracePoly(ctx, q.rings, x, y, offsets, view);
     ctx.clip("evenodd");
   }
 }
 
 /** Draws the borders (see PaintSpec.borders) at line width `lw`. Province borders show only inside the parts (where a part is on top). */
-function paintBorders(ctx: Ctx, spec: PaintSpec, x: (lon: number) => number, y: (lat: number) => number, offsets: number[], lw: number, area: { w: number; h: number }): void {
+function paintBorders(ctx: Ctx, spec: PaintSpec, x: (lon: number) => number, y: (lat: number) => number, offsets: number[], lw: number, area: Area): void {
   const b = spec.borders!;
   const view = viewOf(area, lw);
   ctx.save();
@@ -254,7 +254,7 @@ export function paintSpec(
   y: (lat: number) => number,
   offsets: number[],
   s: Omit<RegionStyle, "color">,
-  area: { w: number; h: number },
+  area: Area,
 ): void {
   if (spec.plain) return paintLayers(ctx, spec.layers, x, y, offsets, s, area);
   const lw = s.lineWidth;
@@ -274,11 +274,11 @@ export function paintSpec(
       // clip to outside each part in turn instead.
       ctx.save();
       outside(spec.parts.map((_, i) => i), [view.canvas]);
-      ctx.fillRect(0, 0, area.w, area.h);
+      ctx.fillRect(area.x ?? 0, area.y ?? 0, area.w, area.h);
       ctx.restore();
     } else {
       ctx.beginPath();
-      ctx.rect(0, 0, area.w, area.h);
+      ctx.rect(area.x ?? 0, area.y ?? 0, area.w, area.h);
       for (const p of spec.parts) trace(p);
       ctx.fill("evenodd");
     }
@@ -393,7 +393,7 @@ export function paintLayerStack(
   y: (lat: number) => number,
   offsets: number[],
   s: Omit<RegionStyle, "color" | "fillOpacity" | "noFill">,
-  area: { w: number; h: number },
+  area: Area,
 ): void {
   const view = viewOf(area, s.lineWidth);
   layers.forEach((l, i) => {

@@ -20,6 +20,9 @@ import { tempDir } from "./temp.ts";
 
 sharp.cache(false);
 
+// Nothing here is about the coast lines (tests/coast.test.ts), which take longest to make: every upload leaves them out, but
+// for the ones the process-maps script makes itself.
+
 /** The old image shows the western 80% of the world; the new one is the whole world, same pixel density. */
 const OLD_WINDOW: Placement = { u0: 0, su: 0.8, v0: 0, sv: 1 };
 const oldImage = (seed = 1) => render(1600, 1000, OLD_WINDOW, seed);
@@ -61,12 +64,12 @@ async function withWorld(content = true): Promise<{ paths: ContentPaths; meta: M
   const paths = project();
   const file = path.join(paths.incomingDir, "world.png");
   writeFileSync(file, await png(oldImage()));
-  const meta = await processImage(file, { paths, uploadedBy: "first", now: new Date("2026-01-01T00:00:00Z") });
+  const meta = await processImage(file, { paths, uploadedBy: "first", now: new Date("2026-01-01T00:00:00Z"), coast: false });
   if (content) {
     // A second map, so there is content that is not on `world`.
     const other = path.join(paths.incomingDir, "other.png");
     writeFileSync(other, await png(render(1100, 700, IDENTITY, 3)));
-    await processImage(other, { paths, uploadedBy: "first" });
+    await processImage(other, { paths, uploadedBy: "first", coast: false });
     writeFileSync(path.join(paths.regionsDir, "kingdom.json"), serialize(REGION));
     writeFileSync(path.join(paths.pinsDir, "tower.json"), serialize(PIN));
     writeFileSync(path.join(paths.pinsDir, "elsewhere.json"), serialize(OTHER_PIN));
@@ -81,7 +84,7 @@ const upload = async (paths: ContentPaths, image: Buffer, sidecar?: AlignRequest
   writeFileSync(file, image);
   if (sidecar) writeFileSync(sidecarOf(file), JSON.stringify(sidecar));
   const outcomes: AlignOutcome[] = [];
-  const meta = await processImage(file, { paths, uploadedBy: "second", now: new Date("2026-02-01T00:00:00Z"), onAlign: (o) => outcomes.push(o) });
+  const meta = await processImage(file, { paths, uploadedBy: "second", now: new Date("2026-02-01T00:00:00Z"), coast: false, onAlign: (o) => outcomes.push(o) });
   return { meta, outcomes, file };
 };
 
@@ -161,7 +164,7 @@ describe("re-uploading a map with content", () => {
     const before = snapshot(paths);
     const file = path.join(paths.incomingDir, "world.png");
     writeFileSync(file, await png(newImage(7)));
-    const err = await processImage(file, { paths, uploadedBy: "second" }).catch((e: unknown) => e);
+    const err = await processImage(file, { paths, uploadedBy: "second", coast: false }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AlignRejected);
     expect((err as Error).message).toMatch(/score [\d.]+, margin [\d.]+.*Nothing changed.*npm run align/s);
     expect(snapshot(paths)).toEqual(before);

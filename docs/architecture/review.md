@@ -76,7 +76,7 @@ Size: S < 1 h, M ≈ half a day, L = several PRs.
 | `src/viewer/flat.ts` (622), `region-ui.ts` (687) | Left in the first round, then split in round 2 after all (#315, #332). |
 | `src/admin/editor/model.ts` (952), `snap.ts` (676) | Left in the first round as pure, cohesive and unit-tested; split after all with the G1 steps, as Marko prefers many small modules: Fixed in #352 (ten `model-*.ts` parts) and #353 (six `snap-*.ts` parts). |
 | `src/admin/editor/route-tool.ts` (955) | Revisited after the editor split: Fixed in #354 (a state object and six parts, `route-*.ts`; `route-tool.ts` keeps 289 lines). |
-| e2e suites over 600 lines (`regions`, `layers`, `roles`, `routes`, `pins`) | One scenario per file; splitting costs registry headers and shard weights for no reader benefit. |
+| e2e suites over 600 lines (`regions`, `layers`, `roles`, `routes`, `pins`) | One scenario per file; splitting costs registry headers and shard weights for no reader benefit. `regions` was split after all, for time: its embed half is `region-embed`, so neither sets the length of a full run. |
 | Module state in `src/shared` | Only `WeakMap` caches and constant sets; no mutable globals. |
 | `src/viewer/timeline.ts` module state | A page has one viewer; `initTimeline` owns it. |
 | Silent `.catch(() => {})` for optional viewer parts | Pins, routes, inset, facts and ruler are extras; the base map always stays. Texture failures do warn. |

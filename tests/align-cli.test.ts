@@ -26,7 +26,7 @@ async function project(): Promise<{ paths: ContentPaths; out: string[]; err: str
   for (const d of [paths.incomingDir, paths.mapsDir, paths.publicDir, paths.pinsDir]) mkdirSync(d, { recursive: true });
   const file = path.join(paths.incomingDir, "world.png");
   writeFileSync(file, await png(render(1120, 700, WINDOW, 1)));
-  await processImage(file, { paths, uploadedBy: "t" });
+  await processImage(file, { paths, uploadedBy: "t", coast: false });
   writeFileSync(path.join(paths.pinsDir, "tower.json"), serialize(pin([-90, 20])));
   writeFileSync(paths.slotsFile, JSON.stringify({ slots: { atlas: { map: "world" } } }, null, 2) + "\n");
   const out: string[] = [];
@@ -122,7 +122,7 @@ describe("run", () => {
     const file = path.join(p.paths.incomingDir, "world.png");
     writeFileSync(file, await png(render(1400, 700, IDENTITY, 1)));
     writeFileSync(sidecarOf(file), JSON.stringify({ placement: WINDOW }));
-    await processImage(file, { paths: p.paths, uploadedBy: "t" });
+    await processImage(file, { paths: p.paths, uploadedBy: "t", coast: false });
     expect(await run(["check", "world"], p.paths, p.io)).toBe(0);
     expect(p.out.join("\n")).toMatch(/0 drifted/);
     const meta = metaOf(p.paths);

@@ -24,8 +24,9 @@ flowchart TB
   subgraph wf[".github/workflows/"]
     ci["ci.yml (Checks)<br/>PRs: validators --check, validate,<br/>typecheck + lint + vitest, build:site"]
     copies["copies.yml (Hand-kept copies)<br/>PRs touching a copy, weekly:<br/>compare with fantasy-timeline → annotations"]
-    e2e["e2e.yml (E2E)<br/>PRs (paths), nightly, or called:<br/>pick → shards → result"]
-    deploy["deploy.yml<br/>push main, daily, dispatch, called:<br/>target → e2e → build → deploy<br/>→ report (on failure)"]
+    e2e["e2e.yml (E2E)<br/>PRs (paths), dispatch, or called:<br/>pick → shards → result"]
+    nightly["e2e-nightly.yml<br/>nightly: every suite → report (on failure)"]
+    deploy["deploy.yml<br/>push main, daily, dispatch, called:<br/>target → e2e + build → deploy<br/>→ report (on failure)"]
     pm["process-maps.yml<br/>push content/incoming/**:<br/>process (re-upload: moves content)<br/>→ push (refuses if main changed those files)<br/>→ deploy → report (on failure)"]
     api["admin-api.yml<br/>PRs + push worker/**, schema, some src/shared:<br/>test (validators --check, worker tests)<br/>→ deploy (main only: secrets gate → wrangler deploy)"]
     health["health.yml<br/>weekly: content-health → issue"]
@@ -40,12 +41,14 @@ flowchart TB
   setup[".github/actions/setup<br/>node + cache + npm ci"]
 
   deploy -.calls.-> e2e
+  nightly -.calls.-> e2e
   pm -.calls.-> deploy
   deploy -- "dist/ + version.txt + usage.json" --> pages
   pm -- "commit maps/ + public/maps/" --> mainb
   api -- "wrangler deploy worker/" --> cf
   deploy -- "failed run on main" --> issues
   pm -- "failed run on main" --> issues
+  nightly -- "failed run on main" --> issues
   health -- "content problems" --> issues
   wikit -- "new wiki colours" --> botpr
   wikit -. "dispatches the checks on bot/wiki-theme" .-> ci
@@ -84,8 +87,9 @@ imports none of them, directly or indirectly.
 |---|---|---|---|
 | [`ci.yml`](../../.github/workflows/ci.yml) "Checks" | pull request, dispatch | `node_modules` guard, setup action (`npm ci`), validators `--check`, `validate`, `check`, `build:site` | nothing |
 | [`copies.yml`](../../.github/workflows/copies.yml) "Hand-kept copies" | pull request touching a copy (path filter), Mondays 06:17, dispatch | [`check-copies.mjs`](../../scripts/check-copies.mjs): compares the copies in `scripts/hand-kept-copies.json` with fantasy-timeline's public files; warning annotations, never a failure ([diagram 2](02-embed-contract.md#hand-kept-copies)) | nothing |
-| [`e2e.yml`](../../.github/workflows/e2e.yml) "E2E" | pull request (path filter), nightly 03:00, dispatch, `workflow_call` | `version` ([`playwright-version.mjs`](../../scripts/playwright-version.mjs): the `playwright` version `package-lock.json` installs, no `npm ci`) and `pick` ([`select.mjs`](../../scripts/e2e/select.mjs) + [`shards.mjs`](../../scripts/e2e/shards.mjs)) → `shard` (Playwright, in the container `mcr.microsoft.com/playwright:v<version>-noble`, so a Dependabot bump moves the image too) → `result` (fails when `version` did) | logs as artifacts |
-| [`deploy.yml`](../../.github/workflows/deploy.yml) | push to `main`, daily 04:23, dispatch, `workflow_call` | `target` (finds base) → `e2e` (calls e2e.yml with that base) → `build` (validate, check, `build:site`, `embed-usage.ts`, `version.txt`) → `deploy`; `report` opens or comments on a "Deploy failed" issue when a job on `main` failed or timed out, and closes it when a later `deploy` succeeds; it also opens or comments on an "Embed usage scan failed" issue when `embed-usage.ts` couldn't read the wiki, closed by the next scan that could | GitHub Pages, issues |
+| [`e2e.yml`](../../.github/workflows/e2e.yml) "E2E" | pull request (path filter), dispatch, `workflow_call` | `version` ([`playwright-version.mjs`](../../scripts/playwright-version.mjs): the `playwright` version `package-lock.json` installs, no `npm ci`) and `pick` ([`select.mjs`](../../scripts/e2e/select.mjs) + [`shards.mjs`](../../scripts/e2e/shards.mjs)) → `shard` (Playwright, in the container `mcr.microsoft.com/playwright:v<version>-noble`, so a Dependabot bump moves the image too) → `result` (fails when `version` did) | logs as artifacts |
+| [`e2e-nightly.yml`](../../.github/workflows/e2e-nightly.yml) "Nightly E2E" | nightly 03:00, dispatch | `e2e` (calls e2e.yml without a base: every suite) → `report` ("Nightly E2E failed" issue, the same step as Deploy's, closed by the next run that passes). Apart from e2e.yml because Deploy calls that one with read access only, and a called workflow can't ask for more | issues |
+| [`deploy.yml`](../../.github/workflows/deploy.yml) | push to `main`, daily 04:23, dispatch, `workflow_call` | `target` (finds base) → `e2e` (calls e2e.yml with that base) and, at the same time, `build` (validate, check, `build:site`, `embed-usage.ts`, `version.txt`; on a push that changed only content since the live commit, [`deploy-scope.mjs`](../../scripts/deploy-scope.mjs) cuts the check down to the unit tests that read the content) → `deploy` (only when both succeeded); `report` opens or comments on a "Deploy failed" issue when a job on `main` failed or timed out, and closes it when a later `deploy` succeeds; it also opens or comments on an "Embed usage scan failed" issue when `embed-usage.ts` couldn't read the wiki, closed by the next scan that could | GitHub Pages, issues |
 | [`process-maps.yml`](../../.github/workflows/process-maps.yml) | push to `main` under `content/incoming/**`, dispatch | `process` (sharp; a replacement of a map with content also moves its regions, pins, routes and slot views, and records the SHA of `main` it ran on) → `push` (commit as the App, 5 retries; fails without committing when a file it writes or deletes changed on `main` after that SHA, so edits made through the admin page meanwhile are not overwritten) → `deploy` (calls deploy.yml when the push used the workflow token; grants it `issues: write`) → `report` ("Process maps failed" issue, for `process` or `push` on `main`, closed by the next run whose `push` succeeds; a failed Deploy reports itself) | `main`, then Pages; issues |
 | [`admin-api.yml`](../../.github/workflows/admin-api.yml) | push to `main` and pull request under `worker/**`, `schema/*.schema.json`, the `src/shared/` files the Worker bundle imports (named one by one), `scripts/build-worker-validators.ts`, itself; dispatch | `test` (no secrets: validators `--check`, four worker test files) → `deploy` (`main` only, not on pull requests: checks the four secrets and three variables, then `wrangler deploy` with wrangler 4.171.1; with any missing it skips with a notice, or fails once the variable `API_DEPLOY_REQUIRED` is `true`) | Cloudflare |
 | [`health.yml`](../../.github/workflows/health.yml) | Mondays 06:00, dispatch, PRs touching it | [`content-health.ts`](../../scripts/content-health.ts) → open/update/close the "Content health" issue | issues |

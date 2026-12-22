@@ -83,7 +83,9 @@ the same steps as an image (the viewers draw the vector map; everything else use
 existing map id can come with a sidecar, `content/incoming/<image file name>.align.json` (`AlignRequest` in
 [`src/shared/types.ts`](../../src/shared/types.ts), [`schema/align.schema.json`](../../schema/align.schema.json)): where
 the old image sits in the new one (`placement`), or `keep: true`. In the same commit process-maps moves the map's
-regions, pins and routes to the new image and records it in the map file's `alignments` (newest first, at most 10).
+regions, pins and routes to the new image and records it in the map file's `alignments` (newest first, at most 10). An
+upload that fails at any step leaves the map, its images and its content as they were
+([`scripts/lib/replace-files.ts`](../../scripts/lib/replace-files.ts)).
 
 **Write.** The admin page builds a Git commit in the browser
 ([`src/admin/github.ts`](../../src/admin/github.ts) `commit()`), through the Worker's `/gh/…` proxy, then asks to move

@@ -9,6 +9,8 @@ import { tempDir } from "./temp.ts";
 // libvips keeps the files it has read open in its cache, and on Windows an open file can't be removed with its temp folder.
 sharp.cache(false);
 
+// Tracing the coast takes most of the time on a big or busy image, and tests/coast.test.ts checks it: the tests here that
+// aren't about it pass `coast: false`. The 2400 px one keeps it, so the whole path runs once.
 function tempProject() {
   const paths = contentPaths(tempDir("wge-"));
   mkdirSync(paths.incomingDir, { recursive: true });
@@ -63,7 +65,7 @@ describe("processImage", () => {
     const paths = tempProject();
     const src = path.join(paths.incomingDir, "huge.jpg");
     await gradient(16384, 4096).jpeg({ quality: 70 }).toFile(src);
-    const meta = await processImage(src, { paths, uploadedBy: "t" });
+    const meta = await processImage(src, { paths, uploadedBy: "t", coast: false });
     expect(Object.keys(meta.sizes)).toEqual(["1024", "2048", "4096", "8192"]);
     expect(meta.tiles?.["16384"]).toEqual({ w: 16384, h: 4096, size: 2048, cols: 8, rows: 2, url: `maps/huge/${meta.hash}-16384` });
     expect(meta.tiles?.["32768"]).toBeUndefined();
@@ -75,10 +77,10 @@ describe("processImage", () => {
     const paths = tempProject();
     const small = path.join(paths.incomingDir, "just-under.png");
     await gradient(8000, 4000).png().toFile(small);
-    expect(Object.keys((await processImage(small, { paths, uploadedBy: "t" })).sizes)).toEqual(["1024", "2048", "4096"]);
+    expect(Object.keys((await processImage(small, { paths, uploadedBy: "t", coast: false })).sizes)).toEqual(["1024", "2048", "4096"]);
     const big = path.join(paths.incomingDir, "big.png");
     await gradient(8192, 4096).png().toFile(big);
-    const meta = await processImage(big, { paths, uploadedBy: "t" });
+    const meta = await processImage(big, { paths, uploadedBy: "t", coast: false });
     expect(Object.keys(meta.sizes)).toEqual(["1024", "2048", "4096", "8192"]);
     const out = await sharp(path.join(paths.publicDir, meta.sizes["8192"]!)).metadata();
     expect([out.format, out.width, out.height]).toEqual(["webp", 8192, 4096]);
@@ -109,6 +111,8 @@ describe("processImage", () => {
     }
     expect(meta.lqip).toMatch(/^data:image\/webp;base64,/);
     expect(Buffer.from(meta.lqip.split(",")[1], "base64").length).toBeLessThan(2048);
+    expect(meta.coast).toBe(`maps/test-world/${meta.hash}-coast.bin`);
+    expect(existsSync(path.join(paths.publicDir, meta.coast!))).toBe(true);
     expect(existsSync(src)).toBe(false);
     const written = JSON.parse(readFileSync(path.join(paths.mapsDir, "test-world.json"), "utf8"));
     expect(written.sizes).toEqual(meta.sizes);
@@ -132,12 +136,12 @@ describe("processImage", () => {
     const paths = tempProject();
     const a = path.join(paths.incomingDir, "terra.png");
     await gradient(2048, 1024).png().toFile(a);
-    const first = await processImage(a, { paths, uploadedBy: "a" });
+    const first = await processImage(a, { paths, uploadedBy: "a", coast: false });
     const metaFile = path.join(paths.mapsDir, "terra.json");
     writeFileSync(metaFile, JSON.stringify({ ...first, name: "Terra Prime" }));
 
     await gradient(2048, 1024).modulate({ hue: 90 }).png().toFile(a);
-    const second = await processImage(a, { paths, uploadedBy: "b" });
+    const second = await processImage(a, { paths, uploadedBy: "b", coast: false });
     expect(second.name).toBe("Terra Prime");
     expect(second.hash).not.toBe(first.hash);
     expect(existsSync(path.join(paths.publicDir, first.sizes["1024"]!))).toBe(false);

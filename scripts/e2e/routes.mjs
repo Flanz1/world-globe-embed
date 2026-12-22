@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER,src/viewer/routes.ts,src/viewer/route-load.ts,src/admin/routes.ts,src/admin/editor/route-tool.ts,src/admin/pins.ts,src/admin/trash.ts cut=src/admin/session.ts,src/admin/github.ts,src/shared/access.ts,src/shared/categories.ts weight=7
+// e2e-suite: roots=VIEWER,src/viewer/routes.ts,src/viewer/route-load.ts,src/admin/routes.ts,src/admin/editor/route-tool.ts,src/admin/pins.ts,src/admin/trash.ts cut=src/admin/session.ts,src/admin/github.ts,src/shared/access.ts,src/shared/categories.ts weight=6
 /**
  * Browser checks for routes (lines that belong to a map, like its pins), in headless Chromium.
  *

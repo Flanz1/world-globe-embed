@@ -3,13 +3,15 @@
  * just above the globe, textured with one 2048 px tile and laid out with the same pole padding and
  * prime meridian shift as the map texture, so it lines up exactly with what's underneath.
  *
- * Only tiles under the current view load, lower levels first (16384, then 32768), at most TILE_BUDGET
- * kept at once; tiles off screen are dropped first.
+ * Only tiles under the current view load, a few at a time and lower levels first (16384, then 32768), at most
+ * TILE_BUDGET kept at once; tiles off screen are dropped first. A tile lives on the GPU only: its decoded image is
+ * released once it is uploaded, so after a lost WebGL context the tiles are fetched again.
  */
 import {
   ClampToEdgeWrapping,
   Group,
   LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
   MeshPhongMaterial,
   SRGBColorSpace,
@@ -19,25 +21,30 @@ import {
   type PerspectiveCamera,
   type WebGLRenderer,
 } from "three";
-import { TILE_BUDGET, TileCache, levelFor, tileRect, tilesAt, tileUrl, type TileLevel } from "../shared/tiles.ts";
-import { uploadChecked } from "./gpu-sync.ts";
+import { TILE_BUDGET, TILE_PARALLEL, TileCache, TileFailures, tileRect, tilesAt, tileUrl, type TileLevel } from "../shared/tiles.ts";
+import { closeImage, type Decoded } from "./common.ts";
 
-type Decoded = { src: ImageBitmap | HTMLImageElement; preFlipped: boolean };
+/** How long tiles are kept when the view is too far out for any. */
+const IDLE_MS = 10_000;
 
-interface Tile {
-  mesh: Mesh;
-  tex: Texture;
+interface TileId {
+  key: string;
   level: number;
   c: number;
   r: number;
+}
+interface Tile extends TileId {
+  mesh: Mesh;
+  tex: Texture;
 }
 
 export interface GlobeTilesOptions {
   levels: TileLevel[];
   world: Group;
   camera: PerspectiveCamera;
-  renderer: WebGLRenderer;
-  gl: WebGL2RenderingContext;
+  renderer: Pick<WebGLRenderer, "initTexture">;
+  /** Runs one upload at a time; false when the GPU ran out of memory for it (gpu-sync.ts uploadQueue). */
+  upload: (run: () => void) => Promise<boolean>;
   band: () => { t0: number; t1: number };
   shift: () => number;
   anisotropy: number;
@@ -56,19 +63,28 @@ const SAMPLES: [number, number][] = (() => {
 
 export function createGlobeTiles(o: GlobeTilesOptions) {
   const group = new Group();
+  group.visible = false;
   o.world.add(group);
   const cache = new TileCache<Tile>(TILE_BUDGET, (t) => {
     group.remove(t.mesh);
     t.mesh.geometry.dispose();
     (t.mesh.material as MeshPhongMaterial).dispose();
-    const img = t.tex.image as ImageBitmap | undefined;
     t.tex.dispose();
-    if (img && typeof img.close === "function") img.close();
   });
-  const key = (level: number, c: number, r: number) => `${level}:${c}:${r}`;
-  let disabled = false;
-  let busy = false;
-  let pending: number | null = null;
+  /** Index of the finest level the view wants, -1 for none. */
+  let top = -1;
+  /** The tiles the latest view needs, lower levels first, so the 16384 tiles show while the 32768 ones load. */
+  let need: TileId[] = [];
+  let keep = new Set<string>();
+  const flight = new Set<string>();
+  const failures = new TileFailures(() => next());
+  /** The GPU ran out of memory: keep what's there, load no more. */
+  let full = false;
+  let lost = false;
+  /** Goes up when the WebGL context is lost: what was uploaded before is gone. */
+  let epoch = 0;
+  let shown = -1;
+  let idle: ReturnType<typeof setTimeout> | undefined;
 
   /** A sphere patch over tile (c, r), in the same UV frame as the globe's band (see globe.ts buildBand). */
   function patch(level: number, c: number, r: number): SphereGeometry {
@@ -110,82 +126,109 @@ export function createGlobeTiles(o: GlobeTilesOptions) {
     return pts;
   }
 
-  async function add(level: number, c: number, r: number, keep: Set<string>): Promise<boolean> {
-    const d = await o.load(tileUrl(o.levels[level], c, r));
+  async function add(t: TileId): Promise<void> {
+    const at = epoch;
+    let d: Decoded;
+    try {
+      d = await o.load(tileUrl(o.levels[t.level], t.c, t.r));
+    } catch {
+      return failures.failed(t.key);
+    }
     const tex = new Texture(d.src);
     tex.colorSpace = SRGBColorSpace;
     tex.flipY = !d.preFlipped;
-    tex.generateMipmaps = false; // only shown close up, where it's drawn about 1:1; saves a third of the memory
-    tex.minFilter = LinearFilter;
+    // The first level also stands in for the 8192 (see closeUp), drawn at down to 0.37:1, which shimmers without mipmaps.
+    // The finer ones are only shown at about 1:1: going without saves a third of their memory.
+    tex.generateMipmaps = t.level === 0;
+    tex.minFilter = t.level === 0 ? LinearMipmapLinearFilter : LinearFilter;
     tex.magFilter = LinearFilter;
     tex.wrapS = tex.wrapT = ClampToEdgeWrapping;
     tex.anisotropy = o.anisotropy;
     tex.needsUpdate = true;
-    const mat = new MeshPhongMaterial({ map: tex, specular: 0x333333, shininess: 15 });
-    const mesh = new Mesh(patch(level, c, r), mat);
-    mesh.renderOrder = 0.5;
     // Checked for running out of GPU memory once the upload has finished on the GPU (a fence), not with a getError()
     // straight after it, which would hold up the page until then.
-    if (!(await uploadChecked(o.gl, () => o.renderer.initTexture(tex)))) {
-      tex.dispose();
-      mat.dispose();
-      mesh.geometry.dispose();
-      if (typeof (d.src as ImageBitmap).close === "function") (d.src as ImageBitmap).close();
-      return false;
-    }
+    let sent = false;
+    const ok = await o
+      .upload(() => {
+        if (full || at !== epoch || !keep.has(t.key)) return; // no longer wanted by the time its turn came
+        o.renderer.initTexture(tex);
+        sent = true;
+      })
+      .then(
+        (fits) => {
+          if (!fits) full = true; // at once, before the next upload's turn
+          return fits;
+        },
+        () => null,
+      );
+    closeImage(d.src);
+    if (ok === null) failures.failed(t.key);
+    else failures.loaded(t.key);
+    if (!ok || !sent || at !== epoch) return tex.dispose();
+    const mesh = new Mesh(patch(t.level, t.c, t.r), new MeshPhongMaterial({ map: tex, specular: 0x333333, shininess: 15 }));
+    mesh.renderOrder = 0.5;
+    mesh.visible = t.level <= top;
     group.add(mesh);
-    cache.set(key(level, c, r), { mesh, tex, level, c, r }, keep);
-    return true;
+    cache.set(t.key, { ...t, mesh, tex }, keep);
+    o.invalidate();
   }
 
-  /** Shows and loads what the view needs; `want` is the texture width the screen calls for. */
-  async function update(want: number): Promise<void> {
-    if (busy) {
-      pending = want;
-      return;
+  /** Fetches the next tiles the view is missing. */
+  function next(): void {
+    for (const t of need) {
+      if (full || lost || flight.size >= TILE_PARALLEL) return;
+      if (cache.has(t.key) || flight.has(t.key) || failures.blocked(t.key)) continue;
+      flight.add(t.key);
+      void add(t).then(() => {
+        flight.delete(t.key);
+        report();
+        next();
+      });
     }
-    const top = levelFor(o.levels, want);
-    const ti = top ? o.levels.indexOf(top) : -1;
-    let changed = group.visible !== ti >= 0;
+  }
+
+  function report(): void {
+    let w = 0;
+    for (let li = 0; li <= top; li++) {
+      const level = need.filter((t) => t.level === li);
+      if (!level.length || !level.every((t) => cache.has(t.key))) break;
+      w = o.levels[li].w;
+    }
+    if (w !== shown) o.onShown?.((shown = w));
+  }
+
+  /** Shows every level up to `finest` (none without it) and loads what the view needs of them; with `hold`, loads nothing (see closeUp). */
+  function update(finest: TileLevel | undefined, hold = false): void {
+    top = finest ? o.levels.indexOf(finest) : -1;
+    let changed = group.visible !== top >= 0;
     for (const [, t] of cache.entries()) {
-      if (t.mesh.visible !== t.level <= ti) changed = true;
-      t.mesh.visible = t.level <= ti;
+      if (t.mesh.visible !== t.level <= top) changed = true;
+      t.mesh.visible = t.level <= top;
     }
-    group.visible = ti >= 0;
+    group.visible = top >= 0;
     // Only redraw when something changed: a redraw asks for another update once the view settles.
     if (changed) o.invalidate();
-    if (ti < 0 || disabled) {
-      o.onShown?.(0);
-      return;
-    }
-    busy = true;
-    try {
-      const pts = visiblePoints();
-      // Lower levels first: the 16384 tiles show while the 32768 ones load.
-      const need: [number, number, number][] = [];
-      for (let li = 0; li <= ti; li++) for (const [c, r] of tilesAt(o.levels[li], pts)) need.push([li, c, r]);
-      const keep = new Set(need.map(([li, c, r]) => key(li, c, r)));
-      let shown = 0;
-      for (const [li, c, r] of need) {
-        if (pending !== null) break; // the view moved on; start over with the new one
-        if (!cache.has(key(li, c, r))) {
-          if (!(await add(li, c, r, keep).catch(() => false))) {
-            disabled = true; // out of memory or a broken tile: keep what's there, load no more
-            break;
-          }
-          o.invalidate();
-        } else cache.get(key(li, c, r));
-        if (need.filter(([l]) => l === li).every(([l, cc, rr]) => cache.has(key(l, cc, rr)))) shown = o.levels[li].w;
-      }
-      if (pending === null) o.onShown?.(shown);
-    } finally {
-      busy = false;
-    }
-    if (pending !== null) {
-      const w = pending;
-      pending = null;
-      void update(w);
-    }
+    const pts = top >= 0 && !hold ? visiblePoints() : [];
+    // The view moved on: what the last one still missed is dropped, bar the few already on their way.
+    need = [];
+    for (let li = 0; li <= top; li++) for (const [c, r] of tilesAt(o.levels[li], pts)) need.push({ key: `${li}:${c}:${r}`, level: li, c, r });
+    keep = new Set(need.map((t) => t.key));
+    for (const k of keep) cache.get(k); // the most recently used are the last to go
+    if (top >= 0) {
+      clearTimeout(idle);
+      idle = undefined;
+    } else idle ??= setTimeout(() => cache.clear(), IDLE_MS);
+    report();
+    next();
+  }
+
+  /** The WebGL context is lost (or, with false, back): the tiles went with it, and have no image left to upload again. */
+  function contextLost(is: boolean): void {
+    lost = is;
+    epoch++;
+    cache.clear();
+    report();
+    next();
   }
 
   /** Padding or shift changed (admin preview): rebuild every patch. */
@@ -196,5 +239,8 @@ export function createGlobeTiles(o: GlobeTilesOptions) {
     }
   }
 
-  return { update, relayout };
+  /** How many tiles of the first level the view shows. */
+  const inView = (): number => tilesAt(o.levels[0], visiblePoints()).length;
+
+  return { update, inView, relayout, contextLost };
 }

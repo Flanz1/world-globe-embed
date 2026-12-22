@@ -55,10 +55,11 @@ env VITE_ADMIN_API=https://admin-api.garmeley.com npm run build
 env SLUG=inara QUERY='region=old-kingdom' npm run measure
 env SLUG=inara QUERY='region=old-kingdom&view=flat' npm run measure
 
-# Browser checks for regions: builds a throwaway copy with test content (removed again when the suite exits) and
-# drives the embeds and the admin editor in headless Chromium against a fake GitHub API (nothing is pushed).
+# Browser checks: each suite builds a throwaway copy with test content (removed again when the suite exits) and drives
+# the embeds or the admin page in headless Chromium against a fake GitHub API (nothing is pushed).
 # Screenshots and report.json go to .e2e/<suite>/. `npm run e2e` runs every suite, `npm run e2e -- <name> …` just those named.
-npm run e2e -- regions
+npm run e2e -- regions       # the Maps tab and the region editor: draw, save, combine, history, conflicts; .e2e/regions/
+npm run e2e -- region-embed  # region embeds in a page on another origin: label, lock, legend, alignment shots; .e2e/region-embed/
 npm run e2e -- layers     # layered parts and colour folders (embeds and editor), moving parts; .e2e/layers/
 npm run e2e -- cut        # Cut and Split in the region editor (holes, splits, zones, antimeridian); .e2e/cut/
 npm run e2e -- locks      # locked parts in the region editor: no moving, vertices and midpoints still edit; .e2e/locks/
@@ -94,7 +95,7 @@ worker/                 the admin API (Cloudflare Worker): sign-in, permission c
 scripts/                processing, validation, page generation, sample, measurement; scripts/e2e/ are the browser suites, scripts/e2e/lib/ their shared helpers
 tests/                  unit tests (vitest)
 docs/                   see below
-.github/workflows/      ci.yml (PR checks), e2e.yml, deploy.yml, process-maps.yml, admin-api.yml (Worker tests on PRs, deploy on main), health.yml, diagrams.yml, copies.yml, wiki-theme.yml
+.github/workflows/      ci.yml (PR checks), e2e.yml, e2e-nightly.yml, deploy.yml, process-maps.yml, admin-api.yml (Worker tests on PRs, deploy on main), health.yml, diagrams.yml, copies.yml, wiki-theme.yml
 .github/actions/setup/  the Node + npm ci setup every workflow job runs after its checkout
 ```
 
@@ -113,11 +114,11 @@ docs/                   see below
 
 1. `v/<slot>/index.html` is generated at build time. Its CSS, the slot config and a blurred LQIP of the base map (about 1 KB) are inlined, so the first paint shows a globe-shaped poster with no extra request.
 2. The inline boot script reads the page's config and the URL parameters and starts what can load in parallel: the 1024px texture (already requested thanks to `<link rel="preload">`), `regions/<id>.json` for a map embed and `pins/<slot>.json` when pins show. It also preloads the code of the viewer it is about to start and of the optional parts this embed uses. A map's centre and zoom are inlined in the page, so the first frame is already centred on it.
-3. After first paint it `import()`s one of two viewers. With `view=flat` that is the flat 2D viewer (`flat.ts`: a 2D canvas, no WebGL and no Three.js). Otherwise it creates a WebGL2 context and imports the globe (`globe.ts` and Three.js). Without WebGL2, or if the viewer fails to load, it shows the flat 2048px base map as a plain image.
+3. After first paint it `import()`s one of two viewers. With `view=flat` that is the flat 2D viewer (`flat.ts`: a 2D canvas, no WebGL and no Three.js). Otherwise it creates a WebGL2 context and imports the globe (`globe.ts` and Three.js). Without WebGL2 it opens the same page with `view=flat` instead, minus the *Show globe* button. If a viewer fails to load, it shows the 2048px base map as a plain image.
 4. The viewer imports the optional parts only when the embed uses them: the region UI (`region-kit.ts`), pins and the locator inset alongside the first texture, the route code when the embed shows routes, and the ruler in the background when the slot has a world radius. `facts/<id>.json` is fetched only when a reader clicks a part of a map. The whole sequence is in [diagram 8](architecture/08-embed-page-load.md).
 5. The viewer crossfades in over the poster with the 1024px texture. It then loads the 2048px texture, or 4096px on large, high-DPI desktop screens or when zoomed in, and crossfades to it.
-   - Zoomed in further (a small map embed, or zooming in by hand), it loads in two stages: the 4096px texture first, then the 8192px one, if the base map has it. This holds for both viewers.
-   - At (or near) the closest zoom, it then loads the close-up tiles under the view, if the base map has them: the 16384 tiles first, then the 32768 ones on big or high-DPI screens. Only the few tiles on screen load (2048 px each, usually 50–300 KB), at most 16 are kept, and panning loads the next ones.
+   - Zoomed in further (a small map embed, or zooming in by hand), it loads in two stages: the 4096px texture first, then the 8192px one, if the base map has it. This holds for both viewers. The globe asks for each stage as early as it can: the first before its first frame, the next while the one before still fades in (unless the embed is off screen).
+   - At (or near) the closest zoom, a base map with close-up tiles goes from the 4096px texture straight to the tiles under the view, without the 8192px one. So does a view a little further out if at most four tiles fill it, as in a small embed, because they take far less memory (`closeUp` in `src/shared/tiers.ts`). The 16384 tiles load first, then the 32768 ones on big or high-DPI screens. Only the few tiles on screen load (2048 px each, usually 50–300 KB), at most 16 are kept, and panning loads the next ones. A tile that fails is asked for once more, then left out.
    - 8192 and the tiles are desktop only. Phones, devices that report under 4 GB of memory (Brave's randomized value is ignored), and GPUs whose largest texture is under 8192 stay at 4096. If the GPU runs out of memory, the embed keeps what it has.
    - Once the base map is up and the browser is idle, a map embed draws its [locator inset](manual.md#locator-inset) from the 1024px texture already downloaded (no extra request).
 6. The globe renders only while something moves, and pauses completely when it's scrolled out of view or the tab is hidden. The flat view draws only when something changes.

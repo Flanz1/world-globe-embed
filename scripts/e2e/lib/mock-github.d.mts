@@ -8,7 +8,7 @@ export class MockGitHub {
   log: { branch: string; sha: string; message: string; changes: { path: string; deleted: boolean }[] }[];
   commits: Map<string, { message: string; tree: string; parent: string | null; author: string; date: string }>;
   read(branch: string, path: string): string | null;
-  externalWrite(branch: string, path: string, text: string): void;
+  externalWrite(branch: string, path: string, text: string | null): void;
   oauthCode(login: string): string;
   handle(route: unknown): Promise<void>;
 }

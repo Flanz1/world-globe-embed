@@ -58,6 +58,19 @@ export function isMobileDevice(): boolean {
   return /Android|iPhone|iPad|iPod|webOS/i.test(navigator.userAgent) || (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
 }
 
+/** Calls `changed` whenever the device pixels per CSS pixel change (browser zoom, another screen), which no resize need tell. */
+export function onDensityChange(changed: () => void): void {
+  // A query for the density of the moment, so a new one for each change.
+  matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener(
+    "change",
+    () => {
+      onDensityChange(changed);
+      changed();
+    },
+    { once: true },
+  );
+}
+
 /** Wires the fullscreen button (hidden where the browser can't). */
 export function setupFullscreen(btn: HTMLButtonElement | null): void {
   if (!btn) return;

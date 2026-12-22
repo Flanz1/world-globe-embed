@@ -16,21 +16,17 @@ export function tracePath(ring: readonly Position[], from: { pos: Position; at: 
   const n = ring.length;
   if (n < 2) return [];
   const eps = 1e-9;
+  const gone = (x: number) => (dir === 1 ? x - from.at : from.at - x);
   // An open line doesn't wrap round: a vertex the other way is out of reach.
-  const dist = (x: number) => (open ? (dir === 1 ? x - from.at : from.at - x) : (((dir === 1 ? x - from.at : from.at - x) % n) + n) % n);
-  const end = dist(to.at);
+  const end = open ? gone(to.at) : ((gone(to.at) % n) + n) % n;
   if (end < eps) return [];
-  const idx: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const d = dist(i);
-    if (d > eps && d < end - eps) idx.push(i);
-  }
-  idx.sort((a, b) => dist(a) - dist(b));
   const out: TracePoint[] = [];
   let prev = from.pos[0];
-  for (const i of idx) {
-    const lon = nearest(ring[i][0], prev);
-    out.push({ pos: [lon, ring[i][1]], at: i });
+  // From the first vertex past `from` on to the last one before `to`; `i` runs on past the ring's end, so it only grows (or shrinks).
+  for (let i = dir === 1 ? Math.floor(from.at + eps) + 1 : Math.ceil(from.at - eps) - 1; gone(i) < end - eps; i += dir) {
+    const at = ((i % n) + n) % n;
+    const lon = nearest(ring[at][0], prev);
+    out.push({ pos: [lon, ring[at][1]], at });
     prev = lon;
   }
   return out;

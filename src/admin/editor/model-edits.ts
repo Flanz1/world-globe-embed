@@ -2,7 +2,7 @@
 import { holeShift, pointInRing, type Position, type Ring } from "../../shared/geo.ts";
 import { cloneParts, type Parts, type VRef } from "./model-state.ts";
 
-/* ── Edits (each returns new parts) ── */
+/* ── Edits (each returns new parts; a ring that stays as it was may be the same object, and is never written to) ── */
 
 export function moveVertices(parts: Parts, refs: VRef[], dLon: number, dLat: number): Parts {
   const out = cloneParts(parts);
@@ -17,9 +17,9 @@ export function moveVertices(parts: Parts, refs: VRef[], dLon: number, dLat: num
 
 /** Inserts a vertex after index `i` (i.e. on the edge i → i+1). Returns the new parts and the new vertex. */
 export function insertVertex(parts: Parts, p: number, r: number, i: number, pos: Position): { parts: Parts; v: VRef } {
-  const out = cloneParts(parts);
-  out[p][r].splice(i + 1, 0, [pos[0], pos[1]]);
-  return { parts: out, v: { p, r, i: i + 1 } };
+  const next = [...parts[p][r]];
+  next.splice(i + 1, 0, [pos[0], pos[1]]);
+  return { parts: parts.map((rings, q) => (q === p ? rings.map((ring, k) => (k === r ? next : ring)) : rings)), v: { p, r, i: i + 1 } };
 }
 
 /**
@@ -104,7 +104,7 @@ export function translate(parts: Parts, part: number | readonly number[] | null,
   });
   const dy = Math.max(-90 - lo, Math.min(90 - hi, dLat));
   if (!Number.isFinite(lo)) return cloneParts(parts);
-  return parts.map((rings, p) => (skip(p) ? rings.map((r) => r.map(([x, y]) => [x, y] as Position)) : rings.map((r) => r.map(([x, y]) => [x + dLon, y + dy] as Position))));
+  return parts.map((rings, p) => (skip(p) ? rings : rings.map((r) => r.map(([x, y]) => [x + dLon, y + dy] as Position))));
 }
 
 export function addPart(parts: Parts, ring: Ring): Parts {

@@ -13,7 +13,7 @@ import { clamp } from "../shared/params.ts";
 import { geometryBounds, globeToImage, imageToGlobe, polygonsOf, wrapLonHalfOpen, type Position } from "../shared/geo.ts";
 import { FLAT_K_MAX, flatFit, flatMinK, type FlatView, type LabelPoint, type RegionData } from "../shared/region.ts";
 import type { PaintLayer } from "../shared/raster.ts";
-import { RELOCK_MS, isMobileDevice, loadParts, markHires, setupFullscreen, showInteractive } from "./common.ts";
+import { RELOCK_MS, isMobileDevice, loadParts, markHires, onDensityChange, setupFullscreen, showInteractive } from "./common.ts";
 import type { FlatStartContext, PreviewMessage } from "./contract.ts";
 import { createFlatGrid } from "./flat-grid.ts";
 import { createFlatInput } from "./flat-input.ts";
@@ -133,12 +133,11 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   let raf = 0;
   /** The canvas lost its backing store (see the contextlost listener below): nothing renders until it's back. */
   let contextLost = false;
+  /** A drag that hasn't ended rests: the region is painted for the view it left. */
   let panSettled = false;
   let panTimer = 0;
-  let panSnap: HTMLCanvasElement | null = null;
-  let drawnView: { cx: number; cy: number; k: number; w: number; h: number } | null = null;
   /** The region layer, repainted only when it changes (see region-cache.ts). */
-  const regionLayer = makeRegionLayer();
+  const regionLayer = makeRegionLayer(() => schedule());
   /** A wheel or pinch zoom is under way: the region layer is scaled rather than repainted until it settles. */
   let zooming = false;
   let zoomTimer = 0;
@@ -170,36 +169,22 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       canvas.width = Math.round(w * d);
       canvas.height = Math.round(h * d);
     }
-    // Dragging a view with a region on it: repainting every part each move is the slow part, so the last frame is
-    // slid across the canvas and the real repaint happens when the pointer rests for a moment or is let go.
-    const slide = panning() && pointers.size === 1 && !panSettled && !ease && drawnView && drawnView.k === view.k && drawnView.w === canvas.width && drawnView.h === canvas.height && !!reg && Math.abs(drawnView.cx - view.cx) <= 360;
-    if (slide) {
-      if (!panSnap) {
-        panSnap = document.createElement("canvas");
-        panSnap.width = canvas.width;
-        panSnap.height = canvas.height;
-        panSnap.getContext("2d")!.drawImage(canvas, 0, 0);
-      }
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, canvas.width, canvas.height);
-      g.drawImage(panSnap, Math.round((drawnView!.cx - view.cx) * view.k * d), Math.round((view.cy - drawnView!.cy) * view.k * ky * d));
-      window.clearTimeout(panTimer);
+    // Dragging a view with a region on it: repainting every part each move is the slow part, so the painted layer is
+    // moved along with the map, and painted again when the pointer rests for a moment or is let go.
+    const dragging = panning() && pointers.size === 1 && !panSettled && !!reg;
+    window.clearTimeout(panTimer);
+    if (dragging)
       panTimer = window.setTimeout(() => {
         panSettled = true;
         schedule();
       }, 140);
-    } else {
-      window.clearTimeout(panTimer);
-      panSettled = false;
-      panSnap = null;
-      tiles.refresh();
-      paintMap(w, h, d);
-      drawnView = { cx: view.cx, cy: view.cy, k: view.k, w: canvas.width, h: canvas.height };
-    }
+    else panSettled = false;
+    tiles.refresh();
+    paintMap(w, h, d, zooming || dragging);
     vflat?.render({ cx: view.cx, cy: view.cy, k: view.k, ky, w, h, offsets: mapOffsets(w) }, panning() || zooming || !!ease);
     paintOverlays(w, h);
     if (!vflat) {
-      if (!slide) maybeUpgrade();
+      if (!dragging) maybeUpgrade();
       tiles.update(view, ky, size);
     }
   }
@@ -212,7 +197,8 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     for (let n = first; n <= last; n++) offsets.push(n * 360);
     return offsets;
   }
-  function paintMap(w: number, h: number, d: number): void {
+  /** `moving`: the view is on its way somewhere, so the region's painted layer will do. */
+  function paintMap(w: number, h: number, d: number, moving: boolean): void {
     g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, w, h);
     const span = 360 * view.k;
@@ -231,9 +217,9 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     if (reg && spec && kit) {
       const s = spec;
       const dim = !!R?.dim;
-      // Zooming: the last painted layer, scaled into place (repainted once the zoom settles). Otherwise the cached
-      // layer, repainted only if the region, the view or the canvas changed since.
-      if (!zooming || !regionLayer.blit(g, view, s, dim, canvas.width, canvas.height, d, ky)) {
+      // Moving: the last painted layer, moved or scaled into place (repainted once the view settles). Otherwise the
+      // cached layer, repainted only if the region, the view or the canvas changed since.
+      if (!moving || !regionLayer.blit(g, view, s, dim, canvas.width, canvas.height, d, ky)) {
         // A region may unwrap up to 180° either side of its first vertex, so draw one copy more each way.
         const all = [offsets[0] - 360, ...offsets, offsets[offsets.length - 1] + 360];
         regionLayer.draw(g, { spec: s, dim, cx: view.cx, cy: view.cy, k: view.k, w: canvas.width, h: canvas.height, d }, (lg) =>
@@ -278,9 +264,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   canvas.addEventListener("contextrestored", () => {
     contextLost = false;
     delete root.dataset.context;
-    // The restored canvas is blank: no sliding the last frame across it, a full repaint.
-    drawnView = null;
-    panSnap = null;
+    // The restored canvas is blank: a full repaint.
     if (zoomTimer) clearTimeout(zoomTimer);
     zoomTimer = 0;
     zooming = false;
@@ -292,7 +276,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   });
 
   /* ── Textures and tiles: flat-textures.ts ── */
-  const textures = createFlatTextures({ cfg, root, mobile, dpr, view, schedule });
+  const textures = createFlatTextures({ cfg, root, mobile, dpr, view, ky, size, schedule });
   const { tiles, maybeUpgrade } = textures;
 
   /* ── Input: direct manipulation only, while unlocked (flat-input.ts) ── */
@@ -413,6 +397,7 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     limit();
     schedule();
   }).observe(stage);
+  onDensityChange(schedule);
 
   // Back/forward cache: a restored page starts fresh, like a new visit.
   window.addEventListener("pageshow", (e) => {
@@ -449,7 +434,6 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       vflat = m.createVectorFlat(stage, canvas, map, dpr);
       root.dataset.vector = "on";
       markHires(root);
-      drawnView = null; // repaint without the image
       schedule();
     })
     .catch((e) => console.warn("[wge] vector map failed, keeping the image", e));

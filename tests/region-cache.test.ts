@@ -35,12 +35,14 @@ describe("makeRegionLayer", () => {
   const SPEC = [{}];
   const setup = () => {
     const layerCtx = fakeCtx();
-    const canvas = { width: 0, height: 0, getContext: () => layerCtx };
+    let restore = () => {};
+    const canvas = { width: 0, height: 0, getContext: () => layerCtx, addEventListener: (_: string, l: () => void) => void (restore = l) };
     let created = 0;
-    const layer = makeRegionLayer(() => (created++, canvas));
+    let asked = 0;
+    const layer = makeRegionLayer(() => asked++, () => (created++, canvas));
     let paints = 0;
     const paint = () => void paints++;
-    return { layer, canvas, layerCtx, paint, paints: () => paints, created: () => created };
+    return { layer, canvas, layerCtx, paint, paints: () => paints, created: () => created, restore: () => restore(), asked: () => asked };
   };
 
   it("paints once, then copies the cached layer while nothing it depends on changes", () => {
@@ -85,6 +87,25 @@ describe("makeRegionLayer", () => {
     expect(t.layer.blit(g, { cx: 0, cy: 0, k: 3 }, [{}], false, 800, 400, 1, 1)).toBe(false); // another region
     expect(t.layer.blit(g, { cx: 0, cy: 0, k: 3 }, SPEC, false, 640, 400, 1, 1)).toBe(false); // resized
     expect(t.layer.blit(g, { cx: 720, cy: 0, k: 3 }, SPEC, false, 800, 400, 1, 1)).toBe(false); // wrapped round
+  });
+
+  it("while dragging, moves the cached layer by whole pixels instead of repainting", () => {
+    const t = setup();
+    const g = fakeCtx();
+    t.layer.draw(g, key(), t.paint);
+    g.ops.length = 0;
+    expect(t.layer.blit(g, { cx: -20.3, cy: 5.1, k: 2 }, SPEC, false, 800, 400, 1, 1)).toBe(true);
+    expect(g.ops[0]).toEqual({ op: "setTransform", args: [1, 0, 0, 1, 41, 10] });
+    expect(t.paints()).toBe(1);
+  });
+
+  it("asks for a new paint when the browser gives the layer's canvas back blank", () => {
+    const t = setup();
+    t.layer.draw(fakeCtx(), key(), t.paint);
+    t.restore();
+    expect(t.asked()).toBe(1);
+    expect(t.layer.draw(fakeCtx(), key(), t.paint)).toBe(true);
+    expect(t.paints()).toBe(2);
   });
 
   it("sameLayer compares the spec by identity", () => {

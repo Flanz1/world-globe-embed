@@ -144,6 +144,12 @@ export const diameterFraction = (distance: number): number =>
 export const dragRadPerPx = (distance: number, height: number, fov: number): number =>
   ((distance - 1) * 2 * Math.tan((fov / 2) * (Math.PI / 180))) / Math.max(1, height);
 
+/**
+ * Milliseconds between frames of the auto-spin: until the surface has moved half a CSS pixel, 26 at most (every second
+ * frame of a 60 Hz screen, every fourth of a 120 Hz one). `radPerPx`: see dragRadPerPx.
+ */
+export const spinFrameMs = (radPerS: number, radPerPx: number): number => Math.min(26, (500 * radPerPx) / radPerS);
+
 /** CSS values that place the LQIP poster inside the padded band, matching the 3D globe. */
 export function posterVars(v: { lon: number; north: number; south: number; shift?: number }): Record<string, string> {
   const { north, south } = clampPadding(v.north, v.south);

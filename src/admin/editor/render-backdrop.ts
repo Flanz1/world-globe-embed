@@ -7,7 +7,8 @@ import type { EditorCtx } from "./ctx.ts";
 const COAST_COLOUR = "rgba(255,196,64,.8)";
 
 export interface RenderBackdrop {
-  drawCoast: (g: CanvasRenderingContext2D, offs: number[]) => void;
+  /** `better`: called later, when the coast can be drawn closer to this zoom than it was. */
+  drawCoast: (g: CanvasRenderingContext2D, offs: number[], better: () => void) => void;
   drawGrid: (g: CanvasRenderingContext2D, offs: number[]) => void;
 }
 
@@ -41,7 +42,7 @@ export function createRenderBackdrop(c: EditorCtx): RenderBackdrop {
   }
 
   /** Coast lines on screen, simplified to about a pixel, on the background layer g. */
-  function drawCoast(g: CanvasRenderingContext2D, offs: number[]): void {
+  function drawCoast(g: CanvasRenderingContext2D, offs: number[], better: () => void): void {
     if (!prefs.coast) return;
     const tol = 1 / cam.view.k;
     const { w, h: hgt } = size();
@@ -50,7 +51,7 @@ export function createRenderBackdrop(c: EditorCtx): RenderBackdrop {
     g.strokeStyle = COAST_COLOUR;
     g.setLineDash([]);
     g.beginPath();
-    for (const r of prefs.coast.ringsAt(tol)) {
+    for (const r of prefs.coast.ringsToDraw(tol, better)) {
       const [west, south, east, north] = r.box;
       if (sy(north) > hgt || sy(south) < 0) continue;
       for (const off of offs) {

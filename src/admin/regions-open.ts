@@ -107,6 +107,18 @@ export function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbo
   return (opening = done);
 }
 
+/**
+ * Fetches the editor in the background, for people who can edit, once the page has loaded. The first Edit then opens at
+ * once, also after the site was redeployed meanwhile and the chunk this page would ask for is gone.
+ */
+export function warmEditor(): void {
+  if (!can("regions") && !can("editOthers")) return;
+  // Quietly: if it fails, openIn fetches it again and says so.
+  const load = () => void import("./editor/editor.ts").catch(() => {});
+  if (typeof requestIdleCallback === "function") requestIdleCallback(load, { timeout: 10_000 });
+  else setTimeout(load, 2000);
+}
+
 export function edit(e: RegionEntry, comments = false, spot?: SpotFocus): void {
   if (!e.feature || !canEdit(e.feature)) return;
   if (e.feature.properties.linked) return editLinked(e);
@@ -139,10 +151,11 @@ export async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
     if (await confirmBox("Map gone", `"${s.region}" doesn't exist as an editable map any more. Decline ${s.by.login}'s suggestion?`, "Decline", "Keep")) await declineSuggestion(s);
     return;
   }
+  // The list may be older than this: from here on it is about the version that was fetched, which is the one they see.
   const full = await deps.gh().suggestion(s.id);
   const cur = e.feature.properties;
   // Sent before the map's image was replaced: the suggestion is still in the old image's frame, the current map is not.
-  const mv = moveSuggestion(full.feature, s.at, deps.maps());
+  const mv = moveSuggestion(full.feature, full.at, deps.maps());
   const rest: Record<string, unknown> = { ...mv.feature.properties };
   delete rest.createdBy;
   delete rest.created;
@@ -156,12 +169,12 @@ export async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
     suggest: {
       kind: "review",
       by: s.by.login,
-      note: s.note,
-      warning: [s.base === e.sha ? "" : "The map has changed since this was sent: accepting replaces the current version.", movedNote(mv)].filter(Boolean).join(" "),
+      note: full.note,
+      warning: [full.base === e.sha ? "" : "The map has changed since this was sent: accepting replaces the current version.", movedNote(mv)].filter(Boolean).join(" "),
       current: e.feature,
       commitMessage: `Accept ${s.by.login}'s suggestion for map ${s.region}`,
-      accepted: () => markAccepted(s),
-      decline: () => declineSuggestion(s),
+      accepted: () => markAccepted(full),
+      decline: () => declineSuggestion(full),
     },
   });
 }

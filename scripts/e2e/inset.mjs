@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER weight=4
+// e2e-suite: roots=VIEWER weight=12
 /**
  * Browser checks for the locator inset in region embeds (npm run e2e -- inset), in headless Chromium.
  *
@@ -146,6 +146,21 @@ await step(F, "no Three.js and no extra download", async () => {
   const set = (l) => [...new Set(l.map((u) => u.replace(SITE, "").replace(/\?.*$/, "")))].sort();
   const nonInset = (l) => set(l).filter((u) => !/^\/assets\/inset-[^/]*\.js$/.test(u));
   check(F, "it requests no extra textures or data beyond its own chunk", JSON.stringify(nonInset(withIt)) === JSON.stringify(nonInset(without)), `${nonInset(withIt).length} vs ${nonInset(without).length}`);
+});
+
+await step(F, "comes back after the browser dropped its picture", async () => {
+  const { ctx, page } = await open({}, "region=landmark-disc&view=flat");
+  await drawn(page);
+  const before = await px(page, 0.5, 0.5);
+  // As a GPU reset leaves it: blank, then told that it was restored.
+  const after = await page.evaluate(() => {
+    const c = document.querySelector(".wge-inset canvas");
+    c.getContext("2d").reset();
+    c.dispatchEvent(new Event("contextrestored"));
+    return [...c.getContext("2d").getImageData(Math.round(c.width / 2), Math.round(c.height / 2), 1, 1).data];
+  });
+  check(F, "a restored inset is painted again though the view hasn't moved", before[3] === 255 && after.join() === before.join(), `${before} → ${after}`);
+  await ctx.close();
 });
 
 /* ═════════════ 2. Globe ═════════════ */

@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,EDITOR,WORKER,src/shared/health.ts,src/shared/gaps.ts weight=3
+// e2e-suite: roots=ADMIN,EDITOR,WORKER,src/shared/health.ts,src/shared/gaps.ts weight=1
 /**
  * Browser checks for the Health tab's gaps and slivers (src/shared/gaps.ts) and the jump into the region editor:
  * a thin strip between two regions and a thin overlap of two others are listed (open, with a count; each row names

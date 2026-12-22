@@ -13,7 +13,7 @@ by `postMessage`.
 ```mermaid
 flowchart LR
   subgraph shell["Admin shell"]
-    regions["Maps tab: regions-open.ts,<br/>regions-actions.ts → openEditor(options),<br/>fetched on first open (regions-open.ts openIn)"]
+    regions["Maps tab: regions-open.ts,<br/>regions-actions.ts → openEditor(options),<br/>fetched once the page is idle (regions-open.ts<br/>warmEditor), or on first open (openIn)"]
     route["editor-route.ts<br/>#regions/{id}/edit"]
   end
 
@@ -56,7 +56,7 @@ flowchart LR
     pure["Pure: model.ts (10 model-*.ts parts),<br/>snap.ts (6 snap-*.ts parts),<br/>fill.ts, merge.ts, coast.ts, sheet-math.ts"]
     factories["Factories: pin-tool.ts, comments.ts, pins-layer.ts,<br/>route-tool.ts (route-state, -layer, -pointer,<br/>-form, -save, -embed, -geometry)"]
     ui["UI parts: sheet, palette, topbar,<br/>tool-groups, era, spot-ui, hint,<br/>map-controls, overlay-filter, icons"]
-    persist["draft.ts (IndexedDB),<br/>presence.ts, live.ts"]
+    persist["draft-keeper.ts, draft.ts (IndexedDB),<br/>presence.ts, live.ts"]
   end
 
   frame["Preview iframe<br/>/preview page (src/viewer)"]
@@ -104,7 +104,7 @@ flowchart LR
 | Options type `EditorOptions` | — | in [`ctx.ts`](../../src/admin/editor/ctx.ts), re-exported by `editor.ts`: `gh`, `maps`, `slots`, `neighbourMeta`, `takenIds`, `afterCommit`, `live`, `suggest`, `spot`, `openComments` |
 | Setup: `hist = new History(...)`, `doc` | 102–166 | [`model.ts`](../../src/admin/editor/model.ts), [`doc-state.ts`](../../src/admin/editor/doc-state.ts) |
 | State objects; view (screen ↔ `[lon, lat]`, fit, zoom, pan); pins layer, other maps | 167–282 | [`view-state.ts`](../../src/admin/editor/view-state.ts), [`tool-state.ts`](../../src/admin/editor/tool-state.ts), [`gesture-state.ts`](../../src/admin/editor/gesture-state.ts), [`snap-prefs.ts`](../../src/admin/editor/snap-prefs.ts), [`panel-state.ts`](../../src/admin/editor/panel-state.ts), [`base-map-state.ts`](../../src/admin/editor/base-map-state.ts) |
-| Crash recovery | 283–351 | [`draft.ts`](../../src/admin/editor/draft.ts) |
+| Crash recovery | 283–351 | [`draft-keeper.ts`](../../src/admin/editor/draft-keeper.ts), [`draft.ts`](../../src/admin/editor/draft.ts) |
 | Dialog DOM, legend sections, dates and era, owner, dock | 352–689 | era dialog in [`era.ts`](../../src/admin/editor/era.ts) |
 | The context: `ui` (the controls parts use) and `base` (everything that exists before any part) | 690–711 | [`ctx.ts`](../../src/admin/editor/ctx.ts) `EditorUi`, `EditorBase` |
 | Combine tool, lists panel, inspector; Pin, Comment and Route tools; palette, top bar, dialog assembled | 712–939 | [`combine-tool.ts`](../../src/admin/editor/combine-tool.ts), [`lists-panel.ts`](../../src/admin/editor/lists-panel.ts), [`pin-tool.ts`](../../src/admin/editor/pin-tool.ts), [`comments.ts`](../../src/admin/editor/comments.ts), [`route-tool.ts`](../../src/admin/editor/route-tool.ts), [`palette.ts`](../../src/admin/editor/palette.ts) |

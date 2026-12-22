@@ -292,13 +292,13 @@ A route is a line on a slot's base map: a road, a trade route, a river, a sea la
 1. Open the repo on GitHub and go into the folder **`content/incoming`**.
 2. Click **Add file → Upload files** and drag in your base map: an equirectangular PNG, JPEG or WebP. 2:1 (e.g. 4096×2048) looks best, but anything from square up to 4:1 is accepted. The globe stretches it to fit, and pole padding can fill in the rest (see below).
    - The file name becomes the base map's id: `Inara v2.png` becomes `inara-v2`.
-   - Images 8192 px wide or more also get an extra-sharp 8192 px version, which zoomed-in embeds (especially map embeds) load after the 4096.
+   - Images 8192 px wide or more also get an extra-sharp 8192 px version, which zoomed-in embeds (especially map embeds) load after the 4096, unless the close-up tiles below do instead.
    - Images 16384 or 32768 px wide or more also get **close-up tiles** at that size: the base map cut into 2048 px squares, of which an embed at (or near) its closest zoom loads only the few under the view. Anything wider than 32768 is used for the 32768 tiles, so there's no point going bigger.
    - GitHub refuses files over 100 MB, and the web upload stops at 25 MB, so for a big base map use the admin page (below) or `npm run import-map` (see "Very large base maps").
    - Big images make the repo bigger. If you don't need the close-ups, downscale to 4096 or 8192 px first.
 3. Leave **Commit directly to the `main` branch** selected and click **Commit changes**.
 4. Open the **Actions** tab. A run called **Process maps** converts the image (usually 1 to 2 minutes). Once it's green, there's a new file `content/maps/inara-v2.json`.
-   - If it's red, open the run to see why (for example a portrait image, or one wider than 4:1). Delete your file from `content/incoming`, fix the image and try again. **The site won't redeploy while a rejected image is still sitting in `content/incoming`.**
+   - If it's red, open the run to see why (for example a portrait image, or one wider than 4:1). Delete your file from `content/incoming`, fix the image and try again. While an image is still sitting in `content/incoming`, the site goes on publishing your other changes, unless one of them already uses the new map: then nothing is published until the image is processed or deleted.
 
 **2. Point the embed at it**
 
