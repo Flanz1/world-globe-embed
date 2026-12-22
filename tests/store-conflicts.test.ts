@@ -173,13 +173,14 @@ describe("a pin this page saved or deleted earlier, read back since", () => {
     expect(nameAt(PATH)).toBe("My Port");
   });
 
-  it("can be saved again when the list was asked for before the last save and came after it", async () => {
+  /** Holds back the first file list read from now on: `asked` once GitHub has answered it, `release` lets it through. */
+  function holdList(): { asked: Promise<void>; release: () => void } {
     const inner = globalThis.fetch;
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
-    let hold = true;
     let reading = () => {};
     const asked = new Promise<void>((r) => (reading = r));
+    let hold = true;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const r = await inner(input, init);
       if (hold && !init?.method && /\/git\/trees\//.test(String(input instanceof Request ? input.url : input))) {
@@ -189,16 +190,37 @@ describe("a pin this page saved or deleted earlier, read back since", () => {
       }
       return r;
     }) as typeof fetch;
+    return { asked, release };
+  }
+  const mineNow = (name: string) => [{ path: PATH, content: text(pin("port", name, { updatedBy: { id: OWNER.id, login: OWNER.login } })) }];
+
+  it("can be saved again when the list was asked for before the last save and came after it", async () => {
+    const list = holdList();
     // Something else moved the branch, so this list isn't the one already in memory.
     mock.externalWrite("main", at("cape"), text(pin("cape", "Their Cape")));
     const old = pins.loadPins();
-    await asked;
-    expect(await gh.commit("Rename", async () => [{ path: PATH, content: text(pin("port", "One", { updatedBy: { id: OWNER.id, login: OWNER.login } })) }])).toMatch(/^[0-9a-f]{40}$/);
-    release();
+    await list.asked;
+    await gh.commit("Rename", async () => mineNow("One"));
+    list.release();
     await old;
     expect(mine("port").properties.name).toBe("Port");
     expect(await pins.savePinFrom(named("port", "Two"), false)).toBeNull();
     expect(nameAt(PATH)).toBe("Two");
+  });
+
+  it("stays as it is, and can be saved again, when an older list comes after a newer one", async () => {
+    await gh.commit("Rename", async () => mineNow("One"));
+    const list = holdList();
+    const older = pins.loadPins();
+    await list.asked;
+    await gh.commit("Rename again", async () => mineNow("Two"));
+    await pins.loadPins();
+    expect(mine("port").properties.name).toBe("Two");
+    list.release();
+    await older;
+    expect(mine("port").properties.name).toBe("Two");
+    expect(await pins.savePinFrom(named("port", "Three"), false)).toBeNull();
+    expect(nameAt(PATH)).toBe("Three");
   });
 });
 

@@ -66,13 +66,20 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
     return { feature, problem: check(feature)[0] };
   };
 
+  /** The loads begun, and the latest of them whose list is shown. */
+  let begun = 0;
+  let shown = 0;
   async function load(): Promise<void> {
     const gh = client();
+    const turn = ++begun;
     const ownSaves = [...gh.wrote].filter(([path]) => path.startsWith(`content/${noun}s/`));
     const files = (await gh.listTree(`content/${noun}s`)).filter((f) => f.type === "file" && f.name.endsWith(".json"));
     const loaded: Entry[] = await loadParsed(gh, `content/${noun}s`, files, parsed, parse, `This file isn't a valid ${noun} (broken JSON or wrong shape).`);
     // A save is still on its way: this read may predate it. The save reloads when it's done.
     if (hasPendingSaves()) return;
+    // Two loads can overlap: the older list may come last, and would undo the newer one.
+    if (turn < shown) return;
+    shown = turn;
     entries = loaded;
     // The list holds this page's saves from before it was asked for: from here on its SHAs say what this page has seen.
     for (const [path, sha] of ownSaves) if (gh.wrote.get(path) === sha) gh.wrote.delete(path);

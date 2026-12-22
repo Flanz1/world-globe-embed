@@ -105,7 +105,8 @@ await step(D, "one map's file fails", async () => {
   const { ctx, page, errors } = await open("Flanz1");
   const sha = mock.filesAt("main").get(regionPath);
   const down = await breakable(ctx, new RegExp(`/git/blobs/${sha}$`));
-  await openAdmin(page);
+  await page.goto(`${ADMIN}#regions`);
+  await waitFor(page, async () => !!(await banner(page)));
   check(D, "it was asked for three times", down.hits === 3, String(down.hits));
   check(D, "the page says so at the top and the rest is there", /1 map couldn't be downloaded/.test(await banner(page)) && (await rows(page)).length > 3, await banner(page));
   check(D, "and under Checks, not that it is ready", /1 map couldn't be downloaded/.test((await page.textContent("#status")) ?? ""), (await page.textContent("#status")) ?? "");
@@ -115,10 +116,9 @@ await step(D, "one map's file fails", async () => {
   await page.screenshot({ path: path.join(OUT, "didnt-load.png") });
   await page.click("#tab-btn-health");
   check(D, "Health says it wasn't checked, and counts no unreadable file", (await page.locator("#tab-health [data-unread]").count()) === 1 && (await page.locator('#tab-health [data-check="unreadable"]').count()) === 0);
-  await page.click("#tab-btn-regions");
   down.on = false;
-  // From the map's own card: the message at the top has to go as well, though nobody pressed its button.
-  await card.locator('[data-action="reload"]').click();
+  // From the Health tab: the message at the top has to go as well, though nobody pressed its button.
+  await page.click('#tab-health [data-unread] [data-action="reload"]');
   await waitFor(page, async () => !(await rows(page)).some((r) => /didn't load/.test(r)));
   check(D, "Try again brings it in and the message goes", !(await rows(page)).some((r) => /didn't load/.test(r)) && !(await banner(page)), await banner(page));
   check(D, "no page errors", errors.length === 0, errors.join(" | ") || "none");
