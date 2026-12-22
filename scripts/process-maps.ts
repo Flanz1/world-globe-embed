@@ -8,6 +8,7 @@ import { appendFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { inspect, joinParts, listIncoming, orphanSidecars, processImage, sidecarFor } from "./lib/process.ts";
 import { AlignRejected, describeOutcome } from "./lib/realign.ts";
+import { RollbackFailed } from "./lib/replace-files.ts";
 
 // Big uploads arrive in parts: join them first. Who uploaded a joined file = who committed its manifest.
 const { joined, errors: partErrors, rejected: rejectedParts } = joinParts();
@@ -90,6 +91,8 @@ for (const c of checks) {
     console.log(`✓ ${path.basename(c.file)} → map "${meta.id}" (${c.width}×${c.height}; ${sizes}px; uploaded by ${meta.uploadedBy})`);
     summary(`| \`${meta.id}\` | ${path.basename(c.file)} (${c.width}×${c.height}) | ${sizes} |`);
   } catch (err) {
+    // What is on disk is half old, half new: the run has to fail, or the workflow would commit it.
+    if (err instanceof RollbackFailed) throw err;
     const msg = err instanceof Error ? err.message : String(err);
     // A refusal to move content already says which upload it is and what to do.
     processErrors.push(err instanceof AlignRejected ? msg : `${path.basename(c.file)}: could not process image (${msg})`);

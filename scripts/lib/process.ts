@@ -1,6 +1,6 @@
 /** Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import sharp, { type Sharp } from "sharp";
@@ -19,7 +19,6 @@ import {
   planRealign,
   readContent,
   referencesOf,
-  writePlan,
   type AlignOutcome,
   type RealignPlan,
   type Verdict,
@@ -28,6 +27,7 @@ import { COAST_WIDTH, buildCoast, coastFile, type Raster } from "./coast-build.t
 import { TILE_LEVELS, tileGrid, tileRect, tileUrl, type TileLevel } from "../../src/shared/tiles.ts";
 import { contentPaths, type ContentPaths } from "./paths.ts";
 import { ID_PATTERN } from "../../src/shared/ids.ts";
+import { discard, replaceFiles, type FileChange } from "./replace-files.ts";
 import { SVG_MAX_BYTES, convertSvg, isSvg, rasterSize, rasterize, svgSize } from "./svg-map.ts";
 
 export type ImageKind = "png" | "jpeg" | "webp" | "svg";
@@ -188,7 +188,21 @@ export interface ProcessOptions {
 /** The sidecar of an image: `globe-map.png` → `globe-map.png.align.json` (also the one of a split upload's joined file). */
 export const sidecarOf = (file: string): string => `${file}${ALIGN_SUFFIX}`;
 
+/**
+ * Makes a map of an image, or replaces the image of the map it is named after. A failure at any step leaves the map, its
+ * textures and its content as they were (RollbackFailed is the one exception, see replace-files.ts).
+ */
 export async function processImage(file: string, opts: ProcessOptions): Promise<MapMeta> {
+  const work: { dir?: string } = {};
+  try {
+    return await processInto(work, file, opts);
+  } finally {
+    if (work.dir) discard(work.dir);
+  }
+}
+
+/** processImage, with the new files made in `work.dir`: a folder of its own, set once the upload is accepted, removed by the caller. */
+async function processInto(work: { dir?: string }, file: string, opts: ProcessOptions): Promise<MapMeta> {
   const paths = opts.paths ?? contentPaths();
   const info = await inspect(file);
   if (opts.id) {
@@ -243,6 +257,13 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
 
   const outDir = path.join(paths.publicDir, "maps", info.id);
   mkdirSync(outDir, { recursive: true });
+  // Everything new is made in here first. A re-upload of the same image makes files with the names the map uses now, so
+  // writing them in place could leave the map with half an image.
+  const dir = (work.dir = path.join(paths.publicDir, "maps", `.${info.id}.new`));
+  discard(dir); // left by a run that was stopped
+  mkdirSync(dir);
+  /** Where the new version of a file of the map (a path under public/) is made. */
+  const made = (rel: string) => path.join(dir, path.basename(rel));
   const sizes: MapMeta["sizes"] = {};
   const widths = TEXTURE_WIDTHS.filter((w) => w === 1024 || w <= info.width);
   for (const w of widths) sizes[`${w as TextureWidth}`] = `maps/${info.id}/${hash}-${w}.webp`;
@@ -253,13 +274,12 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
         .clone()
         .resize(w, Math.round(w / aspect), { fit: "fill", kernel: "lanczos3" })
         .webp({ quality: w >= 8192 ? 76 : w === 4096 ? 80 : 82, effort: 5, smartSubsample: true })
-        .toFile(path.join(paths.publicDir, sizes[`${w as TextureWidth}`]!)),
+        .toFile(made(sizes[`${w as TextureWidth}`]!)),
     ),
     tierConcurrency(info.width * info.height),
   );
   // Tile levels (16384, 32768) for sources at least that wide: resized once, then cut into 2048 px tiles.
   const tiles: NonNullable<MapMeta["tiles"]> = {};
-  const tileFiles: string[] = [];
   let coastRaster: Raster | null = null;
   for (const w of TILE_LEVELS.filter((w) => w <= info.width)) {
     const grid = tileGrid(w, aspect);
@@ -277,9 +297,8 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
           sharp(data, { raw: { width: raw.width, height: raw.height, channels: raw.channels }, limitInputPixels: MAX_PIXELS })
             .extract({ left, top, width: Math.round(u1 * grid.w) - left, height: Math.round(v1 * grid.h) - top })
             .webp({ quality: 78, effort: 4, smartSubsample: true })
-            .toFile(path.join(paths.publicDir, file)),
+            .toFile(made(file)),
         );
-        tileFiles.push(path.basename(file));
       }
     // WebP encodes one image on one thread: encode several tiles at once (same bytes, ~3x faster on 4+ cores).
     await pool(jobs, TILE_CONCURRENCY);
@@ -294,7 +313,7 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
       coastRaster = { data, width: raw.width, height: raw.height, channels: raw.channels };
     }
     coast = coastFile(info.id, hash);
-    writeFileSync(path.join(paths.publicDir, coast), buildCoast(coastRaster).bytes);
+    writeFileSync(made(coast), buildCoast(coastRaster).bytes);
   }
   // The previous image stays as a reference copy (and the content moves) when the upload moved content.
   let reference: string | undefined;
@@ -302,24 +321,13 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
     const src = pickTexture(paths, previous as Pick<MapMeta, "sizes">, REFERENCE_WIDTH);
     if (src) {
       reference = `maps/${info.id}/${previous.hash}-ref.webp`;
-      copyFileSync(src.file, path.join(paths.publicDir, reference));
+      copyFileSync(src.file, made(reference));
     }
-    writePlan(plan);
   }
   // The vector map itself, next to the textures made from it.
   const vectorFile = vector ? `maps/${info.id}/${hash}-vector.json` : undefined;
-  if (vector && vectorFile) writeFileSync(path.join(paths.publicDir, vectorFile), JSON.stringify(vector.map));
-  // Remove textures from earlier uploads of the same map id (and earlier reference copies), keeping this upload's.
+  if (vector && vectorFile) writeFileSync(made(vectorFile), JSON.stringify(vector.map));
   const sameImage = previous.hash === hash;
-  const keep = new Set([
-    ...Object.values(sizes).map((p) => path.basename(p!)),
-    ...tileFiles,
-    ...(coast ? [path.basename(coast)] : []),
-    ...(vectorFile ? [path.basename(vectorFile)] : []),
-    ...(reference ? [path.basename(reference)] : []),
-    ...(sameImage ? referencesOf(previous.alignments) : []),
-  ]);
-  for (const f of readdirSync(outDir)) if (!keep.has(f)) rmSync(path.join(outDir, f));
 
   const meta: MapMeta = {
     $schema: "../../schema/map.schema.json",
@@ -336,18 +344,24 @@ export async function processImage(file: string, opts: ProcessOptions): Promise<
     ...(coast ? { coast } : {}),
     ...(vectorFile ? { vector: vectorFile } : {}),
     // From the 1024 texture just written: resizing the full source again for every attempt costs seconds on big maps.
-    lqip: await makeLqip(sharp(readFileSync(path.join(paths.publicDir, sizes["1024"]!))), aspect),
+    lqip: await makeLqip(sharp(readFileSync(made(sizes["1024"]!))), aspect),
   };
   // The record of past re-uploads carries over; the kept reference copy is only ever the newest one's.
   const entry = plan && verdict.action === "move" ? alignmentEntry({ from: previous.hash!, to: hash, date: opts.now ?? new Date(), by: opts.uploadedBy, decision: verdict.decision, plan, reference }) : null;
   const alignments = mergeAlignments(previous.alignments, entry, !sameImage);
   if (alignments.length) meta.alignments = alignments;
   mkdirSync(paths.mapsDir, { recursive: true });
-  writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n");
-  if (opts.removeSource !== false) {
-    unlinkSync(file);
-    rmSync(sidecar, { force: true });
-  }
+  const files = readdirSync(dir);
+  // Textures from earlier uploads of the same map id (and earlier reference copies) go.
+  const keep = new Set([...files, ...(sameImage ? referencesOf(previous.alignments) : [])]);
+  const changes: FileChange[] = [
+    ...files.map((f) => ({ file: path.join(outDir, f), from: path.join(dir, f) })),
+    ...(plan?.writes ?? []),
+    { file: metaFile, text: JSON.stringify(meta, null, 2) + "\n" },
+    ...readdirSync(outDir).filter((f) => !keep.has(f)).map((f) => ({ file: path.join(outDir, f), remove: true as const })),
+    ...(opts.removeSource === false ? [] : [file, sidecar]).map((f) => ({ file: f, remove: true as const })),
+  ];
+  replaceFiles(changes);
   if (loaded && hasContent(loaded, info.id) && opts.onAlign) {
     const base = { mapId: info.id, width: info.width, height: info.height };
     opts.onAlign(

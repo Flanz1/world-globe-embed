@@ -325,6 +325,7 @@ One line per source file: what it is for. The first comment in each file says mo
 | `scripts/lib/paths.ts` | Repository paths (content, regions, pins, maps) shared by the scripts. |
 | `scripts/lib/public-style.ts` | The look of the landing page and the atlas: the admin page's Material You roles (from `schemeFromSeed()`, same property names, light and dark), buttons, and the Copy embed code script, generated at build time so neither page imports the admin stylesheet. |
 | `scripts/lib/process.ts` | Turns an uploaded equirectangular image into WebP textures + LQIP + metadata. |
+| `scripts/lib/replace-files.ts` | Writes, moves in and removes a set of files as one step (`replaceFiles`): all of it happens, or the files are back as they were. Used by map uploads and `npm run align`. |
 | `scripts/lib/schemas.ts` | The JSON schemas by name (schema/<file>): the one table `npm run validate` and the Worker's generated validators are compiled from. |
 | `scripts/lib/wiki-theme.mjs` | Reads the wiki's theme stylesheet by role (`--background-primary`, `--text-normal`, `--interactive-accent`, with Quartz fallbacks), following `var()` chains per light and dark, and writes and reads back `wiki-theme.gen.ts`. Pure and dependency-free (fantasy-timeline ports it). |
 | `scripts/lib/usage-scan.ts` | Reads the wiki: the Quartz content index for the published notes, then each note's Markdown from the wiki's repository (LoopSimon/Garmeley); and decides which usage.json to publish. `fetch` is a parameter so tests use a fake wiki. |

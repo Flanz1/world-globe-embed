@@ -38,20 +38,13 @@ export function findSeaColour(rgb: Uint8Array, w: number, h: number, ch: number)
 export function distance2(inside: (i: number) => boolean, w: number, h: number, cap: number): Uint16Array {
   const big = Math.min(255, cap);
   const g = new Uint8Array(w * h);
-  // Columns: distance to the nearest outside pixel above or below.
-  for (let x = 0; x < w; x++) {
-    let d = big;
-    for (let y = 0; y < h; y++) {
-      const i = y * w + x;
-      d = inside(i) ? Math.min(big, d + 1) : 0;
-      g[i] = d;
-    }
-    d = big;
-    for (let y = h - 1; y >= 0; y--) {
-      const i = y * w + x;
-      d = g[i] === 0 ? 0 : Math.min(big, d + 1);
-      if (d < g[i]) g[i] = d;
-    }
+  // Columns: distance to the nearest outside pixel above or below. Row by row, down and then up: on a big map, going down
+  // each column on its own misses the cache at every pixel.
+  for (let x = 0; x < w; x++) if (inside(x)) g[x] = big;
+  for (let i = w; i < g.length; i++) if (inside(i)) g[i] = Math.min(big, g[i - w] + 1);
+  for (let i = g.length - w - 1; i >= 0; i--) {
+    const d = g[i + w] + 1;
+    if (d < g[i]) g[i] = d;
   }
   // Rows: lower envelope of parabolas over the row padded by `cap` px from the other side.
   const pad = Math.min(w, cap + 1);
@@ -63,20 +56,30 @@ export function distance2(inside: (i: number) => boolean, w: number, h: number, 
   const cap2 = Math.min(65535, cap * cap);
   for (let y = 0; y < h; y++) {
     const row = y * w;
-    for (let q = 0; q < n; q++) {
-      const x = (((q - pad) % w) + w) % w;
-      const gv = g[row + x];
-      f[q] = gv * gv;
+    // Open sea or solid land right across: every pixel is as far as its column says.
+    let x0 = 1;
+    while (x0 < w && g[row + x0] === g[row]) x0++;
+    if (x0 >= w) {
+      out.fill(Math.min(cap2, g[row] * g[row]), row, row + w);
+      continue;
+    }
+    for (let x = 0; x < w; x++) f[pad + x] = g[row + x] * g[row + x];
+    for (let q = 0; q < pad; q++) {
+      f[q] = f[q + w];
+      f[pad + w + q] = f[pad + q];
     }
     let k = 0;
     v[0] = 0;
     z[0] = -Infinity;
     z[1] = Infinity;
     for (let q = 1; q < n; q++) {
-      let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      const fq = f[q] + q * q;
+      let p = v[k];
+      let s = (fq - (f[p] + p * p)) / (2 * q - 2 * p);
       while (s <= z[k]) {
         k--;
-        s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+        p = v[k];
+        s = (fq - (f[p] + p * p)) / (2 * q - 2 * p);
       }
       k++;
       v[k] = q;
@@ -84,9 +87,8 @@ export function distance2(inside: (i: number) => boolean, w: number, h: number, 
       z[k + 1] = Infinity;
     }
     k = 0;
-    for (let q = 0; q < n; q++) {
+    for (let q = pad; q < pad + w; q++) {
       while (z[k + 1] < q) k++;
-      if (q < pad || q >= pad + w) continue;
       const d = (q - v[k]) * (q - v[k]) + f[v[k]];
       out[row + q - pad] = d > cap2 ? cap2 : d;
     }
@@ -116,19 +118,20 @@ export class Stack {
  * `bit` on each. Calls `visit` for each pixel. Pixels that already have `bit` are not entered.
  */
 export function flood(st: Uint8Array, w: number, h: number, seed: number, bit: number, ok: (i: number) => boolean, stack: Stack, visit?: (i: number) => void) {
-  if (st[seed] & bit || !ok(seed)) return;
-  st[seed] |= bit;
-  stack.push(seed);
+  const reach = (i: number) => {
+    if (st[i] & bit || !ok(i)) return;
+    st[i] |= bit;
+    stack.push(i);
+  };
+  reach(seed);
   while (stack.n) {
     const i = stack.pop();
     visit?.(i);
     const x = i % w;
     const y = (i - x) / w;
-    const nb = [y > 0 ? i - w : -1, y < h - 1 ? i + w : -1, x > 0 ? i - 1 : i + w - 1, x < w - 1 ? i + 1 : i - w + 1];
-    for (const j of nb)
-      if (j >= 0 && !(st[j] & bit) && ok(j)) {
-        st[j] |= bit;
-        stack.push(j);
-      }
+    if (y > 0) reach(i - w);
+    if (y < h - 1) reach(i + w);
+    reach(x > 0 ? i - 1 : i + w - 1);
+    reach(x < w - 1 ? i + 1 : i - w + 1);
   }
 }

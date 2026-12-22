@@ -2,7 +2,7 @@
  * `npm run align -- <command>`: look at and fix how a map's regions, pins and routes sit on its image after a re-upload
  * (process-maps does the same automatically). The commands are plain functions of (args, paths) so tests can drive them.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
@@ -24,10 +24,10 @@ import {
   planRealign,
   readContent,
   tidyPlacement,
-  writePlan,
   type AlignOutcome,
   type MapContent,
 } from "./realign.ts";
+import { replaceFiles, type FileChange } from "./replace-files.ts";
 
 export const HELP = `Usage: npm run align -- <command> [options]
 
@@ -45,12 +45,14 @@ Commands
       Moves the map's regions, pins, routes and slot cameras with a placement you give, as process-maps would, and records
       it (source "manual", no match score). u0 is the left edge of the old image in the new one (0..1, wraps), su its
       width as a fraction of the new image, v0 / sv the same for top and height. Widening 1.732:1 to 2:1 at the east edge
-      is 0,0.866,0,1.
+      is 0,0.866,0,1. Right after an undo it moves only what the undo moved back.
   undo <map-id> [--dry-run]
       Applies the inverse of the newest recorded placement (source "manual"). Exact for placements whose footprint does not
       cross the new image's east-west edge (refused otherwise). Items outside the old footprint (drawn on land added by
       the re-upload) can't go back: they are wrapped or clamped and flagged "seam". It moves content only: the image
-      stays the new one.
+      stays the new one, so items created after the placement were drawn where they belong: they stay, and are listed.
+      Items saved after it are moved and listed to check by eye. Slot cameras carry no dates: they all move. To bring the
+      old image back too, use apply with the inverse that undo --dry-run prints: that moves everything.
 
 Run from the repository root. Writes only under content/ (apply, undo). --help prints this.`;
 
@@ -150,7 +152,7 @@ function readMeta(paths: ContentPaths, id: string, io: Io): MapMeta | null {
   return JSON.parse(readFileSync(file, "utf8")) as MapMeta;
 }
 
-const writeMeta = (paths: ContentPaths, meta: MapMeta) => writeFileSync(path.join(paths.mapsDir, `${meta.id}.json`), JSON.stringify(meta, null, 2) + "\n");
+const metaWrite = (paths: ContentPaths, meta: MapMeta): FileChange => ({ file: path.join(paths.mapsDir, `${meta.id}.json`), text: JSON.stringify(meta, null, 2) + "\n" });
 
 /** Does the old image's footprint under `p` contain the position (longitude wraps)? */
 export function inFootprint(p: Placement, [lon, lat]: [number, number] | number[]): boolean {
@@ -218,6 +220,53 @@ async function check(args: ParsedCli, paths: ContentPaths, io: Io): Promise<numb
   return problems ? 1 : 0;
 }
 
+/** The placement that takes `p` back, ready to be recorded, or an error text when it is out of the schema's ranges. */
+const inverseOf = (p: Placement) => parsePlacement(placementText(tidyPlacement(invertPlacement({ ...p, u0: p.u0 - Math.floor(p.u0) }))));
+
+/** Entries that `apply` and `undo` record: the image stayed the same. */
+const byHand = (e: MapAlignment) => e.source === "manual" && e.from === e.to;
+
+/** Is `history[i]` an undo of the entry before it? */
+function isUndo(history: readonly MapAlignment[], i: number): boolean {
+  const [e, undone] = [history[i], history[i + 1]];
+  if (!e || !undone || !byHand(e)) return false;
+  const inv = inverseOf(undone.placement);
+  return typeof inv !== "string" && placementText(inv) === placementText(e.placement);
+}
+
+/**
+ * The newest placement moved what was created up to this date; later items were drawn on the image as it is now.
+ * An undo moves no more than the entry it undoes had moved, and neither does a placement given by hand after an undo.
+ */
+function movedUntil(history: readonly MapAlignment[]): string {
+  let i = 0;
+  while (isUndo(history, i) || (byHand(history[i]) && isUndo(history, i + 1))) i++;
+  return history[i].date;
+}
+
+/** The content without the items of map `id` created after `date`. Lists those, and the ones that stay in but were saved after it. */
+function withoutNewer(content: MapContent, id: string, date: string, io: Io): MapContent {
+  const newer: string[] = [];
+  const saved: string[] = [];
+  const after = (when: string | undefined) => when !== undefined && Date.parse(when) > Date.parse(date);
+  const older = <T extends { id: string; properties: { map?: string; created?: string; updated?: string } }>(kind: string, items: T[]): T[] =>
+    items.filter((f) => {
+      if (f.properties.map !== id) return true;
+      const isNewer = after(f.properties.created);
+      if (isNewer) newer.push(`${kind}:${f.id}`);
+      else if (after(f.properties.updated)) saved.push(`${kind}:${f.id}`);
+      return !isNewer;
+    });
+  const out = { ...content, regions: older("region", content.regions), pins: older("pin", content.pins), routes: older("route", content.routes) };
+  const list = (title: string, items: string[]) => {
+    if (items.length) io.log(`  ${items.length} item(s) ${title}:`);
+    for (const item of items) io.log(`    - ${item}`);
+  };
+  list(`not moved: created after ${date.slice(0, 16)}Z, so drawn on the image as it is now`, newer);
+  list(`moved but saved after ${date.slice(0, 16)}Z: check them by eye, a shape redrawn since then is off now`, saved);
+  return out;
+}
+
 /** Moves the content of `meta` with `p`, records it and (unless dry) writes it. `extraFlags`: items to flag besides the seam flags. */
 function movePlacement(paths: ContentPaths, meta: MapMeta, p: Placement, content: MapContent, extraFlags: MapAlignment["flagged"], dry: boolean, io: Io): number {
   const plan = planRealign(content, meta.id, p);
@@ -231,8 +280,7 @@ function movePlacement(paths: ContentPaths, meta: MapMeta, p: Placement, content
     io.log("Dry run: nothing written.");
     return 0;
   }
-  writePlan(plan);
-  writeMeta(paths, { ...meta, alignments: mergeAlignments(meta.alignments, entry, false) });
+  replaceFiles([...plan.writes, metaWrite(paths, { ...meta, alignments: mergeAlignments(meta.alignments, entry, false) })]);
   io.log("Written. Run `npm run validate`, review the diff, then commit.");
   return 0;
 }
@@ -245,7 +293,9 @@ async function apply(args: ParsedCli, paths: ContentPaths, io: Io): Promise<numb
   if (typeof p === "string") return (io.error(p), 1);
   const meta = readMeta(paths, id, io);
   if (!meta) return 1;
-  const content = readContent(paths);
+  let content = readContent(paths);
+  const history = meta.alignments ?? [];
+  if (isUndo(history, 0)) content = withoutNewer(content, id, movedUntil(history), io);
   if (!hasContent(content, id)) return (io.log(`Map "${id}" has no regions, pins, routes or slots: nothing to move.`), 0);
   return movePlacement(paths, meta, p, content, [], args.options["dry-run"], io);
 }
@@ -264,10 +314,11 @@ async function undo(args: ParsedCli, paths: ContentPaths, io: Io): Promise<numbe
     return 1;
   }
   // Tidied (u0 back into [0, 1): -u0 / su can be below -1) and checked against the schema's ranges, so the record it writes validates.
-  const inv = parsePlacement(placementText(tidyPlacement(invertPlacement({ ...p, u0 }))));
+  const inv = inverseOf(p);
   if (typeof inv === "string") return (io.error(`The inverse of the newest placement (${placementText(p)}) is out of range (${inv}); apply the placement you want by hand with --placement.`), 1);
-  const content = readContent(paths);
-  if (!hasContent(content, id)) return (io.log(`Map "${id}" has no regions, pins, routes or slots: nothing to move.`), 0);
+  io.log(`Undoing the ${last.date.slice(0, 10)} ${last.source} placement ${placementText(p)} with its inverse ${placementText(inv)}.`);
+  const content = withoutNewer(readContent(paths), id, movedUntil(meta.alignments!), io);
+  if (!hasContent(content, id)) return (io.log(`Map "${id}" has no regions, pins, routes or slots to move back.`), 0);
   // Items drawn outside the footprint (on land the re-upload added) have no place on the old image.
   const outside: MapAlignment["flagged"] = [];
   const probe = (item: string, pts: number[][]) => {
@@ -276,7 +327,6 @@ async function undo(args: ParsedCli, paths: ContentPaths, io: Io): Promise<numbe
   for (const f of content.regions) if (f.properties.map === id) probe(`region:${f.id}`, samplePoints("region", f));
   for (const f of content.pins) if (f.properties.map === id) probe(`pin:${f.id}`, samplePoints("pin", f));
   for (const f of content.routes) if (f.properties.map === id) probe(`route:${f.id}`, samplePoints("route", f));
-  io.log(`Undoing the ${last.date.slice(0, 10)} ${last.source} placement ${placementText(p)} with its inverse ${placementText(inv)}.`);
   return movePlacement(paths, meta, inv, content, outside, args.options["dry-run"], io);
 }
 

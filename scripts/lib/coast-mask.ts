@@ -76,10 +76,15 @@ const isCream = (r: number, g: number, b: number) => r >= 225 && g >= 200 && g <
 function removeLabelBoxes(rgb: Uint8Array, ch: number, w: number, h: number, st: Uint8Array, s: number, stack: Stack): number[][] {
   const n = w * h;
   const cream = new Uint8Array(n);
+  let any = false;
   for (let i = 0; i < n; i++) {
     const o = i * ch;
-    if (isCream(rgb[o], rgb[o + 1], rgb[o + 2])) cream[i] = 1;
+    if (isCream(rgb[o], rgb[o + 1], rgb[o + 2])) {
+      cream[i] = 1;
+      any = true;
+    }
   }
+  if (!any) return [];
   // Close the cream (grow 3 px, shrink 3 px) so the lettering inside a box becomes part of it.
   const r = Math.max(1, Math.round(3 * s));
   const grown = distance2((i) => !cream[i], w, h, r + 2);
@@ -348,7 +353,8 @@ export function buildLandMask(rgb: Uint8Array, w: number, h: number, ch: number,
       const yy0 = (i / w) | 0;
       if (yy0 < yMin) yMin = yy0;
       if (yy0 > yMax) yMax = yy0;
-      if (!(st[i] & SEA_COLOUR)) {
+      // Read only for blobs small enough to be lettering, so the rest of a continent can skip it.
+      if (count <= maxLabel && !(st[i] & SEA_COLOUR)) {
         ink++;
         const o = i * ch;
         // On the line from the sea colour to white: white lettering and its anti-aliased edge, or ice.
