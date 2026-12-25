@@ -20,6 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { ALL, QUARANTINED, changes, explain, underweight } from "./select.mjs";
 import { TEMPLATE_ENV, makeTemplate } from "./lib/fixture.mjs";
 import { room, waitForRoom } from "../lib/room.mjs";
+import { inContainer } from "./container.mjs";
 
 const args = process.argv.slice(2);
 /** What one suite takes: a browser drawing with software GL, and a build. */
@@ -42,6 +43,10 @@ for (let i = 0; i < args.length; i++) {
     names.push(...picked);
   } else names.push(args[i]);
 }
+// A machine that can't start the browser runs all of this in CI's container instead (container.mjs). Decided after --changed,
+// so a branch that needs no suite says so at once.
+const elsewhere = await inContainer(process.cwd(), args);
+if (elsewhere !== null) process.exit(elsewhere);
 const suites = names.length ? names : ALL;
 for (const [s, issue] of Object.entries(QUARANTINED)) {
   if (!suites.includes(s)) console.log(`SKIP ${s} (quarantined, see issue #${issue}; run it by name to try it)`);

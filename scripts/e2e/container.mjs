@@ -1,0 +1,94 @@
+/**
+ * Runs the suites in the container image CI uses, for a Linux machine that can't start Chromium itself: a server without
+ * the desktop libraries (libatk, libgbm, …) or without this Playwright release's browser. run.mjs asks inContainer() first;
+ * nothing to set up or remember, `npm run e2e -- <name>` is the same command everywhere.
+ *
+ *   E2E_NATIVE=1 npm run e2e …   don't: run here whatever is missing
+ *
+ * The checkout is mounted at its own path, so logs, screenshots and stack traces have the paths they always have.
+ */
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { playwrightVersion } from "../playwright-version.mjs";
+
+/** The environment variables a suite or the runner reads. */
+const PASSED = /^(E2E_\w+|TILES_\w+|UPLOAD_FILE|MAP_ENCODING)$/;
+/** Those of them that name a file, which can be outside the checkout. */
+const FILES = ["TILES_MAP", "UPLOAD_FILE"];
+
+const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+const works = (cmd, args) => {
+  try {
+    run(cmd, args);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Why this machine can't start the browser the suites use, or "" when it can (or can't be asked: then the suites say it). */
+function cantRunHere() {
+  if (process.platform !== "linux" || process.env.CI || process.env.E2E_NATIVE || process.env.E2E_IN_CONTAINER) return "";
+  const browser = createRequire(import.meta.url)("playwright").chromium.executablePath();
+  // Headless runs use the smaller build beside it.
+  const shell = browser.replace(/chromium-(\d+)([\\/].*)$/, "chromium_headless_shell-$1/chrome-headless-shell-linux64/chrome-headless-shell");
+  const file = [shell, browser].find((f) => existsSync(f));
+  if (!file) return "this Playwright release's Chromium isn't installed";
+  const missing = missingLibraries(run("ldd", [file]));
+  return missing.length ? `Chromium's system libraries are missing: ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""}` : "";
+}
+
+/** The libraries `ldd` found no file for. */
+export const missingLibraries = (ldd) => [...ldd.matchAll(/^\s*(\S+) => not found/gm)].map((m) => m[1]);
+
+/** The arguments of `podman run` / `docker run` for run.mjs with `args`. `mounts`: folders that are mounted at their own path. */
+export function containerArgs({ engine, root, image, args, env, mounts = [], uid = 0, gid = 0 }) {
+  return [
+    "run", "--rm", "--init", "--ipc=host",
+    // Fedora's SELinux keeps a container away from files that aren't labelled for it; relabelling a checkout would be worse.
+    "--security-opt", "label=disable",
+    // Rootless podman's root is the user outside. Docker's is root, and would leave files only root can remove.
+    ...(engine === "docker" ? ["--user", `${uid}:${gid}`, "-e", "HOME=/tmp"] : []),
+    ...[root, ...mounts].flatMap((dir) => ["-v", `${dir}:${dir}`]),
+    "-w", root,
+    // As in e2e.yml: servers on "localhost" and Node's fetch() must agree on one address.
+    "-e", "NODE_OPTIONS=--dns-result-order=ipv4first",
+    "-e", "E2E_IN_CONTAINER=1",
+    ...Object.keys(env).filter((k) => PASSED.test(k)).flatMap((k) => ["-e", k]),
+    image, "node", "scripts/e2e/run.mjs", ...args,
+  ];
+}
+
+/**
+ * Runs run.mjs with `args` in the container if this machine can't start the browser: resolves to its exit code, or to null
+ * when the suites should run here.
+ */
+export async function inContainer(root, args) {
+  let why;
+  try {
+    why = cantRunHere();
+  } catch {
+    return null; // no ldd, or Playwright isn't installed: the suites fail with their own message
+  }
+  if (!why) return null;
+  const engine = ["podman", "docker"].find((c) => works(c, ["info"]));
+  if (!engine) {
+    console.log(`${why}, and there is no podman or docker to run the suites in. Trying anyway.`);
+    return null;
+  }
+  const image = `mcr.microsoft.com/playwright:v${playwrightVersion(JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8")))}-noble`;
+  console.log(`${why}, so the suites run in ${image} (${engine})${works(engine, ["image", "inspect", image]) ? "" : ": downloading it first, which takes a while"}`);
+  // A worktree's git data is in the main checkout, and node_modules may be a link to another folder.
+  const inside = (dir) => dir === root || dir.startsWith(root + path.sep);
+  const mounts = [path.resolve(root, run("git", ["rev-parse", "--git-common-dir"], root).trim()), realpathSync(path.join(root, "node_modules")), ...FILES.filter((k) => process.env[k]).map((k) => path.dirname(path.resolve(process.env[k])))];
+  const command = containerArgs({ engine, root, image, args, env: process.env, mounts: [...new Set(mounts)].filter((d) => !inside(d)), uid: process.getuid(), gid: process.getgid() });
+  const child = spawn(engine, command, { cwd: root, stdio: "inherit" });
+  // The container goes when this process is told to.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
+  return new Promise((done) => {
+    child.on("error", (e) => (console.log(`${engine} could not start: ${e.message}`), done(1)));
+    child.on("close", (code) => done(code ?? 1));
+  });
+}
