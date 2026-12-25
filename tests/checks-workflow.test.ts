@@ -24,18 +24,21 @@ describe("ci.yml", () => {
     const shards = /\n {8}shard: \[([\d, ]+)\]\n/.exec(job("tests"))![1].split(", ").map(Number);
     expect(shards).toEqual(shards.map((_, i) => i + 1));
     // Another matrix axis would raise job-total, and part of the shards would never run.
-    expect(job("tests").match(/\n {6}matrix:\n(?: {8}.*\n)+/)![0].match(/\n {8}[a-z]+:/g)).toEqual(["\n        shard:"]);
+    expect(job("tests").match(/\n {6}matrix:\n(?: {8}.*\n)+/)![0].match(/\n {8}[^#\s][^:]*:/g)).toEqual(["\n        shard:"]);
   });
 
   it("lets no part fail or be left out unseen", () => {
     expect(ci).not.toContain("continue-on-error");
-    for (const name of ["static", "tests"]) expect(job(name), name).not.toMatch(/\n {4}if:/);
+    // Neither the jobs nor a step in them.
+    for (const name of ["static", "tests"]) expect(job(name), name).not.toMatch(/\n(?: {4}| {6}- | {8})if:/);
     expect(job("check")).toContain("    needs: [static, tests]\n");
     expect(job("check")).toContain("    if: ${{ always() }}\n");
   });
 
   it.skipIf(process.platform === "win32")("passes only when both parts succeeded", () => {
-    const script = job("check").split("- name: Every part passed\n")[1].split("run: |\n")[1].split(/\n {6}\S/)[0].replace(/^ {10}/gm, "");
+    const step = job("check").split("- name: Every part passed\n")[1].split(/\n {6}\S/)[0];
+    expect(step).toContain("          STATIC: ${{ needs.static.result }}\n          TESTS: ${{ needs.tests.result }}\n");
+    const script = step.split("run: |\n")[1].replace(/^ {10}/gm, "");
     const run = (STATIC: string, TESTS: string) => spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], { env: { PATH: process.env.PATH, STATIC, TESTS } }).status;
     expect(run("success", "success")).toBe(0);
     for (const bad of ["failure", "cancelled", "skipped", ""]) {
