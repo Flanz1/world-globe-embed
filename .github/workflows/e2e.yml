@@ -41,6 +41,10 @@ on:
         description: Pick the suites for the changes since this commit (empty = all suites)
         type: string
         default: ""
+      passed:
+        description: Suites that already passed on these files, left out of the picked ones (space separated)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -99,12 +103,21 @@ jobs:
           BASE: ${{ github.base_ref }}
           CALLED: ${{ inputs.ref && 'true' || 'false' }}
           SINCE: ${{ inputs.base }}
+          PASSED: ${{ inputs.passed }}
         run: |
           git fetch -q --filter=blob:none origin main
           SELECTED=no
           if [ "$CALLED" = true ]; then
             # From Deploy: the suites for what changed since the last deploy; no base (or the nightly run) = all suites.
-            if [ -n "$SINCE" ]; then SUITES=$(node scripts/e2e/select.mjs "$SINCE" --explain); SELECTED=yes; else SUITES=""; fi
+            if [ -n "$SINCE" ]; then
+              # On its own line, so a script that fails stops the job; inside the loop it would pass as "no suites".
+              PICKED=$(node scripts/e2e/select.mjs "$SINCE" --explain)
+              LEFT=""
+              for s in $PICKED; do
+                case " $PASSED " in *" $s "*) echo "Passed on the pull request, with the same files: $s" ;; *) LEFT="$LEFT $s" ;; esac
+              done
+              SUITES=${LEFT# }; SELECTED=yes
+            else SUITES=""; fi
           elif [ "$EVENT" = pull_request ]; then
             git fetch -q --filter=blob:none origin "$BASE"
             SUITES=$(node scripts/e2e/select.mjs "origin/$BASE" --explain); SELECTED=yes
@@ -112,6 +125,9 @@ jobs:
             SUITES="$INPUT"
           fi
           RUN=$([ "$SELECTED" = yes ] && [ -z "$SUITES" ] && echo no || echo yes)
+          TREE=$(git rev-parse 'HEAD^{tree}')
+          echo "$TREE" > "$RUNNER_TEMP/tree"
+          echo "tree=$TREE" >> "$GITHUB_OUTPUT"
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Suites: ${SUITES:-all}"
           if [ "$RUN" = yes ]; then
@@ -119,6 +135,15 @@ jobs:
             echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
             echo "$MATRIX" | node -e 'for (const s of JSON.parse(require("fs").readFileSync(0))) console.log(`Job ${s.name}: ${s.suites}`)'
           fi
+      # Names the files these suites run on (the git tree): a deploy of the same files looks this run up and leaves out the
+      # suites that passed in it (scripts/already-tested.mjs, which reads the "Run <suites>" steps below).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request' && steps.pick.outputs.run == 'yes'
+        with:
+          name: e2e-tree-${{ steps.pick.outputs.tree }}
+          path: ${{ runner.temp }}/tree
+          retention-days: 30
+          overwrite: true
 
   shard:
     needs: [pick, version]
