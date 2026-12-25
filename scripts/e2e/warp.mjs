@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,src/admin/warp.ts,src/shared/warp.ts weight=1
+// e2e-suite: roots=ADMIN,src/admin/warp.ts,src/shared/warp.ts weight=2
 /**
  * Browser checks for "Warp regions…" (Base maps → a slot's More… menu), in headless Chromium.
  *

@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR,VIEWER weight=5
+// e2e-suite: roots=EDITOR,VIEWER weight=4
 /**
  * Browser checks for snapping, border tracing, attached vertices and shared-border drawing, in
  * headless Chromium.

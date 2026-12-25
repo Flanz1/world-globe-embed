@@ -1,9 +1,14 @@
-// e2e-suite: roots=VIEWER,src/shared/tiers.ts,src/shared/tiles.ts,src/shared/raster.ts weight=21
+// e2e-suite: roots=VIEWER,src/shared/tiers.ts,src/shared/tiles.ts,src/shared/raster.ts weight=7
 /**
  * Browser checks for the tile levels past 8192, in headless Chromium (Playwright).
  *
- *   npm run e2e -- tiles                                   synthetic 32768 px map
- *   env TILES_MAP=path/to/map.jpg npm run e2e -- tiles     your own map (at least 16384 px wide)
+ *   npm run e2e -- tiles tiles-flat tiles-fetch                                   synthetic 32768 px map
+ *   env TILES_MAP=path/to/map.jpg npm run e2e -- tiles tiles-flat tiles-fetch     your own map (at least 16384 px wide)
+ *
+ * Three suites, so that CI can run the parts at the same time; tiles-flat.mjs and tiles-fetch.mjs run this file for theirs:
+ * - tiles: the globe's stages, panning, default zoom and phone;
+ * - tiles-flat: the same for the flat view, then the embed without WebGL2 and the admin editor;
+ * - tiles-fetch: both views between the 4096 and the tiles, failed requests and the lost WebGL context.
  *
  * Builds a throwaway copy of the repo with a map at least 16384 wide, then checks that:
  * - processing the map (process-maps' processImage) writes the 16384 (and 32768) tile levels;
@@ -19,7 +24,7 @@
  * - without WebGL2 a region embed opens in the flat viewer, region and all;
  * - the admin region editor zoomed far in shows the same tiles (against the in-memory GitHub API).
  *
- * Screenshots (the region at 4096 and with tiles) and report.json go to .e2e/tiles/.
+ * Screenshots (the region at 4096 and with tiles) and report.json go to .e2e/<suite>/.
  */
 import { cpSync, readFileSync, writeFileSync, existsSync, statSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -41,7 +46,13 @@ const require = createRequire(path.join(ROOT, "package.json"));
 const sharp = require("sharp");
 const { devices } = require("playwright");
 
-const { OUT, results, check, serve, close, finish } = await openSuite("tiles");
+/** Which part this run checks: "globe" (the tiles suite), "flat" (tiles-flat) or "fetch" (tiles-fetch). */
+const PART = process.env.TILES_PART ?? "globe";
+if (!["globe", "flat", "fetch"].includes(PART)) throw new Error(`TILES_PART=${PART}: expected globe, flat or fetch`);
+/** The views whose stages this part checks, and those whose in-between sizes and failed requests it checks. */
+const STAGES = PART === "fetch" ? [] : [PART];
+const FETCHES = PART === "fetch" ? ["globe", "flat"] : [];
+const { OUT, results, check, serve, close, finish } = await openSuite(PART === "globe" ? "tiles" : `tiles-${PART}`);
 const SITE = `http://localhost:${port(4175)}`;
 
 /* ── Fixture ── */
@@ -215,7 +226,7 @@ async function open(query, { context = {}, shots = false, finest = shots, cut, h
 const whole = (r) => r.filter((x) => !x.includes(":"));
 const tiles = (r, w) => r.filter((x) => x.startsWith(`${w}:`));
 
-for (const view of ["globe", "flat"]) {
+for (const view of STAGES) {
   // zoom=99: the embed's closest zoom.
   const q = `v/tiles/?region=close-up&zoom=99${view === "flat" ? "&view=flat" : ""}`;
   const e = await open(q, { shots: true, holdFirst: view === "globe" });
@@ -264,7 +275,7 @@ for (const view of ["globe", "flat"]) {
 }
 
 // Between the 4096 and the tiles comes the 8192, if the view would need many tiles (6 here). A cut download of it is retried once, not given up on for good.
-for (const view of ["globe", "flat"]) {
+for (const view of FETCHES) {
   // Views that want about 7000 px (globe, 2x) and 10000 px (flat, 1x, as far out as the embed goes): under the first tile level.
   const q = view === "flat" ? "v/tiles/?region=close-up&zoom=0.47&view=flat" : "v/tiles/?region=close-up&zoom=1.1";
   const e = await open(q, { cut: /-8192\.webp$/, context: view === "flat" ? { deviceScaleFactor: 1 } : {} });
@@ -279,7 +290,7 @@ for (const view of ["globe", "flat"]) {
 }
 
 // In a small embed a few tiles fill such a view (8085 px on the globe, 8677 flat): they come instead of the 8192.
-for (const view of ["globe", "flat"]) {
+for (const view of FETCHES) {
   const q = view === "flat" ? "v/tiles/?region=close-up&zoom=0.47&view=flat" : "v/tiles/?region=close-up&zoom=2.3";
   const e = await open(q, { context: { viewport: { width: 400, height: 300 }, deviceScaleFactor: 1 } });
   stage = `${q}: a small embed's tiles`;
@@ -302,7 +313,7 @@ for (const view of ["globe", "flat"]) {
 }
 
 // A cut tile request is made again too, and costs no other tile.
-for (const view of ["globe", "flat"]) {
+for (const view of FETCHES) {
   const q = `v/tiles/?region=close-up&zoom=99${view === "flat" ? "&view=flat" : ""}`;
   const e = await open(q, { cut: /-\d+-\d+-\d+\.webp$/, finest: true });
   const twice = e.requested.filter((x, i) => x.includes(":") && e.requested.indexOf(x) !== i);
@@ -335,7 +346,7 @@ for (const view of ["globe", "flat"]) {
 }
 
 // Without WebGL2 the globe can't run: the flat viewer shows the region instead of a bare picture of the map.
-{
+if (PART === "flat") {
   const e = await open("v/tiles/?region=close-up&label=1", { noWebgl: true });
   const s = await e.page.evaluate(() => ({ url: location.href, state: document.documentElement.dataset.state, flat: document.documentElement.classList.contains("flatview"), label: document.querySelector(".rlabel")?.textContent ?? "", image: !!document.querySelector("img.flat"), view: document.getElementById("btn-view").hidden, ui: document.getElementById("ui").hidden }));
   await e.page.screenshot({ path: path.join(OUT, "no-webgl.png") });
@@ -346,7 +357,7 @@ for (const view of ["globe", "flat"]) {
 }
 
 // The admin region editor: zoomed far in, it goes 2048 → 4096 → 8192, then the tiles under the view.
-{
+if (PART === "flat") {
   const mock = new MockGitHub({ root: dir });
   // A small laptop: under 1100 px wide, and Chrome reporting 4 GB (as it does for many 8 GB laptops).
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 700 }, deviceScaleFactor: 1 });

@@ -84,6 +84,9 @@ export const SUITE_ROOTS = Object.fromEntries(SUITES.map((s) => [s.name, s.roots
 const EDITOR_SUITES = new Set(SUITES.filter((s) => s.editor).map((s) => s.name));
 const CUTS = Object.fromEntries(SUITES.map((s) => [s.name, s.cut]));
 
+/** The suites that share tiles.mjs. */
+const TILES = ["tiles", "tiles-flat", "tiles-fetch"];
+
 /** [pattern (or anything with a test()), suites | (match) => suites]; first match wins. [] = no e2e needed. */
 const RULES = [
   [/^(docs|tests|content)\//, []],
@@ -95,6 +98,8 @@ const RULES = [
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
   [/^\.github\/actions\//, ["view", "ring-select"]], // the setup action, which e2e runs inside the Playwright container
   [/^scripts\/e2e\/(lib\/.*|(admin-api|temp)\.(mjs|d\.mts))$/, ALL], // the helpers every suite shares
+  // One file with the checks of three suites: tiles-flat.mjs and tiles-fetch.mjs run tiles.mjs for their part.
+  [/^scripts\/e2e\/tiles\.mjs$/, (m, f, ctx) => (weightOnly(f, ctx) ? [] : TILES)],
   // A suite's own file runs that suite, unless only the `weight=` in its header changed.
   [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m, f, ctx) => (!ALL.includes(m[1]) || weightOnly(f, ctx) ? [] : [m[1]])],
   // Lint config only affects `npm run lint` (in check).
@@ -115,7 +120,7 @@ const RULES = [
   [/^worker\/(?!src\/.*\.(ts|js)$)/, ["roles"]],
   // Command-line tools, reports and other workflows' scripts: no suite would notice a change to them.
   [{ test: (f) => f.startsWith("scripts/") && !suiteScripts().has(f) }, []],
-  [/^scripts\/(process-maps\.ts$|lib\/(process|coast|realign|svg-map))/, ["tiers", "tiles", "upload", "coast"]],
+  [/^scripts\/(process-maps\.ts$|lib\/(process|coast|realign|svg-map))/, ["tiers", ...TILES, "upload", "coast"]],
   // What every embed page is made of: the suites that open one.
   [/^scripts\/lib\/(pages|build-boot)\.ts$/, () => ALL.filter((s) => SUITE_ROOTS[s].includes("src/viewer/boot.ts"))],
   [/^scripts\/lib\/facts\.ts$/, ["facts", "regions", "region-embed"]],
@@ -303,7 +308,7 @@ export function changes(base, cwd = ROOT) {
  * Longest-first into the cheapest group. Returns groups of names, each slowest first; [] for no suites.
  */
 export const SETUP = 1;
-export function shard(names, maxShards = 8, target = 20) {
+export function shard(names, maxShards = 9, target = 14) {
   const weight = Object.fromEntries(EVERY.map((s) => [s.name, s.weight]));
   const cost = (n) => (weight[n] ?? 1) + SETUP;
   const sorted = [...names].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));

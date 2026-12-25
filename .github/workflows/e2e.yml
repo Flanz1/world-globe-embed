@@ -168,7 +168,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           install-args: --no-audit --no-fund
+      # Only the layers suite compares with main (skipped with a note there if main is missing); a slow fetch held a job up for 107 s once.
       - name: Fetch main
+        if: contains(format(' {0} ', matrix.suites), ' layers ')
         run: |
           # The workspace is mounted from the host; let git (layers suite: worktree of origin/main) use it.
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

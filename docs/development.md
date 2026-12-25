@@ -67,7 +67,7 @@ npm run e2e -- snap       # snapping, border tracing, attached vertices, nationa
 npm run e2e -- coast      # coast snapping and tracing on a test island (river, lake, sea lettering); .e2e/coast/
 npm run coast             # (re)trace the coastline of base maps already processed: npm run coast -- <map-id> [--mask mask.png]
 npm run e2e -- tiers      # which texture sizes load, and in what order (1024 → 4096 → 8192 when zoomed in)
-npm run e2e -- tiles      # close-up tiles at max zoom (synthetic 32768 map; env TILES_MAP=your.jpg for your own)
+npm run e2e -- tiles tiles-flat tiles-fetch  # close-up tiles at max zoom: globe, flat, failed requests (synthetic 32768 map; env TILES_MAP=your.jpg for your own)
 npm run e2e -- upload     # a big admin upload in 8 MB parts, with the progress bar (env UPLOAD_FILE=your.jpg for your own)
 npm run e2e -- view       # a slot's default view (globe or flat) in the embed and the admin preview
 npm run e2e -- ruler      # the real-size ruler in the embed, and the world size in the admin preview

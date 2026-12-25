@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR weight=3
+// e2e-suite: roots=EDITOR weight=2
 /**
  * Browser checks for coast snapping in the region editor, in headless Chromium.
  *

@@ -33,6 +33,9 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   });
   it("a suite's own file selects just that suite; shared harness files select all", () => {
     expect(select(["scripts/e2e/locks.mjs"])).toEqual(["locks"]);
+    // The three tiles suites are parts of one file.
+    expect(select(["scripts/e2e/tiles.mjs"]).sort()).toEqual(["tiles", "tiles-fetch", "tiles-flat"]);
+    expect(select(["scripts/e2e/tiles-flat.mjs"])).toEqual(["tiles-flat"]);
     expect(select(["scripts/e2e/lib/fixture.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/lib/ci-timeouts.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/lib/regions-ui.mjs"])).toEqual(ALL);
@@ -65,7 +68,7 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select(["scripts/playwright-version.mjs"])).toEqual(select([".github/workflows/e2e.yml"]));
   });
   it("a script the build, the fixture or a suite uses runs the suites that show what it makes", () => {
-    for (const f of ["process-maps.ts", "lib/process.ts", "lib/realign.ts", "lib/svg-map.ts", "lib/coast-build.ts"]) expect(select([`scripts/${f}`]).sort(), f).toEqual(["coast", "tiers", "tiles", "upload"]);
+    for (const f of ["process-maps.ts", "lib/process.ts", "lib/realign.ts", "lib/svg-map.ts", "lib/coast-build.ts"]) expect(select([`scripts/${f}`]).sort(), f).toEqual(["coast", "tiers", "tiles", "tiles-fetch", "tiles-flat", "upload"]);
     for (const f of ["generate-pages.ts", "validate-content.ts", "lib/content.ts", "lib/paths.ts", "lib/atlas.ts", "lib/landing.ts"]) expect(select([`scripts/${f}`]).sort(), f).toEqual(["region-embed", "regions"]);
     expect(select(["scripts/lib/facts.ts"])).toContain("facts");
     // The page around every embed: each suite whose header names the viewer.

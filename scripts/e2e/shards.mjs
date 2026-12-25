@@ -8,7 +8,8 @@
 import { ALL, shard } from "./select.mjs";
 
 const args = process.argv.slice(2);
-let max = 8;
+// Two full runs at once, with their Checks, fit the 20 jobs GitHub runs at a time for the whole account.
+let max = 9;
 const names = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--max") max = Math.max(1, Number(args[++i]) || 1);
