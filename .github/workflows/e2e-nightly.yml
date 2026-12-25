@@ -1,6 +1,6 @@
 name: Nightly E2E
 
-# Every e2e suite on main, once a night. Pull requests and deploys run only the suites scripts/e2e/select.mjs picks for what
+# Every e2e suite on main, once a night when main changed, and every Sunday. Pull requests and deploys run only the suites scripts/e2e/select.mjs picks for what
 # changed; this covers what that leaves out. A red run would go unseen, so it opens an issue, as Deploy and Process maps do.
 # Its own workflow, not a schedule in e2e.yml: Deploy calls that one with read access only, and GitHub refuses a called workflow
 # that has a job asking for more (the issue needs `issues: write`).
@@ -13,7 +13,36 @@ on:
 permissions: {}
 
 jobs:
+  # A night after which main is still the commit the last run passed on would test the same files again: about 30 minutes of
+  # runner time for the same answer. Those nights run nothing, except on Sundays, so a failure that comes with time (a date, the
+  # runner itself) is still found within a week. After a failed run, and by hand, the suites always run.
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - name: See if main changed since the last run
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          RUN=yes
+          if [ "$EVENT" = schedule ] && [ "$(date -u +%u)" != 7 ]; then
+            LAST=$(gh api "repos/$REPO/actions/workflows/e2e-nightly.yml/runs?branch=main&status=completed&per_page=1" --jq '.workflow_runs[0] | "\(.conclusion) \(.head_sha)"' || true)
+            echo "Last run: ${LAST:-unknown}; main: $SHA"
+            if [ "$LAST" = "success $SHA" ]; then RUN=no; echo "::notice title=Nothing new::The last nightly run passed on this commit."; fi
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+
   e2e:
+    needs: changed
+    if: needs.changed.outputs.run == 'yes'
     permissions:
       contents: read
     uses: ./.github/workflows/e2e.yml
@@ -24,7 +53,7 @@ jobs:
   # Opens the issue, or comments on the open one, and closes it once a later run passes. No checkout and no npm next to the
   # token that can write issues.
   report:
-    needs: [e2e]
+    needs: [changed, e2e]
     # Every run on main that wasn't cancelled as a whole reports. A job that hits its timeout-minutes ends "cancelled", not
     # "failure", so it counts as failed.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -40,11 +69,12 @@ jobs:
     steps:
       - name: Describe the failure
         env:
+          CHANGED: ${{ needs.changed.result }}
           E2E: ${{ needs.e2e.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           {
-            echo "The [nightly E2E run]($RUN_URL) for \`$SHA\` failed ($E2E): a browser check fails on main, or its run broke."
+            echo "The [nightly E2E run]($RUN_URL) for \`$SHA\` failed (looking for changes: $CHANGED; suites: $E2E): a browser check fails on main, or its run broke."
             echo
             echo "The site is not affected by this run itself, but what fails here may already be live: a deploy runs only the suites picked for its changes. The run's jobs name the failed suites; their logs and screenshots are its artifacts."
             echo

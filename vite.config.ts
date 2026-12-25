@@ -4,6 +4,7 @@ import { defineConfig, type Connect, type Plugin } from "vite";
 import { buildBoot } from "./scripts/lib/build-boot.ts";
 import { loadContent } from "./scripts/lib/content.ts";
 import { renderLanding } from "./scripts/lib/landing.ts";
+import { room } from "./scripts/lib/room.mjs";
 import { generatePinFiles, generatePreviewPage, generateRouteFiles, generateRegionFiles, generateSlotPages, type ViewerModules } from "./scripts/lib/pages.ts";
 
 const DEV_MODULES: ViewerModules = { globe: "/src/viewer/globe.ts", flat: "/src/viewer/flat.ts" };
@@ -119,7 +120,8 @@ export default defineConfig({
   },
   plugins: [devSlotPages(), adminCsp()],
   // The image-processing tests share the CPUs with the rest of the suite: vitest's 5 s limit fails them on a busy machine.
-  test: { testTimeout: 20_000 },
+  // On a shared machine a run takes at most half the cores, and only what is idle (npx vitest --maxWorkers N for another number).
+  test: { testTimeout: 20_000, ...(process.env.CI ? {} : { maxWorkers: room() }) },
   build: {
     target: "es2022",
     manifest: true,
