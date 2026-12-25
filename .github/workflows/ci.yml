@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the check of the push before it: only the newest result counts. A run by hand is never cancelled.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('checks-{0}', github.ref) || format('checks-run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
