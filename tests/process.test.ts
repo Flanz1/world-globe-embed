@@ -1,8 +1,8 @@
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
-import { checkAspect, inspect, joinParts, makeLqip, mapIdFromFilename, pool, processImage, sniff, tierConcurrency } from "../scripts/lib/process.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkAspect, encoding, inspect, joinParts, makeLqip, mapIdFromFilename, pool, processImage, sniff, tierConcurrency } from "../scripts/lib/process.ts";
 import { contentPaths } from "../scripts/lib/paths.ts";
 import { tempDir } from "./temp.ts";
 
@@ -60,7 +60,21 @@ describe("mapIdFromFilename", () => {
   });
 });
 
+describe("encoding", () => {
+  it("is quick for tests only: the site's maps get the full one, and no workflow or npm script turns the draft on", () => {
+    expect(process.env.MAP_ENCODING).toBe("draft");
+    expect(encoding(80, 5, {})).toEqual({ quality: 80, effort: 5, smartSubsample: true });
+    expect(encoding(80, 5, { MAP_ENCODING: "full" })).toEqual(encoding(80, 5, {}));
+    expect(encoding(80, 5, { MAP_ENCODING: "draft" })).toEqual({ quality: 80, effort: 0 });
+    const root = path.join(import.meta.dirname, "..");
+    const workflows = path.join(root, ".github/workflows");
+    for (const f of [...readdirSync(workflows).map((f) => path.join(workflows, f)), path.join(root, "package.json")]) expect(readFileSync(f, "utf8"), f).not.toContain("MAP_ENCODING");
+  });
+});
+
 describe("processImage", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
   it("cuts sources at least 16384 wide into 2048 px tiles at 16384", async () => {
     const paths = tempProject();
     const src = path.join(paths.incomingDir, "huge.jpg");
@@ -119,6 +133,7 @@ describe("processImage", () => {
   });
 
   it("makes the LQIP from the 1024 texture and encodes each tier as it would on its own", async () => {
+    vi.stubEnv("MAP_ENCODING", undefined); // as on the site
     const paths = tempProject();
     const src = path.join(paths.incomingDir, "tiers.png");
     await gradient(4096, 2048).png().toFile(src);

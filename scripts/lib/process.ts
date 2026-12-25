@@ -159,6 +159,14 @@ export async function inspect(file: string): Promise<Inspection> {
   return out;
 }
 
+/**
+ * The WebP encoder settings of a texture. With MAP_ENCODING=draft in the environment it is the quick kind for throwaway maps: the
+ * same picture, size and quality setting in about a tenth of the time, but larger files. The unit tests (tests/temp.ts) and
+ * the e2e suites (scripts/e2e/lib/fixture.mjs) set it; a map for the site never may (tests/process.test.ts checks the workflows).
+ */
+export const encoding = (quality: number, effort: number, env: Record<string, string | undefined> = process.env) =>
+  env.MAP_ENCODING === "draft" ? { quality, effort: 0 } : { quality, effort, smartSubsample: true };
+
 const LQIP_MAX_BYTES = 2048;
 
 export async function makeLqip(img: Sharp, aspect = 2): Promise<string> {
@@ -273,7 +281,7 @@ async function processInto(work: { dir?: string }, file: string, opts: ProcessOp
       base
         .clone()
         .resize(w, Math.round(w / aspect), { fit: "fill", kernel: "lanczos3" })
-        .webp({ quality: w >= 8192 ? 76 : w === 4096 ? 80 : 82, effort: 5, smartSubsample: true })
+        .webp(encoding(w >= 8192 ? 76 : w === 4096 ? 80 : 82, 5))
         .toFile(made(sizes[`${w as TextureWidth}`]!)),
     ),
     tierConcurrency(info.width * info.height),
@@ -296,7 +304,7 @@ async function processInto(work: { dir?: string }, file: string, opts: ProcessOp
         jobs.push(() =>
           sharp(data, { raw: { width: raw.width, height: raw.height, channels: raw.channels }, limitInputPixels: MAX_PIXELS })
             .extract({ left, top, width: Math.round(u1 * grid.w) - left, height: Math.round(v1 * grid.h) - top })
-            .webp({ quality: 78, effort: 4, smartSubsample: true })
+            .webp(encoding(78, 4))
             .toFile(made(file)),
         );
       }

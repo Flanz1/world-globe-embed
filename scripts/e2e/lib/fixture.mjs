@@ -18,6 +18,9 @@ const sharp = require("sharp");
 // libvips keeps the files it has read open in its cache, and on Windows an open file can't be removed with the
 // fixture's folder. Off for the whole suite: every suite that reads a fixture file with sharp imports this module.
 sharp.cache(false);
+// The suites' maps are throwaway: encode them the quick way (encoding() in scripts/lib/process.ts), here and in every
+// process-maps a suite starts. MAP_ENCODING=full npm run e2e … tests with the site's own encoding.
+process.env.MAP_ENCODING ??= "draft";
 
 /** The test map: 3600 × 2000 (1.8:1, not 2:1 on purpose). */
 export const MAP = { id: "landmarks", w: 3600, h: 2000 };
