@@ -71,6 +71,21 @@ describe("the failure issue step", () => {
     expect(job).toContain("**Re-run all jobs**"); // the push job refuses again when only the failed jobs are re-run
   });
 
+  // The step's own script, with stand-ins for gh and date.
+  it.skipIf(process.platform === "win32")("runs the nightly suites unless the last run passed on this very commit, and always on Sundays and by hand", () => {
+    const script = nightly.slice(nightly.indexOf("        id: look\n")).split("run: |\n")[1].split(/\n\n/)[0].replace(/^ {10}/gm, "");
+    const run = (last: string, { event = "schedule", day = 3 } = {}) => {
+      const dir = tempDir("wge-nightly-");
+      for (const [name, text] of [["gh", last], ["date", `echo ${day}`]]) fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+      execFileSync("bash", [...BASH, script], { cwd: dir, env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: path.join(dir, "output"), REPO: "o/r", EVENT: event, SHA: "abc" } });
+      return fs.readFileSync(path.join(dir, "output"), "utf8").trim();
+    };
+    expect(run("echo success abc")).toBe("run=no");
+    expect(run("echo success abc", { day: 7 })).toBe("run=yes");
+    expect(run("echo success abc", { event: "workflow_dispatch" })).toBe("run=yes");
+    for (const last of ["echo success def", "echo failure abc", "echo cancelled abc", "echo null null", "exit 1"]) expect(run(last), last).toBe("run=yes");
+  });
+
   it("covers the nightly run of every suite, and leaves e2e.yml callable by Deploy", () => {
     expect(nightly).toMatch(/\n {2}schedule:\n {4}- cron: /);
     expect(nightly).toContain("    uses: ./.github/workflows/e2e.yml\n");
