@@ -8,7 +8,7 @@
  * The checkout is mounted at its own path, so logs, screenshots and stack traces have the paths they always have.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { playwrightVersion } from "../playwright-version.mjs";
@@ -18,13 +18,14 @@ const PASSED = /^(E2E_\w+|TILES_\w+|UPLOAD_FILE|MAP_ENCODING)$/;
 /** Those of them that name a file, which can be outside the checkout. */
 const FILES = ["TILES_MAP", "UPLOAD_FILE"];
 
-const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-const works = (cmd, args) => {
+// LC_ALL: ldd's "not found" is translated otherwise.
+const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C" } });
+/** What `fn` returns, or null if it throws. */
+const orNull = (fn) => {
   try {
-    run(cmd, args);
-    return true;
+    return fn();
   } catch {
-    return false;
+    return null;
   }
 };
 
@@ -33,8 +34,9 @@ function cantRunHere() {
   if (process.platform !== "linux" || process.env.CI || process.env.E2E_NATIVE || process.env.E2E_IN_CONTAINER) return "";
   const browser = createRequire(import.meta.url)("playwright").chromium.executablePath();
   // Headless runs use the smaller build beside it.
-  const shell = browser.replace(/chromium-(\d+)([\\/].*)$/, "chromium_headless_shell-$1/chrome-headless-shell-linux64/chrome-headless-shell");
-  const file = [shell, browser].find((f) => existsSync(f));
+  const shells = browser.replace(/chromium-(\d+)\/.*$/, "chromium_headless_shell-$1");
+  // Its folder is named after the platform (chrome-headless-shell-linux64).
+  const file = [...(orNull(() => readdirSync(shells)) ?? []).map((d) => path.join(shells, d, "chrome-headless-shell")), browser].find((f) => existsSync(f));
   if (!file) return "this Playwright release's Chromium isn't installed";
   const missing = missingLibraries(run("ldd", [file]));
   return missing.length ? `Chromium's system libraries are missing: ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""}` : "";
@@ -43,15 +45,19 @@ function cantRunHere() {
 /** The libraries `ldd` found no file for. */
 export const missingLibraries = (ldd) => [...ldd.matchAll(/^\s*(\S+) => not found/gm)].map((m) => m[1]);
 
-/** The arguments of `podman run` / `docker run` for run.mjs with `args`. `mounts`: folders that are mounted at their own path. */
-export function containerArgs({ engine, root, image, args, env, mounts = [], uid = 0, gid = 0 }) {
+/**
+ * The arguments of `podman run` / `docker run` for run.mjs with `args`. `mounts`: folders mounted at their own path; `files`:
+ * [file, the path it gets], read-only. `user`: "uid:gid" when the container's root is really root (rootless()).
+ */
+export function containerArgs({ root, image, args, env, mounts = [], files = [], user = "" }) {
   return [
     "run", "--rm", "--init", "--ipc=host",
     // Fedora's SELinux keeps a container away from files that aren't labelled for it; relabelling a checkout would be worse.
     "--security-opt", "label=disable",
-    // Rootless podman's root is the user outside. Docker's is root, and would leave files only root can remove.
-    ...(engine === "docker" ? ["--user", `${uid}:${gid}`, "-e", "HOME=/tmp"] : []),
+    // Real root would leave files behind that only root can remove.
+    ...(user ? ["--user", user, "-e", "HOME=/tmp"] : []),
     ...[root, ...mounts].flatMap((dir) => ["-v", `${dir}:${dir}`]),
+    ...files.flatMap(([file, at]) => ["-v", `${file}:${at}:ro`]),
     "-w", root,
     // As in e2e.yml: servers on "localhost" and Node's fetch() must agree on one address.
     "-e", "NODE_OPTIONS=--dns-result-order=ipv4first",
@@ -60,6 +66,10 @@ export function containerArgs({ engine, root, image, args, env, mounts = [], uid
     image, "node", "scripts/e2e/run.mjs", ...args,
   ];
 }
+
+/** Whether the engine runs without root rights, so that the container's root is the user outside. */
+const rootless = (engine) =>
+  engine === "podman" ? run(engine, ["info", "--format", "{{.Host.Security.Rootless}}"]).trim() === "true" : /name=rootless/.test(run(engine, ["info", "--format", "{{.SecurityOptions}}"]));
 
 /**
  * Runs run.mjs with `args` in the container if this machine can't start the browser: resolves to its exit code, or to null
@@ -73,17 +83,19 @@ export async function inContainer(root, args) {
     return null; // no ldd, or Playwright isn't installed: the suites fail with their own message
   }
   if (!why) return null;
-  const engine = ["podman", "docker"].find((c) => works(c, ["info"]));
+  const engine = ["podman", "docker"].find((c) => orNull(() => run(c, ["info"])) !== null);
   if (!engine) {
     console.log(`${why}, and there is no podman or docker to run the suites in. Trying anyway.`);
     return null;
   }
   const image = `mcr.microsoft.com/playwright:v${playwrightVersion(JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8")))}-noble`;
-  console.log(`${why}, so the suites run in ${image} (${engine})${works(engine, ["image", "inspect", image]) ? "" : ": downloading it first, which takes a while"}`);
+  console.log(`${why}, so the suites run in ${image} (${engine})${orNull(() => run(engine, ["image", "inspect", image])) ? "" : ": downloading it first, which takes a while"}`);
   // A worktree's git data is in the main checkout, and node_modules may be a link to another folder.
   const inside = (dir) => dir === root || dir.startsWith(root + path.sep);
-  const mounts = [path.resolve(root, run("git", ["rev-parse", "--git-common-dir"], root).trim()), realpathSync(path.join(root, "node_modules")), ...FILES.filter((k) => process.env[k]).map((k) => path.dirname(path.resolve(process.env[k])))];
-  const command = containerArgs({ engine, root, image, args, env: process.env, mounts: [...new Set(mounts)].filter((d) => !inside(d)), uid: process.getuid(), gid: process.getgid() });
+  const mounts = [orNull(() => path.resolve(root, run("git", ["rev-parse", "--git-common-dir"], root).trim())), orNull(() => realpathSync(path.join(root, "node_modules")))].filter((d) => d && !inside(d));
+  // Only the file itself, never its folder: that can be somebody's home.
+  const files = FILES.map((k) => process.env[k]).filter((f) => f && existsSync(f)).map((f) => [realpathSync(f), path.resolve(f)]).filter(([real]) => !inside(real));
+  const command = containerArgs({ root, image, args, env: process.env, mounts, files, user: rootless(engine) ? "" : `${process.getuid()}:${process.getgid()}` });
   const child = spawn(engine, command, { cwd: root, stdio: "inherit" });
   // The container goes when this process is told to.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
