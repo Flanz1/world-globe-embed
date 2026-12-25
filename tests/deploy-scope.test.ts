@@ -127,10 +127,10 @@ describe("deploy.yml", () => {
     expect(job("build")).toContain("          ref: ${{ needs.target.outputs.sha }}\n");
   });
 
-  it("validates every time, and runs the check unless the script said only content changed on a push", () => {
+  it("validates every time, and runs the check unless only content changed on a push or the pull request passed it on the same files", () => {
     expect(step("Validate slots and maps")).not.toMatch(/\n {8}if:/);
     expect(step("See if only content changed")).toContain("        if: steps.validate.outputs.pending != 'true' && github.event_name == 'push'\n");
-    expect(step("Typecheck, lint and test")).toContain("        if: steps.validate.outputs.pending != 'true' && steps.scope.outputs.content-only != 'true'\n        run: npm run check");
+    expect(step("Typecheck, lint and test")).toContain("        if: steps.validate.outputs.pending != 'true' && steps.scope.outputs.content-only != 'true' && needs.target.outputs.checked != 'true'\n        run: npm run check");
   });
 
   // The validate step's own script, with a stand-in npm.

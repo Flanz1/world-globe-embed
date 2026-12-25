@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the check of the push before it: only the newest result counts. A run by hand is never cancelled.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('checks-{0}', github.ref) || format('checks-run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -30,5 +35,21 @@ jobs:
         run: npx tsx scripts/build-worker-validators.ts --check
       - run: npm run validate
       - run: npm run check
+      # Leaves the files it passed on (the git tree) as an artifact's name: a deploy of the same files doesn't check them again
+      # (scripts/already-tested.mjs).
+      - name: Note what was checked
+        id: checked
+        if: github.event_name == 'pull_request'
+        run: |
+          TREE=$(git rev-parse 'HEAD^{tree}')
+          echo "$TREE" > "$RUNNER_TEMP/tree"
+          echo "tree=$TREE" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: checked-${{ steps.checked.outputs.tree }}
+          path: ${{ runner.temp }}/tree
+          retention-days: 30
+          overwrite: true
       # build:site is the build without its validate step, which ran above.
       - run: npm run build:site

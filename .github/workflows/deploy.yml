@@ -28,7 +28,8 @@ concurrency:
   cancel-in-progress: false
 
 # Order: target -> e2e and build at the same time -> deploy. The site only deploys once the e2e suites
-# for everything that changed since the last deploy pass on the exact commit being deployed, and its build
+# for everything that changed since the last deploy pass on the exact files being deployed (here, or before on the pull
+# request when the merge changed nothing: step "Find what the pull request already tested"), and its build
 # (with validate and the unit tests) went through, so a fast-track merge can't go live before its checks
 # finish. Content-only pushes (region saves, maps) select no suites and leave out the unit tests (step
 # "See if only content changed").
@@ -43,6 +44,8 @@ jobs:
     outputs:
       sha: ${{ steps.find.outputs.sha }}
       base: ${{ steps.find.outputs.base }}
+      passed: ${{ steps.tested.outputs.suites }}
+      checked: ${{ steps.tested.outputs.checked }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,6 +70,15 @@ jobs:
           done
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           echo "Deploying $SHA; last deploy ${BASE:-not found, so all suites run}"
+      # A merge that changed nothing (main hadn't moved on since the pull request's checks ran) holds the very files those
+      # checks passed on. Pushes only: a run by hand and the daily run do everything. To test every deploy again, remove this step.
+      - name: Find what the pull request already tested
+        id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/already-tested.mjs
 
   e2e:
     needs: target
@@ -76,6 +88,7 @@ jobs:
     with:
       ref: ${{ needs.target.outputs.sha }}
       base: ${{ needs.target.outputs.base }}
+      passed: ${{ needs.target.outputs.passed }}
 
   build:
     needs: target
@@ -131,7 +144,7 @@ jobs:
         run: npx vitest run tests/worker-size.test.ts
 
       - name: Typecheck, lint and test
-        if: steps.validate.outputs.pending != 'true' && steps.scope.outputs.content-only != 'true'
+        if: steps.validate.outputs.pending != 'true' && steps.scope.outputs.content-only != 'true' && needs.target.outputs.checked != 'true'
         run: npm run check
 
       # build:site is the build without its validate step, which ran above.
