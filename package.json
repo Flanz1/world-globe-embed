@@ -33,13 +33,13 @@
   "dependencies": {
     "d3-geo": "^3.1.2",
     "polygon-clipping": "^0.15.7",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/d3-geo": "^3.1.1",
     "@types/node": "^26.6.12",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
