@@ -304,10 +304,10 @@ export function changes(base, cwd = ROOT) {
 /**
  * Splits suites into at most maxShards groups of about equal runtime, for parallel CI jobs.
  * A suite's cost is its weight, which includes the fixture copy and build it starts with. Groups aim at
- * `target` cost each (42: about 105 s, as a job runs two suites at a time), so a few small suites stay in one job instead of paying a job's start-up each.
+ * `target` cost each (36: about 90 s, as a job runs two suites at a time), so a few small suites stay in one job instead of paying a job's start-up each.
  * Longest-first into the cheapest group. Returns groups of names, each slowest first; [] for no suites.
  */
-export function shard(names, maxShards = 9, target = 42) {
+export function shard(names, maxShards = 9, target = 36) {
   const weight = Object.fromEntries(EVERY.map((s) => [s.name, s.weight]));
   const cost = (n) => weight[n] ?? 1;
   const sorted = [...names].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));
