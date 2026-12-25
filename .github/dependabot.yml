@@ -19,7 +19,8 @@ updates:
     ignore:
       - dependency-name: typescript
         versions: [">= 6.1.0"]
+    # One pull request a week for every minor and patch update: three, vite, sharp or playwright each make a pull request run all
+    # e2e suites, and merging one made Dependabot rebase the others, which ran them all again. A major update still comes alone.
     groups:
-      dev:
-        dependency-type: development
+      npm:
         update-types: [minor, patch]
