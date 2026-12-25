@@ -13,11 +13,15 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('checks-{0}', github.ref) || format('checks-run-{0}', github.run_id) }}
   cancel-in-progress: true
 
+# `npm run check` in parts, each on a runner of its own: typecheck and lint in `static`, the unit tests in `tests`. `check` is the
+# one result, and the check the "Protect main" ruleset requires. tests/checks-workflow.test.ts keeps the parts complete.
 jobs:
-  check:
+  static:
     runs-on: ubuntu-latest
-    # The setup, validate, check and build:site take several minutes; this only stops a hung step from running for 6 hours.
-    timeout-minutes: 30
+    # These steps take under a minute; this only stops a hung one from running for 6 hours.
+    timeout-minutes: 15
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,27 +33,61 @@ jobs:
             echo "::error::node_modules is committed. Remove it with: git rm -r --cached node_modules"
             exit 1
           fi
+      # The files this run checks (the git tree), for the note `check` leaves.
+      - id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup
       # A rebase can leave the generated Worker validators behind the schemas; say so plainly, before the long steps.
       - name: Generated files are up to date
         run: npx tsx scripts/build-worker-validators.ts --check
       - run: npm run validate
-      - run: npm run check
+      - run: npm run typecheck
+      - run: npm run lint
+      # build:site is the build without its validate step, which ran above.
+      - run: npm run build:site
+
+  tests:
+    name: tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # One run shows every failing test, not only those of the first job to fail.
+      fail-fast: false
+      matrix:
+        # To run more or fewer jobs, change this list only: vitest is told how long it is.
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  check:
+    needs: [static, tests]
+    # Always: a skipped job counts as passed for a required check, so this one has to run, and fail, whatever became of the others.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          TESTS: ${{ needs.tests.result }}
+        run: |
+          echo "static: $STATIC, tests: $TESTS"
+          [ "$STATIC" = success ] && [ "$TESTS" = success ]
       # Leaves the files it passed on (the git tree) as an artifact's name: a deploy of the same files doesn't check them again
       # (scripts/already-tested.mjs).
       - name: Note what was checked
-        id: checked
         if: github.event_name == 'pull_request'
-        run: |
-          TREE=$(git rev-parse 'HEAD^{tree}')
-          echo "$TREE" > "$RUNNER_TEMP/tree"
-          echo "tree=$TREE" >> "$GITHUB_OUTPUT"
+        env:
+          TREE: ${{ needs.static.outputs.tree }}
+        run: echo "$TREE" > "$RUNNER_TEMP/tree"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'pull_request'
         with:
-          name: checked-${{ steps.checked.outputs.tree }}
+          name: checked-${{ needs.static.outputs.tree }}
           path: ${{ runner.temp }}/tree
           retention-days: 30
           overwrite: true
-      # build:site is the build without its validate step, which ran above.
-      - run: npm run build:site

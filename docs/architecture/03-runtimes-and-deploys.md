@@ -22,7 +22,7 @@ flowchart TB
   admin -- "types only: src/viewer/contract.ts" --> viewer
 
   subgraph wf[".github/workflows/"]
-    ci["ci.yml (Checks)<br/>PRs: validators --check, validate,<br/>typecheck + lint + vitest, build:site"]
+    ci["ci.yml (Checks)<br/>PRs: static (validators --check, validate,<br/>typecheck, lint, build:site) + tests → check"]
     copies["copies.yml (Hand-kept copies)<br/>PRs touching a copy, weekly:<br/>compare with fantasy-timeline → annotations"]
     e2e["e2e.yml (E2E)<br/>PRs (paths), dispatch, or called:<br/>pick → shards → result"]
     nightly["e2e-nightly.yml<br/>nightly: every suite → report (on failure)"]
@@ -85,7 +85,7 @@ imports none of them, directly or indirectly.
 
 | Workflow | Triggers | Does | Writes to |
 |---|---|---|---|
-| [`ci.yml`](../../.github/workflows/ci.yml) "Checks" | pull request, dispatch | `node_modules` guard, setup action (`npm ci`), validators `--check`, `validate`, `check`, `build:site` | nothing |
+| [`ci.yml`](../../.github/workflows/ci.yml) "Checks" | pull request, dispatch | `static` (`node_modules` guard, validators `--check`, `validate`, typecheck, lint, `build:site`) and, at the same time, `tests` (vitest, split over parallel jobs) → `check` (the one result, required by the ruleset on `main`) | nothing |
 | [`copies.yml`](../../.github/workflows/copies.yml) "Hand-kept copies" | pull request touching a copy (path filter), Mondays 06:17, dispatch | [`check-copies.mjs`](../../scripts/check-copies.mjs): compares the copies in `scripts/hand-kept-copies.json` with fantasy-timeline's public files; warning annotations, never a failure ([diagram 2](02-embed-contract.md#hand-kept-copies)) | nothing |
 | [`e2e.yml`](../../.github/workflows/e2e.yml) "E2E" | pull request (path filter), dispatch, `workflow_call` | `version` ([`playwright-version.mjs`](../../scripts/playwright-version.mjs): the `playwright` version `package-lock.json` installs, no `npm ci`) and `pick` ([`select.mjs`](../../scripts/e2e/select.mjs) + [`shards.mjs`](../../scripts/e2e/shards.mjs)) → `shard` (Playwright, in the container `mcr.microsoft.com/playwright:v<version>-noble`, so a Dependabot bump moves the image too) → `result` (fails when `version` did) | logs as artifacts |
 | [`e2e-nightly.yml`](../../.github/workflows/e2e-nightly.yml) "Nightly E2E" | nightly 03:00, dispatch | `changed` (a night on which `main` is still the commit the last run passed on runs nothing, except Sundays) → `e2e` (calls e2e.yml without a base: every suite) → `report` ("Nightly E2E failed" issue, the same step as Deploy's, closed by the next run that passes). Apart from e2e.yml because Deploy calls that one with read access only, and a called workflow can't ask for more | issues |

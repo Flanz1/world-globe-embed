@@ -66,8 +66,8 @@ describe("alreadyTested", () => {
 
 describe("the workflows", () => {
   it("name the tree the way the script looks it up, the check only after it passed", () => {
-    expect(ci).toContain("name: checked-${{ steps.checked.outputs.tree }}");
-    expect(ci.indexOf("- run: npm run check\n")).toBeLessThan(ci.indexOf("Note what was checked"));
+    expect(ci).toContain("name: checked-${{ needs.static.outputs.tree }}");
+    expect(ci.indexOf("- name: Every part passed\n")).toBeLessThan(ci.indexOf("Note what was checked"));
     expect(e2e).toContain("name: e2e-tree-${{ steps.pick.outputs.tree }}");
     expect(e2e).toContain("      - name: Run ${{ matrix.suites }}\n");
     expect(e2e.match(/- name: Run /g)).toHaveLength(1);
