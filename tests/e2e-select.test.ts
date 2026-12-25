@@ -153,16 +153,17 @@ describe("e2e CI shards", () => {
     expect(groups.flat().sort()).toEqual([...ALL].sort());
   });
   it("keeps a couple of small suites in one job", () => {
-    expect(shard(["header", "snackbar"])).toEqual([["header", "snackbar"]]);
+    expect(shard(["header", "snackbar"]).map((g) => g.sort())).toEqual([["header", "snackbar"]]);
     expect(shard([])).toEqual([]);
   });
-  it("names the suites that take more than twice their weight (15 s each), with the weight that fits", () => {
-    const suites = [{ name: "a", weight: 2 }, { name: "b", weight: 2 }];
-    expect(underweight([{ name: "a", secs: 60 }, { name: "b", secs: 61 }], suites)).toEqual([{ name: "b", weight: 2, fits: 4 }]);
+  it("names the suites that take more than twice their weight (5 s each) and 15 s over it, with the weight that fits", () => {
+    const suites = [{ name: "a", weight: 6 }, { name: "b", weight: 6 }, { name: "small", weight: 1 }];
+    expect(underweight([{ name: "a", secs: 60 }, { name: "b", secs: 61 }, { name: "small", secs: 20 }], suites)).toEqual([{ name: "b", weight: 6, fits: 12 }]);
+    expect(underweight([{ name: "small", secs: 21 }], suites)).toEqual([{ name: "small", weight: 1, fits: 4 }]);
     expect(underweight([{ name: "view", secs: 10_000 }])).toHaveLength(1);
   });
   it("balances jobs by weight", () => {
-    const w = Object.fromEntries(readSuites().map((s) => [s.name, s.weight + 1]));
+    const w = Object.fromEntries(readSuites().map((s) => [s.name, s.weight]));
     const costs = shard(ALL, 6).map((g) => g.reduce((t, n) => t + w[n], 0));
     const heaviest = Math.max(...Object.values(w));
     expect(Math.max(...costs) - Math.min(...costs)).toBeLessThanOrEqual(heaviest);

@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER weight=6
+// e2e-suite: roots=VIEWER weight=21
 /**
  * Browser checks for the locator inset in region embeds (npm run e2e -- inset), in headless Chromium.
  *

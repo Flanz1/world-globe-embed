@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,src/admin/trash.ts weight=1
+// e2e-suite: roots=ADMIN,src/admin/trash.ts weight=3
 /**
  * Browser checks for the trash of deleted regions ("Recently deleted…" on the Regions tab), in headless Chromium.
  *

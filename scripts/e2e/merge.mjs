@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR weight=2
+// e2e-suite: roots=EDITOR weight=9
 /**
  * Browser checks for the editor's Combine and Extend tools, in headless Chromium.
  *

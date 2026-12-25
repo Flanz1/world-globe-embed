@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,src/viewer/boot.ts,src/viewer/region-ui.ts weight=5
+// e2e-suite: roots=ADMIN,src/viewer/boot.ts,src/viewer/region-ui.ts weight=14
 /**
  * Browser checks for regions on the admin page, in headless Chromium (Playwright, like `npm run measure`). The embeds are
  * region-embed.mjs.

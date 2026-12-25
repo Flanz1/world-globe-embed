@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN weight=1
+// e2e-suite: roots=ADMIN weight=2
 /**
  * Browser checks for changing a region's id (More… → Change id… on the Regions tab), in headless Chromium.
  *

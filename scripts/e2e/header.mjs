@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,src/admin/account-menu.ts weight=1
+// e2e-suite: roots=ADMIN,src/admin/account-menu.ts weight=2
 /**
  * Browser checks for the admin header on phones and desktop, in headless Chromium.
  *

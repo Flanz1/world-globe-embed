@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR weight=1
+// e2e-suite: roots=EDITOR weight=5
 /**
  * Browser checks for locked parts in the region editor, in headless Chromium.
  *

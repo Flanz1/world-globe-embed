@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER weight=7
+// e2e-suite: roots=VIEWER weight=20
 /**
  * Browser checks for region embeds, in headless Chromium (Playwright, like `npm run measure`). The admin page's side of
  * regions is regions.mjs.

@@ -12,6 +12,5 @@ export function explain(files: string[], ctx?: Context): Map<string, string[]>;
 export function explainMarkdown(files: string[], why: Map<string, string[]>): string;
 export function runtimePackages(lock: { packages?: Record<string, Record<string, unknown>> }): Set<string>;
 export function changes(base: string, cwd?: string): { files: string[]; ctx: Context };
-export const SETUP: number;
 export function underweight(results: { name: string; secs: number }[], suites?: { name: string; weight: number }[]): { name: string; weight: number; fits: number }[];
 export function shard(names: string[], maxShards?: number, target?: number): string[][];

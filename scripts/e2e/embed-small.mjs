@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER weight=4
+// e2e-suite: roots=VIEWER weight=13
 /**
  * The embed on small screens (npm run e2e -- embed-small), in headless Chromium:
  *

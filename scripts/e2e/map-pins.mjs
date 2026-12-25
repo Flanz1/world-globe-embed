@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER weight=4
+// e2e-suite: roots=VIEWER weight=9
 /**
  * Browser checks for maps that hold pins (a pin's `region`, a region with no parts), in headless Chromium.
  *

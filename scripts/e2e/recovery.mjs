@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR weight=5
+// e2e-suite: roots=EDITOR weight=16
 /**
  * Browser checks for crash recovery of unsaved work in the region editor, in headless Chromium.
  *

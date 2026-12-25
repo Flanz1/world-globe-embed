@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,src/admin/snackbar.ts weight=1
+// e2e-suite: roots=ADMIN,src/admin/snackbar.ts weight=4
 /**
  * Browser checks for the snackbar (short success messages, with Undo after deleting a region) and the error banner,
  * in headless Chromium.

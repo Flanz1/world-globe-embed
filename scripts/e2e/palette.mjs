@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR weight=3
+// e2e-suite: roots=EDITOR weight=14
 /**
  * Browser checks for the editor's tool palette, in headless Chromium.
  *
