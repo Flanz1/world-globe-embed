@@ -99,7 +99,7 @@ function runSuite(name, index) {
       results.push({ name, code, secs, summary, timedOut });
       console.log(`${code === 0 ? "PASS" : "FAIL"} ${name.padEnd(12)} ${secs.toFixed(1).padStart(6)}s  ${summary}`);
       const waits = text.split("\n").filter((l) => l.startsWith(WAITED_OUT));
-      if (waits.length) console.log(waits.map((l) => `     ${l}`).join("\n"));
+      if (code === 0 && waits.length) console.log(waits.map((l) => `     ${l}`).join("\n"));
       if (code !== 0) console.log(text.split("\n").filter((l) => /✗|Error|threw/.test(l)).slice(-15).join("\n") + `\n  full log: ${logFile}`);
       resolve();
     });
