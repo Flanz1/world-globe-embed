@@ -8,7 +8,7 @@
 import { ALL, shard } from "./select.mjs";
 
 const args = process.argv.slice(2);
-// Two full runs at once, with their Checks, fit the 20 jobs GitHub runs at a time for the whole account.
+// Two full runs at once fit the 20 jobs GitHub runs at a time for the whole account.
 let max = 9;
 const names = [];
 for (let i = 0; i < args.length; i++) {
