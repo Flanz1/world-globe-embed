@@ -174,11 +174,8 @@ describe("registerMaps", { timeout: 60000 }, () => {
   });
 
   it("is unsure when a second placement is as good as the first (a tiled texture)", () => {
-    const tile = (w: number, h: number, u0 = 0, su = 1) => {
-      const data = new Float32Array(w * h);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[y * w + x] = world(((u0 + (su * (x + 0.5)) / w) * 4) % 1, (y + 0.5) / h, 3);
-      return { width: w, height: h, data } satisfies Gray;
-    };
+    const tile = (w: number, h: number, u0 = 0, su = 1): Gray =>
+      world(Float64Array.from({ length: w }, (_, x) => ((u0 + (su * (x + 0.5)) / w) * 4) % 1), Float64Array.from({ length: h }, (_, y) => (y + 0.5) / h), 3);
     const periodic = tile(768, 384);
     const r = registerMaps(tile(384, 192, 0, 0.5), periodic);
     expect(r.margin).toBeLessThan(SURE_MARGIN);
