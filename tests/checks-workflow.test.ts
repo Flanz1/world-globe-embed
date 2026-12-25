@@ -15,7 +15,7 @@ describe("ci.yml", () => {
   it("runs every part of npm run check", () => {
     expect(pkg.scripts.check, "a new part needs a step in ci.yml too").toBe("npm run typecheck && npm run lint && npm test");
     expect(job("static")).toContain("- run: npm run typecheck\n");
-    expect(job("static")).toContain("- run: npm run lint\n");
+    expect(job("lint")).toContain("- run: npm run lint\n");
     expect(pkg.scripts.test).toBe("vitest run");
     expect(job("tests")).toContain("- run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}\n");
   });
@@ -30,20 +30,21 @@ describe("ci.yml", () => {
   it("lets no part fail or be left out unseen", () => {
     expect(ci).not.toContain("continue-on-error");
     // Neither the jobs nor a step in them.
-    for (const name of ["static", "tests"]) expect(job(name), name).not.toMatch(/\n(?: {4}| {6}- | {8})if:/);
-    expect(job("check")).toContain("    needs: [static, tests]\n");
+    for (const name of ["static", "lint", "tests"]) expect(job(name), name).not.toMatch(/\n(?: {4}| {6}- | {8})if:/);
+    expect(job("check")).toContain("    needs: [static, lint, tests]\n");
     expect(job("check")).toContain("    if: ${{ always() }}\n");
   });
 
-  it.skipIf(process.platform === "win32")("passes only when both parts succeeded", () => {
+  it.skipIf(process.platform === "win32")("passes only when every part succeeded", () => {
     const step = job("check").split("- name: Every part passed\n")[1].split(/\n {6}\S/)[0];
-    expect(step).toContain("          STATIC: ${{ needs.static.result }}\n          TESTS: ${{ needs.tests.result }}\n");
+    expect(step).toContain("          STATIC: ${{ needs.static.result }}\n          LINT: ${{ needs.lint.result }}\n          TESTS: ${{ needs.tests.result }}\n");
     const script = step.split("run: |\n")[1].replace(/^ {10}/gm, "");
-    const run = (STATIC: string, TESTS: string) => spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], { env: { PATH: process.env.PATH, STATIC, TESTS } }).status;
-    expect(run("success", "success")).toBe(0);
+    const run = (STATIC: string, LINT: string, TESTS: string) => spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], { env: { PATH: process.env.PATH, STATIC, LINT, TESTS } }).status;
+    expect(run("success", "success", "success")).toBe(0);
     for (const bad of ["failure", "cancelled", "skipped", ""]) {
-      expect(run(bad, "success"), `static ${bad}`).not.toBe(0);
-      expect(run("success", bad), `tests ${bad}`).not.toBe(0);
+      expect(run(bad, "success", "success"), `static ${bad}`).not.toBe(0);
+      expect(run("success", bad, "success"), `lint ${bad}`).not.toBe(0);
+      expect(run("success", "success", bad), `tests ${bad}`).not.toBe(0);
     }
   });
 });
