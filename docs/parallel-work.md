@@ -40,6 +40,9 @@ Regions-tab steps) are in `scripts/e2e/lib/`, and a change there runs every suit
 `npm run e2e -- <name>` (package.json has no per-suite `e2e:<name>` scripts). A browser check that
 is only run by hand starts with `// e2e-tool: <why>` instead, and says in its head comment how to run it.
 
+A `WAITED OUT 120s: click at regions.mjs:144` line under a suite's result is a wait of 5 s or more that never got what it
+waited for, though the suite went on: the selector is stale, or the check needs no wait. It costs that time on every run, so fix it.
+
 A suite's fixture (`makeFixture()`) is removed when the suite exits. A suite or test that needs another temp
 folder gets it from `tempDir()` (`scripts/e2e/temp.mjs`, `tests/temp.ts` for unit tests), which removes it the
 same way; lint refuses `mkdtempSync`.
