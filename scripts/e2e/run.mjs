@@ -5,14 +5,13 @@
  *   npm run e2e -- snap locks         just those
  *   npm run e2e -- --changed          only the suites this branch's changes need (select.mjs vs origin/main)
  *   npm run e2e -- --changed main     …against another base
- *   npm run e2e -- --jobs 2           limit concurrency (default: half the CPUs, 1–4; software GL is CPU-hungry and screenshots time out when oversubscribed)
+ *   npm run e2e -- --jobs 2           limit concurrency (default: 1–4, by the CPU and memory the machine has left; software GL is CPU-hungry and screenshots time out when oversubscribed)
  *
  * Output of each suite goes to .e2e/logs/<suite>.log; a failing suite's log tail is printed.
  * Exits non-zero if any suite fails.
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, createWriteStream, readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -20,9 +19,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Slowest first, so the long ones start immediately and short ones fill the gaps.
 import { ALL, QUARANTINED, changes, explain, underweight } from "./select.mjs";
 import { TEMPLATE_ENV, makeTemplate } from "./lib/fixture.mjs";
+import { room, waitForRoom } from "../lib/room.mjs";
 
 const args = process.argv.slice(2);
-let jobs = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
+/** What one suite takes: a browser drawing with software GL, and a build. */
+const SUITE = { cores: 2, gb: 1.5 };
+let jobs = room({ ...SUITE, max: 4 });
 const names = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--jobs") jobs = Math.max(1, Number(args[++i]) || 1);
@@ -103,7 +105,11 @@ function runSuite(name, index) {
 
 const queue = suites.map((name, i) => [name, i]);
 await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
-  for (let next = queue.shift(); next; next = queue.shift()) await runSuite(...next);
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    // Others may have filled the machine since the last suite: starting a browser then ends in timeouts, or in one being killed.
+    if (!process.env.CI) await waitForRoom(SUITE.gb);
+    await runSuite(...next);
+  }
 }));
 // Software-GL browsers time out on screenshots when suites compete for CPU: give each failed suite
 // one more go on its own before calling it failed.
