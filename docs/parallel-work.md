@@ -10,6 +10,10 @@ npm run preflight            # behind main? conflicts? generated validators fres
 
 `npm run preflight -- --fix` regenerates `worker/src/generated/validators.js` (and its `validators.d.ts`) if it is stale. Leave `e2e` to the PR's GitHub Actions (run `npm run e2e -- <name>` locally only when debugging a specific suite, subject to the `AGENTS.md` idle gate).
 
+Several agents often share one machine. Local runs therefore look at what it has left (`scripts/lib/room.mjs`): `vitest` takes at
+most half the cores and only idle ones, and `npm run e2e` picks its number of parallel suites by free CPU and memory and waits
+(up to 10 minutes) before a suite when the machine is full. `--maxWorkers N` and `--jobs N` set the number yourself. CI is not affected.
+
 ## Generated files
 
 `worker/src/generated/validators.js` is built from `schema/*.json`. Never resolve a conflict in it by hand:
