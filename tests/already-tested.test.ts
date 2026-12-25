@@ -21,7 +21,7 @@ function api(artifacts: ReturnType<typeof artifact>[], runs: Record<number, { pa
     if (name) return { artifacts: artifacts.filter((a) => a.name === name) };
     const [, id, jobs] = /^actions\/runs\/(\d+)(\/jobs)?/.exec(url)!;
     const run = runs[Number(id)];
-    return jobs ? { jobs: [{ steps: run.steps }] } : { id: Number(id), event: run.event ?? "pull_request", conclusion: run.conclusion ?? "success", path: run.path ?? ".github/workflows/e2e.yml" };
+    return jobs ? { jobs: [{ name: "e2e (1: snap +1)", steps: run.steps }] } : { id: Number(id), event: run.event ?? "pull_request", conclusion: run.conclusion ?? "success", path: run.path ?? ".github/workflows/e2e.yml" };
   };
 }
 
@@ -34,7 +34,7 @@ describe("alreadyTested", () => {
     });
     const { suites, checked } = await alreadyTested(TREE, get);
     expect(checked).toBe(true);
-    expect([...suites].sort()).toEqual(["pan", "snap", "view"]);
+    expect(suites).toEqual(["pan", "snap", "view"]);
     expect(await alreadyTested(TREE.replace("0", "f"), get)).toEqual({ suites: [], checked: false });
   });
 
@@ -58,8 +58,9 @@ describe("alreadyTested", () => {
     expect(await alreadyTested(TREE, () => Promise.reject(new Error("HTTP 403")))).toEqual({ suites: [], checked: false });
   });
 
-  it("takes only steps that name suites and nothing else", () => {
-    expect(passedSuites([{ steps: [step("Run view nonsense"), step("Run npm ci"), step("Pick suites"), step("Run")] }, {}])).toEqual([]);
+  it("takes only the steps of the e2e jobs that name suites", () => {
+    const steps = [step("Run ./.github/actions/setup"), step("Run actions/checkout@abc"), step("Pick suites"), step("Run"), step("Run $(id)")];
+    expect(passedSuites([{ name: "e2e (1: view)", steps }, { name: "e2e (2: pan)" }, { name: "pick", steps: [step("Run view")] }])).toEqual([]);
   });
 });
 
@@ -70,6 +71,7 @@ describe("the workflows", () => {
     expect(e2e).toContain("name: e2e-tree-${{ steps.pick.outputs.tree }}");
     expect(e2e).toContain("      - name: Run ${{ matrix.suites }}\n");
     expect(e2e.match(/- name: Run /g)).toHaveLength(1);
+    expect(e2e).toContain("    name: e2e (${{ matrix.name }})\n");
   });
 
   it("skip only on a push", () => {

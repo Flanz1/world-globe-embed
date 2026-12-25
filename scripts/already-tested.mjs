@@ -13,7 +13,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { ALL } from "./e2e/select.mjs";
 
 /** The pull request runs of `workflow` in this repository that left an artifact called `name`. */
 async function runs(get, name, workflow) {
@@ -23,10 +22,10 @@ async function runs(get, name, workflow) {
   return found.filter((r) => r.event === "pull_request" && r.path.split("@")[0] === `.github/workflows/${workflow}`);
 }
 
-/** The suites the successful "Run …" steps of these jobs named (a step that names anything else isn't one of e2e.yml's). */
+/** The suites that passed in these jobs: named by the successful "Run <suites>" step of each "e2e (…)" job. */
 export function passedSuites(jobs) {
-  const names = jobs.flatMap((j) => j.steps ?? []).filter((s) => s.conclusion === "success" && s.name.startsWith("Run ")).map((s) => s.name.slice(4).split(" "));
-  return names.filter((suites) => suites.every((s) => ALL.includes(s))).flat();
+  const steps = jobs.filter((j) => j.name.startsWith("e2e (")).flatMap((j) => j.steps ?? []);
+  return steps.filter((s) => s.conclusion === "success").flatMap((s) => /^Run ([a-z-]+(?: [a-z-]+)*)$/.exec(s.name)?.[1].split(" ") ?? []);
 }
 
 /** What passed on `tree`. `get(path)` reads the repository's REST API. */
@@ -37,7 +36,7 @@ export async function alreadyTested(tree, get) {
     out.checked = (await runs(get, `checked-${tree}`, "ci.yml")).some((r) => r.conclusion === "success");
     const passed = new Set();
     for (const r of await runs(get, `e2e-tree-${tree}`, "e2e.yml")) for (const s of passedSuites((await get(`actions/runs/${r.id}/jobs?per_page=100`)).jobs)) passed.add(s);
-    out.suites = ALL.filter((s) => passed.has(s));
+    out.suites = [...passed].sort();
   } catch (e) {
     console.log(`Couldn't read what was tested before: ${e.message}`);
   }
