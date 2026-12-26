@@ -113,8 +113,8 @@ export interface GlobeOverlay {
   fenceUpload: () => void;
   /** The WebGL context was lost or restored: the upload fence belonged to the old one. */
   dropFence: () => void;
-  /** A zoom settled: repaint the overlay if it needs more pixels or thicker or thinner borders. */
-  zoomed: () => void;
+  /** A zoom settled: repaint the overlay if it needs more pixels or thicker or thinner borders (`atRest`: at all; the view is locked). */
+  zoomed: (atRest?: boolean) => void;
 }
 
 export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
@@ -388,15 +388,16 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
   if (keyBox) new ResizeObserver(() => invalidate()).observe(keyBox);
 
   /** A region overlay re-rasterised to match the zoom (never coarser than it already is, to avoid flapping). */
-  function zoomed(): void {
+  function zoomed(atRest = false): void {
     if (!overlay || !host.reg() || !spec) return;
     overlay.w = Math.max(overlay.w, overlayWidth());
     // A repaint waits for a clear change rather than following every zoom step.
     if (screenWidth() > overlay.fine * 1.25) overlay.fine = screenWidth();
     const { W, lineWidth } = plan(overlay);
     // More pixels, or borders that keep about the same on-screen thickness as the flat map. The labels and the legend
-    // don't change with the zoom.
-    if (W <= drawnW && Math.abs(lineWidth / drawnLineW - 1) <= 0.3) return;
+    // don't change with the zoom. Back at the locked position the width is exact: left over from the zoom before, it would
+    // stay a third too thick or thin for good.
+    if (W <= drawnW && Math.abs(lineWidth / drawnLineW - 1) <= (atRest ? 0.001 : 0.3)) return;
     requestPaint();
     if (!overlay.worker) invalidate();
   }

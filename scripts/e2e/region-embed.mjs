@@ -77,6 +77,13 @@ const canvasShot = async (e) => {
   return e.frame.locator("#globe").screenshot();
 };
 const same = (a, b) => Buffer.compare(a, b) === 0;
+/** A screenshot once the view looks like `base` again, or what it looks like after 5 s: the region's outline is repainted a moment after the view is back. */
+async function backTo(e, base) {
+  const end = Date.now() + 5000;
+  let shot = await canvasShot(e);
+  while (!same(base, shot) && Date.now() < end) shot = await canvasShot(e);
+  return shot;
+}
 async function drag(e, dx, dy) {
   const x = e.box.x + e.box.width / 2;
   const y = e.box.y + e.box.height / 2;
@@ -184,7 +191,7 @@ for (const view of want("embed") ? ["globe", "flat"] : []) {
 
     await e.frame.click("#btn-lock");
     await e.page.waitForTimeout(500);
-    const relocked = await canvasShot(e);
+    const relocked = await backTo(e, base);
     if (!same(base, relocked)) {
       await writeFile(path.join(OUT, `debug-${view}-relock.png`), relocked);
       await writeFile(path.join(OUT, `debug-${view}-base.png`), base);
@@ -196,7 +203,15 @@ for (const view of want("embed") ? ["globe", "flat"] : []) {
     await drag(e, -120, 40);
     await e.frame.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
     await e.page.waitForTimeout(300);
-    check(G, "pageshow persisted → locked on the selected position", (await pressed(e)) === "true" && same(base, await canvasShot(e)));
+    check(G, "pageshow persisted → locked on the selected position", (await pressed(e)) === "true" && same(base, await backTo(e, base)));
+
+    // A smaller zoom: the outline painted for it is close to the locked position's, but not the same.
+    await e.frame.click("#btn-lock");
+    await wheel(e, 240);
+    await e.page.waitForTimeout(500);
+    await e.frame.click("#btn-lock");
+    await e.page.waitForTimeout(500);
+    check(G, "re-lock after a small zoom: pixel-identical too", same(base, await backTo(e, base)));
 
     const stored = await e.frame.evaluate(() => ({ ls: localStorage.length, ss: sessionStorage.length, url: location.href }));
     check(G, "nothing persisted (storage empty, URL unchanged)", stored.ls === 0 && stored.ss === 0 && stored.url.endsWith(q.replace(`v/${SLOT.slug}/`, "")), JSON.stringify(stored));

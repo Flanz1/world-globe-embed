@@ -937,7 +937,7 @@ export async function start(ctx: StartContext): Promise<void> {
     zoomTimer = window.setTimeout(() => {
       void upgradeTexture();
       // A region overlay re-rasterised to match the zoom.
-      overlay.zoomed();
+      overlay.zoomed(!!lock?.locked);
     }, 250);
   };
 }
