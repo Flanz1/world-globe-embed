@@ -1,6 +1,7 @@
 node_modules
 dist/
 .e2e/
+.cache/
 .diagram-shots/
 *.log
 .DS_Store
