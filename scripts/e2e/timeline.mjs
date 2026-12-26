@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER,EDITOR,src/viewer/timeline.ts,src/admin/editor/era.ts,src/admin/region-eras.ts,src/admin/dates.ts weight=9
+// e2e-suite: roots=VIEWER,EDITOR,src/viewer/timeline.ts,src/admin/editor/era.ts,src/admin/region-eras.ts,src/admin/dates.ts weight=10
 /**
  * Browser checks for dates, maps made at several dates and the embed's timeline, in headless Chromium.
  *

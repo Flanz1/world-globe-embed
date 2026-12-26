@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN weight=4
+// e2e-suite: roots=ADMIN weight=5
 /**
  * Browser checks for the Maps tab's keyboard shortcuts, in headless Chromium.
  *

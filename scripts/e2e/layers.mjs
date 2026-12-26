@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR,VIEWER weight=14
+// e2e-suite: roots=EDITOR,VIEWER weight=17
 /**
  * Browser checks for layered parts and colour folders, in headless Chromium.
  *
@@ -695,13 +695,15 @@ if (want("editor")) {
     await page.keyboard.down("Alt");
     await page.mouse.click(x, y);
     const next = await ed.sel();
-    await page.waitForTimeout(100);
+    // The status line follows a moment after the selection; on a busy machine 100 ms was too short.
+    const which = /Part 1 \(2 of 2 here, Alt\+click for the next\)/;
+    await waitFor(page, async () => which.test(await ed.status()), 5000);
     const hint = await ed.status();
     await page.mouse.click(x, y);
     const back = await ed.sel();
     await page.keyboard.up("Alt");
     check(A, "click picks the top layer; Alt+click cycles", top === 1 && next === 0 && back === 1, `${top} → ${next} → ${back}`);
-    check(A, "status line says which of the parts here", /Part 1 \(2 of 2 here, Alt\+click for the next\)/.test(hint), hint);
+    check(A, "status line says which of the parts here", which.test(hint), hint);
     // Arrow keys nudge the selected part.
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Shift+ArrowUp");

@@ -1,4 +1,4 @@
-// e2e-suite: roots=VIEWER weight=6
+// e2e-suite: roots=VIEWER weight=5
 /**
  * Region cards with computed facts (npm run e2e -- facts), in headless Chromium:
  *  1. The build writes facts/<region>.json (area share, bordering regions, pins inside); nothing is fetched

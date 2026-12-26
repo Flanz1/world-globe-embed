@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,WORKER,src/shared/health.ts weight=1
+// e2e-suite: roots=ADMIN,WORKER,src/shared/health.ts weight=2
 /**
  * Browser checks for the Health tab: a region drawn on a map its slot no longer shows is listed under
  * "Drawn on a different base map" (open, with a count on the tab), the row names the map and its one button,
