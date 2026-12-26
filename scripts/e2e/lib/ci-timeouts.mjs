@@ -12,8 +12,10 @@
  *    explicit timeouts are left alone: those are deliberate "this must NOT happen" waits.
  *  - screenshots that fail with CDP's "Unable to capture screenshot" (a software-GL frame that wasn't ready) are
  *    retried a few times; any other error, and a real timeout, still fails at once.
+ * And whatever the machine: a call that times out says so in the log (waited-out.mjs), also when the suite swallows the error.
  */
 import { createRequire } from "node:module";
+import { waitedOut } from "./waited-out.mjs";
 
 const require = createRequire(import.meta.url);
 const timeout = Number(process.env.E2E_TIMEOUT) || (process.env.CI ? 120000 : 30000);
@@ -21,9 +23,9 @@ const { chromium } = require("playwright");
 
 const MIN_OWN_TIMEOUT = 15000;
 const patched = new Set();
-function patchProto(obj, name, wrap) {
+function patchProto(obj, name, wrap, kind = "") {
   const proto = Object.getPrototypeOf(obj);
-  const key = `${proto.constructor.name}.${name}`;
+  const key = `${proto.constructor.name}.${name} ${kind}`;
   if (patched.has(key) || typeof proto[name] !== "function") return;
   patched.add(key);
   const orig = proto[name];
@@ -42,6 +44,29 @@ const retryShot = (orig) => async function (...a) {
     }
   }
 };
+const reported = new WeakSet();
+/** Makes every method of `obj`'s class report a timeout; the error itself goes on to the caller as before. */
+function reportTimeouts(obj) {
+  const proto = Object.getPrototypeOf(obj);
+  for (const name of Object.getOwnPropertyNames(proto)) {
+    if (name === "constructor" || name.startsWith("_") || typeof Object.getOwnPropertyDescriptor(proto, name).value !== "function") continue;
+    patchProto(obj, name, (orig) => function (...a) {
+      const out = orig.apply(this, a);
+      if (typeof out?.catch !== "function") return out;
+      const t0 = Date.now();
+      const at = new Error();
+      // The caller gets this promise, not `out`: a rejection nobody handles must still end the suite.
+      return out.then((v) => v, (e) => {
+        // One timeout goes through several of these (page.click calls the frame's).
+        if (e?.name === "TimeoutError" && !reported.has(e)) {
+          reported.add(e);
+          waitedOut(name, Date.now() - t0, at);
+        }
+        throw e;
+      });
+    }, "timeouts");
+  }
+}
 // Playwright's classes aren't exported, so patch them through the first instance of each.
 function patchPage(page) {
   patchProto(page, "waitForFunction", raiseWait);
@@ -49,6 +74,7 @@ function patchPage(page) {
   patchProto(page.mainFrame(), "waitForFunction", raiseWait);
   const loc = page.locator("html");
   patchProto(loc, "screenshot", retryShot);
+  for (const obj of [page, page.mainFrame(), loc]) reportTimeouts(obj);
   return page;
 }
 
