@@ -20,6 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { ALL, QUARANTINED, changes, explain, underweight } from "./select.mjs";
 import { TEMPLATE_ENV, makeTemplate } from "./lib/fixture.mjs";
 import { room, waitForRoom } from "../lib/room.mjs";
+import { WAITED_OUT } from "./lib/waited-out.mjs";
 import { inContainer } from "./container.mjs";
 
 const args = process.argv.slice(2);
@@ -101,6 +102,8 @@ function runSuite(name, index) {
       const timedOut = code !== 0 && /Timeout \d+ms exceeded/.test(text);
       results.push({ name, code, secs, summary, timedOut });
       console.log(`${code === 0 ? "PASS" : "FAIL"} ${name.padEnd(12)} ${secs.toFixed(1).padStart(6)}s  ${summary}`);
+      const waits = text.split("\n").filter((l) => l.startsWith(WAITED_OUT));
+      if (code === 0 && waits.length) console.log(waits.map((l) => `     ${l}`).join("\n"));
       if (code !== 0) console.log(text.split("\n").filter((l) => /✗|Error|threw/.test(l)).slice(-15).join("\n") + `\n  full log: ${logFile}`);
       resolve();
     });
