@@ -8,8 +8,8 @@
 import { ALL, shard } from "./select.mjs";
 
 const args = process.argv.slice(2);
-// Two full runs at once fit the 20 jobs GitHub runs at a time for the whole account.
-let max = 9;
+// Nine were no faster than eight when measured (2026-12-26), and two full runs at once fit the account's 20 jobs.
+let max = 8;
 const names = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--max") max = Math.max(1, Number(args[++i]) || 1);

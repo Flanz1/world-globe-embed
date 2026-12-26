@@ -20,7 +20,7 @@ import { MockGitHub } from "./lib/mock-github.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { checkGeometry } from "../../src/shared/geo.ts";
 import { pickRegion, openFolderMore, partAct, openPartRow, newMap, tickRegion, selectionAct } from "./lib/regions-ui.mjs";
-import { SITE, allErrors, dismissDialogs, openSuite } from "./lib/harness.mjs";
+import { SITE, allErrors, dismissDialogs, openSuite, poller } from "./lib/harness.mjs";
 
 const { OUT, results, check, step, boot, close, finish } = await openSuite("regions", { grouped: true });
 const BRANCH = "test/region-overlays";
@@ -418,8 +418,11 @@ await step(A, "conflict detection", async () => {
   const title = await page.locator("dialog.small-dlg h2").textContent({ timeout: 5000 });
   check(A, "save refuses to overwrite a file changed on GitHub, offers reload", title === "Changed on GitHub" && mock.log.length === n);
   await page.click('dialog.small-dlg button:has-text("Reload from GitHub")');
-  await page.waitForTimeout(400);
-  check(A, "reload brings in the newer version (the name changed elsewhere shows in the Name field)", (await page.inputValue('dialog.editor input[name="name"]')) === "Changed elsewhere", await page.inputValue('dialog.editor input[name="name"]'));
+  // The reload reads the file from GitHub first; on a busy machine that took longer than a fixed 400 ms.
+  const nameField = () => page.inputValue('dialog.editor input[name="name"]');
+  await poller(10000)(page, async () => (await nameField()) === "Changed elsewhere");
+  const reloaded = await nameField();
+  check(A, "reload brings in the newer version (the name changed elsewhere shows in the Name field)", reloaded === "Changed elsewhere", reloaded);
   // Centre on region sits on the globe minimap (any tab).
   check(A, "Centre on map is on the minimap, named", (await page.getAttribute('dialog.editor .ed-mini [data-act="centre"]', "aria-label")) === "Centre on map");
   await page.click('dialog.editor .ed-mini [data-act="centre"]');

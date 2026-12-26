@@ -305,7 +305,7 @@ export function changes(base, cwd = ROOT) {
  * `target` cost each (36: about 90 s, as a job runs two suites at a time), so a few small suites stay in one job instead of paying a job's start-up each.
  * Longest-first into the cheapest group. Returns groups of names, each slowest first; [] for no suites.
  */
-export function shard(names, maxShards = 9, target = 36) {
+export function shard(names, maxShards = 8, target = 36) {
   const weight = Object.fromEntries(EVERY.map((s) => [s.name, s.weight]));
   const cost = (n) => weight[n] ?? 1;
   const sorted = [...names].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));
