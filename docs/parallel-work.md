@@ -14,6 +14,11 @@ Several agents often share one machine. Local runs therefore look at what it has
 most half the cores and only idle ones, and `npm run e2e` picks its number of parallel suites by free CPU and memory and waits
 (up to 10 minutes) before a suite when the machine is full. `--maxWorkers N` and `--jobs N` set the number yourself. CI is not affected.
 
+`npm run e2e` also works on a Linux server that can't start Chromium (missing system libraries, or no browser installed): it then
+runs the suites in the container image CI uses, with podman or docker (`scripts/e2e/container.mjs`). No script or browser install
+of your own is needed. Name the suites you are debugging and run them in the foreground, or in the background and end your turn; don't
+poll the log with `sleep`.
+
 ## Generated files
 
 `worker/src/generated/validators.js` is built from `schema/*.json`. Never resolve a conflict in it by hand:

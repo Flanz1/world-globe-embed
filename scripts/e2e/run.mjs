@@ -21,6 +21,7 @@ import { ALL, QUARANTINED, changes, explain, underweight } from "./select.mjs";
 import { TEMPLATE_ENV, makeTemplate } from "./lib/fixture.mjs";
 import { room, waitForRoom } from "../lib/room.mjs";
 import { WAITED_OUT } from "./lib/waited-out.mjs";
+import { inContainer } from "./container.mjs";
 
 const args = process.argv.slice(2);
 /** What one suite takes: a browser drawing with software GL, and a build. */
@@ -44,13 +45,16 @@ for (let i = 0; i < args.length; i++) {
   } else names.push(args[i]);
 }
 const suites = names.length ? names : ALL;
-for (const [s, issue] of Object.entries(QUARANTINED)) {
-  if (!suites.includes(s)) console.log(`SKIP ${s} (quarantined, see issue #${issue}; run it by name to try it)`);
-}
 for (const s of suites) {
   if (ALL.includes(s) || s in QUARANTINED) continue;
   console.error(`unknown suite: ${s} (have: ${ALL.join(", ")})`);
   process.exit(2);
+}
+// A machine that can't start the browser runs them in CI's container instead (container.mjs), with the suites picked here.
+const elsewhere = await inContainer(process.cwd(), [...(args.includes("--jobs") ? ["--jobs", String(jobs)] : []), ...names]);
+if (elsewhere !== null) process.exit(elsewhere);
+for (const [s, issue] of Object.entries(QUARANTINED)) {
+  if (!suites.includes(s)) console.log(`SKIP ${s} (quarantined, see issue #${issue}; run it by name to try it)`);
 }
 
 // Per-suite wall-clock limit and the point after which failed suites are no longer retried (both in minutes).
