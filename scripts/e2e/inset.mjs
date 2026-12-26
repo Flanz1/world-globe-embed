@@ -39,11 +39,13 @@ const shown = async (page) => {
   const i = await info(page);
   return !!i && !i.hidden;
 };
-/** Waits for the inset to have drawn (or fails after 15 s). */
-const drawn = (page) => page.waitForFunction(() => { const e = document.querySelector(".wge-inset"); return !!e && !e.hidden && Number(e.dataset.paints) > 0; }, null, { timeout: 15000 });
+/** Waits for the inset to have drawn (or fails after `timeout` ms). */
+const drawn = (page, timeout = 15000) => page.waitForFunction(() => { const e = document.querySelector(".wge-inset"); return !!e && !e.hidden && Number(e.dataset.paints) > 0; }, null, { timeout });
+/** How long an inset gets to show up where there may be none. */
+const NONE_MS = 2500;
 /** Waits a moment and says whether an inset showed up (for the "never" checks). */
 const never = async (page) => {
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(NONE_MS);
   return !(await shown(page));
 };
 /** RGBA of the pixel at a fraction of the inset canvas. */
@@ -284,7 +286,9 @@ for (const s of SIZES) {
       if (s.hidden) {
         check(L, `${tag}: too small for it`, await never(page));
       } else {
-        await page.waitForTimeout(2500);
+        // Some of these sizes have no room for it: then this waits as long as never() does.
+        await drawn(page, NONE_MS).catch(() => {});
+        await page.waitForTimeout(300); // the labels and the legend settle around it
         const i = await info(page);
         if (i && !i.hidden) {
           const o = await overlaps(page);

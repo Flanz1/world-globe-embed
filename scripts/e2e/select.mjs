@@ -141,7 +141,8 @@ function suiteScripts() {
 
 let graph;
 /**
- * suite → Set of repo-relative files its entries import. Built once with esbuild.
+ * suite → Set of repo-relative files its entries import. One esbuild run over every suite's entries: what a file imports
+ * doesn't depend on the suite, so each suite's set is a walk through the same metafile.
  * The cut is applied by walking the metafile's import edges (reach, scripts/lib/import-graph.mjs) rather than through
  * esbuild's `external`, which doesn't match absolute paths on Windows (so the cut silently did nothing there).
  * esbuild doesn't follow `new Worker(new URL(…))`, so the workers are entry points of their own and an edge leads to
@@ -150,28 +151,25 @@ let graph;
 function importGraph() {
   if (graph) return graph;
   const { buildSync } = createRequire(path.join(ROOT, "package.json"))("esbuild");
-  graph = {};
   const workers = new Map(sourceFiles(ROOT, "src").map((f) => [f, workersOf(f, readFileSync(path.join(ROOT, f), "utf8"))]).filter(([, w]) => w.length));
-  const started = [...new Set([...workers.values()].flat())];
-  for (const [suite, entries] of Object.entries(SUITE_ROOTS)) {
-    const r = buildSync({
-      entryPoints: [...new Set([...entries, ...started])].map((e) => path.join(ROOT, e)),
-      absWorkingDir: ROOT,
-      bundle: true,
-      write: false,
-      metafile: true,
-      outdir: "out",
-      platform: "browser",
-      packages: "external",
-      logLevel: "silent",
-      loader: { ".css": "empty" },
-      define: { "import.meta.env": "{}" },
-    });
-    const norm = (f) => f.replace(/\\/g, "/");
-    const inputs = Object.fromEntries(Object.entries(r.metafile.inputs).map(([f, v]) => [norm(f), v]));
-    const next = (f) => [...(inputs[f]?.imports ?? []).filter((imp) => !imp.external).map((imp) => norm(imp.path)), ...(workers.get(f) ?? [])].filter((p) => p in inputs);
-    graph[suite] = reach(entries, next, new Set(CUTS[suite]));
-  }
+  const entries = new Set([...Object.values(SUITE_ROOTS).flat(), ...[...workers.values()].flat()]);
+  const r = buildSync({
+    entryPoints: [...entries].map((e) => path.join(ROOT, e)),
+    absWorkingDir: ROOT,
+    bundle: true,
+    write: false,
+    metafile: true,
+    outdir: "out",
+    platform: "browser",
+    packages: "external",
+    logLevel: "silent",
+    loader: { ".css": "empty" },
+    define: { "import.meta.env": "{}" },
+  });
+  const norm = (f) => f.replace(/\\/g, "/");
+  const inputs = Object.fromEntries(Object.entries(r.metafile.inputs).map(([f, v]) => [norm(f), v]));
+  const next = (f) => [...(inputs[f]?.imports ?? []).filter((imp) => !imp.external).map((imp) => norm(imp.path)), ...(workers.get(f) ?? [])].filter((p) => p in inputs);
+  graph = Object.fromEntries(Object.entries(SUITE_ROOTS).map(([suite, roots]) => [suite, reach(roots, next, new Set(CUTS[suite]))]));
   return graph;
 }
 

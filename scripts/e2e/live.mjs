@@ -122,7 +122,8 @@ await step(E, "open together", async () => {
   check(E, "region-wide settings are hidden", await page.locator('dialog.editor input[name="id"]').isHidden());
   check(E, "the Legend tab hides itself (legend title and groups stay with each map)", await page.locator('dialog.editor .ed-tab[data-sec="legend"]').isHidden());
   check(E, "no Embed code button anywhere (there is no one map to embed)", (await page.locator('dialog.editor [data-act="embed"], dialog.editor [data-act="inspector-embed"], dialog.editor [data-act="inspector-embed-strip"]').count()) === 0);
-  check(E, "nothing to save before an edit", (await saveAndWait()).length === 0 && /Nothing to save/.test(await ed.msg()), await ed.msg());
+  const none = await saveNothing();
+  check(E, "nothing to save before an edit", none.commits.length === 0 && /Nothing to save/.test(none.msg), none.msg);
 });
 
 await step(E, "edit and save", async () => {
