@@ -20,6 +20,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { port } from "./ports.mjs";
+import { waitedOut } from "./waited-out.mjs";
 
 const require = createRequire(import.meta.url);
 // Loaded here (not by the suites) so that ci-timeouts.mjs, which run.mjs preloads, patches the same module.
@@ -185,10 +186,17 @@ export function dismissDialogs(page, dialogs = []) {
   return dialogs;
 }
 
-/** waitFor(page, fn, ms): polls `fn` until it is truthy or `ms` have passed; it doesn't throw, the next check reports. */
+/**
+ * waitFor(page, fn, ms): polls `fn` until it is truthy or `ms` have passed; it doesn't throw, the next check reports
+ * (and a line in the log, waitedOut).
+ */
 export const poller = (defaultMs) => async (page, fn, ms = defaultMs) => {
   const t0 = Date.now();
-  while (!(await fn()) && Date.now() - t0 < ms) await page.waitForTimeout(100);
+  const at = new Error();
+  while (!(await fn())) {
+    if (Date.now() - t0 >= ms) return waitedOut("waitFor", Date.now() - t0, at);
+    await page.waitForTimeout(100);
+  }
 };
 
 /** Waits until the embed (a page or frame) has drawn: it sets data-state on <html>. */
@@ -203,7 +211,9 @@ export const branchReader = (mock, branch) => (p) => (mock.read(branch, p) ? JSO
 /** waitCommit(page, n): until the mock has more than n commits (at most `timeout` ms), then `settle` ms for the page to react. */
 export const commitWaiter = (mock, { timeout = 15000, settle = 400 } = {}) => async (page, n) => {
   const t0 = Date.now();
+  const at = new Error();
   while (mock.log.length <= n && Date.now() - t0 < timeout) await page.waitForTimeout(100);
+  if (mock.log.length <= n) waitedOut("waitCommit", Date.now() - t0, at);
   await page.waitForTimeout(settle);
 };
 

@@ -20,6 +20,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { ALL, QUARANTINED, changes, explain, underweight } from "./select.mjs";
 import { TEMPLATE_ENV, makeTemplate } from "./lib/fixture.mjs";
 import { room, waitForRoom } from "../lib/room.mjs";
+import { WAITED_OUT } from "./lib/waited-out.mjs";
+import { inContainer } from "./container.mjs";
 
 const args = process.argv.slice(2);
 /** What one suite takes: a browser drawing with software GL, and a build. */
@@ -43,13 +45,16 @@ for (let i = 0; i < args.length; i++) {
   } else names.push(args[i]);
 }
 const suites = names.length ? names : ALL;
-for (const [s, issue] of Object.entries(QUARANTINED)) {
-  if (!suites.includes(s)) console.log(`SKIP ${s} (quarantined, see issue #${issue}; run it by name to try it)`);
-}
 for (const s of suites) {
   if (ALL.includes(s) || s in QUARANTINED) continue;
   console.error(`unknown suite: ${s} (have: ${ALL.join(", ")})`);
   process.exit(2);
+}
+// A machine that can't start the browser runs them in CI's container instead (container.mjs), with the suites picked here.
+const elsewhere = await inContainer(process.cwd(), [...(args.includes("--jobs") ? ["--jobs", String(jobs)] : []), ...names]);
+if (elsewhere !== null) process.exit(elsewhere);
+for (const [s, issue] of Object.entries(QUARANTINED)) {
+  if (!suites.includes(s)) console.log(`SKIP ${s} (quarantined, see issue #${issue}; run it by name to try it)`);
 }
 
 // Per-suite wall-clock limit and the point after which failed suites are no longer retried (both in minutes).
@@ -97,6 +102,8 @@ function runSuite(name, index) {
       const timedOut = code !== 0 && /Timeout \d+ms exceeded/.test(text);
       results.push({ name, code, secs, summary, timedOut });
       console.log(`${code === 0 ? "PASS" : "FAIL"} ${name.padEnd(12)} ${secs.toFixed(1).padStart(6)}s  ${summary}`);
+      const waits = text.split("\n").filter((l) => l.startsWith(WAITED_OUT));
+      if (code === 0 && waits.length) console.log(waits.map((l) => `     ${l}`).join("\n"));
       if (code !== 0) console.log(text.split("\n").filter((l) => /✗|Error|threw/.test(l)).slice(-15).join("\n") + `\n  full log: ${logFile}`);
       resolve();
     });

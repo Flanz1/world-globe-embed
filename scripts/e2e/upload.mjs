@@ -3,7 +3,7 @@
  * Browser check for big admin uploads, in headless Chromium against the in-memory GitHub API, which
  * (like GitHub) refuses blob uploads over ~40 MB.
  *
- *   npm run e2e -- upload                                  synthetic 20000 px JPEG (~20 MB)
+ *   npm run e2e -- upload                                  synthetic 20000 px JPEG (~45 MB)
  *   env UPLOAD_FILE=path/to/map.jpg npm run e2e -- upload   your own file
  *
  * Checks that a file wider than 16384 px goes up in 8 MB parts plus a manifest, in one commit, with a
@@ -36,16 +36,18 @@ const { browser } = await boot(dir, { port: port(4177), gl: false });
 
 let file = process.env.UPLOAD_FILE;
 if (!file) {
-  // Noise doesn't compress, so a 20000 × 10000 JPEG comes out around 20–30 MB: three or four parts.
+  // Noise doesn't compress, so this 20000 × 5000 JPEG comes out over the 40 MB the mock refuses in one request: six parts.
+  // One small square of noise, repeated: making that much noise took far longer than everything else in this suite.
   file = path.join(dir, "big-upload.jpg");
-  const W = 20000;
-  const H = 10000;
-  await sharp({ create: { width: W, height: H, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 40 } }, limitInputPixels: false })
+  const noise = await sharp({ create: { width: 1000, height: 1000, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 40 } } }).png().toBuffer();
+  await sharp({ create: { width: 20000, height: 5000, channels: 3, background: "#808080" }, limitInputPixels: false })
+    .composite([{ input: noise, tile: true }])
     .jpeg({ quality: 80 })
     .withExif({ IFD0: { Copyright: "secret-gps-like-data" } })
     .toFile(file);
 }
 const size = statSync(file).size;
+if (!process.env.UPLOAD_FILE) check("the test image is over the 40 MB one request may hold", size > 40 * 1024 * 1024, `${(size / 1048576).toFixed(1)} MB`);
 console.log(`Uploading ${path.basename(file)}, ${(size / 1048576).toFixed(1)} MB`);
 
 const mock = new MockGitHub({ root: dir });

@@ -14,6 +14,11 @@ Several agents often share one machine. Local runs therefore look at what it has
 most half the cores and only idle ones, and `npm run e2e` picks its number of parallel suites by free CPU and memory and waits
 (up to 10 minutes) before a suite when the machine is full. `--maxWorkers N` and `--jobs N` set the number yourself. CI is not affected.
 
+`npm run e2e` also works on a Linux server that can't start Chromium (missing system libraries, or no browser installed): it then
+runs the suites in the container image CI uses, with podman or docker (`scripts/e2e/container.mjs`). No script or browser install
+of your own is needed. Name the suites you are debugging and run them in the foreground, or in the background and end your turn; don't
+poll the log with `sleep`.
+
 ## Generated files
 
 `worker/src/generated/validators.js` is built from `schema/*.json`. Never resolve a conflict in it by hand:
@@ -39,6 +44,9 @@ There's no shared list to edit, so two branches that each add a suite don't conf
 Regions-tab steps) are in `scripts/e2e/lib/`, and a change there runs every suite. Run a suite with
 `npm run e2e -- <name>` (package.json has no per-suite `e2e:<name>` scripts). A browser check that
 is only run by hand starts with `// e2e-tool: <why>` instead, and says in its head comment how to run it.
+
+A `WAITED OUT 120s: click at regions.mjs:144` line under a suite's result is a wait of 5 s or more that never got what it
+waited for, though the suite went on: the selector is stale, or the check needs no wait. It costs that time on every run, so fix it.
 
 A suite's fixture (`makeFixture()`) is removed when the suite exits. A suite or test that needs another temp
 folder gets it from `tempDir()` (`scripts/e2e/temp.mjs`, `tests/temp.ts` for unit tests), which removes it the
