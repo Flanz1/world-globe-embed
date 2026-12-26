@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,src/viewer/boot.ts,src/viewer/region-ui.ts weight=10
+// e2e-suite: roots=ADMIN,src/viewer/boot.ts,src/viewer/region-ui.ts weight=17
 /**
  * Browser checks for regions on the admin page, in headless Chromium (Playwright, like `npm run measure`). The embeds are
  * region-embed.mjs.
@@ -20,7 +20,7 @@ import { MockGitHub } from "./lib/mock-github.mjs";
 import { ADMIN_API, useAdminApi } from "./admin-api.mjs";
 import { checkGeometry } from "../../src/shared/geo.ts";
 import { pickRegion, openFolderMore, partAct, openPartRow, newMap, tickRegion, selectionAct } from "./lib/regions-ui.mjs";
-import { SITE, allErrors, dismissDialogs, openSuite } from "./lib/harness.mjs";
+import { SITE, allErrors, dismissDialogs, openSuite, poller } from "./lib/harness.mjs";
 
 const { OUT, results, check, step, boot, close, finish } = await openSuite("regions", { grouped: true });
 const BRANCH = "test/region-overlays";
@@ -141,9 +141,9 @@ await step(A, "editor: draw and edit", async () => {
   check(A, "the id is read-only text, not a field", (await page.locator('dialog.editor input[name="id"]').count()) === 0);
   await page.fill('dialog.editor input[name="name"]', "Test Kingdom");
   check(A, "typing a name makes the id from it, name keeps its capitals", (await ed.id()) === "test-kingdom" && (await page.inputValue('dialog.editor input[name="name"]')) === "Test Kingdom", await ed.id());
-  await page.getByRole("tab", { name: "Region", exact: true }).click().catch(() => {});
+  await edTab(page, "region");
   await page.screenshot({ path: path.join(OUT, "editor-name-and-id.png") });
-  await page.getByRole("tab", { name: "Parts", exact: true }).click().catch(() => {});
+  await edTab(page, "parts");
   await page.click("dialog.editor canvas.ed-canvas", { position: { x: 5, y: 5 }, button: "middle" });
   await ed.setView(180, 0, 22);
   const startTool = await page.getAttribute("dialog.editor button.tool[aria-pressed=true]", "data-tool").catch(() => null);
@@ -418,8 +418,11 @@ await step(A, "conflict detection", async () => {
   const title = await page.locator("dialog.small-dlg h2").textContent({ timeout: 5000 });
   check(A, "save refuses to overwrite a file changed on GitHub, offers reload", title === "Changed on GitHub" && mock.log.length === n);
   await page.click('dialog.small-dlg button:has-text("Reload from GitHub")');
-  await page.waitForTimeout(400);
-  check(A, "reload brings in the newer version (the name changed elsewhere shows in the Name field)", (await page.inputValue('dialog.editor input[name="name"]')) === "Changed elsewhere", await page.inputValue('dialog.editor input[name="name"]'));
+  // The reload reads the file from GitHub first; on a busy machine that took longer than a fixed 400 ms.
+  const nameField = () => page.inputValue('dialog.editor input[name="name"]');
+  await poller(10000)(page, async () => (await nameField()) === "Changed elsewhere");
+  const reloaded = await nameField();
+  check(A, "reload brings in the newer version (the name changed elsewhere shows in the Name field)", reloaded === "Changed elsewhere", reloaded);
   // Centre on region sits on the globe minimap (any tab).
   check(A, "Centre on map is on the minimap, named", (await page.getAttribute('dialog.editor .ed-mini [data-act="centre"]', "aria-label")) === "Centre on map");
   await page.click('dialog.editor .ed-mini [data-act="centre"]');

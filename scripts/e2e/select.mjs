@@ -44,7 +44,7 @@ const EDITOR_CUT = ["src/admin/regions.ts", "src/admin/regions-store.ts", "src/a
  *
  * roots: the entry files its page or process loads (GROUPS names or repo paths). A suite whose roots
  *        include EDITOR is an editor suite: the import graph is cut at EDITOR_CUT for it.
- * weight: optional rough runtime, about seconds/15 on a CI job (default 1); the runner starts slow suites first
+ * weight: optional rough runtime, about seconds/5 on a CI job (default 1); the runner starts slow suites first
  *         and CI splits the jobs by it (shard). On CI the runner warns when one no longer fits (underweight).
  * cut:    optional comma-separated files to cut the import graph at (changes there don't select the
  *         suite), for suites that load a page but test only part of it. Editor suites default to EDITOR_CUT.
@@ -84,6 +84,9 @@ export const SUITE_ROOTS = Object.fromEntries(SUITES.map((s) => [s.name, s.roots
 const EDITOR_SUITES = new Set(SUITES.filter((s) => s.editor).map((s) => s.name));
 const CUTS = Object.fromEntries(SUITES.map((s) => [s.name, s.cut]));
 
+/** The suites that share tiles.mjs. */
+const TILES = ["tiles", "tiles-flat", "tiles-fetch"];
+
 /** [pattern (or anything with a test()), suites | (match) => suites]; first match wins. [] = no e2e needed. */
 const RULES = [
   [/^(docs|tests|content)\//, []],
@@ -95,6 +98,8 @@ const RULES = [
   [/^\.github\/workflows\/e2e\.yml$/, ["view", "ring-select"]], // a quick smoke of the workflow
   [/^\.github\/actions\//, ["view", "ring-select"]], // the setup action, which e2e runs inside the Playwright container
   [/^scripts\/e2e\/(lib\/.*|(admin-api|temp)\.(mjs|d\.mts))$/, ALL], // the helpers every suite shares
+  // One file with the checks of three suites: tiles-flat.mjs and tiles-fetch.mjs run tiles.mjs for their part.
+  [/^scripts\/e2e\/tiles\.mjs$/, (m, f, ctx) => (weightOnly(f, ctx) ? [] : TILES)],
   // A suite's own file runs that suite, unless only the `weight=` in its header changed.
   [/^scripts\/e2e\/([\w-]+)\.mjs$/, (m, f, ctx) => (!ALL.includes(m[1]) || weightOnly(f, ctx) ? [] : [m[1]])],
   // Lint config only affects `npm run lint` (in check).
@@ -115,7 +120,7 @@ const RULES = [
   [/^worker\/(?!src\/.*\.(ts|js)$)/, ["roles"]],
   // Command-line tools, reports and other workflows' scripts: no suite would notice a change to them.
   [{ test: (f) => f.startsWith("scripts/") && !suiteScripts().has(f) }, []],
-  [/^scripts\/(process-maps\.ts$|lib\/(process|coast|realign|svg-map))/, ["tiers", "tiles", "upload", "coast"]],
+  [/^scripts\/(process-maps\.ts$|lib\/(process|coast|realign|svg-map))/, ["tiers", ...TILES, "upload", "coast"]],
   // What every embed page is made of: the suites that open one.
   [/^scripts\/lib\/(pages|build-boot)\.ts$/, () => ALL.filter((s) => SUITE_ROOTS[s].includes("src/viewer/boot.ts"))],
   [/^scripts\/lib\/facts\.ts$/, ["facts", "regions", "region-embed"]],
@@ -296,14 +301,13 @@ export function changes(base, cwd = ROOT) {
 
 /**
  * Splits suites into at most maxShards groups of about equal runtime, for parallel CI jobs.
- * A suite's cost is its weight plus SETUP (the fixture copy and build every suite does). Groups aim at
- * `target` cost each, so a few small suites stay in one job instead of paying a job's start-up each.
+ * A suite's cost is its weight, which includes the fixture copy and build it starts with. Groups aim at
+ * `target` cost each (36: about 90 s, as a job runs two suites at a time), so a few small suites stay in one job instead of paying a job's start-up each.
  * Longest-first into the cheapest group. Returns groups of names, each slowest first; [] for no suites.
  */
-export const SETUP = 1;
-export function shard(names, maxShards = 8, target = 20) {
+export function shard(names, maxShards = 8, target = 36) {
   const weight = Object.fromEntries(EVERY.map((s) => [s.name, s.weight]));
-  const cost = (n) => (weight[n] ?? 1) + SETUP;
+  const cost = (n) => weight[n] ?? 1;
   const sorted = [...names].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));
   const total = sorted.reduce((t, n) => t + cost(n), 0);
   const k = Math.max(0, Math.min(maxShards, sorted.length, Math.ceil(total / target)));
@@ -317,11 +321,14 @@ export function shard(names, maxShards = 8, target = 20) {
 }
 
 /** A weight of 1 is about this many seconds on a CI job. */
-const WEIGHT_SECONDS = 15;
-/** The suites that took more than twice the time their weight stands for, with the weight that fits: they make one CI job run long. */
+const WEIGHT_SECONDS = 5;
+/**
+ * The suites that took more than twice the time their weight stands for (and 15 s more than it, so that small ones
+ * may vary), with the weight that fits: they make one CI job run long.
+ */
 export function underweight(results, suites = EVERY) {
   const weight = Object.fromEntries(suites.map((s) => [s.name, s.weight]));
-  return results.filter((r) => r.secs > 2 * WEIGHT_SECONDS * weight[r.name]).map((r) => ({ name: r.name, weight: weight[r.name], fits: Math.round(r.secs / WEIGHT_SECONDS) }));
+  return results.filter((r) => r.secs > WEIGHT_SECONDS * weight[r.name] + Math.max(WEIGHT_SECONDS * weight[r.name], 15)).map((r) => ({ name: r.name, weight: weight[r.name], fits: Math.round(r.secs / WEIGHT_SECONDS) }));
 }
 
 /** Markdown: which suites run and why (for the job summary). */

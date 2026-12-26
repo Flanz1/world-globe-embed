@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN weight=10
+// e2e-suite: roots=ADMIN weight=8
 /**
  * Browser checks for self-aligning re-uploads, in headless Chromium against the mock GitHub and admin API.
  *
@@ -224,7 +224,6 @@ await step("card", "last re-upload, review, fix by hand", async () => {
   const what = await page.locator("dialog.warp .wp-what summary").textContent();
   check("only the flagged items are ticked", /\(1 of 5 maps, 1 of 1 pins/.test(what), what);
   await page.screenshot({ path: path.join(OUT, "warp-from-review.png") });
-  await page.locator('dialog.warp [data-view="new"], dialog.warp .wp-col-new').first().scrollIntoViewIfNeeded().catch(() => undefined);
   await page.locator('dialog.warp [data-action="auto-match"]').click();
   // The 9 points are there already: it asks before replacing them.
   await page.locator("dialog:not(.warp)[open] button", { hasText: "Replace" }).click();

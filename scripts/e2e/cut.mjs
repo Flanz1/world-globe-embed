@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR weight=5
+// e2e-suite: roots=EDITOR weight=15
 /**
  * Browser checks for the editor's Cut and Split tools, in headless Chromium.
  *

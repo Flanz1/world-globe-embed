@@ -8,6 +8,7 @@
 import { ALL, shard } from "./select.mjs";
 
 const args = process.argv.slice(2);
+// Nine were no faster than eight when measured (2026-12-26), and two full runs at once fit the account's 20 jobs.
 let max = 8;
 const names = [];
 for (let i = 0; i < args.length; i++) {

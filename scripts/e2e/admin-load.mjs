@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN weight=1
+// e2e-suite: roots=ADMIN weight=4
 /**
  * Browser checks for opening and leaving the admin page when things go wrong, in headless Chromium.
  *

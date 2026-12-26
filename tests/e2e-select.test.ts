@@ -33,6 +33,9 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
   });
   it("a suite's own file selects just that suite; shared harness files select all", () => {
     expect(select(["scripts/e2e/locks.mjs"])).toEqual(["locks"]);
+    // The three tiles suites are parts of one file.
+    expect(select(["scripts/e2e/tiles.mjs"]).sort()).toEqual(["tiles", "tiles-fetch", "tiles-flat"]);
+    expect(select(["scripts/e2e/tiles-flat.mjs"])).toEqual(["tiles-flat"]);
     expect(select(["scripts/e2e/lib/fixture.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/lib/ci-timeouts.mjs"])).toEqual(ALL);
     expect(select(["scripts/e2e/lib/regions-ui.mjs"])).toEqual(ALL);
@@ -65,7 +68,7 @@ describe("e2e suite selection", { timeout: 60_000 }, () => {
     expect(select(["scripts/playwright-version.mjs"])).toEqual(select([".github/workflows/e2e.yml"]));
   });
   it("a script the build, the fixture or a suite uses runs the suites that show what it makes", () => {
-    for (const f of ["process-maps.ts", "lib/process.ts", "lib/realign.ts", "lib/svg-map.ts", "lib/coast-build.ts"]) expect(select([`scripts/${f}`]).sort(), f).toEqual(["coast", "tiers", "tiles", "upload"]);
+    for (const f of ["process-maps.ts", "lib/process.ts", "lib/realign.ts", "lib/svg-map.ts", "lib/coast-build.ts"]) expect(select([`scripts/${f}`]).sort(), f).toEqual(["coast", "tiers", "tiles", "tiles-fetch", "tiles-flat", "upload"]);
     for (const f of ["generate-pages.ts", "validate-content.ts", "lib/content.ts", "lib/paths.ts", "lib/atlas.ts", "lib/landing.ts"]) expect(select([`scripts/${f}`]).sort(), f).toEqual(["region-embed", "regions"]);
     expect(select(["scripts/lib/facts.ts"])).toContain("facts");
     // The page around every embed: each suite whose header names the viewer.
@@ -150,16 +153,17 @@ describe("e2e CI shards", () => {
     expect(groups.flat().sort()).toEqual([...ALL].sort());
   });
   it("keeps a couple of small suites in one job", () => {
-    expect(shard(["header", "snackbar"])).toEqual([["header", "snackbar"]]);
+    expect(shard(["header", "snackbar"]).map((g) => g.sort())).toEqual([["header", "snackbar"]]);
     expect(shard([])).toEqual([]);
   });
-  it("names the suites that take more than twice their weight (15 s each), with the weight that fits", () => {
-    const suites = [{ name: "a", weight: 2 }, { name: "b", weight: 2 }];
-    expect(underweight([{ name: "a", secs: 60 }, { name: "b", secs: 61 }], suites)).toEqual([{ name: "b", weight: 2, fits: 4 }]);
+  it("names the suites that take more than twice their weight (5 s each) and 15 s over it, with the weight that fits", () => {
+    const suites = [{ name: "a", weight: 6 }, { name: "b", weight: 6 }, { name: "small", weight: 1 }];
+    expect(underweight([{ name: "a", secs: 60 }, { name: "b", secs: 61 }, { name: "small", secs: 20 }], suites)).toEqual([{ name: "b", weight: 6, fits: 12 }]);
+    expect(underweight([{ name: "small", secs: 21 }], suites)).toEqual([{ name: "small", weight: 1, fits: 4 }]);
     expect(underweight([{ name: "view", secs: 10_000 }])).toHaveLength(1);
   });
   it("balances jobs by weight", () => {
-    const w = Object.fromEntries(readSuites().map((s) => [s.name, s.weight + 1]));
+    const w = Object.fromEntries(readSuites().map((s) => [s.name, s.weight]));
     const costs = shard(ALL, 6).map((g) => g.reduce((t, n) => t + w[n], 0));
     const heaviest = Math.max(...Object.values(w));
     expect(Math.max(...costs) - Math.min(...costs)).toBeLessThanOrEqual(heaviest);

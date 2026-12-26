@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR,src/admin/pins.ts,src/admin/editor/pin-tool.ts,src/admin/editor/pins-layer.ts,src/admin/preview-pins.ts,src/admin/trash.ts,src/shared/trash.ts,src/shared/rename.ts,src/admin/bulk.ts weight=3
+// e2e-suite: roots=EDITOR,src/admin/pins.ts,src/admin/editor/pin-tool.ts,src/admin/editor/pins-layer.ts,src/admin/preview-pins.ts,src/admin/trash.ts,src/shared/trash.ts,src/shared/rename.ts,src/admin/bulk.ts weight=9
 /**
  * Browser checks for maps that hold pins in the admin page (a region with borders, pins or both), in headless Chromium.
  *

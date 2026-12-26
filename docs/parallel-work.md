@@ -34,8 +34,8 @@ Create `scripts/e2e/<name>.mjs` with this first line, and you're done:
 
 - `roots`: the entry files the suite's page loads. Use the groups `ADMIN`, `EDITOR`, `VIEWER` and `WORKER`
   (defined in `scripts/e2e/select.mjs`) or repo paths. A suite with `EDITOR` counts as an editor suite.
-- `weight`: its runtime on a CI job in seconds, divided by 15 (at least 1). Slow suites start first and CI splits its
-  jobs by it; a CI run warns when a suite takes more than twice its weight.
+- `weight`: its runtime on a CI job in seconds, divided by 5 (at least 1). Slow suites start first and CI splits its
+  jobs by it; a CI run warns when a suite takes more than twice its weight (and 15 s more).
 - `cut`: optional files where the import graph stops for this suite (changes there don't select it), for a
   suite that loads a page but tests only part of it. See `pins.mjs`.
 

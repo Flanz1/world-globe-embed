@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN weight=1
+// e2e-suite: roots=ADMIN weight=3
 /**
  * Browser checks for the Maps tab's list and detail pane, in headless Chromium.
  *

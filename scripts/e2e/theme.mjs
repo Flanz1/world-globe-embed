@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,WORKER,src/shared/hct.ts,public/admin-theme-boot.js weight=1
+// e2e-suite: roots=ADMIN,WORKER,src/shared/hct.ts,public/admin-theme-boot.js weight=2
 /**
  * Browser checks for the per-account colour theme: the accent colour menu and the sun/moon switch in the
  * admin header, that a choice is saved to the account through the admin API (PUT /prefs) and comes back at

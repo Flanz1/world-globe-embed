@@ -1,4 +1,4 @@
-// e2e-suite: roots=ADMIN,src/admin/bulk.ts weight=1
+// e2e-suite: roots=ADMIN,src/admin/bulk.ts weight=3
 /**
  * Browser checks for selecting several regions on the Regions tab, in headless Chromium.
  *

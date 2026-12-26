@@ -1,4 +1,4 @@
-// e2e-suite: roots=EDITOR weight=1
+// e2e-suite: roots=EDITOR weight=3
 /**
  * Panning the editor map (npm run e2e -- pan): while the map is dragged the last frame is slid across the canvas;
  * it must differ from the start, and once the pointer rests (and after release) the canvas must equal a fresh full repaint.
