@@ -1,5 +1,8 @@
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { containerArgs, missingLibraries } from "../scripts/e2e/container.mjs";
+import { containerArgs, missingLibraries, namedFiles } from "../scripts/e2e/container.mjs";
+import { tempDir } from "./temp.ts";
 
 const base = { root: "/work/repo", image: "img", args: ["--jobs", "1", "view"], env: {} };
 
@@ -21,6 +24,17 @@ describe("the e2e container", () => {
   });
   it("mounts a named file by itself and read-only", () => {
     expect(containerArgs({ ...base, files: [["/data/real.jpg", "/home/me/map.jpg"]] }).filter((x) => x.includes("/home/me"))).toEqual(["/data/real.jpg:/home/me/map.jpg:ro"]);
+  });
+  it("finds the named files the checkout doesn't bring along, each once", () => {
+    const dir = realpathSync(tempDir("wge-container-"));
+    const root = path.join(dir, "repo"), own = path.join(root, "own.jpg"), other = path.join(dir, "other.jpg"), link = path.join(dir, "link.jpg");
+    mkdirSync(root);
+    writeFileSync(own, "");
+    writeFileSync(other, "");
+    symlinkSync(own, link);
+    expect(namedFiles(root, { TILES_MAP: "own.jpg", UPLOAD_FILE: path.join(dir, "missing.jpg") })).toEqual([]);
+    expect(namedFiles(root, { TILES_MAP: other, UPLOAD_FILE: "../other.jpg" })).toEqual([[other, other]]);
+    expect(namedFiles(root, { TILES_MAP: link })).toEqual([[own, link]]);
   });
   it("runs as the given user, or as the container's root", () => {
     expect(containerArgs({ ...base, user: "1000:1000" }).join(" ")).toContain("--user 1000:1000");

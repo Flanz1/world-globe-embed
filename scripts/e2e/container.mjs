@@ -45,9 +45,20 @@ function cantRunHere() {
 /** The libraries `ldd` found no file for. */
 export const missingLibraries = (ldd) => [...ldd.matchAll(/^\s*(\S+) => not found/gm)].map((m) => m[1]);
 
+const inside = (root, file) => file === root || file.startsWith(root + path.sep);
+
+/**
+ * The files the environment names, as [file, the path it gets], each once: two mounts at one path are an error. Left out are
+ * those the checkout's own mount brings along; a link from outside to a file in the checkout isn't one of them.
+ */
+export function namedFiles(root, env) {
+  const at = FILES.map((k) => env[k]).filter(Boolean).map((f) => path.resolve(root, f)).filter((f) => existsSync(f));
+  return [...new Set(at)].map((f) => [realpathSync(f), f]).filter(([real, f]) => !inside(root, real) || !inside(root, f));
+}
+
 /**
  * The arguments of `podman run` / `docker run` for run.mjs with `args`. `mounts`: folders mounted at their own path; `files`:
- * [file, the path it gets], read-only. `user`: "uid:gid" when the container's root is really root (rootless()).
+ * [file, the path it gets], read-only (the file itself, never its folder: that can be somebody's home). `user`: "uid:gid" when the container's root is really root (rootless()).
  */
 export function containerArgs({ root, image, args, env, mounts = [], files = [], user = "" }) {
   return [
@@ -91,11 +102,8 @@ export async function inContainer(root, args) {
   const image = `mcr.microsoft.com/playwright:v${playwrightVersion(JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8")))}-noble`;
   console.log(`${why}, so the suites run in ${image} (${engine})${orNull(() => run(engine, ["image", "inspect", image])) ? "" : ": downloading it first, which takes a while"}`);
   // A worktree's git data is in the main checkout, and node_modules may be a link to another folder.
-  const inside = (dir) => dir === root || dir.startsWith(root + path.sep);
-  const mounts = [orNull(() => path.resolve(root, run("git", ["rev-parse", "--git-common-dir"], root).trim())), orNull(() => realpathSync(path.join(root, "node_modules")))].filter((d) => d && !inside(d));
-  // Only the file itself, never its folder: that can be somebody's home.
-  const files = FILES.map((k) => process.env[k]).filter((f) => f && existsSync(f)).map((f) => [realpathSync(f), path.resolve(f)]).filter(([real]) => !inside(real));
-  const command = containerArgs({ root, image, args, env: process.env, mounts, files, user: rootless(engine) ? "" : `${process.getuid()}:${process.getgid()}` });
+  const mounts = [orNull(() => path.resolve(root, run("git", ["rev-parse", "--git-common-dir"], root).trim())), orNull(() => realpathSync(path.join(root, "node_modules")))].filter((d) => d && !inside(root, d));
+  const command = containerArgs({ root, image, args, env: process.env, mounts, files: namedFiles(root, process.env), user: rootless(engine) ? "" : `${process.getuid()}:${process.getgid()}` });
   const child = spawn(engine, command, { cwd: root, stdio: "inherit" });
   // The container goes when this process is told to.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
