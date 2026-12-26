@@ -8,7 +8,7 @@ import { FOV_DEG, MIN_DISTANCE } from "../src/shared/params.ts";
 import * as patches from "../src/viewer/overlay-patch.ts";
 import { samplingCanvas } from "./sampling-canvas.ts";
 
-type Msg = { id: number; W: number; area: { x: number; y: number; w: number; h: number }; layers?: unknown[]; dim: boolean };
+type Msg = { id: number; W: number; area: { x: number; y: number; w: number; h: number }; layers?: unknown[]; lineWidth: number; dim: boolean };
 
 /** The paint worker: keeps the messages; reply() answers the last with a bitmap of the size asked for. */
 class FakeWorker {
@@ -168,6 +168,23 @@ describe("the globe's region overlay", () => {
     expect(worker.sent).toHaveLength(2);
     expect(worker.sent[1].layers).toBeUndefined();
     expect(labels.set.mock.calls).toHaveLength(calls);
+  });
+
+  it("paints the borders at their exact width again once the view is locked, wherever the last zoom left them", () => {
+    const { overlay, state, worker } = setup();
+    worker.reply();
+    state.distance = 1.9;
+    overlay.zoomed();
+    worker.reply();
+    state.distance = 1.75; // close enough while the reader zooms…
+    overlay.zoomed();
+    expect(worker.sent).toHaveLength(2);
+    overlay.zoomed(true); // …but not to rest at
+    expect(worker.sent).toHaveLength(3);
+    expect(worker.sent[2].lineWidth).toBeLessThan(worker.sent[1].lineWidth);
+    worker.reply();
+    overlay.zoomed(true);
+    expect(worker.sent).toHaveLength(3);
   });
 
   it("paints the same patch on this thread without workers, or when the worker fails", () => {
