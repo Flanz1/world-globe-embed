@@ -32,15 +32,15 @@ export const SHORTCUT_GROUPS: { title: string; rows: [string, string][] }[] = [
     ],
   },
   {
-    title: "Points",
+    title: "Vertices",
     rows: [
-      ["Drag", "Move a point"],
-      ["Ctrl+drag", "Move one point, no snapping"],
-      ["Drag a midpoint", "Add a point"],
-      ["Shift+click / box drag", "Select several points"],
+      ["Drag", "Move a vertex"],
+      ["Ctrl+drag", "Move one vertex, no snapping"],
+      ["Drag a midpoint", "Add a vertex"],
+      ["Shift+click / box drag", "Select several vertices"],
       ["Click a line", "Select the whole outline (Shift adds)"],
-      ["Alt+click / right-click", "Delete a point (select tool)"],
-      ["Delete / Backspace", "Delete selected points, else the part"],
+      ["Alt+click / right-click", "Delete a vertex (select tool)"],
+      ["Delete / Backspace", "Delete selected vertices, else the part"],
       ["Arrow keys", "Nudge 1 px (Shift: 10 px)"],
     ],
   },
@@ -73,7 +73,7 @@ export const SHORTCUT_GROUPS: { title: string; rows: [string, string][] }[] = [
 
 /** The longer explanations, shown under the key lists. */
 export const SHORTCUT_NOTES: [string, string][] = [
-  ["Snapping", "Points snap to other parts and maps. Dragging a point also moves points on the same spot; Ctrl+drag moves just one. Dragging a midpoint on a shared border adds a point to both sides."],
+  ["Snapping", "Points snap to other parts and maps. Dragging a vertex also moves vertices on the same spot; Ctrl+drag moves just one. Dragging a midpoint on a shared border adds a vertex to both sides."],
   ["Coast snapping", "With O on, points also snap to the coast. Click two coast points to follow it."],
   ["Following a border", "Click two points on a border to follow it; Tab takes the other way. Closing on the first point follows it too, and so does a freehand stroke."],
   ["Combining", "C combines picked parts and fills small gaps. With one part selected, it takes the parts touching it: click to add or remove, then Enter."],
@@ -82,7 +82,7 @@ export const SHORTCUT_NOTES: [string, string][] = [
   ["Layers", "The higher-numbered part is on top. Use the Layer order bar (top left) or ] and [ to move the selected part."],
   ["Contested areas", "Overlapping colours are contested: striped, with dashed borders. A contested (occupied) area, made with + Contested or a part's Contested button, looks the same, but borders under it stay solid. Click the overlap count in Parts to list them."],
   ["Map groups", "In the Legend tab, draw other maps under this one. Each group is one legend switch; it can start on or off. Clip groups to this map hides what's outside the outline."],
-  ["Locking", "A locked part can't move, but its points can be edited."],
+  ["Locking", "A locked part can't move, but its vertices and midpoints can be edited."],
   ["Deleting", "Deleting a part always asks first."],
 ];
 

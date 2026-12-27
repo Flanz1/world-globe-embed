@@ -118,7 +118,7 @@ export function attachPointerUp(c: EditorCtx): void {
       if (tsel.problem) {
         // Refuse the drop: snap back.
         hist.cancel();
-        setMsg(tsel.problem.message + " The point went back.", "error");
+        setMsg(tsel.problem.message + " The vertex went back.", "error");
         tsel.problem = null;
       } else if (d.moved) {
         hist.commit(d.label);

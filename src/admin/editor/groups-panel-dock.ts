@@ -55,7 +55,7 @@ export function createPartDock(c: EditorCtx) {
     const locked = s.locked[p] !== false;
     dockLock.setAttribute("aria-pressed", String(locked));
     (dockLock.querySelector(".ed-lbl") as HTMLElement).textContent = locked ? "Locked" : "Lock";
-    dockLock.title = locked ? `Unlock part ${p + 1} so it can be moved again (L)` : `Lock part ${p + 1}: can't move, points still editable (L)`;
+    dockLock.title = locked ? `Unlock part ${p + 1} so it can be moved again (L)` : `Lock part ${p + 1}: can't move, vertices and midpoints still editable (L)`;
     dockDel.title = `Delete part ${p + 1} (asks first)`;
     const lblOff = s.labelHidden[p] === true;
     dockLabelIn.checked = !lblOff;

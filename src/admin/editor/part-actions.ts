@@ -81,7 +81,7 @@ export function createPartActions(c: EditorCtx): PartActions {
     if (p < 0 || p >= parts().length) return;
     const on = hist.state.locked[p] === false;
     hist.apply(on ? "Lock part" : "Unlock part", setLocked(hist.state, p, on));
-    setMsg(on ? `Part ${p + 1} is locked: it can't move, but points are still editable.` : `Part ${p + 1} is unlocked.`, "ok");
+    setMsg(on ? `Part ${p + 1} is locked: it can't move, but vertices and midpoints are still editable.` : `Part ${p + 1} is unlocked.`, "ok");
     changed();
   }
   /** Switches part p's label off or on in the embed (the text stays). */

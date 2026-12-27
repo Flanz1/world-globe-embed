@@ -100,7 +100,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       return false;
     }
     if (countVertices(parts()) + ring.length > vertexCap) {
-      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
+      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
       return false;
     }
     if (tsel.target === "cut") return applyCut(() => cutParts(hist.state, [ring]), "Cut");
@@ -122,7 +122,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       s0.labelHidden,
       s0.owners && [...s0.owners, owner],
     );
-    setMsg(`${occ ? "Contested area" : "Part"} ${parts().length} added to ${c.entryName(style)}${live ? ` in ${owner}` : ""}. Drag its points to adjust.`, "ok");
+    setMsg(`${occ ? "Contested area" : "Part"} ${parts().length} added to ${c.entryName(style)}${live ? ` in ${owner}` : ""}. Drag its vertices to adjust.`, "ok");
     tsel.selPart = parts().length - 1;
     endDraw();
     return true;
@@ -158,7 +158,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       return false;
     }
     if (countVertices(res.state.parts) > vertexCap) {
-      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
+      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
       return false;
     }
     const prob = res.problem ?? ringProblem(res.state.parts)?.message.toLowerCase();
@@ -175,7 +175,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     if (res.added) bits.push(res.added === 1 ? `part ${first} is new` : `parts ${first}–${total} are new`);
     if (res.removed) bits.push(`${res.removed} cut away`);
     if (res.orphaned) bits.push(`${res.orphaned} contested area${res.orphaned === 1 ? "" : "s"} now normal`);
-    setMsg(bits.length ? `${label}: ${bits.join(", ")}.` : "Cut. Drag its points to adjust.", "ok");
+    setMsg(bits.length ? `${label}: ${bits.join(", ")}.` : "Cut. Drag its vertices to adjust.", "ok");
     endDraw();
     return true;
   }
@@ -302,7 +302,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       return false;
     }
     if (countVertices(res.state.parts) > vertexCap) {
-      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
+      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
       return false;
     }
     const prob = res.problem ?? ringProblem([res.state.parts[res.into]])?.message.toLowerCase();
@@ -312,7 +312,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     }
     hist.apply(`Extend part ${p + 1}`, res.state);
     tsel.selection.clear();
-    setMsg(`Extended ${partLabel(p)}. Drag its points to adjust, or Ctrl+Z to undo.`, "ok");
+    setMsg(`Extended ${partLabel(p)}. Drag its vertices to adjust, or Ctrl+Z to undo.`, "ok");
     endDraw();
     selectPart(res.into);
     return true;

@@ -144,7 +144,7 @@ export function createCombineTool(c: EditorCtx): CombineTool {
     // What the preview shows (worked out for these parts at this state: any other edit closes Combine).
     const res = combine.res;
     if (typeof res === "string") return setMsg(res, "error");
-    if (countVertices(res.state.parts) > vertexCap) return setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
+    if (countVertices(res.state.parts) > vertexCap) return setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
     const prob = res.problem ?? ringProblem([res.state.parts[res.into]])?.message.toLowerCase();
     if (prob) return setMsg(`Can't combine: ${prob}`, "error");
     const n = combine.set.length;

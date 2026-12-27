@@ -66,7 +66,7 @@ export function createSpotBar(spot: SpotFocus, o: { snap: () => void; onHide: ()
     shown: () => shown,
     setSnap: (why) => {
       snap.disabled = !!why;
-      snap.title = why || "Move nearby points onto the neighbour's border";
+      snap.title = why || "Move nearby vertices onto the neighbour's border";
     },
   };
 }

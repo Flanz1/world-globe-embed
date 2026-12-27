@@ -417,8 +417,8 @@ export function openEditor(o: EditorOptions): void {
     "coast",
   ), "coast", true);
   coastBtn.hidden = true;
-  const simplifyBtn = iconify(btn("Simplify…", "Fewer points, same shape", () => c.toggleSimplify(), "simplify"), "simplify", false);
-  const smoothBtn = iconify(btn("Smooth", "Round the corners (doubles the points)", () => c.smooth(), "smooth"), "smooth", false);
+  const simplifyBtn = iconify(btn("Simplify…", "Fewer vertices, same shape", () => c.toggleSimplify(), "simplify"), "simplify", false);
+  const smoothBtn = iconify(btn("Smooth", "Round the corners (doubles the vertices)", () => c.smooth(), "smooth"), "smooth", false);
 
   const nameIn = h("input", { type: "text", maxLength: NAME_MAX, autocomplete: "off", value: hist.state.props.name ?? "", name: "name", placeholder: "e.g. Kingdom of Aerthos" });
   const idLine = h("p", { className: "muted small ed-id", dataset: { role: "region-id" } });

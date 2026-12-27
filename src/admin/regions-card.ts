@@ -195,7 +195,7 @@ export function card(e: RegionEntry): HTMLElement {
         ? h(
             "div",
             { className: "muted small" },
-            [n ? `${n} ${n === 1 ? "point" : "points"}` : "", p.legend?.length ? `${p.legend.length + 1} colours` : ""].filter(Boolean).join(" · "),
+            [n ? `${n} ${n === 1 ? "vertex" : "vertices"}` : "", p.legend?.length ? `${p.legend.length + 1} colours` : ""].filter(Boolean).join(" · "),
             datesBadge(e, calOf(e)),
             e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
           )
