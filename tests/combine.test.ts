@@ -135,7 +135,7 @@ describe("combineRegions", () => {
     const big = region("big", {}, [[[...ring, ring[0]]]]);
     const r = combineRegions([big, { ...big, id: "big2" }], { id: "x", base });
     expect(r.feature).toBeNull();
-    expect(r.errors.join()).toMatch(/points/);
+    expect(r.errors.join()).toMatch(/vertices/);
   });
 
   it("notes regions drawn on a different map or slot", () => {

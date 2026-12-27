@@ -82,7 +82,7 @@ export function createColourFolders(c: EditorCtx, syncDock: () => void) {
       placeholder: `Part ${p + 1} label`,
       value: s.labels[p] ?? "",
       ariaLabel: `Label for part ${p + 1}`,
-      title: `${rings[0]?.length ?? 0} points${rings.length > 1 ? `, ${rings.length - 1} hole(s)` : ""}`,
+      title: `${rings[0]?.length ?? 0} vertices${rings.length > 1 ? `, ${rings.length - 1} hole(s)` : ""}`,
       dataset: { partLabel: String(p) },
     });
     lbl.addEventListener("input", () => {

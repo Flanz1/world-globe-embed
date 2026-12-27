@@ -53,7 +53,7 @@ export const HEALTH_CHECKS: { code: HealthCode; title: string; help: string }[] 
   { code: "missing-region", title: "Map doesn't exist", help: "A pin or route's region field names a map that isn't on its slot." },
   { code: "no-category", title: "Maps in no folder", help: "Maps not in any folder." },
   { code: "empty-colour", title: "Empty colour folders", help: "A legend colour no part uses." },
-  { code: "near-cap", title: "Close to the point limit", help: `Maps with ${WARN_VERTICES.toLocaleString("en")} or more of the ${MAX_VERTICES.toLocaleString("en")} points a map can have.` },
+  { code: "near-cap", title: "Close to the vertex limit", help: `Maps with ${WARN_VERTICES.toLocaleString("en")} or more of the ${MAX_VERTICES.toLocaleString("en")} vertices a map can have.` },
   { code: "gap", title: "Gaps between borders", help: "Thin unclaimed strips between maps that look like they should meet. Only maps under the same top folder are compared." },
   { code: "sliver", title: "Slivers where borders overlap", help: "Small overlaps between two maps under the same top folder. Big overlaps are ignored." },
 ];
@@ -130,8 +130,8 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
 
   for (const { id, feature: f } of regions) {
     const n = vertexCount(f!.geometry);
-    if (n > MAX_VERTICES) add("near-cap", "problem", "region", id, `${n.toLocaleString("en")} points, over the limit of ${MAX_VERTICES.toLocaleString("en")}.`);
-    else if (n >= WARN_VERTICES) add("near-cap", "notice", "region", id, `${n.toLocaleString("en")} of ${MAX_VERTICES.toLocaleString("en")} points (${Math.round((n / MAX_VERTICES) * 100)}%).`);
+    if (n > MAX_VERTICES) add("near-cap", "problem", "region", id, `${n.toLocaleString("en")} vertices, over the limit of ${MAX_VERTICES.toLocaleString("en")}.`);
+    else if (n >= WARN_VERTICES) add("near-cap", "notice", "region", id, `${n.toLocaleString("en")} of ${MAX_VERTICES.toLocaleString("en")} vertices (${Math.round((n / MAX_VERTICES) * 100)}%).`);
   }
 
   const order = new Map(HEALTH_CHECKS.map((c, i) => [c.code, i]));

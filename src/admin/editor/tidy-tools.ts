@@ -33,7 +33,7 @@ export function createTidyTools(c: EditorCtx): TidyTools {
   function updateSimplify(): void {
     const res = simplifyParts(parts(), simplifyTol(), ky);
     simp.preview = res.parts;
-    simpInfo.textContent = `${countVertices(parts()).toLocaleString()} → ${countVertices(res.parts).toLocaleString()} points (tolerance ≈ ${(simplifyTol() * cam.view.k).toFixed(1)} px)${res.kept ? ` · ${res.kept} outline(s) unchanged (would cross)` : ""}`;
+    simpInfo.textContent = `${countVertices(parts()).toLocaleString()} → ${countVertices(res.parts).toLocaleString()} vertices (tolerance ≈ ${(simplifyTol() * cam.view.k).toFixed(1)} px)${res.kept ? ` · ${res.kept} outline(s) unchanged (would cross)` : ""}`;
     c.draw();
   }
   simpRange.addEventListener("input", updateSimplify);
@@ -42,18 +42,18 @@ export function createTidyTools(c: EditorCtx): TidyTools {
     const before = countVertices(parts());
     setParts("Simplify", res.parts);
     toggleSimplify(false);
-    setMsg(`Simplified: ${before} → ${countVertices(res.parts)} points.`, "ok");
+    setMsg(`Simplified: ${before} → ${countVertices(res.parts)} vertices.`, "ok");
     changed();
   }
   function smooth(): void {
     if (!parts().length) return;
     const next = smoothParts(parts());
-    if (!next) return setMsg(`Smoothing would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
+    if (!next) return setMsg(`Smoothing would pass the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
     const prob = ringProblem(next);
     if (prob) return setMsg(`Can't smooth: ${prob.message.toLowerCase()}`, "error");
     setParts("Smooth", next);
     const n = countVertices(next);
-    setMsg(`Smoothed: ${n.toLocaleString()} points.${n >= WARN_VERTICES ? ` Close to the ${MAX_VERTICES.toLocaleString()} limit.` : ""}`, n >= WARN_VERTICES ? "error" : "ok");
+    setMsg(`Smoothed: ${n.toLocaleString()} vertices.${n >= WARN_VERTICES ? ` Close to the ${MAX_VERTICES.toLocaleString()} limit.` : ""}`, n >= WARN_VERTICES ? "error" : "ok");
     changed();
   }
   return { toggleSimplify, applySimplify, smooth };

@@ -153,7 +153,7 @@ export function combineRegions(sources: readonly RegionFeature[], target: { id: 
   if (polygons.length > PARTS_MAX) errors.push(`Too many parts: ${polygons.length} (max ${PARTS_MAX}).`);
   const geometry: RegionGeometry = polygons.length === 1 ? { type: "Polygon", coordinates: polygons[0] } : { type: "MultiPolygon", coordinates: polygons };
   const vertices = vertexCount(geometry);
-  if (vertices > MAX_VERTICES) errors.push(`Too many points: ${vertices} (max ${MAX_VERTICES.toLocaleString("en")}). Leave some maps out.`);
+  if (vertices > MAX_VERTICES) errors.push(`Too many vertices: ${vertices} (max ${MAX_VERTICES.toLocaleString("en")}). Leave some maps out.`);
 
   const others = regionBases(sources).filter((b) => baseKey(b) !== baseKey(target.base));
   for (const b of others)

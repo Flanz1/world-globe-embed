@@ -30,6 +30,6 @@ export function planMove(
     const first = Array.from({ length: n }, (_, p) => p).find((p) => locked[p] !== false);
     return first === undefined ? { parts: null } : { refused: `${partName(first, labels)} is locked, so the whole map can't move. Unlock it in the Parts list.` };
   }
-  if (locked[grabbed] !== false) return { refused: `${partName(grabbed, labels)} is locked. Drag its points to reshape, or unlock to move.` };
+  if (locked[grabbed] !== false) return { refused: `${partName(grabbed, labels)} is locked. Drag its vertices or midpoints to reshape, or unlock to move.` };
   return { parts: set.filter((p) => p === grabbed || locked[p] === false) };
 }

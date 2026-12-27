@@ -90,7 +90,7 @@ export function createSnapTargets(c: EditorCtx): SnapTargets {
   function snapName(sn: Snap, rings: readonly SnapRing[]): string {
     const src = rings[sn.ring]?.src;
     if (!src) return "";
-    const what = sn.kind === "vertex" ? "point" : "line";
+    const what = sn.kind === "vertex" ? "vertex" : "line";
     if (src.kind === "part") return `${what} of ${src.r ? `a hole in ${c.partName(src.p)}` : c.partName(src.p)}`;
     if (src.kind === "line") return `${what} of province border ${src.l + 1}`;
     if (src.kind === "coast") return "the coast";
