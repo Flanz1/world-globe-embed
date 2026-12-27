@@ -120,7 +120,7 @@ describe("region validation", () => {
       const t = (i / n) * 2 * Math.PI;
       return [Math.round(10 * Math.cos(t) * 1e4) / 1e4, Math.round(10 * Math.sin(t) * 1e4) / 1e4] as [number, number];
     });
-    expect(errorsFor((r) => (r.geometry.coordinates = [[...ring, ring[0]]]))).toMatch(/has 70001 vertices; the limit is 70,000/);
+    expect(errorsFor((r) => (r.geometry.coordinates = [[...ring, ring[0]]]))).toMatch(/has 70001 points; the limit is 70,000/);
   });
 
   it("bad colour", () => {

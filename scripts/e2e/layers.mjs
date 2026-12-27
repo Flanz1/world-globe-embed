@@ -794,7 +794,7 @@ if (want("editor")) {
     await partAct(page, 2, "part-delete");
     await page.waitForSelector(warn);
     const text = await page.textContent(`${warn} .dlg-body`);
-    check(A, "Delete in a folder row shows a warning first", /This deletes Part 3 with all \d+ of its vertices/.test(text) && /undo/i.test(text), text);
+    check(A, "Delete in a folder row shows a warning first", /This deletes Part 3 \(\d+ points/.test(text) && /undo/i.test(text), text);
     await page.click(`${warn} button:has-text("Keep it")`);
     await page.waitForTimeout(150);
     check(A, "'Keep it' leaves the map as it was", JSON.stringify(await ed.state()) === JSON.stringify(s0));
