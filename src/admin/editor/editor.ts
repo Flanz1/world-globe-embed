@@ -324,7 +324,7 @@ export function openEditor(o: EditorOptions): void {
       void drafts.answer(restore);
     };
     draftBar.replaceChildren(
-      h("span", { textContent: `Unsaved work from ${new Date(d.at).toLocaleString()} was kept.${stale ? " The map changed on GitHub since. Restore, then save, replaces those changes (undo brings them back)." : ""}${note ? ` ${note}` : ""}` }),
+      h("span", { textContent: `Unsaved work from ${new Date(d.at).toLocaleString()} was kept.${stale ? " The map changed on GitHub since. Restoring and saving replaces those changes (undo brings them back)." : ""}${note ? ` ${note}` : ""}` }),
       h("span", { className: "row" },
         h("button", { type: "button", textContent: "Restore", dataset: { draft: "restore" }, onclick: () => done(true) }),
         h("button", { type: "button", className: "ghost", textContent: "Discard", dataset: { draft: "discard" }, onclick: () => done(false) }),

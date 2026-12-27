@@ -93,7 +93,7 @@ export function convertOldPin(f: { properties?: Record<string, unknown> } & Reco
     void _drop;
     return { file: { ...f, properties: rest } };
   }
-  if (!mapExists(old)) return { why: `This ${what} is from before pin maps became maps, and there is no map with that id. Make a map called "${old}" first (or ask someone to), then restore it.` };
+  if (!mapExists(old)) return { why: `This ${what} is from before pin maps became maps. It was in "${old}", and there is no map with that id. Make a map called "${old}" first (or ask someone to), then restore it.` };
   return { file: { ...f, properties: Object.fromEntries(Object.entries(p).map(([k, v]) => (k === "pinMap" ? ["region", v] : [k, v]))) } };
 }
 

@@ -185,9 +185,9 @@ export function openDelete(id: string, onDelete: () => void, extra?: Node | null
   const btn = h("button", { type: "button", className: "danger", textContent: "Delete map", disabled: true });
   m.body.append(
     held
-      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and its ${held} in one commit. Restoring from Recently deleted brings ${one ? `the ${held}` : "them"} back too.`)
+      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${held} on it in one commit. Restoring from Recently deleted brings ${one ? `the ${held}` : "them"} back too.`)
       : h("p", {}, "This deletes ", h("code", { textContent: id }), " in one commit."),
-    h("p", { className: "error", textContent: "Embeds of this map will show the plain globe with a “Map not found” note." }),
+    h("p", { className: "error", textContent: "Embeds will stop showing it and show the plain globe with a “Map not found” note." }),
     ...(extra ? [extra] : []),
     h("label", {}, "Type the map's id to confirm", input),
   );

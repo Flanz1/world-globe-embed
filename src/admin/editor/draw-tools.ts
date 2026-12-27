@@ -152,7 +152,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     }
     if (!res.cut.length) {
       setMsg(
-        label === "Split" ? "The line must cross a whole part, starting and ending outside it." : "That overlaps no part, so nothing to cut.",
+        label === "Split" ? "The line has to go right across a part, from outside to outside." : "That overlaps no part, so nothing to cut.",
         "error",
       );
       return false;

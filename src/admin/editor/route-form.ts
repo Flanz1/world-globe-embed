@@ -179,7 +179,7 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
         dates.el,
         p.createdBy ? h("p", { className: "muted small", textContent: `Drawn by ${p.createdBy.login}${p.updated ? ` · saved ${new Date(p.updated).toLocaleString()}` : ""}` }) : null,
         err,
-        ok ? null : h("p", { className: "muted small", textContent: "View only. Only who drew it, or someone who can edit others' maps, can change it." }),
+        ok ? null : h("p", { className: "muted small", textContent: "View only. Only whoever drew it, or someone who can edit others' maps, can change it." }),
       ),
       h(
         "div",

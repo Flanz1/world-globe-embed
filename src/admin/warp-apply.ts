@@ -137,7 +137,7 @@ export function createWarpApply(o: WarpApplyOptions): WarpApply {
     const held = heldText(go);
     const ok = await confirmWarp(
       go.length
-        ? `Moves ${plural(nr, "map")} and ${held} from ${from} to ${toMap} in ${plural(saves, "save")}. History brings back old outlines.`
+        ? `Moves ${plural(nr, "map")} and ${held} from ${from} onto ${toMap}, in ${plural(saves, "save")}. History brings back old outlines.`
         : "Nothing can move with these points.",
       bad.map((b) => `${b.item.name}: ${b.problem}`),
       go.length > 0,

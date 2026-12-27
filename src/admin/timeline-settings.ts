@@ -161,7 +161,7 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     ),
     group(
       "Calendar",
-      "Your world's months, in order. Leave empty for years only. Days are optional; if set, later days are refused. Add a day outside any month (a festival) as its own month.",
+      "Your world's months, in order. Leave empty for years only. Days are optional; if set, days past the month's end are refused. Add a day outside any month (a festival) as its own month.",
       monthList,
       h("div", { className: "row" }, addMonth, earth),
       h("label", {}, "What follows a year", label),

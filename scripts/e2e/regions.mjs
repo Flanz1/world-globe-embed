@@ -213,7 +213,7 @@ await step(A, "editor: draw and edit", async () => {
   const info = await page.textContent("dialog.editor .ed-simplify:not(.ed-combine) span");
   await page.click('dialog.editor [data-act="simplify-apply"]');
   s = await ed.state();
-  check(A, "simplify (slider preview with counts, then Apply)", verts(s) < 16 && verts(s) >= 3 && /16 → \d+ vertices/.test(info), `${info}; now ${verts(s)}`);
+  check(A, "simplify (slider preview with counts, then Apply)", verts(s) < 16 && verts(s) >= 3 && /16 → \d+ points/.test(info), `${info}; now ${verts(s)}`);
   await page.click('dialog.editor [data-act="smooth"]');
   await page.evaluate(() => {
     const c = document.querySelector('dialog.editor input[name="color"]');
