@@ -85,7 +85,7 @@ if (data.maps) {
   if (!m) {
     const p = document.createElement("p");
     p.className = "note";
-    p.textContent = "This map isn't published yet. It shows up here once the deploy has finished.";
+    p.textContent = "Not published yet. It appears after the deploy.";
     $("stage").replaceChildren(p);
     $("ui").hidden = true;
     throw new Error("map not deployed");

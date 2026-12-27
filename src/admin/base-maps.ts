@@ -112,7 +112,7 @@ export function renderMaps(): void {
               "div",
               { className: "map-foot" },
               h("button", { type: "button", className: "ghost", textContent: "Preview", title: "Look at this base map by itself", onclick: () => openPreview(m) }),
-              can("maps") ? h("button", { type: "button", className: "ghost", textContent: "Rename…", title: "Change the name shown for this base map. Its id and the slots that use it stay the same", dataset: { action: "rename-map", map: m.id }, onclick: () => renameMap(m) }) : null,
+              can("maps") ? h("button", { type: "button", className: "ghost", textContent: "Rename…", title: "Rename. The id and slots stay the same", dataset: { action: "rename-map", map: m.id }, onclick: () => renameMap(m) }) : null,
             ),
           ),
         )
@@ -130,7 +130,7 @@ function renameMap(m: MapMeta): void {
     label: "Name",
     initial: m.name,
     max: 120,
-    note: `Only the name changes. The id (${m.id}) and the slots that show this base map stay the same.`,
+    note: `Only the name changes. The id (${m.id}) and slots stay the same.`,
     then: (name) => {
       const path = `content/maps/${m.id}.json`;
       void deps.act(`Renaming base map ${m.id}…`, () =>
@@ -172,7 +172,7 @@ function renameSlot(slug: string, slot: Slot): void {
     placeholder: maps().find((m) => m.id === slot.map)?.name ?? slug,
     max: 120,
     allowEmpty: true,
-    note: `Only the title changes (the embed's page title). The address /v/${slug}/ stays the same. Leave it empty to use the base map's name.`,
+    note: `Only the embed's page title changes, not the address /v/${slug}/. Leave empty to use the base map's name.`,
     then: (title) => {
       void deps.act(`Renaming slot ${slug}…`, () =>
         gh().commit(title ? `Rename slot "${slug}" to "${title}"` : `Clear the title of slot "${slug}"`, async () => [
@@ -190,7 +190,7 @@ function renameSlot(slug: string, slot: Slot): void {
 async function deleteSlot(slug: string): Promise<void> {
   const why = deleteBlocker(slug);
   if (why) return deps.setStatus(`Slot "${slug}" can't be deleted: ${why}`, "error");
-  const ok = await confirmBox(`Delete slot “${slug}”?`, `Its embed address /v/${slug}/ stops working once this deploys. Embeds that use it show nothing.`, "Delete slot", "Cancel", true);
+  const ok = await confirmBox(`Delete slot “${slug}”?`, `Once this deploys, /v/${slug}/ stops working and embeds that use it show nothing.`, "Delete slot", "Cancel", true);
   if (!ok) return;
   await deps.act(`Deleting slot ${slug}…`, async () => {
     const sha = await gh().commit(`Delete slot "${slug}"`, async () => [
@@ -211,8 +211,8 @@ function slotMenu(slug: string, slot: Slot): HTMLElement {
     `More actions for ${slug}`,
     [
       // Opt-in: only from here, never prompted when a base map changes.
-      canWarp() ? item("Warp maps…", () => openWarp({ gh, maps, afterCommit: deps.afterCommit }, slug, slots().slots[slug] ?? slot), "", "Move this slot's maps (borders, pins and routes) onto a redrawn base map by matching points") : null,
-      item("Rename", () => renameSlot(slug, slots().slots[slug] ?? slot), "", "Change the slot's title; its address stays"),
+      canWarp() ? item("Warp maps…", () => openWarp({ gh, maps, afterCommit: deps.afterCommit }, slug, slots().slots[slug] ?? slot), "", "Move this slot's maps onto a redrawn base map by matching points") : null,
+      item("Rename", () => renameSlot(slug, slots().slots[slug] ?? slot), "", "Change the title; the address stays"),
       item("Delete", () => void deleteSlot(slug), blocker, "", true),
     ],
     { data: { region: slug } },
@@ -238,7 +238,7 @@ export function renderSlots(): void {
       });
       const copy = h("button", { type: "button", className: "ghost", textContent: "Copy embed code", dataset: { action: "copy-embed" } });
       copy.addEventListener("click", () => copyEmbed(slug, slot));
-      const settings = h("button", { type: "button", className: "tonal", textContent: "Settings…", title: "View, base map, padding, prime meridian, world radius and travel speeds of this slot", dataset: { action: "slot-settings" } });
+      const settings = h("button", { type: "button", className: "tonal", textContent: "Settings…", title: "View, base map, padding, scale and travel speeds", dataset: { action: "slot-settings" } });
       settings.addEventListener("click", () => navigate(slotHash(slug)));
       return h(
         "div",
@@ -367,7 +367,7 @@ async function onAddress(r: Route): Promise<void> {
     if (asking) return;
     asking = true;
     const stay = openSlug;
-    const discard = await confirmBox("Leave without saving?", `The settings of slot “${stay}” have changes that aren't saved. They are lost if you leave.`, "Discard changes", "Keep editing", true);
+    const discard = await confirmBox("Leave without saving?", `Slot “${stay}” has unsaved changes. Leaving loses them.`, "Discard changes", "Keep editing", true);
     asking = false;
     // Re-read: a save can have finished while the question was open.
     if (!discard && openSlug === stay) return void navigate(slotHash(stay));
@@ -472,7 +472,7 @@ function wireUpload(): void {
     const decision = align.decision();
     if (decision.active && decision.blocked) return fieldError("#upload-info", decision.blocked);
     const choice = decision.active && "choice" in decision ? decision.choice : null;
-    if (replacing && !confirm(`A base map called "${id}" already exists. Replace its image?`)) return;
+    if (replacing && !confirm(`Base map "${id}" already exists. Replace its image?`)) return;
     // A new base map has no content/maps/<id>.json until it's processed (a few minutes after the upload), and the admin
     // API refuses a slot that points at a map that doesn't exist. So decide before uploading: an existing map goes into
     // the slot in the same commit; a new one is uploaded alone and the slot is set once it's processed.
@@ -531,9 +531,9 @@ function wireUpload(): void {
           return all;
         });
         bar.hidden = true;
-        const later = slotLater ? ` Slot “${slotLater}” wasn't changed yet: a new base map can only be shown once it's processed, so pick “${id}” in that slot's Settings then.` : "";
+        const later = slotLater ? ` Slot “${slotLater}” isn't changed yet: once the map is processed, pick “${id}” in the slot's Settings.` : "";
         const moves = choice && choice !== "keep" && choice !== "auto" ? " Its content moves to match." : "";
-        info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, once it's processed.${moves}${later}${img.note}`;
+        info.textContent = `Uploaded ${img.w}×${img.h} (${mb(size)}). It'll be on the site in a few minutes, after processing.${moves}${later}${img.note}`;
         form.reset();
         return sha;
       } catch (e) {

@@ -194,7 +194,7 @@ export class CommentBook {
 
   private find(all: Comment[], id: string): Comment {
     const m = all.find((x) => x.id === id);
-    if (!m) throw new StoreError(404, "That comment is gone (it may have been deleted or expired).");
+    if (!m) throw new StoreError(404, "That comment is gone (deleted or expired).");
     return m;
   }
 
@@ -217,7 +217,7 @@ export class CommentBook {
       }
       case "post": {
         const m = op.comment;
-        if (all.length >= MAX_TOTAL) throw new StoreError(429, "There are too many comments on this site right now. Ask a reviewer to clear some.");
+        if (all.length >= MAX_TOTAL) throw new StoreError(429, "Too many comments on this site. Ask a reviewer to clear some.");
         const mine = all.filter((x) => x.by.id === m.by.id && x.status === "open").length;
         if (mine >= MAX_OPEN_PER_PERSON) throw new StoreError(429, `You already have ${MAX_OPEN_PER_PERSON} open comments. Delete some first.`);
         if (all.some((x) => x.id === m.id)) throw new StoreError(409, "That comment id is taken. Try again.");

@@ -37,7 +37,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
 } {
   const mq = matchMedia(SHEET_QUERY);
   // No visible title: the header row is the tabs. The panel keeps its name for screen readers.
-  const el = h("div", { className: "ed-side", role: "region", ariaLabel: "Inspector" });
+  const el = h("div", { className: "ed-side", role: "region", ariaLabel: "Panel" });
   let snap: SnapName = (SNAPS as string[]).includes(read("session", SHEET_KEY) ?? "") ? (read("session", SHEET_KEY) as SnapName) : "peek";
   // Wide screens open on opts.start (Parts; Region for a new region, which needs its id). The bottom sheet remembers its tab.
   let active = startTab(mq.matches ? read("session", TAB_KEY) : null, opts.start, opts.sections.map((s) => s.id));
@@ -49,7 +49,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   handle.append(h("span", { className: "ed-handle-bar", ariaHidden: "true" }));
   const tabs = h("div", { className: "ed-tabs", role: "tablist", ariaLabel: "Panel sections" });
   /** The folded inspector: an icon strip (one per tab, then Open). */
-  const strip = h("div", { className: "ed-insp-strip", role: "toolbar", ariaLabel: "Inspector (folded)" });
+  const strip = h("div", { className: "ed-insp-strip", role: "toolbar", ariaLabel: "Panel (folded)" });
   strip.setAttribute("aria-orientation", "vertical");
   const iconBtn = (name: IconName, label: string, act: string, onclick: () => void) => {
     const b = h("button", { type: "button", className: "ed-ib", title: label, ariaLabel: label, dataset: { act }, onclick });
@@ -88,16 +88,16 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
     foldBtn.setAttribute("aria-expanded", String(!f));
     if (save) opts.onLayout?.();
   };
-  const foldBtn = iconBtn("panel", "Fold the inspector away", "inspector-fold", () => setFolded(true));
-  strip.append(h("span", { className: "sep", ariaHidden: "true" }), iconBtn("panel", "Open the inspector", "inspector-open", () => setFolded(false)));
+  const foldBtn = iconBtn("panel", "Fold the panel", "inspector-fold", () => setFolded(true));
+  strip.append(h("span", { className: "sep", ariaHidden: "true" }), iconBtn("panel", "Open the panel", "inspector-open", () => setFolded(false)));
   /** The one header row: the tabs, then Fold (only on wide screens). */
   const inspHead = h("div", { className: "ed-insp-head" }, tabs, foldBtn);
 
   // The left edge of the docked inspector: drag it (or use the arrow keys on it) to make the inspector narrower or wider.
-  const grip = h("div", { className: "ed-insp-grip", tabIndex: 0, title: "Drag to make the inspector narrower or wider (arrow keys too)" });
+  const grip = h("div", { className: "ed-insp-grip", tabIndex: 0, title: "Drag or use arrow keys to resize the panel" });
   grip.setAttribute("role", "separator");
   grip.setAttribute("aria-orientation", "vertical");
-  grip.setAttribute("aria-label", "Inspector width");
+  grip.setAttribute("aria-label", "Panel width");
   grip.setAttribute("aria-valuemin", String(INSPECTOR_WIDTH.min));
   grip.setAttribute("aria-valuemax", String(INSPECTOR_WIDTH.max));
   const stored = Number(read("local", WIDTH_KEY));
@@ -145,7 +145,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   grow.setAttribute("aria-pressed", "false");
   // Centre on region: turns the globe it sits on, so it lives here (not in the Region tab).
   const centre = opts.centre ? iconBtn("centre", "Centre on map", "centre", opts.centre) : null;
-  if (centre) centre.title = "Centre on map: turn the globe to face it";
+  if (centre) centre.title = "Turn the globe to face the map";
   const minimap = h("div", { className: "ed-mini" }, h("div", { className: "ed-mini-disc" }, opts.frame), centre, grow);
   for (const t of ["pointerdown", "mousedown", "wheel"] as const) minimap.addEventListener(t, (e) => e.stopPropagation());
 

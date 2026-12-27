@@ -168,7 +168,7 @@ export function bulkMoveDialog(o: { title: string; ids: string[]; noun: string; 
     m.close();
     o.run(select.value);
   });
-  m.body.append(h("p", { className: "muted small", textContent: `Puts ${plural(o.ids.length, o.noun)} in one ${o.where}${o.ids.length > o.perSave ? ` (several saves, ${o.perSave} at a time)` : ""}. The ${o.noun}s themselves don't change.` }), h("label", {}, `${label} `, select));
+  m.body.append(h("p", { className: "muted small", textContent: `Moves ${plural(o.ids.length, o.noun)} to one ${o.where}${o.ids.length > o.perSave ? ` (several saves, ${o.perSave} at a time)` : ""}. The ${o.noun}s don't change.` }), h("label", {}, `${label} `, select));
   m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
   select.focus();
 }
@@ -194,7 +194,7 @@ export function bulkDeleteDialog(o: { ids: string[]; noun: string; perSave: numb
       h("div", {}, h("strong", { textContent: `Embeds that show these ${noun}s will stop showing them.` }), ` ${o.effect}`),
     ),
     ...(o.extra ? [o.extra] : []),
-    h("p", { className: "muted small", textContent: `They stay in Recently deleted for ${TRASH_DAYS} days, where you can restore them.` }),
+    h("p", { className: "muted small", textContent: `You can restore them from Recently deleted for ${TRASH_DAYS} days.` }),
   );
   m.foot.append(cancel, go);
   cancel.focus();
@@ -255,7 +255,7 @@ export async function saveInBatches<F, E extends Stored<F>>(o: {
             const w = refusal({ path: x.path, before: x.text, after: null });
             if (w) return `Can't ${o.verb} ${e.id}: its pins go with it, and ${w.replace(/^You /, "you ")}`;
           }
-          if (1 + along(e).length > size) return `Can't ${o.verb} ${e.id}: it holds ${along(e).length} pins, more than one save can delete. Move some to another map first.`;
+          if (1 + along(e).length > size) return `Can't ${o.verb} ${e.id}: its ${along(e).length} pins are too many to delete in one save. Move some to another map first.`;
         }
         return null;
       },

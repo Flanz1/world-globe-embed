@@ -99,7 +99,7 @@ export function openIn(o: Omit<EditorOptions, "gh" | "maps" | "slots" | "neighbo
     // A lost connection, or the site was redeployed since this page loaded and the old chunk is gone.
     () => {
       if (mine !== asked || place() !== from) return;
-      alertBox("Couldn't open the editor", "Check your connection, then reload the page and try again.");
+      alertBox("Couldn't open the editor", "Check your connection, reload and try again.");
     },
   ).finally(() => {
     if (opening === done) opening = null;
@@ -148,7 +148,7 @@ export function suggest(e: RegionEntry): void {
 export async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
   const e = entries.find((x) => x.id === s.region);
   if (!e?.feature || e.feature.properties.linked) {
-    if (await confirmBox("Map gone", `"${s.region}" doesn't exist as an editable map any more. Decline ${s.by.login}'s suggestion?`, "Decline", "Keep")) await declineSuggestion(s);
+    if (await confirmBox("Map gone", `"${s.region}" can't be edited any more. Decline ${s.by.login}'s suggestion?`, "Decline", "Keep")) await declineSuggestion(s);
     return;
   }
   // The list may be older than this: from here on it is about the version that was fetched, which is the one they see.
@@ -170,7 +170,7 @@ export async function reviewSuggestion(s: SuggestionSummary): Promise<void> {
       kind: "review",
       by: s.by.login,
       note: full.note,
-      warning: [full.base === e.sha ? "" : "The map has changed since this was sent: accepting replaces the current version.", movedNote(mv)].filter(Boolean).join(" "),
+      warning: [full.base === e.sha ? "" : "The map changed since this was sent. Accepting replaces it.", movedNote(mv)].filter(Boolean).join(" "),
       current: e.feature,
       commitMessage: `Accept ${s.by.login}'s suggestion for map ${s.region}`,
       accepted: () => markAccepted(full),

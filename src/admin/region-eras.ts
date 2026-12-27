@@ -43,7 +43,7 @@ export function eraOrder<T extends Entry>(list: readonly T[]): T[] {
 /** The dates badge of a row or card ("1200–1350", "from The Sundering"), or null for an undated region. */
 export function datesBadge(e: Entry, cal?: Calendar | null): HTMLElement | null {
   const t = rangeText(e.feature?.properties, cal);
-  return t ? h("span", { className: "badge rdates", textContent: t, title: "When it exists (embeds with a timeline show it only then)" }) : null;
+  return t ? h("span", { className: "badge rdates", textContent: t, title: "When it exists (only matters with a timeline)" }) : null;
 }
 
 /** Marks a row as another date of the map shown above it: indented, with a small badge. */
@@ -61,5 +61,5 @@ export function eraLine(e: Entry, all: readonly Entry[], cal?: Calendar | null):
   const group = eraGroup((id) => byId.get(id)?.feature?.properties, byId.keys(), e.id);
   if (!group.length) return null;
   const list = group.map((g) => `${g.id} (from ${isYear(g.from) ? formatDate(g.from, cal) : "the beginning"})`).join(", ");
-  return h("div", { className: "muted small reras", dataset: { eras: e.id } }, e.feature?.properties.eraOf ? `"${e.feature.properties.eraOf}" at another date · ` : "", `Its maps, each shown until the next starts: ${list}`);
+  return h("div", { className: "muted small reras", dataset: { eras: e.id } }, e.feature?.properties.eraOf ? `"${e.feature.properties.eraOf}" at another date · ` : "", `Versions, each shown until the next: ${list}`);
 }

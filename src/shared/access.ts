@@ -15,12 +15,12 @@ export const PERMISSIONS = ["maps", "regions", "editOthers", "deleteOthers", "re
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const PERMISSION_LABELS: Record<Permission, { label: string; help: string }> = {
-  maps: { label: "Base maps & slots", help: "Open the Base maps tab: upload or replace base map images, add slots and change slot settings." },
-  regions: { label: "Create maps", help: "Draw new maps, and edit or delete the maps they created. Also manage map folders and sort maps into them." },
-  editOthers: { label: "Edit others' maps", help: "Change maps other people created." },
-  deleteOthers: { label: "Delete others' maps", help: "Delete maps other people created." },
-  renameIds: { label: "Change map ids", help: "Change a map's id (More… → Change id…). Every embed link that uses the old id stops working, so this is for administrators." },
-  users: { label: "Manage users", help: "Open the Users tab: add people and change what they can do (only up to their own permissions)." },
+  maps: { label: "Base maps & slots", help: "Upload and replace base maps, add slots and change slot settings." },
+  regions: { label: "Create maps", help: "Draw maps, edit or delete their own, and manage folders." },
+  editOthers: { label: "Edit others' maps", help: "Change other people's maps." },
+  deleteOthers: { label: "Delete others' maps", help: "Delete other people's maps." },
+  renameIds: { label: "Change map ids", help: "Change a map's id (More… → Change id…). Old embed links stop working, so admins only." },
+  users: { label: "Manage users", help: "Add people and set what they can do (up to their own permissions)." },
 };
 
 export const PRESETS: { name: string; permissions: Permission[] }[] = [
@@ -355,7 +355,7 @@ function checkAccessChange(d: FileDiff, actor: Actor, ownerId: number): string |
  * isn't a plain tidy-up is checked: the file must be valid, and a region put in a folder must exist.
  */
 function checkCategoriesChange(d: FileDiff, actor: Actor): string | null {
-  if (!actor.owner && !actor.permissions.has("regions")) return "You don't have permission to change categories.";
+  if (!actor.owner && !actor.permissions.has("regions")) return "You don't have permission to change folders.";
   const parsed = d.after === null ? { categories: [] } : (parse(d.after) as CategoriesFile | undefined);
   if (d.after !== null) {
     if (parsed === undefined) return `${d.path} isn't valid JSON.`;
@@ -375,7 +375,7 @@ function checkCategoriesChange(d: FileDiff, actor: Actor): string | null {
     const owner = d.regionOwners?.[id];
     if (owner === undefined) return `Can't tell whether "${id}" exists.`;
     // A leftover id of a region that was deleted: anyone may tidy it away, but nobody may reserve a new one.
-    if (owner === null && placedAfter.has(id)) return `There's no map "${id}" to put in a category.`;
+    if (owner === null && placedAfter.has(id)) return `There's no map "${id}" to put in a folder.`;
   }
   return null;
 }

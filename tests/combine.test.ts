@@ -135,7 +135,7 @@ describe("combineRegions", () => {
     const big = region("big", {}, [[[...ring, ring[0]]]]);
     const r = combineRegions([big, { ...big, id: "big2" }], { id: "x", base });
     expect(r.feature).toBeNull();
-    expect(r.errors.join()).toMatch(/vertices/);
+    expect(r.errors.join()).toMatch(/points/);
   });
 
   it("notes regions drawn on a different map or slot", () => {
@@ -148,7 +148,7 @@ describe("combineRegions", () => {
     ]);
     const r = combineRegions([vael, other, moved], { id: "x", base: { slot: "second", map: "terra" } });
     expect(r.feature!.properties.slot).toBe("second");
-    expect(r.notes.some((n) => n.includes('other was drawn on the map "luna"'))).toBe(true);
+    expect(r.notes.some((n) => n.includes('other was drawn on base map "luna"'))).toBe(true);
     expect(r.notes.some((n) => n.includes('vael moves from slot "inara"'))).toBe(true);
   });
 });

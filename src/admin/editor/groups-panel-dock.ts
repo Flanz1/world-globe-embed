@@ -30,11 +30,11 @@ export function createPartDock(c: EditorCtx) {
     const many = picks.length > 1 && picks.includes(p);
     const label = s.labels[p]?.trim() ?? "";
     dockTitle.textContent = `Part ${p + 1}${label ? ` · ${label}` : ""}`;
-    dockTitle.title = many ? `${picks.length} parts picked: the colour${dockOwner ? " and map" : ""} menu changes all of them; the buttons act on part ${p + 1}` : "";
+    dockTitle.title = many ? `${picks.length} parts picked: colour${dockOwner ? " and map" : ""} menu changes all; buttons act on part ${p + 1}` : "";
     if (many) dockTitle.textContent += ` (+${picks.length - 1} picked)`;
     if (p !== dockShown) {
       dockShown = p;
-      dockLive.textContent = `Part ${p + 1}${label ? `, ${label}` : ""}: its actions are at the bottom of the panel.`;
+      dockLive.textContent = `Part ${p + 1}${label ? `, ${label}` : ""}: actions are at the bottom of the panel.`;
     }
     dockBadge.textContent = String(p + 1);
     dockBadge.style.borderColor = c.partColour(p);
@@ -50,12 +50,12 @@ export function createPartDock(c: EditorCtx) {
     const occ = isOccupied(s, p);
     dockOcc.setAttribute("aria-pressed", String(occ));
     dockOcc.title = occ
-      ? `Part ${p + 1} is a contested (occupied) area: the borders of the parts under it stay as they were. Click to make it a normal part.`
-      : `Make part ${p + 1} a contested (occupied) area: striped and dash-bordered where it lies over other colours, while the borders of the parts under it stay as they were.`;
+      ? `Part ${p + 1} is a contested area. Click to make it a normal part.`
+      : `Make part ${p + 1} a contested area: striped over other colours, which keep their borders.`;
     const locked = s.locked[p] !== false;
     dockLock.setAttribute("aria-pressed", String(locked));
     (dockLock.querySelector(".ed-lbl") as HTMLElement).textContent = locked ? "Locked" : "Lock";
-    dockLock.title = locked ? `Unlock part ${p + 1} so it can be moved again (L)` : `Lock part ${p + 1}: it can't be moved, but its vertices and midpoints still edit (L)`;
+    dockLock.title = locked ? `Unlock part ${p + 1} so it can be moved again (L)` : `Lock part ${p + 1}: can't move, points still editable (L)`;
     dockDel.title = `Delete part ${p + 1} (asks first)`;
     const lblOff = s.labelHidden[p] === true;
     dockLabelIn.checked = !lblOff;

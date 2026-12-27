@@ -31,7 +31,7 @@ export function createBaseMap(c: EditorCtx): BaseMap {
         c.draw();
       },
       () => {
-        if (c.dlg.isConnected) setMsg("The base map image isn't deployed yet; you can still draw.", "error");
+        if (c.dlg.isConnected) setMsg("The base map image isn't live yet. You can still draw.", "error");
       },
     );
   function maybeUpgrade(): void {

@@ -53,7 +53,7 @@ export function renameInCategories(c: CategoriesFile, oldId: string, newId: stri
 export function newIdProblem(id: string, oldId: string, taken: ReadonlySet<string>, valid: RegExp): string | null {
   if (!id) return "Enter an id.";
   if (id === oldId) return "That's the current id.";
-  if (!valid.test(id)) return "Use only lowercase letters a-z, digits and hyphens, starting with a letter or digit (up to 64 characters).";
+  if (!valid.test(id)) return "Use a-z, digits and hyphens, starting with a letter or digit (max 64).";
   if (taken.has(id)) return `The id "${id}" is taken. Choose another one.`;
   return null;
 }

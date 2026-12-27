@@ -165,7 +165,7 @@ await step(A, "a pins-only map: list, move, delete, card, preview, embed code", 
   const ed = editorCall(page);
   await pickRegion(page, "empty-map");
   const card = page.locator('#r-inspector .rcard[data-region="empty-map"]');
-  check(A, "the pins-only card says 2 pins and no vertices", /2 pins/.test(await card.textContent()) && !/vertices/.test(await card.textContent()), await card.locator(".muted.small").first().textContent());
+  check(A, "the pins-only card says 2 pins and no vertices", /2 pins/.test(await card.textContent()) && !/points/.test(await card.textContent()), await card.locator(".muted.small").first().textContent());
   check(A, "the list row says 2 pins", (await page.textContent('#r-tree .rrow[data-region="empty-map"] .rrow-meta')) === "2 pins");
   await card.locator('[data-action="embed"]').click();
   await page.waitForSelector("dialog.embed-dlg[open]");

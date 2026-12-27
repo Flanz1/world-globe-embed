@@ -101,7 +101,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     if (routeVertexCount(st.lines) >= MAX_ROUTE_VERTICES) return status(`A route can have at most ${MAX_ROUTE_VERTICES} points.`);
     const last = l[l.length - 1];
     if (last && last[0] === p[0] && last[1] === p[1]) return;
-    if (last && Math.abs(lonDelta(last[0], p[0])) >= 179.9) return status("That point is half the world away: add one in between first.");
+    if (last && Math.abs(lonDelta(last[0], p[0])) >= 179.9) return status("Too far (half the world). Add a point in between first.");
     l.push(p);
     refreshForm();
     c.draw();

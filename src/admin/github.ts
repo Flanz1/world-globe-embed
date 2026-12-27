@@ -44,7 +44,7 @@ export async function retrying<T>(fn: () => Promise<T>, tries = 3, pause = 1000,
 }
 
 /** What every 401 from the admin API means: the session ended. One wording, shown once (see GitHub.onSignedOut). */
-export const SIGNED_OUT_MESSAGE = "You're signed out (the session expired). Sign in again; the editor's unsaved work is kept in this browser.";
+export const SIGNED_OUT_MESSAGE = "You're signed out. Sign in again. Unsaved editor work is kept in this browser.";
 
 export const isSignedOut = (e: unknown): boolean => e instanceof GitHubError && e.status === 401;
 

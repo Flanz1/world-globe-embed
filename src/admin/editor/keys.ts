@@ -79,7 +79,7 @@ export function attachKeys(c: EditorCtx): void {
       // A fully selected outline is a whole part: that goes through the same warning as deleting the part.
       const outlines = fullyChosenRings(parts(), [...tsel.selection.values()]).filter((q) => q.r === 0);
       if (outlines.length === 1) return void c.askDeletePart(outlines[0].p);
-      if (outlines.length > 1) return setMsg("Several whole outlines are selected. Select one outline at a time to delete a part.", "error");
+      if (outlines.length > 1) return setMsg("Select one outline at a time to delete a part.", "error");
       return c.deleteRefs([...tsel.selection.values()]);
     }
     if ((e.key === "Delete" || e.key === "Backspace") && tsel.tool === "select" && tsel.selLine >= 0 && !tsel.selection.size && !gest.drawing) {

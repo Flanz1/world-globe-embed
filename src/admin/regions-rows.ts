@@ -144,7 +144,7 @@ function rowActs(e: RegionEntry): HTMLElement | null {
   return h(
     "span",
     { className: "rrow-acts" },
-    canEdit(f) && !noEdit ? h("button", { type: "button", className: "tonal tiny rrow-edit", textContent: "Edit", tabIndex: -1, title: "Edit this map (Enter, or double-click the row)", dataset: { action: "row-edit" }, onclick: () => edit(e) }) : null,
+    canEdit(f) && !noEdit ? h("button", { type: "button", className: "tonal tiny rrow-edit", textContent: "Edit", tabIndex: -1, title: "Edit (Enter or double-click)", dataset: { action: "row-edit" }, onclick: () => edit(e) }) : null,
     more,
   );
 }
@@ -163,7 +163,7 @@ export function row(e: RegionEntry, k: Category | null): HTMLElement {
     e.feature ? cardBox(sel, e.id, domOrder, selChanged, "rrow-sel") : h("span", { className: "rrow-sel" }),
     h(
       "button",
-      { type: "button", className: "rrow-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: e.feature && canEdit(e.feature) ? "Show this map's details (Enter or double-click edits it)" : "Show this map's details and actions" },
+      { type: "button", className: "rrow-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: e.feature && canEdit(e.feature) ? "Show details (Enter or double-click edits)" : "Show this map's details and actions" },
       thumbOf(e),
       h("span", { className: "rrow-name", textContent: regionTitle(e), title: regionTitle(e) === e.id ? "" : `${regionTitle(e)} (${e.id})` }),
       pinnedHere ? h("span", { className: "badge rrow-pin", title: "Pinned to the top of this folder", textContent: "pinned" }) : null,
@@ -189,7 +189,7 @@ export function tile(e: RegionEntry): HTMLElement {
     e.feature ? cardBox(sel, e.id, domOrder, selChanged, "r-tile-sel") : null,
     h(
       "button",
-      { type: "button", className: "r-tile-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: "Show this map's details (Enter or double-click edits it)" },
+      { type: "button", className: "r-tile-pick", ariaPressed: String(on), dataset: { pick: e.id }, title: "Show details (Enter or double-click edits)" },
       h("span", { className: "r-tile-view" }, thumbOf(e, "big")),
       h("span", { className: "r-tile-name", textContent: regionTitle(e) }),
       h("span", { className: "r-tile-meta" }, h("span", { className: "muted small", textContent: countsText(e) }), ...lookBadges(lookFor(e), healthNow.get(e.id))),
@@ -250,7 +250,7 @@ export function folder(id: string, title: string, members: RegionEntry[], k: Cat
   dropTarget(head, k ? id : null);
   const empty = !members.length && !inner.length;
   const ordered = k ? pinFirst(k, members) : members;
-  el.append(head, h("div", { className: "rfolder-body" }, ...eraOrder(ordered).map((e) => row(e, k)), ...inner, ...(empty ? [h("p", { className: "muted small rfolder-empty", textContent: k ? "Empty. Drag a map here, or use a map's Folder menu." : "" })] : [])));
+  el.append(head, h("div", { className: "rfolder-body" }, ...eraOrder(ordered).map((e) => row(e, k)), ...inner, ...(empty ? [h("p", { className: "muted small rfolder-empty", textContent: k ? "Empty. Drag a map here or use its Folder menu." : "" })] : [])));
   setFolderOpen(el, forceOpen || !collapsed.has(id));
   return el;
 }
@@ -292,7 +292,7 @@ function folderInspector(id: string): HTMLElement | null {
           inspBtn("↓ Move down", "down", () => void shiftCategory(k, 1), pos.last ? "Already last" : noOrder),
           inspBtn("Delete folder…", "delete", () => void removeCategory(k), noEdit, "ghost danger"),
         )
-      : h("p", { className: "muted small", textContent: "Maps that aren't in a folder. Move them into one with a map's Folder menu, by ticking them and Move to…, or by dragging." }),
+      : h("p", { className: "muted small", textContent: "Maps with no folder. Drag them into one, or use a Folder menu or Move to…." }),
     members.length ? h("h4", { className: "r-insp-h", textContent: k ? "Maps in this folder" : "Maps" }) : null,
     members.length ? h("div", { className: "r-tiles" }, ...(k ? pinFirst(k, members) : members).map(miniTile)) : null,
   );

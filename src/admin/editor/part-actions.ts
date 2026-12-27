@@ -54,7 +54,7 @@ export function createPartActions(c: EditorCtx): PartActions {
     if (p < 0 || p >= parts().length) return;
     const on = !isOccupied(hist.state, p);
     hist.apply(on ? "Make contested area" : "Make normal part", setOccupied(hist.state, p, on));
-    setMsg(on ? `Part ${p + 1} is now a contested (occupied) area: the borders under it stay as they were.` : `Part ${p + 1} is a normal part again: overlaps with other colours are striped in every colour.`, "ok");
+    setMsg(on ? `Part ${p + 1} is now a contested area: borders under it are kept.` : `Part ${p + 1} is a normal part again: overlaps are striped.`, "ok");
     changed();
   }
   /** Editing together: moves part p (or every picked part, when it's one of them) to region `to`. Its colour stays. */
@@ -81,7 +81,7 @@ export function createPartActions(c: EditorCtx): PartActions {
     if (p < 0 || p >= parts().length) return;
     const on = hist.state.locked[p] === false;
     hist.apply(on ? "Lock part" : "Unlock part", setLocked(hist.state, p, on));
-    setMsg(on ? `Part ${p + 1} is locked: it won't move, but its vertices and midpoints still edit.` : `Part ${p + 1} is unlocked.`, "ok");
+    setMsg(on ? `Part ${p + 1} is locked: it can't move, but points are still editable.` : `Part ${p + 1} is unlocked.`, "ok");
     changed();
   }
   /** Switches part p's label off or on in the embed (the text stays). */

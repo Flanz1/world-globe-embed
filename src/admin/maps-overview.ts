@@ -79,9 +79,9 @@ export function overviewPane(o: OverviewInput): HTMLElement {
     h("div", { className: "r-insp-head" }, h("h3", { className: "r-insp-title", tabIndex: -1, textContent: title }), h("span", { className: "muted small r-ov-sub", textContent: one ? `Slot ${one}${slot ? ` · base map ${slot.map}` : ""}` : plural(slugs.length, "slot") })),
     h("dl", { className: "r-facts r-ov-counts" }, ...kv("Maps", String(all.length)), ...kv("Folders", String(o.folders)), ...kv("Parts", parts.toLocaleString()), ...kv("Pins", pins.toLocaleString()), ...kv("Routes", routes.toLocaleString())),
     h("h4", { className: "r-insp-h", textContent: "Needs a look" }),
-    look.length ? h("div", { className: "r-ov-list" }, ...look) : h("p", { className: "muted small", dataset: { look: "none" }, textContent: "✓ Nothing waiting: no Health notices, suggestions or open comments." }),
+    look.length ? h("div", { className: "r-ov-list" }, ...look) : h("p", { className: "muted small", dataset: { look: "none" }, textContent: "✓ No Health notices, suggestions or open comments." }),
     latest.length ? h("h4", { className: "r-insp-h", textContent: "Latest saves" }) : null,
     latest.length ? h("div", { className: "r-ov-list" }, ...latest.map(({ e, at }) => mapLine(o, e, `${e.feature!.properties.updatedBy?.login ?? e.commit?.author ?? ""}${e.feature!.properties.updatedBy?.login || e.commit?.author ? " · " : ""}${when(at)}`, "show-latest"))) : null,
-    h("p", { className: "muted small r-ov-hint", textContent: "Pick a map or folder to see its actions. Double-click a map, or press Enter on it, to edit it." }),
+    h("p", { className: "muted small r-ov-hint", textContent: "Pick a map or folder to see actions. Double-click or press Enter to edit a map." }),
   );
 }

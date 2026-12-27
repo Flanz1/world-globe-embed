@@ -82,7 +82,7 @@ export function optimistic<S>(c: OptimisticChange<S>): Promise<string | null> {
   c.render();
   pending++;
   hooks.setStatus(`${c.label}… saving`);
-  hooks.setCheck({ id: "save", label: pending > 1 ? `Saving ${pending} changes in the background` : "Passed the save rules, saving in the background", state: "pending", detail: c.label });
+  hooks.setCheck({ id: "save", label: pending > 1 ? `Saving ${pending} changes in the background` : "Saving in the background", state: "pending", detail: c.label });
   const run = async (): Promise<string | null> => {
     let sha: string;
     try {

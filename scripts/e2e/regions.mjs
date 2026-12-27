@@ -494,7 +494,7 @@ await step(A, "editor: colours and legend", async () => {
   await page.click("dialog.editor .pv-head button.ghost");
   await page.waitForTimeout(300);
   await pickRegion(page, "provinces");
-  const meta = await page.locator('[data-region="provinces"] .rinfo .muted.small', { hasText: "vertices" }).first().textContent();
+  const meta = await page.locator('[data-region="provinces"] .rinfo .muted.small', { hasText: "points" }).first().textContent();
   check(A, "map card counts the colours", /3 colours/.test(meta), meta);
 });
 

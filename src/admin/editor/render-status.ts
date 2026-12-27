@@ -27,17 +27,17 @@ export function createRenderStatus(c: EditorCtx): RenderStatus {
     if (tsel.tool === "select") {
       if (tsel.selPart < 0) return { tool: "Select", steps: [...TOOL_HINTS.select, ...snapStep] };
       const nv = countVertices([parts()[tsel.selPart]]);
-      return { tool: "Select", steps: [tsel.pickHint || `Part ${tsel.selPart + 1} selected`, `${nv.toLocaleString()} vertices`, "{Delete} removes it", "{[} {]} layer order", ...snapStep] };
+      return { tool: "Select", steps: [tsel.pickHint || `Part ${tsel.selPart + 1} selected`, `${nv.toLocaleString()} points`, "{Delete} removes it", "{[} {]} layer order", ...snapStep] };
     }
     if (tsel.tool === "fill") return { tool: "Fill", steps: TOOL_HINTS.fill };
     const name = tsel.tool === "polygon" ? "Polygon" : "Freehand";
     const what = tsel.target === "cut" ? "Cut" : tsel.target === "split" ? "Split" : tsel.target === "border" ? "Province border" : tsel.target === "extend" ? (gest.extendTarget >= 0 ? `Extend part ${gest.extendTarget + 1}` : "Extend") : "";
     const label = what ? `${name} (${what})` : name;
-    if (tsel.tool === "freehand" && gest.drawing && !c.lineTarget()) return { tool: "Open line", steps: [`${gest.drawing.length} points`, "tap the first point or press {Enter} to close", "{Backspace} takes a stroke back", ...snapStep] };
+    if (tsel.tool === "freehand" && gest.drawing && !c.lineTarget()) return { tool: "Open line", steps: [`${gest.drawing.length} points`, "tap the first point or press {Enter} to close", "{Backspace} removes a stroke", ...snapStep] };
     if (gest.drawing && tsel.tool === "polygon") {
       const traced = tail?.traced ? [`follows the border${gest.traceFlip ? " the other way" : ""} ({Tab}: ${gest.traceFlip ? "back" : "other way"})`] : [];
       const close = c.lineTarget() ? "double-click or {Enter} finishes" : "click the first point or {Enter} closes";
-      return { tool: label, steps: [`${gest.drawing.length} points`, close, "{Backspace} takes one back", "{Esc} cancels", ...traced, ...snapStep] };
+      return { tool: label, steps: [`${gest.drawing.length} points`, close, "{Backspace} removes one", "{Esc} cancels", ...traced, ...snapStep] };
     }
     const resting = TOOL_HINTS[tsel.target === "part" ? tsel.tool : tsel.target] ?? TOOL_HINTS[tsel.tool];
     return { tool: label, steps: [...resting, ...snapStep] };
@@ -82,11 +82,11 @@ export function createRenderStatus(c: EditorCtx): RenderStatus {
     const real = validRadius(slot.radius) ? ` (about ${formatArea((area / 100) * sphereAreaKm2(slot.radius), "km")} · ${formatArea((area / 100) * sphereAreaKm2(slot.radius), "mi")})` : "";
     // One short line in the Parts footer; the full sentence (with the real area) is its tooltip.
     const pct = area < 0.01 ? area.toFixed(4) : area.toFixed(2);
-    stats.textContent = `${n.toLocaleString()} vertices · ${pct}% of the globe`;
-    stats.title = `${n.toLocaleString()} vertices in ${parts_} part${parts_ === 1 ? "" : "s"} · about ${pct}% of the globe's surface${real}`;
+    stats.textContent = `${n.toLocaleString()} points · ${pct}% of the globe`;
+    stats.title = `${n.toLocaleString()} points in ${parts_} part${parts_ === 1 ? "" : "s"} · about ${pct}% of the globe${real}`;
     stats.classList.toggle("error", !live && n >= WARN_VERTICES);
     c.side.badge("parts", parts_ > 1 ? String(parts_) : "");
-    if (!live && n >= WARN_VERTICES) stats.textContent += ` · close to the ${MAX_VERTICES.toLocaleString()}-vertex limit`;
+    if (!live && n >= WARN_VERTICES) stats.textContent += ` · close to the ${MAX_VERTICES.toLocaleString()}-point limit`;
   }
 
   return { updateReadout, updateStatus };

@@ -100,7 +100,7 @@ export function createHitTest(c: EditorCtx): HitTest {
   function pickRing(ring: { p: number; r: number }, add: boolean): void {
     if (!add) tsel.selection.clear();
     for (const v of ringRefs(parts(), ring.p, ring.r)) tsel.selection.set(vkey(v), v);
-    setMsg(ring.r === 0 ? `Outline of part ${ring.p + 1} selected: Delete removes the whole part (asks first).` : `Hole in part ${ring.p + 1} selected: Delete removes it.`);
+    setMsg(ring.r === 0 ? `Part ${ring.p + 1} outline selected: Delete removes the part (asks first).` : `Hole in part ${ring.p + 1} selected: Delete removes it.`);
   }
 
   /** A point or midpoint of the selected province border under the pointer: {k, pos, mid}. Points win over midpoints. */

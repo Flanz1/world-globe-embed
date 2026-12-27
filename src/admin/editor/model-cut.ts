@@ -138,7 +138,7 @@ export function cutParts(s: EditorState, cutters: Ring[], opts: { onlySplit?: bo
   // Check the changed parts as they'd be stored (rounded): a cut can leave a hole touching the edge.
   const changedNew = [...cut.map((p) => index[p]).filter((i) => i >= 0), ...extra.map((_, i) => parts.length - extra.length + i)];
   const bad = changedNew.length ? checkGeometry(toStoredGeometry(changedNew.map((i) => parts[i]))) : [];
-  const problem = bad.length ? "it would leave a hole touching the part's edge. Draw the cut a little further in, or further across." : null;
+  const problem = bad.length ? "it would leave a hole touching the part's edge. Cut further in, or further across." : null;
   return { state: next, index, cut, added: extra.length, removed, orphaned, problem };
 }
 

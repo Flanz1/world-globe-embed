@@ -206,13 +206,13 @@ export function fitWarp(pairs: readonly WarpPair[], o: WarpOptions = {}): FitRes
   if (pairs.length > MAX_PAIRS) return { ok: false, why: `Use at most ${MAX_PAIRS} point pairs.` };
   for (const p of pairs) if (![...p.from, ...p.to].every(Number.isFinite)) return { ok: false, why: "A point isn't on the map." };
   // Pairs on (nearly) one spot or in one line can't fix a rotation or a stretch.
-  if (spread(pairs.map((p) => p.from)) < 1e-6 || spread(pairs.map(unwrapTo)) < 1e-6) return { ok: false, why: "The points are all in a line: spread them out so they make a triangle or more." };
+  if (spread(pairs.map((p) => p.from)) < 1e-6 || spread(pairs.map(unwrapTo)) < 1e-6) return { ok: false, why: "The points are in a line. Spread them out." };
   for (let i = 0; i < pairs.length; i++)
     for (let j = i + 1; j < pairs.length; j++)
       if (Math.abs(lonDelta(pairs[i].from[0], pairs[j].from[0])) < 1e-9 && Math.abs(pairs[i].from[1] - pairs[j].from[1]) < 1e-9)
         return { ok: false, why: `Points ${i + 1} and ${j + 1} are on the same spot of the old map.` };
   const f = fitFn(pairs, o);
-  if (!f) return { ok: false, why: "These points can't be fitted: spread them out more." };
+  if (!f) return { ok: false, why: "These points can't be fitted. Spread them out more." };
   const residual = pairs.map((p) => sphereDist(f(p.from), p.to));
   const check = pairs.map((p, i) => {
     const g = pairs.length - 1 >= MIN_PAIRS ? fitFn(pairs, o, i) : null;

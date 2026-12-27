@@ -39,9 +39,9 @@ export async function readFolderFile<F>(o: FolderFile<F>, gh: GitHub): Promise<F
   try {
     f = JSON.parse(text) as F;
   } catch {
-    throw new Error(`${o.path} isn't valid JSON, so it was left as it is. Fix the file in the repository first.`);
+    throw new Error(`${o.path} isn't valid JSON, so it wasn't changed. Fix it in the repository first.`);
   }
-  if (!o.valid(f)) throw new Error(`${o.path} doesn't look like a folder file, so it was left as it is. Fix the file in the repository first.`);
+  if (!o.valid(f)) throw new Error(`${o.path} doesn't look like a folder file, so it wasn't changed. Fix it in the repository first.`);
   return f;
 }
 

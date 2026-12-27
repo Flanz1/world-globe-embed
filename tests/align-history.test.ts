@@ -65,7 +65,7 @@ describe("moveSuggestion", () => {
   });
   it("words the note for what was moved", () => {
     expect(movedNote({ moved: true, seam: true, truncated: true }, "Made")).toBe(
-      "Made before the re-upload: moved to the new map. Crosses the map edge: check the outline. Older than the kept re-upload history: position may be off.",
+      "Made before the re-upload: moved to the new map. Crosses the map edge: check the outline. From before a base map re-upload: position may be off.",
     );
   });
   it("uses the map the feature is on, and ignores others", () => {

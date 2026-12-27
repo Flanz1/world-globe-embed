@@ -73,7 +73,7 @@ export function attachPointerUp(c: EditorCtx): void {
         const sxs = part.map((q) => sx(q[0]));
         const sys = part.map((q) => sy(q[1]));
         if (!gest.drawing && Math.max(Math.max(...sxs) - Math.min(...sxs), Math.max(...sys) - Math.min(...sys)) < MIN_STROKE) {
-          setMsg("That stroke was too short to be an outline, so nothing was drawn.", "error");
+          setMsg("Too short to be an outline. Nothing drawn.", "error");
           return c.draw();
         }
         if (!gest.drawing) {
@@ -92,7 +92,7 @@ export function attachPointerUp(c: EditorCtx): void {
       const xs = d.pts.map((q) => sx(q[0]));
       const ys = d.pts.map((q) => sy(q[1]));
       if (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < MIN_STROKE) {
-        setMsg("That stroke was too short to be an outline, so nothing was drawn.", "error");
+        setMsg("Too short to be an outline. Nothing drawn.", "error");
         return c.draw();
       }
       // A stroke that overshoots its start and crosses itself there is trimmed back to the loop; it closes only here, on release.
@@ -106,7 +106,7 @@ export function attachPointerUp(c: EditorCtx): void {
     }
     if (d.kind === "shape") {
       canvas.style.cursor = "default";
-      if (d.moved) hist.commit(d.part === null ? "Move map" : d.part.length > 1 ? "Move part and its zones" : "Move part");
+      if (d.moved) hist.commit(d.part === null ? "Move map" : d.part.length > 1 ? "Move part and its areas" : "Move part");
       else {
         hist.cancel();
         if (gest.edgePick) c.pickRing(gest.edgePick, e.shiftKey);
@@ -118,7 +118,7 @@ export function attachPointerUp(c: EditorCtx): void {
       if (tsel.problem) {
         // Refuse the drop: snap back.
         hist.cancel();
-        setMsg(tsel.problem.message + " The vertex went back.", "error");
+        setMsg(tsel.problem.message + " The point went back.", "error");
         tsel.problem = null;
       } else if (d.moved) {
         hist.commit(d.label);

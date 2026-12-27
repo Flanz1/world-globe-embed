@@ -165,7 +165,7 @@ export function openHistory(o: HistoryOptions): void {
     const head = h("p", { className: "small" }, h("strong", { textContent: title(e.message) }), ` · ${e.author.login} · ${when(e.date)}`);
     const note = mv ? movedNote(mv, "Saved") : "";
     if (!old) {
-      side.replaceChildren(head, h("p", { className: "muted", textContent: text === null ? "The map didn't exist in this save." : "This version can't be read as a map, so it can't be restored." }));
+      side.replaceChildren(head, h("p", { className: "muted", textContent: text === null ? "The map didn't exist in this save." : "This version can't be read, so it can't be restored." }));
       return;
     }
     const go = h("button", { type: "button", textContent: "Restore this version", disabled: same || !!o.noRestore, title: o.noRestore ?? (same ? "It's the same as now." : "") });
@@ -175,7 +175,7 @@ export function openHistory(o: HistoryOptions): void {
       if (conv.dropped.length) {
         const ok = await confirmBox(
           "Restore without some of its pins",
-          `This version is from before pins and routes belonged to maps. Its old pin maps come back as layer groups of the maps with the same ids, but not ${conv.dropped.join("; ")}. Restore it anyway?`,
+          `This is an old version, from before pins and routes belonged to maps. Old pin maps become map groups, but these are lost: ${conv.dropped.join("; ")}. Restore anyway?`,
           "Restore",
           "Cancel",
         );
@@ -220,7 +220,7 @@ export function openHistory(o: HistoryOptions): void {
       add(r.entries);
       page = r.next ?? page;
       more.hidden = r.next === null;
-      status.textContent = list.children.length ? `${list.children.length} saves, newest first. The first one is the current version.` : "No saves found for this map yet.";
+      status.textContent = list.children.length ? `${list.children.length} saves, newest first. The first is current.` : "No saves found for this map yet.";
     } catch (err) {
       status.className = "error small";
       status.textContent = `Couldn't load the history: ${(err as Error).message}`;

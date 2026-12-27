@@ -20,7 +20,7 @@ const SHORT: Partial<Record<ToolKey, string>> = {
   part: "Part", cut: "Cut", split: "Split", combine: "Combine", extend: "Extend", border: "Border", simplify: "Simplify", smooth: "Smooth",
 };
 
-const COMMENT_TIP = "Comments: click the map to leave a comment at that spot, click a numbered marker to read it";
+const COMMENT_TIP = "Comments: click the map to add one, click a number to read it";
 const COMMENT_OFF = "Comments are not available here.";
 
 export interface Palette {

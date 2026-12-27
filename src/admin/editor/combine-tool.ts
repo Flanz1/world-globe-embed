@@ -28,12 +28,12 @@ export function createCombineTool(c: EditorCtx): CombineTool {
   const combRange = h("input", { type: "range", min: "0", max: "40", value: "10", ariaLabel: "Fill gaps up to (pixels)", name: "combine-gap" });
   const combGapOut = h("output", {});
   const combInfo = h("p", { className: "small ed-comb-info", ariaLive: "polite" });
-  const combApply = btn("Combine", "Combine the picked parts into one (one undo step; Enter)", () => applyCombine(), "combine-apply");
+  const combApply = btn("Combine", "Combine the picked parts (Enter)", () => applyCombine(), "combine-apply");
   const combPanel = h(
     "div",
     { className: "ed-combine", hidden: true },
     h("strong", { textContent: "Combine parts" }),
-    h("p", { className: "muted small", textContent: "Click parts on the map to add or remove them. Small gaps between them are filled." }),
+    h("p", { className: "muted small", textContent: "Click parts to add or remove them. Small gaps get filled." }),
     h("label", {}, "Fill gaps up to", combRange, combGapOut),
     combInfo,
     h("div", { className: "row" }, combApply, btn("Cancel", "", () => closeCombine())),
@@ -81,7 +81,7 @@ export function createCombineTool(c: EditorCtx): CombineTool {
     const pk = pickedNow();
     let p = tsel.selPart;
     if (pk.length < 2 && p < 0 && parts().length === 2) p = 0;
-    if (pk.length < 2 && p < 0) return setMsg("Pick the parts to combine first: click one, then Shift+click the others. Then press C.", "error");
+    if (pk.length < 2 && p < 0) return setMsg("Pick the parts to combine first: click one, Shift+click the others, then press C.", "error");
     if (tsel.tool !== "select") c.setTool("select");
     c.toggleSimplify(false);
     // The picked parts are what gets combined; with only one selected, its touching neighbours are offered.
@@ -144,7 +144,7 @@ export function createCombineTool(c: EditorCtx): CombineTool {
     // What the preview shows (worked out for these parts at this state: any other edit closes Combine).
     const res = combine.res;
     if (typeof res === "string") return setMsg(res, "error");
-    if (countVertices(res.state.parts) > vertexCap) return setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
+    if (countVertices(res.state.parts) > vertexCap) return setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
     const prob = res.problem ?? ringProblem([res.state.parts[res.into]])?.message.toLowerCase();
     if (prob) return setMsg(`Can't combine: ${prob}`, "error");
     const n = combine.set.length;

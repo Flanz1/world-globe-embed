@@ -23,7 +23,7 @@ export function legendDialog(current: PinLegend | undefined, scope: string, onSa
   const form = h(
     "form",
     { className: "dlg-body" },
-    h("p", { className: "muted small", textContent: `${scope} Leave a box empty to keep the default; icons, colours and ?pins= addresses stay the same.` }),
+    h("p", { className: "muted small", textContent: `${scope} Empty boxes keep the default. Icons, colours and ?pins= addresses don't change.` }),
     h("label", {}, "Panel title ", title),
     ...rows.map((r) => h("label", { className: "lg-row" }, swatch(r.k), r.input)),
   );

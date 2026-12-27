@@ -67,7 +67,7 @@ export function movedNote(m: Pick<MovedSuggestion, "moved" | "seam" | "truncated
   const parts: string[] = [];
   if (m.moved) parts.push(`${made} before the re-upload: moved to the new map.`);
   if (m.seam) parts.push("Crosses the map edge: check the outline.");
-  if (m.truncated) parts.push("Older than the kept re-upload history: position may be off.");
+  if (m.truncated) parts.push("From before a base map re-upload: position may be off.");
   return parts.join(" ");
 }
 

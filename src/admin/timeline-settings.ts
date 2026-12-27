@@ -154,21 +154,21 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     { className: "pv-tl" },
     group(
       "Dates of the timeline",
-      `The dates readers scroll through, in any order (they are sorted by their number). Type ${DATE_HOW}. A name replaces the written date in embeds ("The Sundering").`,
+      `Dates readers scroll through, in any order. Type ${DATE_HOW}. A name replaces the date in embeds ("The Sundering").`,
       dateBox,
       h("div", { className: "row" }, addDate),
       h("label", {}, "Embeds open at (empty: the last date)", year),
     ),
     group(
       "Calendar",
-      "The world's own months, in order; leave the list empty for a calendar of years only. Days are optional: with them, a day past the month's end is refused. A day outside any month (a festival) is a month of its own.",
+      "Your world's months, in order. Leave empty for years only. Days are optional; if set, later days are refused. Add a day outside any month (a festival) as its own month.",
       monthList,
       h("div", { className: "row" }, addMonth, earth),
       h("label", {}, "What follows a year", label),
     ),
     group(
       "How dates are written",
-      "Leave these empty for the usual order. {d} is the day, {month} the month's name, {m} its number, {y} the year; anything else is kept as typed.",
+      "Empty means the usual order. {d} day, {month} month name, {m} month number, {y} year. Other text stays as typed.",
       h("label", {}, "A full date", formats.day),
       h("label", {}, "A month", formats.month),
       h("label", {}, "A year", formats.year),
@@ -179,7 +179,7 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     "details",
     { className: "sp-more", id: "pv-timeline" },
     h("summary", {}, h("span", { className: "sp-l", textContent: "Timeline" }), state),
-    h("div", { className: "sp-more-body" }, switchRow("Timeline", on, { help: "Maps and places with dates show only at their dates; readers scroll through the timeline in the embed." }), body, hint),
+    h("div", { className: "sp-more-body" }, switchRow("Timeline", on, { help: "Dated maps and places show only at their dates." }), body, hint),
   );
   anchor.after(box);
   on.addEventListener("input", changed);
@@ -198,7 +198,7 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     for (const [i, r] of months.entries()) {
       if (!r.name.value.trim()) return bad(`Give month ${i + 1} a name, or remove it.`);
       const d = r.days.value.trim();
-      if (d && !(/^\d+$/.test(d) && Number(d) >= 1 && Number(d) <= DATE_PART_MAX)) return bad(`${r.name.value.trim()} needs between 1 and ${DATE_PART_MAX} days (or none, to leave them uncounted).`);
+      if (d && !(/^\d+$/.test(d) && Number(d) >= 1 && Number(d) <= DATE_PART_MAX)) return bad(`${r.name.value.trim()} needs 1 to ${DATE_PART_MAX} days, or none.`);
     }
     const cal = calendar();
     const list: TimelineDate[] = [];
@@ -217,7 +217,7 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     }
     list.sort((a, b) => a.at - b.at);
     const y = yearValue(year.value) ?? list[list.length - 1]?.at;
-    if (y === undefined) return bad("Add a date to the timeline, or say which date embeds open at.");
+    if (y === undefined) return bad("Add a date, or set which date embeds open at.");
     if (Number.isNaN(y)) return bad(`The date embeds open at isn't a date. Type ${DATE_HOW}.`);
     const why = calendarProblem(y, cal);
     if (why) return bad(`The date embeds open at: ${why}`);
@@ -244,7 +244,7 @@ export function timelineFields(anchor: HTMLElement, onInput: () => void): {
     hint.textContent =
       v.problem ||
       (on.checked
-        ? `Embeds get a timeline to scroll through when something they show has dates (?timeline=0 hides it, ?year= picks the date they open at). They open at ${formatDate(v.timeline!.year, v.timeline)}.`
+        ? `Embeds with dated content get a timeline (?timeline=0 hides it, ?year= sets the start date). They open at ${formatDate(v.timeline!.year, v.timeline)}.`
         : "Off: dates are ignored unless an embed has ?year=.");
     const n = v.timeline?.dates?.length ?? 0;
     const m = v.timeline?.months?.length ?? 0;

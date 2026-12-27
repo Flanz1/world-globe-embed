@@ -107,13 +107,13 @@ describe("restoring a region from before pin maps became maps", () => {
     ]);
     expect(r.file.properties).not.toHaveProperty("pinMaps");
     expect(r.file.properties).not.toHaveProperty("pinLegends");
-    expect(r.dropped).toEqual(["its own legend words for pin maps (each map has its own legend words now)"]);
+    expect(r.dropped).toEqual(["custom pin map legend names (each map has its own now)"]);
   });
   it("drops what doesn't fit the layer group limits, and says so; a region without pin maps is left as it is", () => {
     const many = Array.from({ length: 17 }, (_, i) => `m${i}`);
     const r = convertOldRegion(old({ pinGroups: [{ name: "All", pinMaps: many.slice(0, 8) }, { name: "More", pinMaps: many.slice(8, 16) }, { name: "Last", pinMaps: many.slice(16) }] }), (id) => id);
     expect(r.file.properties!.layerGroups).toHaveLength(2);
-    expect(r.dropped).toEqual(['the pin map "m16" (the layer groups are full: at most 16 maps)']);
+    expect(r.dropped).toEqual(['the pin map "m16" (map groups are full: max 16 maps)']);
     const plain = old({ layerGroups: [{ name: "R", regions: [{ id: "misc" }] }] });
     expect(convertOldRegion(plain, mapName)).toEqual({ file: plain, dropped: [] });
   });

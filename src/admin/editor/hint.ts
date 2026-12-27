@@ -20,14 +20,14 @@ export const TOOL_HINTS: Record<string, readonly string[]> = {
   select: ["click a part to select it", "{Shift}+click picks several", "drag the map to pan"],
   polygon: ["click to add points", "click the first point or {Enter} closes", "{Esc} cancels"],
   freehand: ["drag to draw a part", "{Ctrl} places a point freely"],
-  fill: ["click inside an area to fill it out to the coast and the borders around it"],
+  fill: ["click inside an area to fill it to the coast and borders"],
   cut: ["draw a shape to cut away", "inside a part it makes a hole", "{Esc} cancels"],
   split: ["draw a line right across a part to split it", "{Enter} finishes", "{Esc} cancels"],
-  extend: ["draw a shape that touches the part to add it", "{Esc} cancels"],
+  extend: ["draw a shape touching the part", "{Esc} cancels"],
   border: ["draw a province border inside the map", "{Enter} finishes", "{Esc} cancels"],
   pin: ["click the map to place a pin, click a pin to edit it"],
   route: ["click the map to draw a route, click a route to edit it"],
-  comment: ["click the map to leave a comment, click a marker to read it"],
+  comment: ["click the map to comment, click a marker to read"],
 };
 
 /** The hint as plain text, as screen readers and the tests read it. */

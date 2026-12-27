@@ -107,7 +107,7 @@ export function combineRegions(sources: readonly RegionFeature[], target: { id: 
     const same = legend.findIndex((e) => e.label === l && e.color === color);
     if (same >= 0) return same;
     const free = freeLabel(l, used);
-    if (free !== l) notes.push(`Legend entry "${l}" from ${from} was renamed "${free}" (another map uses that label for a different colour).`);
+    if (free !== l) notes.push(`Legend entry "${l}" from ${from} renamed "${free}" (that label already has another colour).`);
     used.add(free);
     legend.push({ label: free, color });
     return legend.length - 1;
@@ -149,22 +149,22 @@ export function combineRegions(sources: readonly RegionFeature[], target: { id: 
   }
 
   if (legend.length > LEGEND_MAX)
-    errors.push(`Together these maps use ${legend.length} legend colours; a map can have at most ${LEGEND_MAX}. Combine fewer maps, or merge some colours first.`);
-  if (polygons.length > PARTS_MAX) errors.push(`Together these maps have ${polygons.length} parts; a map can have at most ${PARTS_MAX}.`);
+    errors.push(`Too many legend colours: ${legend.length} (max ${LEGEND_MAX}). Combine fewer maps or merge colours first.`);
+  if (polygons.length > PARTS_MAX) errors.push(`Too many parts: ${polygons.length} (max ${PARTS_MAX}).`);
   const geometry: RegionGeometry = polygons.length === 1 ? { type: "Polygon", coordinates: polygons[0] } : { type: "MultiPolygon", coordinates: polygons };
   const vertices = vertexCount(geometry);
-  if (vertices > MAX_VERTICES) errors.push(`Together these maps have ${vertices} vertices; a map can have at most ${MAX_VERTICES.toLocaleString("en")}. Leave some of them out.`);
+  if (vertices > MAX_VERTICES) errors.push(`Too many points: ${vertices} (max ${MAX_VERTICES.toLocaleString("en")}). Leave some maps out.`);
 
   const others = regionBases(sources).filter((b) => baseKey(b) !== baseKey(target.base));
   for (const b of others)
     notes.push(
       b.map !== target.base.map
-        ? `${b.ids.join(", ")} ${b.ids.length > 1 ? "were" : "was"} drawn on the map "${b.map}", not "${target.base.map}": ${b.ids.length > 1 ? "their" : "its"} areas keep their coordinates, so they only line up if both maps have the same layout.`
-        : `${b.ids.join(", ")} ${b.ids.length > 1 ? "move" : "moves"} from slot "${b.slot}" to "${target.base.slot}" (same map).`,
+        ? `${b.ids.join(", ")} ${b.ids.length > 1 ? "were" : "was"} drawn on base map "${b.map}", not "${target.base.map}": ${b.ids.length > 1 ? "their" : "its"} areas don't move, so they only line up if both layouts match.`
+        : `${b.ids.join(", ")} ${b.ids.length > 1 ? "move" : "moves"} from slot "${b.slot}" to "${target.base.slot}" (same base map).`,
     );
   if (errors.length) return { feature: null, errors, notes };
   if (new Set(sources.map((f) => f.properties.label ?? true)).size > 1)
-    notes.push("Some of these maps hide their labels and some show them; the combined map shows them (untick \"Show part labels in embed\" in the editor to hide them).");
+    notes.push("The combined map shows part labels. To hide them, turn off Part labels in the editor.");
 
   const desc = sources.map((f) => f.properties.description?.trim()).find((d) => d);
   const legendTitle = (names?.legendTitle !== undefined ? names.legendTitle.trim() : sources.map((f) => f.properties.legendTitle?.trim()).find((t) => t)) ?? "";

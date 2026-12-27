@@ -159,8 +159,8 @@ export function openEmbedDialog(t: EmbedTarget): void {
       switchRow("Own accent colour", ownAccent),
     ),
     code,
-    h("p", { className: "muted small", textContent: "“Follow the page” matches the reader's light or dark setting, in the wiki's own colours, or a page's theme if the page sends one." }),
-    h("p", { className: "muted small", textContent: "Paste this into an Obsidian note. Changing the map's id (More… → Change id…) or deleting the map breaks this embed." }),
+    h("p", { className: "muted small", textContent: "“Follow the page” matches the reader's light or dark setting (wiki colours), or the page's theme if it sends one." }),
+    h("p", { className: "muted small", textContent: "Paste this into an Obsidian note. Changing the map's id (More… → Change id…) or deleting the map breaks it." }),
   );
   m.foot.append(
     copied,
@@ -185,9 +185,9 @@ export function openDelete(id: string, onDelete: () => void, extra?: Node | null
   const btn = h("button", { type: "button", className: "danger", textContent: "Delete map", disabled: true });
   m.body.append(
     held
-      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and the ${held} on it in one commit. Restoring the map from Recently deleted brings ${one ? `the ${held}` : "them"} back too.`)
+      ? h("p", { dataset: { role: "delete-pins" } }, "This deletes ", h("code", { textContent: id }), ` and its ${held} in one commit. Restoring from Recently deleted brings ${one ? `the ${held}` : "them"} back too.`)
       : h("p", {}, "This deletes ", h("code", { textContent: id }), " in one commit."),
-    h("p", { className: "error", textContent: "Embeds that show this map will stop showing it: they fall back to the plain globe with a small “Map not found” note." }),
+    h("p", { className: "error", textContent: "Embeds of this map will show the plain globe with a “Map not found” note." }),
     ...(extra ? [extra] : []),
     h("label", {}, "Type the map's id to confirm", input),
   );
@@ -267,7 +267,7 @@ export function openRegionPreview(region: RegionData, slot: Slot, slotTitle: str
     h("div", { className: "row" }, h("div", { className: "seg" }, seg("globe", "Globe"), seg("flat", "Flat map"))),
     ...(hasParts ? [h("div", { className: "sw-list" }, check("label", "Show label"), check("dim", "Dim outside"))] : []),
     frame,
-    h("p", { className: "muted small", textContent: `Exactly what the embed shows on ${slotTitle}: it starts locked; press the padlock to move it.` }),
+    h("p", { className: "muted small", textContent: `What the embed shows on ${slotTitle}. It starts locked: press the padlock to move it.` }),
   );
   m.foot.append(h("button", { type: "button", textContent: "Embed code…", onclick: () => openEmbedDialog({ region: { ...region, name: region.name.trim() || region.id, hasLegend: region.legend.length > 0, hasParts }, slot: region.slot, slotTitle }) }));
   load();

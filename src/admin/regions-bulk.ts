@@ -78,7 +78,7 @@ export function renameRegion(e: RegionEntry): void {
     placeholder: nameFromId(e.id),
     max: NAME_MAX,
     allowEmpty: true,
-    note: `Only the name changes. The id (${e.id}) and the embed links stay the same. Leave it empty to show the id as a name.`,
+    note: `Only the name changes. The id (${e.id}) and embed links stay. Leave empty to show the id.`,
     then: (name) => void saveName(e, name),
   });
 }
@@ -103,7 +103,7 @@ async function saveName(e: RegionEntry, name: string): Promise<void> {
 export const bulkWhy = {
   combine: (ids: string[]) => (!can("regions") ? "You don't have permission to create maps." : byIds(ids).filter((e) => !e.problem && polygonsOf(e.feature!.geometry).length).length < 2 ? "Tick at least two maps that have parts." : ""),
   together: (ids: string[]) => togetherProblem(byIds(ids)),
-  move: () => (!can("regions") ? "You don't have permission to create maps." : categories().categories.length ? "" : "There are no folders yet: add one with + Folder first."),
+  move: () => (!can("regions") ? "You don't have permission to create maps." : categories().categories.length ? "" : "No folders yet. Add one with + Folder."),
   colour: (ids: string[]) =>
     blockedList("map", "change the colour of", ids.filter((id) => { const f = byIds([id])[0]?.feature; return !f || !!f.properties.linked || !canEdit(f); })),
   delete: (ids: string[]) => {
@@ -129,7 +129,7 @@ export function bulkColour(ids: string[]): void {
     m.close();
     void recolour(ids, input.value.toLowerCase());
   });
-  m.body.append(h("p", { className: "muted small", textContent: `Sets the main colour of ${plural(ids.length, "map")} in one save. Parts that have their own colour keep it.` }), h("label", {}, "Colour ", input));
+  m.body.append(h("p", { className: "muted small", textContent: `Sets the main colour of ${plural(ids.length, "map")} in one save. Parts with their own colour keep it.` }), h("label", {}, "Colour ", input));
   m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
   input.focus();
 }
@@ -145,7 +145,7 @@ const recolour = (ids: string[], color: string): Promise<void> =>
 
 export function bulkDelete(ids: string[]): void {
   const held = ids.flatMap((id) => heldOf(id));
-  bulkDeleteDialog({ ids, noun: "map", perSave: perCommit(), effect: `They fall back to the plain globe with a small “Map not found” note.${held.length ? ` The ${heldCount(held)} on them ${held.length === 1 ? "is" : "are"} deleted with them.` : ""}`, run: removeMany, extra: usageWarning("region", ids, "Their embeds fall back to the plain globe. You can still go ahead.") });
+  bulkDeleteDialog({ ids, noun: "map", perSave: perCommit(), effect: `They'll show the plain globe with a “Map not found” note.${held.length ? ` The ${heldCount(held)} on them ${held.length === 1 ? "is" : "are"} deleted with them.` : ""}`, run: removeMany, extra: usageWarning("region", ids, "Those embeds will show the plain globe. You can still go ahead.") });
 }
 
 /** Space on a folder: tick every map in it (all ticked already: untick them), as a folder's checkbox does while ticking. */

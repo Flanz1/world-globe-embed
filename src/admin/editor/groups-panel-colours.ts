@@ -82,7 +82,7 @@ export function createColourFolders(c: EditorCtx, syncDock: () => void) {
       placeholder: `Part ${p + 1} label`,
       value: s.labels[p] ?? "",
       ariaLabel: `Label for part ${p + 1}`,
-      title: `${rings[0]?.length ?? 0} vertices${rings.length > 1 ? `, ${rings.length - 1} hole(s)` : ""}`,
+      title: `${rings[0]?.length ?? 0} points${rings.length > 1 ? `, ${rings.length - 1} hole(s)` : ""}`,
       dataset: { partLabel: String(p) },
     });
     lbl.addEventListener("input", () => {
@@ -174,19 +174,19 @@ export function createColourFolders(c: EditorCtx, syncDock: () => void) {
       type: "button",
       className: "ghost tiny",
       textContent: "+ Contested",
-      title: "Draw a contested (occupied) area in this colour: striped and dash-bordered in its colour and the colours under it, which keep their own borders",
+      title: "Draw a contested area: striped over the colours under it, which keep their borders",
       dataset: { act: "folder-add-occupied" },
       onclick: () =>
         c.startDraw("part", () => {
           tsel.newPartStyle = k;
           tsel.newPartOccupied = true;
           doc.newPartOwner = live && !own ? (s.props.legend[k]?.src ?? null) : null;
-          setMsg(`Contested area in ${c.entryName(k)}: draw its outline (Enter or a double-click finishes it).`);
+          setMsg(`Contested area in ${c.entryName(k)}: draw it, then Enter or double-click.`);
         }),
     });
     const labelsBtn = switchRow(
       "Show labels",
-      h("input", { type: "checkbox", title: "Show or hide the labels of every part in this colour", dataset: { act: "folder-labels" }, onchange: () => toggleFolderLabels(members) }),
+      h("input", { type: "checkbox", title: "Show or hide all labels in this colour", dataset: { act: "folder-labels" }, onchange: () => toggleFolderLabels(members) }),
       { className: "ed-switch-line" },
     );
     const menu = h("div", { className: "ed-folder-more", hidden: !moreOpen.has(k) }, labelsBtn, addOcc);
@@ -205,18 +205,18 @@ export function createColourFolders(c: EditorCtx, syncDock: () => void) {
         moreBtn.setAttribute("aria-expanded", String(moreOpen.has(k)));
       },
     });
-    const labelsOff = h("span", { className: "muted small ed-labels-off", textContent: "labels off", title: "The labels of this colour's parts are hidden in the embed", hidden: true });
+    const labelsOff = h("span", { className: "muted small ed-labels-off", textContent: "labels off", title: "Labels in this colour are hidden in the embed", hidden: true });
     const head = h("div", { className: "ed-folder-head" }, fold, colour, name, count, labelsOff, add, moreBtn);
     if (live) {
       const e = own ? null : s.props.legend[k];
       const from = own ? live[0].id : e?.src;
-      menu.append(h("span", { className: "badge ed-src", textContent: from ?? "new", title: from ? (own || e?.own ? `${from}'s own colour` : `A colour of ${from}`) : "Added here: saved into the legend of each map whose parts use it" }));
+      menu.append(h("span", { className: "badge ed-src", textContent: from ?? "new", title: from ? (own || e?.own ? `${from}'s own colour` : `A colour of ${from}`) : "New here: added to the legend of each map using it" }));
     }
     if (!own)
       menu.append(
         Object.assign(btn("Move up", "Move this colour up", () => moveFolder(k, -1), "key-up"), { disabled: k === 0 }),
         Object.assign(btn("Move down", "Move this colour down", () => moveFolder(k, 1), "key-down"), { disabled: k === s.props.legend.length - 1 }),
-        Object.assign(btn("Remove colour", `Remove this colour (its parts go to ${c.entryName(OWN_COLOUR)})`, () => removeFolder(k), "key-remove"), { className: "ghost danger" }),
+        Object.assign(btn("Remove colour", `Remove colour (parts move to ${c.entryName(OWN_COLOUR)})`, () => removeFolder(k), "key-remove"), { className: "ghost danger" }),
       );
     body.append(...members.map((p) => partRow(p)));
     if (!members.length) body.append(h("p", { className: "muted small ed-empty", textContent: "No parts yet · + to draw one" }));

@@ -70,7 +70,7 @@ export async function loadParsed<F>(gh: GitHub, folder: string, files: TreeFile[
         }
         cache.set(f.sha, hit);
       } catch (e) {
-        loaded.push({ id, path: f.path, sha: "", feature: null, problem: `It couldn't be downloaded (${(e as Error).message}). The saved file may be fine.`, unread: true });
+        loaded.push({ id, path: f.path, sha: "", feature: null, problem: `Couldn't download it (${(e as Error).message}). The saved file may be fine.`, unread: true });
         return;
       }
     }

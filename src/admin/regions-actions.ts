@@ -37,11 +37,11 @@ export const keepPicked = new Set<string>();
 
 /** Why the id can't be changed right now (null when it can). */
 export function linkedNoRename(e: RegionEntry, f: RegionFeature): string {
-  if (!can("renameIds")) return "Only administrators can change a map's id.";
-  if (!canEdit(f) || !canDelete(f)) return canEdit(f) ? "You can't delete other people's maps, and changing an id removes the old one." : "You can't change other people's maps.";
-  if (pendingFor(e.id)) return "Decide the suggestions waiting for this map first: they would point at the old id.";
+  if (!can("renameIds")) return "Only admins can change a map's id.";
+  if (!canEdit(f) || !canDelete(f)) return canEdit(f) ? "Changing an id deletes the old map, and you can't delete other people's maps." : "You can't change other people's maps.";
+  if (pendingFor(e.id)) return "First accept or decline this map's suggestions: they point at the old id.";
   const unread = unreadText();
-  if (unread) return `${unread} didn't load, and may refer to this map by its id. Try again first (the message at the top of the page).`;
+  if (unread) return `${unread} didn't load and may use this id. Try again first (see the top of the page).`;
   return "";
 }
 
@@ -82,17 +82,17 @@ export function changeId(e: RegionEntry): void {
       h("strong", { textContent: "Embeds that use the old id will stop working." }),
       " Anything that points at ",
       h("code", { textContent: e.id }),
-      " (an iframe in an Obsidian note, a pasted link) shows the plain globe with a “Map not found” note until you change it to the new id.",
+      " (an Obsidian embed, a pasted link) shows the plain globe with “Map not found” until you update it to the new id.",
     ),
   );
-  const usageNote = usageWarning("region", [e.id], "Change their embeds to the new id after renaming. You can still go ahead.");
+  const usageNote = usageWarning("region", [e.id], "Update them after renaming. You can still go ahead.");
   const limit = regionsPerCommit(owner) - 2;
   const tooMany =
     refs.length + pinRefs.length > limit
-      ? `${[refs.length ? plural(refs.length, "other map") : "", heldText].filter(Boolean).join(" and ")} refer to it; one save can change at most ${limit}.${pinRefs.length ? " Move some of its pins or routes to another map first." : ""}`
+      ? `${[refs.length ? plural(refs.length, "other map") : "", heldText].filter(Boolean).join(" and ")} refer to it, but one save can only change ${limit}.${pinRefs.length ? " Move some of its pins or routes to another map first." : ""}`
       : "";
   const refsNote = refs.length
-    ? h("p", { className: "muted small", dataset: { role: "rename-refs" } }, `${refs.length} other map${refs.length > 1 ? "s" : ""} refer${refs.length > 1 ? "" : "s"} to it and will be updated automatically: `, h("strong", { textContent: refs.map((x) => x.id).join(", ") }), ".")
+    ? h("p", { className: "muted small", dataset: { role: "rename-refs" } }, `${refs.length} other map${refs.length > 1 ? "s" : ""} will be updated too: `, h("strong", { textContent: refs.map((x) => x.id).join(", ") }), ".")
     : null;
   const pinsNote = pinRefs.length ? h("p", { className: "muted small", dataset: { role: "rename-pins" }, textContent: `The ${heldText} on it ${pinRefs.length === 1 ? "moves" : "move"} to the new id in the same save.` }) : null;
   type Doc = RegionFeature | Held;
@@ -123,9 +123,9 @@ export function changeId(e: RegionEntry): void {
         const r = refusal(d);
         if (r) {
           why = d.path.startsWith("content/pins/")
-            ? `${r} The pins on this map move with its id, so you can't change it: move that pin to another map first, or ask whoever placed it.`
+            ? `${r} Changing the id moves its pins too. Move that pin to another map first, or ask whoever placed it.`
             : d.path.startsWith("content/routes/")
-              ? `${r} The routes on this map move with its id, so you can't change it: move that route to another map first, or ask whoever drew it.`
+              ? `${r} Changing the id moves its routes too. Move that route to another map first, or ask whoever drew it.`
               : r;
           break;
         }
@@ -135,7 +135,7 @@ export function changeId(e: RegionEntry): void {
     pathEl.hidden = !!(id === e.id || why);
     err.textContent = id === e.id ? "" : why ?? "";
     input.setAttribute("aria-invalid", id !== e.id && why ? "true" : "false");
-    const reason = why ?? (ack.checked ? "" : "Tick the box to confirm you understand the old embed links will break.");
+    const reason = why ?? (ack.checked ? "" : "Tick the box: old embed links will break.");
     go.disabled = !!reason;
     go.title = reason || "Change the id";
     if (id === e.id) go.title = "Type a new id first.";
@@ -178,7 +178,7 @@ export function changeId(e: RegionEntry): void {
     });
   });
   m.body.append(
-    h("p", { className: "muted small", textContent: "The id is what embed links use. Part labels don't change." }),
+    h("p", { className: "muted small", textContent: "Embed links use the id. Part labels don't change." }),
     h("label", { htmlFor: "rename-id" }, "New id", input),
     err,
     pathEl,
@@ -186,7 +186,7 @@ export function changeId(e: RegionEntry): void {
     ...(usageNote ? [usageNote] : []),
     ...(refsNote ? [refsNote] : []),
     ...(pinsNote ? [pinsNote] : []),
-    h("label", { className: "check", htmlFor: "rename-ack" }, ack, h("span", { textContent: "I understand the old embed links will break" })),
+    h("label", { className: "check", htmlFor: "rename-ack" }, ack, h("span", { textContent: "I know old embed links will break" })),
   );
   m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
   update();
@@ -262,8 +262,8 @@ export function openCombine(ids: readonly string[]): void {
         className: maps.size > 1 ? "warn small" : "muted small",
         textContent:
           maps.size > 1
-            ? "These maps were drawn on different base maps. Pick the base map the new map goes on: areas from the other base maps are copied as they are and only line up if the base maps share the same layout."
-            : "These maps are on different slots. Pick the slot the new map goes on.",
+            ? "These maps use different base maps. Pick one for the new map. Areas are copied as is, so they only line up if the layouts match."
+            : "These maps are on different slots. Pick one for the new map.",
       }),
       ...bases.map((b) =>
         h(
@@ -277,10 +277,10 @@ export function openCombine(ids: readonly string[]): void {
     );
     if (!nameTouched) nameIn.value = sources.length ? combinedName(sources) : "";
     const id = slugify(nameIn.value) ? uniqueId(nameIn.value, taken) : autoId;
-    idNote.textContent = sources.length ? `Id: ${id} · set when you save, then permanent` : "";
+    idNote.textContent = sources.length ? `Id: ${id} · set on first save, then permanent` : "";
     const problems: string[] = [];
     if (sources.length < 2) problems.push("Tick at least two maps.");
-    if (base && sources.length >= 2 && !deps.slots().slots[base.slot]) problems.push(`The slot "${base.slot}" doesn't exist any more.`);
+    if (base && sources.length >= 2 && !deps.slots().slots[base.slot]) problems.push(`Slot "${base.slot}" is gone.`);
     const r = sources.length >= 2 && base ? combineRegions(sources, { id: REGION_ID.test(id) ? id : "combined", base }) : null;
     if (r) problems.push(...r.errors);
     if (keepLinked.checked && sources.length >= 2) {
@@ -292,11 +292,11 @@ export function openCombine(ids: readonly string[]): void {
     const why = togetherProblem(picked);
     together.disabled = !!why;
     together.title = why;
-    togetherWhy.textContent = sources.length >= 2 ? (why || "Edit together: open these maps in one editor; saving writes the changes back to each of them.") : "";
+    togetherWhy.textContent = sources.length >= 2 ? (why || "Edit together: one editor, saves back to each map.") : "";
     out.replaceChildren(
       ...problems.map((t) => h("p", { className: sources.length < 2 ? "muted small" : "error small", textContent: t })),
       ...(r?.notes ?? []).map((t) => h("p", { className: "warn small", textContent: t })),
-      ...(r?.feature ? [h("p", { className: "muted small", textContent: `${polygonsOf(r.feature.geometry).length} parts · ${vertexCount(r.feature.geometry)} vertices · ${(r.feature.properties.legend?.length ?? 0) + 1} colour${r.feature.properties.legend?.length ? "s" : ""}. The originals are not changed.` })] : []),
+      ...(r?.feature ? [h("p", { className: "muted small", textContent: `${polygonsOf(r.feature.geometry).length} parts · ${vertexCount(r.feature.geometry)} points · ${(r.feature.properties.legend?.length ?? 0) + 1} colour${r.feature.properties.legend?.length ? "s" : ""}. The originals don't change.` })] : []),
     );
   }
 
@@ -326,7 +326,7 @@ export function openCombine(ids: readonly string[]): void {
     h("p", {
       className: "small",
       textContent:
-        "Combine makes one new map from these, which opens in the editor for you to check and save. Kept linked, it stays made of the originals: editing it edits them and editing them changes it. Unlinked, it's a separate copy. Edit together just opens the maps in one editor without making anything new. The first map sets the main colour.",
+        "Combine makes a new map and opens it for you to save. Linked: editing either side changes both. Unlinked: a separate copy. Edit together opens them in one editor, no new map. The first map sets the main colour.",
     }),
     list,
     ...(left.length ? [h("p", { className: "muted small", textContent: `Left out: ${left.map(regionTitle).join(", ")} (no parts to combine).` })] : []),
@@ -334,7 +334,7 @@ export function openCombine(ids: readonly string[]): void {
     idNote,
     h(
       "label",
-      { className: "check", title: "The new map is made of the ticked maps as they are now: editing it edits them, and editing them changes it. Untick for a separate copy." },
+      { className: "check", title: "Editing the new map edits the originals, and the other way round. Untick for a separate copy." },
       keepLinked,
       "Keep linked to the originals (edits go both ways)",
     ),
@@ -353,10 +353,10 @@ export function togetherProblem(picked: readonly RegionEntry[], max = MAX_LIVE):
   const linkedOnes = picked.filter((e) => e.feature?.properties.linked).map((e) => e.id);
   if (linkedOnes.length) return `${linkedOnes.join(", ")} ${linkedOnes.length > 1 ? "are linked maps" : "is a linked map"}: tick the maps ${linkedOnes.length > 1 ? "they link" : "it links"} instead.`;
   const no = picked.filter((e) => !e.feature || !canEdit(e.feature)).map((e) => e.id);
-  if (no.length) return `You can't edit ${no.join(", ")}, so ${no.length > 1 ? "they" : "it"} can't be edited together with the others.`;
-  if (new Set(picked.map((e) => e.feature!.properties.slot)).size > 1) return "Only maps on the same slot can be edited together.";
+  if (no.length) return `You can't edit ${no.join(", ")}, so ${no.length > 1 ? "they" : "it"} can't join.`;
+  if (new Set(picked.map((e) => e.feature!.properties.slot)).size > 1) return "Only maps on one slot can be edited together.";
   const slot = picked[0].feature!.properties.slot;
-  if (!deps.slots().slots[slot]) return `The slot "${slot}" doesn't exist any more.`;
+  if (!deps.slots().slots[slot]) return `Slot "${slot}" is gone.`;
   return "";
 }
 
@@ -388,7 +388,7 @@ export function linkProblem(e: RegionEntry): string {
   const f = e.feature;
   if (!f || !canEdit(f)) return "";
   const ids = (f.properties.linked ?? []).filter((id) => !e.linkMissing?.includes(id));
-  if (!ids.length) return "None of the maps this links exist any more.";
+  if (!ids.length) return "All the linked maps are gone.";
   const lost = ids.filter((id) => entries.find((y) => y.id === id)?.unread);
   if (lost.length) return `Editing this edits ${lost.join(", ")}, which didn't load. Try again first.`;
   const no = ids.filter((id) => {
@@ -433,7 +433,7 @@ export async function transfer(e: RegionEntry, f: RegionFeature): Promise<void> 
   const go = h("button", { type: "button", textContent: "Transfer", disabled: true });
   select.addEventListener("change", () => (go.disabled = Number(select.value) === now));
   m.body.append(
-    h("p", {}, "Choose who created ", h("code", { textContent: e.id }), ". They become its owner: they can edit and delete it as their own. Nothing else about the map changes."),
+    h("p", {}, "Choose who created ", h("code", { textContent: e.id }), ". They become its owner and can edit and delete it. Nothing else changes."),
     h("label", {}, "Creator", select),
   );
   go.addEventListener("click", () => {
@@ -492,7 +492,7 @@ function undoDelete(e: RegionEntry, pins: { path: string; feature: Held }[] = []
  * made that this person may not delete, or more files than one save may change.
  */
 export function pinsDeleteProblem(id: string, pins: { path: string; feature: Held }[], room: number): string {
-  if (pins.length > room) return `"${id}" holds ${heldCount(pins)}, and they are deleted with it in one save, which can change at most ${room + 1} files. Move some of its pins or routes to another map first.`;
+  if (pins.length > room) return `"${id}" holds ${heldCount(pins)}, too many to delete in one save (max ${room + 1} files). Move some to another map first.`;
   for (const x of pins) {
     const why = refusal({ path: x.path, before: serialize(x.feature), after: null });
     const route = x.path.startsWith("content/routes/");
@@ -528,7 +528,7 @@ export function del(e: RegionEntry): void {
           ]),
       });
     },
-    usageWarning("region", [e.id], "Their embeds fall back to the plain globe. You can still go ahead."),
+    usageWarning("region", [e.id], "Those embeds will show the plain globe. You can still go ahead."),
     ownPins(e.id).length,
     ownRoutes(e.id).length,
   );

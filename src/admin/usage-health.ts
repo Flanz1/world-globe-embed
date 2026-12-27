@@ -43,14 +43,14 @@ function row(b: BrokenEmbed): HTMLElement {
 /** The section for the Health tab (open when fewer than ten, like the other groups): the broken embeds, or a quiet line when there is nothing to show. */
 export function brokenEmbedsSection(slots: SlotsFile): HTMLElement {
   if (!usageFile())
-    return h("p", { className: "muted small", dataset: { brokenEmbeds: "unavailable" }, textContent: "Broken embeds: not checked yet. The wiki's notes are read when the site is built, and there is no list of them yet." });
+    return h("p", { className: "muted small", dataset: { brokenEmbeds: "unavailable" }, textContent: "Broken embeds: not checked yet. Wiki notes are read when the site is built." });
   const broken = currentBrokenEmbeds(slots);
   if (!broken.length) return h("p", { className: "muted small", dataset: { brokenEmbeds: "none" }, textContent: `✓ No broken embeds in the published notes · ${usageAge()}.` });
   return h(
     "details",
     { className: "hl-group", open: broken.length < 10, dataset: { check: "broken-embeds", brokenEmbeds: String(broken.length) } },
     h("summary", {}, "Broken embeds", h("span", { className: "badge", textContent: String(broken.length) })),
-    h("p", { className: "muted small", textContent: `${plural(broken.length, "embed")} in published notes ${broken.length === 1 ? "points" : "point"} at something that was deleted or renamed, so readers see a broken embed. ${usageAge()}.` }),
+    h("p", { className: "muted small", textContent: `${plural(broken.length, "embed")} in published notes ${broken.length === 1 ? "points" : "point"} at something deleted or renamed, so readers see a broken embed. ${usageAge()}.` }),
     h("ul", { className: "hl-list" }, ...broken.map(row)),
   );
 }

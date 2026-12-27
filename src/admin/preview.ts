@@ -39,7 +39,7 @@ export function openPreview(map: MapMeta): void {
       h("div", { className: "seg", role: "group", ariaLabel: "View" }, ...btns),
       h("label", { className: "sw-row" }, h("span", { className: "sw-text" }, h("span", { textContent: "Show grid" })), h("span", { className: "sw-ctl word" }, grid, h("span", { className: "sw-state", ariaHidden: "true" }))),
     ),
-    h("p", { className: "muted small", textContent: "A look at the base map by itself. Base maps show up here once they're deployed." }),
+    h("p", { className: "muted small", textContent: "The base map by itself. It shows here once deployed." }),
   );
   m.dlg.addEventListener("close", () => (frame.src = "about:blank"));
   load();

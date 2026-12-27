@@ -42,7 +42,7 @@ export interface CommentTool {
 export function createCommentTool(c: EditorCtx): CommentTool {
   /** The region being edited, or null when it isn't saved yet (then the tool is switched off with `why`; see setRegion). */
   let region = c.o.isNew || c.o.live ? null : (c.o.feature?.id ?? null);
-  const why = c.o.live ? "Comments belong to one map: open it on its own to comment." : "Save the map first, then comment on it.";
+  const why = c.o.live ? "Open one map on its own to comment." : "Save the map first, then comment on it.";
   let on = false;
   let showResolved = false;
   /** The comment open in the popover, or a new one being written at `at`. */
@@ -58,7 +58,7 @@ export function createCommentTool(c: EditorCtx): CommentTool {
   for (const t of ["pointerdown", "pointerup", "mousedown", "wheel", "dblclick", "contextmenu"] as const) popover.addEventListener(t, (e) => e.stopPropagation());
   const box = h("input", { type: "checkbox", name: "ed-comments-resolved" });
   const row = switchRow("Show resolved comments", box, { className: "ed-ov-comments" });
-  row.title = "Also show the comments that were ticked off";
+  row.title = "Also show resolved comments";
   box.addEventListener("change", () => {
     showResolved = box.checked;
     paintMarkers(true);
@@ -78,13 +78,13 @@ export function createCommentTool(c: EditorCtx): CommentTool {
     count.hidden = !n;
     button.setAttribute("aria-label", n ? `Comments, ${n} open` : "Comments");
     button.disabled = !region;
-    button.title = region ? "Comments: click the map to leave a comment at that spot, click a numbered marker to read it" : why;
+    button.title = region ? "Comments: click the map to add one, click a number to read it" : why;
   }
 
   const dirty = () => !sel && !!at && text.trim().length > 0;
   async function okToLeave(): Promise<boolean> {
     if (!dirty()) return true;
-    if (!(await confirmBox("Unposted comment", "The comment you are writing isn't posted yet. Discard it?", "Discard comment", "Keep writing", true))) return false;
+    if (!(await confirmBox("Unposted comment", "Your comment isn't posted. Discard it?", "Discard comment", "Keep writing", true))) return false;
     close();
     return true;
   }
@@ -218,7 +218,7 @@ export function createCommentTool(c: EditorCtx): CommentTool {
       "div",
       { className: "ed-pin-form" },
       h("div", { className: "ed-pin-head" }, h("strong", { textContent: `Comment by ${c.by.login}` }), h("span", { className: "muted small", textContent: ` · ${when(c.at)}${c.status === "resolved" ? ` · resolved by ${c.resolvedBy}` : ""}` })),
-      h("div", { className: "ed-pin-body" }, h("p", { className: "ed-cm-text", textContent: c.text }), spotOf(c).truncated ? h("p", { className: "muted small", dataset: { commentOld: "" }, textContent: "Older than the kept re-upload history: position may be off." }) : null, err),
+      h("div", { className: "ed-pin-body" }, h("p", { className: "ed-cm-text", textContent: c.text }), spotOf(c).truncated ? h("p", { className: "muted small", dataset: { commentOld: "" }, textContent: "From before a base map re-upload: position may be off." }) : null, err),
       h(
         "div",
         { className: "ed-pin-foot" },

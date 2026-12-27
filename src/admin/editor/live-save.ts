@@ -62,7 +62,7 @@ export function createLiveSave(c: EditorCtx): LiveSave {
     let linkFile: { feature: RegionFeature; text: string } | null = null;
     let linkWarning = "";
     if (link) {
-      if (!link.sha && o.takenIds.has(link.id)) return setMsg(`The id "${link.id}" is taken. Close and pick another one.`, "error");
+      if (!link.sha && o.takenIds.has(link.id)) return setMsg(`The id "${link.id}" is taken. Close and pick another.`, "error");
       const now = live.map((x) => files.find((f) => f.src === x)?.feature ?? x.feature);
       const names = linkedNamesOf(hist.state, liveSources);
       const r = combineRegions(now, { id: link.id, base: { slot: slotName, map: slot.map } }, 1, names);
@@ -139,7 +139,7 @@ export function createLiveSave(c: EditorCtx): LiveSave {
         syncPanel();
         void o.afterCommit(lastSha);
       }
-      const partial = done ? ` ${done} of ${ids.length} maps were saved; save again to write the rest.` : "";
+      const partial = done ? ` Saved ${done} of ${ids.length} maps. Save again for the rest.` : "";
       if (e instanceof Conflict) void liveConflict(e.message);
       else setMsg(`${(e as Error).message}${partial}`, "error");
     } finally {
@@ -173,11 +173,11 @@ export function createLiveSave(c: EditorCtx): LiveSave {
   async function liveConflict(which: string): Promise<void> {
     const reload = await confirmBox(
       "Changed on GitHub",
-      `Someone changed ${which} on GitHub since you opened it. Reload every map from GitHub (your unsaved changes here are lost), or keep editing without saving over their change.`,
+      `Someone else changed ${which}. Reload all maps (you lose your unsaved changes), or keep editing without saving over theirs.`,
       "Reload from GitHub",
       "Keep editing",
     );
-    if (!reload || !live) return setMsg("Not saved. The version on GitHub is newer.", "error");
+    if (!reload || !live) return setMsg("Not saved: GitHub has a newer version.", "error");
     try {
       const [fresh, freshLink] = await Promise.all([
         Promise.all(
@@ -207,7 +207,7 @@ export function createLiveSave(c: EditorCtx): LiveSave {
   /** "Regions…": add regions to this view or take them out. */
   function openLiveRegions(): void {
     if (!live || !o.live) return;
-    if (doc.saving) return setMsg("Saving… Change the maps in this view once it's done.");
+    if (doc.saving) return setMsg("Saving… Change the maps when it's done.");
     const pool = o.live.pool();
     const inView = new Set(live.map((x) => x.id));
     const changedIds = new Set(liveChanged().map((x) => x.id));
@@ -239,8 +239,8 @@ export function createLiveSave(c: EditorCtx): LiveSave {
         : ids.length > liveMax
           ? `At most ${liveMax} maps can be ${link ? "linked" : "edited together"} at once.`
           : dropped.length
-            ? `Taking out ${dropped.join(", ")} discards ${dropped.length > 1 ? "their" : "its"} unsaved changes. Save first to keep them.`
-            : "Unsaved changes of the maps that stay are kept. Undo history starts again.";
+            ? `Removing ${dropped.join(", ")} discards ${dropped.length > 1 ? "their" : "its"} unsaved changes. Save first to keep them.`
+            : "Other maps keep their unsaved changes. Undo history resets.";
     }
     go.addEventListener("click", () => {
       const ids = picked();
@@ -256,7 +256,7 @@ export function createLiveSave(c: EditorCtx): LiveSave {
       m.close();
       reopen(sources);
     });
-    m.body.append(h("p", { className: "small", textContent: "Tick the maps to edit together. Only maps on this slot that you may edit are listed." }), list, out);
+    m.body.append(h("p", { className: "small", textContent: "Tick maps to edit together (only ones on this slot you can edit)." }), list, out);
     m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }), go);
     update();
   }
