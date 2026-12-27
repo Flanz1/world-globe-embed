@@ -26,7 +26,7 @@ export interface Edits {
 
 export function createEdits(c: EditorCtx): Edits {
   const { ky, neighbours, spot, vertexCap, hist, cam, tsel, gest, parts, setParts, moveSet, setMsg, changed, lineBase } = c;
-  function deleteRefs(refs: VRef[], label = refs.length > 1 ? `Delete ${refs.length} vertices` : "Delete vertex"): void {
+  function deleteRefs(refs: VRef[], label = refs.length > 1 ? `Delete ${refs.length} points` : "Delete point"): void {
     if (!refs.length) return;
     // A vertex attached to other parts' vertices goes with them, so the shared border stays shared.
     refs = c.glued(refs);
@@ -47,10 +47,10 @@ export function createEdits(c: EditorCtx): Edits {
     );
     tsel.selection.clear();
     if (res.removedParts) tsel.selPart = tsel.selPart >= 0 ? res.kept.indexOf(tsel.selPart) : -1;
-    const orphans = zones.orphaned ? ` ${zones.orphaned === 1 ? "Its contested zone is" : `Its ${zones.orphaned} contested zones are`} now normal part${zones.orphaned === 1 ? "" : "s"}.` : "";
+    const orphans = zones.orphaned ? ` ${zones.orphaned === 1 ? "Its contested area is" : `Its ${zones.orphaned} contested areas are`} now normal part${zones.orphaned === 1 ? "" : "s"}.` : "";
     setMsg(
       res.removedParts
-        ? `A ring needs at least 3 vertices, so the whole part was deleted (undo brings it back).${orphans}`
+        ? `An outline needs 3 or more points, so the part was deleted (undo brings it back).${orphans}`
         : res.removedHoles
           ? "Hole deleted (undo brings it back)."
           : "",
@@ -66,15 +66,15 @@ export function createEdits(c: EditorCtx): Edits {
     const rings = s.parts[p];
     const verts = rings.reduce((n, r) => n + r.length, 0);
     const text = [
-      `This deletes ${name} with all ${verts} of its vertices${rings.length > 1 ? ` and ${rings.length - 1} hole(s)` : ""}.`,
-      s.parts.length === 1 ? "It's the only part, so the map will have no outline left." : "",
-      "You can undo this with Ctrl+Z until you close the editor.",
+      `This deletes ${name} (${verts} points${rings.length > 1 ? `, ${rings.length - 1} hole(s)` : ""}).`,
+      s.parts.length === 1 ? "It's the only part, so the map will have no outline." : "",
+      "Ctrl+Z undoes it until you close the editor.",
     ]
       .filter(Boolean)
       .join(" ");
     if (!(await confirmBox(`Delete ${name}?`, text, "Delete part", "Keep it", true))) return;
     // The state may have moved on while the warning was open; only go ahead if it's the same part.
-    if (hist.state !== s) return setMsg("The map changed while the warning was open, so nothing was deleted.", "error");
+    if (hist.state !== s) return setMsg("The map changed, so nothing was deleted.", "error");
     const res = deleteParts(s.parts, [p]);
     const remapped = remapContested(s.contested, res.kept);
     // Province borders that lay in the deleted part go with it.
@@ -102,13 +102,13 @@ export function createEdits(c: EditorCtx): Edits {
     if (!spot) return;
     const others = neighbours.filter((n) => spot.regions.includes(n.id as string));
     const res = snapToNeighbours(parts(), others.flatMap((n) => polygonsOf(n.geometry)), spot);
-    if (!res) return setMsg("Nothing near the spot is close enough to the neighbouring border to snap. Draw the outline over the border by hand.", "error");
-    if (countVertices(res.parts) > vertexCap) return setMsg(`Snapping would go over the ${vertexCap.toLocaleString()}-vertex limit.`, "error");
+    if (!res) return setMsg("Nothing is close enough to snap. Draw over the border by hand.", "error");
+    if (countVertices(res.parts) > vertexCap) return setMsg(`Snapping would pass the ${vertexCap.toLocaleString()}-point limit.`, "error");
     const prob = ringProblem(res.parts);
-    if (prob && !ringProblem(parts())) return setMsg(`Can't snap: ${prob.message.toLowerCase()} Draw the outline over the border by hand.`, "error");
+    if (prob && !ringProblem(parts())) return setMsg(`Can't snap: ${prob.message.toLowerCase()} Draw over the border by hand.`, "error");
     setParts("Snap to neighbour", res.parts);
     const names = others.map((n) => `"${n.properties.name?.trim() || n.id}"`).join(" and ");
-    setMsg(`Snapped ${res.moved} vertices onto the border of ${names}${res.added ? `, with ${res.added} added along it` : ""}. Undo (Ctrl+Z) puts them back. Save, then Check again on the Health tab.`, "ok");
+    setMsg(`Snapped ${res.moved} points to ${names}'s border${res.added ? `, added ${res.added}` : ""}. Ctrl+Z undoes. Save, then Check again in Health.`, "ok");
     changed();
   }
   function nudge(dxPx: number, dyPx: number): void {

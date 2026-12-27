@@ -38,7 +38,7 @@ export function ringProblem(parts: Parts, only?: VRef[]): RingProblem | null {
     if (ring.length < 3) continue;
     // A part may close over a pole (a polar cap, see capPole); a hole may not.
     if (lonSpan(ring) > 180 && !(t.r === 0 && capPole(ring)))
-      return { p: t.p, r: t.r, edges: [], message: "A ring may span at most 180° of longitude, unless it goes once round the globe and over a pole. Split it into two parts." };
+      return { p: t.p, r: t.r, edges: [], message: "An outline can't be wider than 180° of longitude (unless it circles the globe over a pole). Split it in two." };
     const hit = findSelfIntersection(ring, only ? t.edges : undefined);
     if (hit) return { p: t.p, r: t.r, edges: hit, message: "That would make the outline cross itself." };
   }

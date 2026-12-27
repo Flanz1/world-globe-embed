@@ -66,7 +66,7 @@ export function openTrash(o: TrashOptions): void {
   const m = modal("Recently deleted", "history");
   const status = h("p", { className: "muted small", textContent: "Loading…" });
   const list = h("ul", { className: "hist-list", ariaLabel: "Recently deleted" });
-  m.body.append(h("p", { className: "muted small", textContent: `Deleted maps, pins and routes can be restored for ${TRASH_DAYS} days. After that they are gone for good from this page.` }), status, list);
+  m.body.append(h("p", { className: "muted small", textContent: `Restore deleted maps, pins and routes within ${TRASH_DAYS} days. After that they're gone from this page.` }), status, list);
 
   /**
    * The pins and routes deleted in the same save as region `it` that belong to it, as files to put back (each as it was,
@@ -88,7 +88,7 @@ export function openTrash(o: TrashOptions): void {
       const text = restoredFile(old!);
       if (text === null) continue;
       const why = refusal({ path: p.path, before: null, after: text });
-      if (why) throw new Error(`The ${p.kind} "${p.id}" on ${it.id} can't come back with it: ${/createdBy/.test(why) ? `only whoever ${p.kind === "route" ? "drew" : "placed"} it, or someone who may edit and delete other people's maps, can restore it.` : why}`);
+      if (why) throw new Error(`The ${p.kind} "${p.id}" on ${it.id} can't come back with it: ${/createdBy/.test(why) ? `only whoever ${p.kind === "route" ? "drew" : "placed"} it, or someone who can edit and delete others' maps, can restore it.` : why}`);
       out.push({ path: p.path, content: text });
     }
     return out;
@@ -144,7 +144,7 @@ export function openTrash(o: TrashOptions): void {
     if (r.dropped.length) {
       const ok = await confirmBox(
         "Restore without some of its pins",
-        `This map is from before pins and routes belonged to maps. Its old pin maps come back as layer groups of the maps with the same ids, but not ${r.dropped.join("; ")}. Restore it anyway?`,
+        `This is an old map, from before pins and routes belonged to maps. Old pin maps become map groups, but these are lost: ${r.dropped.join("; ")}. Restore anyway?`,
         "Restore",
         "Cancel",
       );
@@ -157,7 +157,7 @@ export function openTrash(o: TrashOptions): void {
     btn.disabled = true;
     note.textContent = "";
     try {
-      if ((await o.gh.fileSha(it.path)) !== null) throw new Error(`There is already a ${it.kind} called "${it.id}": restoring would overwrite it.`);
+      if ((await o.gh.fileSha(it.path)) !== null) throw new Error(`A ${it.kind} called "${it.id}" already exists. Restoring would overwrite it.`);
       let old = await o.gh.readFileAt(it.path, it.parent);
       if (old !== null && it.kind !== "region") old = await currentPin(old, it.kind);
       if (old !== null && it.kind === "region") {
@@ -168,16 +168,16 @@ export function openTrash(o: TrashOptions): void {
         }
       }
       const text = old === null ? null : restoredFile(old);
-      if (text === null) throw new Error("The deleted version can't be read any more.");
+      if (text === null) throw new Error("The deleted version can't be read.");
       const why = refusal({ path: it.path, before: null, after: text });
-      if (why) throw new Error(/createdBy/.test(why) ? `Only ${it.kind === "pin" ? "whoever placed" : it.kind === "route" ? "whoever drew" : "whoever created"} it, or someone who may edit and delete other people's maps, can restore "${it.id}".` : why);
+      if (why) throw new Error(/createdBy/.test(why) ? `Only ${it.kind === "pin" ? "whoever placed" : it.kind === "route" ? "whoever drew" : "whoever created"} it, or someone who can edit and delete others' maps, can restore "${it.id}".` : why);
       const pins = await pinsAlong(it);
       m.close();
       const label = `${it.kind} ${it.id}${pins.length ? ` and ${heldText(pins.map((x) => x.path))}` : ""}`;
       await o.act(`Restoring ${label}…`, () =>
         o.gh.commit(`Restore ${label}`, async () => {
           // Checked again on every attempt: the check above ran before the questions, and someone may have made one since.
-          if ((await o.gh.fileSha(it.path)) !== null) throw new Error(`There is already a ${it.kind} called "${it.id}": restoring would overwrite it.`);
+          if ((await o.gh.fileSha(it.path)) !== null) throw new Error(`A ${it.kind} called "${it.id}" already exists. Restoring would overwrite it.`);
           return [{ path: it.path, content: text }, ...pins];
         }),
       );

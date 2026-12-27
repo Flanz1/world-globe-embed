@@ -176,7 +176,7 @@ export function createWarpPreview(o: WarpPreviewOptions): WarpPreview {
     newPane.draw();
   });
   const fitBtn = (p: Pane) => h("button", { type: "button", className: "ghost tiny", textContent: "Whole base map", onclick: () => p.fit() });
-  const matchBtn = h("button", { type: "button", className: "ghost tiny", textContent: "Match old view", title: "Show the same part of the world as the old base map pane", onclick: () => newPane.follow(oldPane) });
+  const matchBtn = h("button", { type: "button", className: "ghost tiny", textContent: "Match old view", title: "Show the same area as the old map", onclick: () => newPane.follow(oldPane) });
   const oldHead = h("div", { className: "wp-pane-head" }, h("h3", { textContent: "Old base map" }), h("span", { className: "small muted wp-old-name" }), fitBtn(oldPane));
   const newHead = h(
     "div",
@@ -205,7 +205,7 @@ export function createWarpPreview(o: WarpPreviewOptions): WarpPreview {
                   type: "button",
                   className: `wp-mark${i === o.selected() ? " selected" : ""}`,
                   textContent: String(i + 1),
-                  ariaLabel: `Point ${i + 1} on the ${side === "from" ? "old" : "new"} base map: arrow keys nudge it (Shift for 10 px), Delete removes the pair`,
+                  ariaLabel: `Point ${i + 1} on the ${side === "from" ? "old" : "new"} base map: arrows move it (Shift: 10 px), Delete removes the pair`,
                   dataset: { index: String(i), side },
                 }),
                 { left: `${x}px`, top: `${y}px`, "--wp-c": colourOf(i) },
@@ -328,7 +328,7 @@ export function createWarpPreview(o: WarpPreviewOptions): WarpPreview {
       if (seq !== oldLoadSeq) return;
       if (!img) {
         oldPane.empty.hidden = false;
-        oldPane.empty.textContent = "Previous image unavailable: match the outlines instead.";
+        oldPane.empty.textContent = "Previous image is gone. Match the outlines instead.";
       }
       oldPane.setImage(img, img ? img.naturalWidth / img.naturalHeight : (toMeta?.aspect ?? 2));
       return;
@@ -339,7 +339,7 @@ export function createWarpPreview(o: WarpPreviewOptions): WarpPreview {
       // The old picture is gone (replaced under the same id) or never was: match the old outlines instead.
       oldPane.empty.hidden = false;
       oldPane.empty.textContent =
-        curFrom === toMap ? "These maps were drawn on this base map's earlier image, which was replaced: match their outlines to the new picture." : "The old base map's image isn't available: match the outlines instead.";
+        curFrom === toMap ? "These maps were drawn on an older image of this base map. Match their outlines to the new one." : "The old base map's image is gone. Match the outlines instead.";
     }
     oldPane.setImage(img, meta?.aspect ?? toMeta?.aspect ?? 2);
   }

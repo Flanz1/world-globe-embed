@@ -71,7 +71,7 @@ describe("categories", () => {
     expect(checkCategories(start)).toEqual([]);
     expect(checkCategories({ categories: [start.categories[0], start.categories[0]] }).join()).toMatch(/used twice/);
     expect(checkCategories({ categories: [{ id: "x", name: "A", regions: ["r"] }, { id: "y", name: "a", regions: [] }] }).join()).toMatch(/two folders called/);
-    expect(checkCategories({ categories: [{ id: "x", name: "A", regions: ["r"] }, { id: "y", name: "B", regions: ["r"] }] }).join()).toMatch(/in two categories/);
+    expect(checkCategories({ categories: [{ id: "x", name: "A", regions: ["r"] }, { id: "y", name: "B", regions: ["r"] }] }).join()).toMatch(/in two folders/);
     expect(checkCategories({ categories: [{ id: "X!", name: "", regions: [] }] })).toHaveLength(2);
     expect(checkCategories(null)).toHaveLength(1);
   });

@@ -91,7 +91,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     // An outline drawn once round the globe (along the polar coast, say) closes over the nearer pole.
     if (tsel.target !== "cut") ring = closeOverPole(ring);
     if (ring.length < 3) {
-      setMsg("An outline needs at least 3 points.", "error");
+      setMsg("An outline needs 3 or more points.", "error");
       return false;
     }
     const prob = ringProblem([[ring]]);
@@ -100,7 +100,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       return false;
     }
     if (countVertices(parts()) + ring.length > vertexCap) {
-      setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
+      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
       return false;
     }
     if (tsel.target === "cut") return applyCut(() => cutParts(hist.state, [ring]), "Cut");
@@ -122,7 +122,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       s0.labelHidden,
       s0.owners && [...s0.owners, owner],
     );
-    setMsg(`${occ ? "Contested area" : "Part"} ${parts().length} added to ${c.entryName(style)}${live ? ` in ${owner}` : ""}. Drag vertices to refine it.`, "ok");
+    setMsg(`${occ ? "Contested area" : "Part"} ${parts().length} added to ${c.entryName(style)}${live ? ` in ${owner}` : ""}. Drag its points to adjust.`, "ok");
     tsel.selPart = parts().length - 1;
     endDraw();
     return true;
@@ -152,13 +152,13 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     }
     if (!res.cut.length) {
       setMsg(
-        label === "Split" ? "The line has to go right across a part, from outside it to outside it." : "That doesn't overlap any part, so there's nothing to cut.",
+        label === "Split" ? "The line has to go right across a part, from outside to outside." : "That overlaps no part, so nothing to cut.",
         "error",
       );
       return false;
     }
     if (countVertices(res.state.parts) > vertexCap) {
-      setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
+      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
       return false;
     }
     const prob = res.problem ?? ringProblem(res.state.parts)?.message.toLowerCase();
@@ -174,8 +174,8 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     const bits: string[] = [];
     if (res.added) bits.push(res.added === 1 ? `part ${first} is new` : `parts ${first}–${total} are new`);
     if (res.removed) bits.push(`${res.removed} cut away`);
-    if (res.orphaned) bits.push(`${res.orphaned} zone${res.orphaned === 1 ? "" : "s"} now normal`);
-    setMsg(bits.length ? `${label}: ${bits.join(", ")}.` : "Cut. Drag vertices to refine it.", "ok");
+    if (res.orphaned) bits.push(`${res.orphaned} contested area${res.orphaned === 1 ? "" : "s"} now normal`);
+    setMsg(bits.length ? `${label}: ${bits.join(", ")}.` : "Cut. Drag its points to adjust.", "ok");
     endDraw();
     return true;
   }
@@ -186,7 +186,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
    */
   function fillAt(w0: Position): void {
     const inside = partAt(parts(), w0, hist.state.contested);
-    if (inside >= 0) return setMsg(`That spot is already inside part ${inside + 1}. Fill an area outside the parts, or use Extend to add to a part.`, "error");
+    if (inside >= 0) return setMsg(`That spot is already inside part ${inside + 1}. Fill outside the parts, or use Extend.`, "error");
     const tol = 1 / cam.view.k;
     const rings = [...partRings(parts()), ...c.shownNbRings()];
     const coastR = prefs.coast && prefs.coastOn ? c.coastRings(tol) : [];
@@ -200,8 +200,8 @@ export function createDrawTools(c: EditorCtx): DrawTools {
         res.reason === "line"
           ? "Click a little to one side: that spot is on a line."
           : res.reason === "none"
-            ? `There's nothing to fill against here${prefs.coast ? " (turn the coast on with O)" : ""}: draw the area's outline instead.`
-            : "That area isn't closed in: its edge has a gap or is open sea. Click inside land or a province between borders, or draw the outline.";
+            ? `Nothing to fill against here${prefs.coast ? " (turn the coast on with O)" : ""}. Draw the outline instead.`
+            : "That area isn't closed (a gap or open sea). Click inside land or between borders, or draw the outline.";
       return setMsg(why, "error");
     }
     // Stretches along a border take that border's own vertices, so neighbours share it exactly.
@@ -221,7 +221,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
   /** Finishes a split line or a province border from the polygon or freehand tool. */
   function finishLine(line: Position[]): boolean {
     if (line.length < 2) {
-      setMsg(`A ${tsel.target === "border" ? "province border" : "split line"} needs at least 2 points.`, "error");
+      setMsg(`A ${tsel.target === "border" ? "province border" : "split line"} needs 2 or more points.`, "error");
       return false;
     }
     if (tsel.target === "border") return addBorder(line);
@@ -232,7 +232,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     const lines = hist.state.lines ?? [];
     const used = lines.reduce((n, l) => n + l.length, 0);
     if (used + line.length > PROVINCE_BORDER_MAX) {
-      setMsg(`Province borders can have at most ${PROVINCE_BORDER_MAX.toLocaleString()} points in all.`, "error");
+      setMsg(`Province borders are limited to ${PROVINCE_BORDER_MAX.toLocaleString()} points in total.`, "error");
       return false;
     }
     const copy = lines.map((l) => l.map(([x, y]) => [x, y] as Position));
@@ -254,7 +254,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     } else copy.push(nl);
     hist.apply(sel < lines.length ? "Extend province border" : "Add province border", { ...hist.state, lines: copy });
     tsel.selLine = sel;
-    setMsg(sel < lines.length ? "Province border extended." : "Province border added. Click it to select it, drag its points, drag a midpoint to add one, Alt+click a point to remove it. Delete removes the border.", "ok");
+    setMsg(sel < lines.length ? "Province border extended." : "Province border added. Click to select, drag points or midpoints, Alt+click a point to remove it. Delete removes the border.", "ok");
     endDraw();
     return true;
   }
@@ -293,7 +293,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     let p = gest.extendTarget;
     if (p < 0) p = partAt(parts(), ring[0], hist.state.contested);
     if (p < 0) {
-      setMsg("Start the shape inside the part you want to extend, or select the part first.", "error");
+      setMsg("Start inside the part to extend, or select it first.", "error");
       return false;
     }
     const res = tryMerge(() => extendPart(hist.state, p, ring, EXTEND_GAP_PX / cam.view.k, ky));
@@ -302,7 +302,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
       return false;
     }
     if (countVertices(res.state.parts) > vertexCap) {
-      setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
+      setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
       return false;
     }
     const prob = res.problem ?? ringProblem([res.state.parts[res.into]])?.message.toLowerCase();
@@ -312,7 +312,7 @@ export function createDrawTools(c: EditorCtx): DrawTools {
     }
     hist.apply(`Extend part ${p + 1}`, res.state);
     tsel.selection.clear();
-    setMsg(`Extended ${partLabel(p)}. Drag vertices to refine it; Ctrl+Z undoes it.`, "ok");
+    setMsg(`Extended ${partLabel(p)}. Drag its points to adjust, or Ctrl+Z to undo.`, "ok");
     endDraw();
     selectPart(res.into);
     return true;

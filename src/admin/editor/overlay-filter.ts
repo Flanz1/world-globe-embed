@@ -60,7 +60,7 @@ export function createOverlayFilter(o: { items: OverlayItem[]; categories: Overl
   const count = () => o.items.filter(on).length;
 
   const buttonLbl = h("span", { className: "ed-lbl" });
-  const button = h("button", { type: "button", className: "ghost ed-ov-btn", title: "Choose which other maps are shown on the map (all hidden until you turn them on)", ariaExpanded: "false" }, icon("layers"), buttonLbl);
+  const button = h("button", { type: "button", className: "ghost ed-ov-btn", title: "Choose which other maps to show", ariaExpanded: "false" }, icon("layers"), buttonLbl);
   button.dataset.act = "overlays";
   button.dataset.icon = "layers";
   const search = h("input", { type: "search", placeholder: "Search id, label or creator", ariaLabel: "Search other maps", name: "ov-search" });

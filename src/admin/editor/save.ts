@@ -125,11 +125,11 @@ export function createSave(c: EditorCtx): Save {
         // Someone saved a region with this id since the editor opened: take the next free one.
         doc.id = o.feature ? uniqueId(doc.id, o.takenIds) : idFor(hist.state.props.name ?? "");
         renderId();
-        if (o.takenIds.has(doc.id)) return setMsg("Couldn't find a free id. Change the name a little.", "error"), nameIn.focus();
+        if (o.takenIds.has(doc.id)) return setMsg("Couldn't find a free id. Change the name.", "error"), nameIn.focus();
       }
     }
     // A map may have no parts (it holds pins, or will): a new one needs a name, so there is something to find it by.
-    if (!s.parts.length && doc.isNew && !s.props.name?.trim()) return setMsg("Give the map a name, or draw a part, before saving it.", "error"), nameIn.focus();
+    if (!s.parts.length && doc.isNew && !s.props.name?.trim()) return setMsg("Give the map a name, or draw a part, before saving.", "error"), nameIn.focus();
     if (eraUi.problem()) return setMsg(eraUi.problem(), "error");
     const built = featureOf(s, doc.id);
     if (typeof built === "string") return setMsg(built, "error");
@@ -137,8 +137,8 @@ export function createSave(c: EditorCtx): Save {
     const path = regionPath(doc.id);
     const text = serialize(feature);
     if (propose) {
-      if (!dirty()) return setMsg("Change something first: a suggestion is your version of the map, so it needs a difference to show.", "error");
-      const note = await askText("Send suggestion", `Tell ${doc.id}'s owner what you changed and why (optional). They see your version next to the current map and can accept or decline it.`, "Send", { placeholder: "e.g. Moved the northern border to the river", max: 160 });
+      if (!dirty()) return setMsg("Change something first: your suggestion must differ from the map.", "error");
+      const note = await askText("Send suggestion", `Tell ${doc.id}'s owner what you changed and why (optional). They can accept or decline.`, "Send", { placeholder: "e.g. Moved the northern border to the river", max: 160 });
       if (note === null) return;
       doc.saving = true;
       saveBtn.disabled = true;
@@ -147,7 +147,7 @@ export function createSave(c: EditorCtx): Save {
         await propose.send(feature, note);
         doc.saved = snap;
         drafts.sync(!dirty());
-        setMsg("Suggestion sent. The people who can edit this map will see it in their Maps tab. Sending again replaces it.", "ok");
+        setMsg("Suggestion sent. Editors of this map see it in their Maps tab. Sending again replaces it.", "ok");
       } catch (e) {
         setMsg((e as Error).message, "error");
       } finally {
@@ -186,7 +186,7 @@ export function createSave(c: EditorCtx): Save {
       drafts.sync(!dirty());
       setMsg(`Saved in commit ${commitSha.slice(0, 7)} to ${o.gh.branch}.`, "ok");
       syncPanel();
-      if (review) await review.accepted().catch(() => setMsg(`Saved in commit ${commitSha.slice(0, 7)}, but the suggestion couldn't be marked as accepted. Close it in the Maps tab.`, "error"));
+      if (review) await review.accepted().catch(() => setMsg(`Saved in commit ${commitSha.slice(0, 7)}, but couldn't mark the suggestion accepted. Close it in the Maps tab.`, "error"));
       void o.afterCommit(commitSha);
     } catch (e) {
       if (e instanceof Conflict) void conflict(e.message === "gone");
@@ -268,7 +268,7 @@ export function createSave(c: EditorCtx): Save {
       doc.saved = snap;
       drafts.sync(!dirty());
       changed();
-      setMsg(`Saved in commit ${commitSha.slice(0, 7)}: "${next.id}" is this map from ${date}. Open it from the Maps tab to redraw its borders.`, "ok");
+      setMsg(`Saved in commit ${commitSha.slice(0, 7)}: "${next.id}" is this map from ${date}. Open it in the Maps tab to redraw borders.`, "ok");
       void o.afterCommit(commitSha);
     } catch (e) {
       if (e instanceof Conflict) void conflict(e.message === "gone");
@@ -284,18 +284,18 @@ export function createSave(c: EditorCtx): Save {
       o.takenIds.add(doc.id);
       doc.id = o.feature ? uniqueId(doc.id, o.takenIds) : idFor(hist.state.props.name ?? "");
       renderId();
-      setMsg(`Someone saved a map with that id while you were drawing. This one will be saved as "${doc.id}": press Save again.`, "error");
+      setMsg(`That id was just taken. Press Save again to save as "${doc.id}".`, "error");
       return nameIn.focus();
     }
     const reload = await confirmBox(
       "Changed on GitHub",
       gone
-        ? "This map was deleted on GitHub since you opened it. Close the editor, or keep editing and save it under a new id from a duplicate."
-        : "Someone changed this map on GitHub since you opened it. Reload it (your unsaved changes here are lost), or keep editing without saving over their change.",
+        ? "This map was deleted. Close the editor, or keep editing and duplicate it to save under a new id."
+        : "Someone else changed this map. Reload (you lose your unsaved changes), or keep editing without saving over theirs.",
       gone ? "Close editor" : "Reload from GitHub",
       "Keep editing",
     );
-    if (!reload) return setMsg("Not saved. The version on GitHub is newer.", "error");
+    if (!reload) return setMsg("Not saved: GitHub has a newer version.", "error");
     if (gone) return dropDraftAndClose();
     try {
       const f = await o.gh.readFile(regionPath(doc.id));
@@ -306,7 +306,7 @@ export function createSave(c: EditorCtx): Save {
       hist.apply("Reload from GitHub", stateOf(fresh, hist.state.props.color, { region: regionName }));
       doc.saved = JSON.stringify(hist.state);
       drafts.sync(true);
-      setMsg("Reloaded the latest version from GitHub.", "ok");
+      setMsg("Reloaded the latest version.", "ok");
       changed();
     } catch (e) {
       setMsg((e as Error).message, "error");

@@ -110,7 +110,7 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
           h(
             "div",
             { className: "ed-pin-body rt-drawing" },
-            h("p", { className: "small", role: "status", ariaLive: "polite", textContent: "Click the map to add points. Double-click or Enter finishes, Backspace removes the last point, Esc cancels." }),
+            h("p", { className: "small", role: "status", ariaLive: "polite", textContent: "Click to add points. Double-click or Enter finishes, Backspace removes one, Esc cancels." }),
             readout,
             h("div", { className: "row rt-tools" }, h("button", { type: "button", className: "tonal tiny", textContent: "Finish line", dataset: { action: "finish-route" }, onclick: finish }), switchRow("Snap to pins", snap, { className: "rt-snap" })),
           ),
@@ -158,8 +158,8 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
       ? h(
           "div",
           { className: "rt-drawing" },
-          h("p", { className: "muted small", textContent: "Drag a point to move it, drag a midpoint to add one; Alt+click or right-click a point to delete it." }),
-          h("div", { className: "row rt-tools" }, h("button", { type: "button", className: "ghost tiny", textContent: "+ Section", title: "Draw another separate line into this route", dataset: { action: "add-section" }, onclick: addSection }), switchRow("Snap to pins", snap, { className: "rt-snap" })),
+          h("p", { className: "muted small", textContent: "Drag points to move, midpoints to add. Alt+click or right-click deletes." }),
+          h("div", { className: "row rt-tools" }, h("button", { type: "button", className: "ghost tiny", textContent: "+ Section", title: "Add another line to this route", dataset: { action: "add-section" }, onclick: addSection }), switchRow("Snap to pins", snap, { className: "rt-snap" })),
         )
       : null;
     const form = h(
@@ -179,7 +179,7 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
         dates.el,
         p.createdBy ? h("p", { className: "muted small", textContent: `Drawn by ${p.createdBy.login}${p.updated ? ` · saved ${new Date(p.updated).toLocaleString()}` : ""}` }) : null,
         err,
-        ok ? null : h("p", { className: "muted small", textContent: "You can look at this route, but only the person who drew it (or someone allowed to edit others' maps) can change it." }),
+        ok ? null : h("p", { className: "muted small", textContent: "View only. Only whoever drew it, or someone who can edit others' maps, can change it." }),
       ),
       h(
         "div",

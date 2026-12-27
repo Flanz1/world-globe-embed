@@ -62,7 +62,7 @@ export function renderLanding({ slots, maps, regions }: Content): string {
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${publicCsp(hash)}"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>World globe embeds</title><link rel="icon" href="favicon.svg" type="image/svg+xml"><style>${CSS}</style></head>
 <body><main><header><h1>World globe embeds</h1><a class="btn ghost" href="admin/">Admin page</a></header>
-<p class="lede">Live maps to put in your notes. Open one, or copy its embed code and paste it into a note.</p>
+<p class="lede">Live maps for your notes. Open one, or copy its embed code.</p>
 ${body}
 <p class="sr" role="status" id="status"></p></main>
 <script>${LANDING_JS}</script></body></html>

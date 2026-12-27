@@ -49,7 +49,7 @@ export interface RouteTool {
 export function createRouteTool(c: EditorCtx): RouteTool {
   const st = createRouteState();
 
-  const button = h("button", { type: "button", className: "ghost", textContent: "Route", title: "Route (R): click the map to draw a route, click a route to edit it, drag the map to pan", ariaPressed: "false", dataset: { act: "route-tool", action: "draw-route" } });
+  const button = h("button", { type: "button", className: "ghost", textContent: "Route", title: "Route (R): click the map to draw, click a route to edit", ariaPressed: "false", dataset: { act: "route-tool", action: "draw-route" } });
   const popover = h("div", { className: "ed-route-pop", hidden: true, role: "dialog", ariaLabel: "Route" });
   for (const t of ["pointerdown", "pointerup", "mousedown", "wheel", "dblclick", "contextmenu"] as const) popover.addEventListener(t, (e) => e.stopPropagation());
   // For the browser checks (scripts/e2e/routes.mjs): where the open route's points and midpoints are, in canvas pixels.
@@ -71,7 +71,7 @@ export function createRouteTool(c: EditorCtx): RouteTool {
 
   async function okToLeave(): Promise<boolean> {
     if (!st.draft) return true;
-    if (dirty() && !(await confirmBox("Unsaved route", "The route you are drawing or editing has changes that aren't saved. Discard them?", "Discard route", "Keep editing", true))) return false;
+    if (dirty() && !(await confirmBox("Unsaved route", "This route has unsaved changes. Discard them?", "Discard route", "Keep editing", true))) return false;
     close();
     return true;
   }
@@ -98,7 +98,7 @@ export function createRouteTool(c: EditorCtx): RouteTool {
     if (!f) {
       const home = c.toolHome("route");
       if ("why" in home) return c.setMsg(home.why, "error");
-      if (c.slotRoutes().length >= MAX_ROUTES_PER_SLOT) return c.setMsg(`This slot already has ${MAX_ROUTES_PER_SLOT} routes, the most an embed draws.`, "error");
+      if (c.slotRoutes().length >= MAX_ROUTES_PER_SLOT) return c.setMsg(`This slot has the maximum ${MAX_ROUTES_PER_SLOT} routes.`, "error");
       st.selected = "new";
       st.draft = { $schema: "../../schema/route.schema.json", type: "Feature", id: "", properties: { slot: c.slotName, map: (c.map?.id ?? ""), name: "", kind: prefs.lastKind, region: home.id }, geometry: { type: "LineString", coordinates: [] } };
       st.lines = [at ? [at] : []];

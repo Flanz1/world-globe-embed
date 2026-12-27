@@ -119,7 +119,7 @@ function row(u: AccessUser): HTMLElement {
     `More actions for ${u.login}`,
     [
       { text: "Permissions…", action: "permissions", onclick: () => openPermissions(u, opener()) },
-      { text: "Remove", action: "remove", danger: true, onclick: remove, why: removable ? "" : removeWhy || "You can't take away permissions you don't hold yourself." },
+      { text: "Remove", action: "remove", danger: true, onclick: remove, why: removable ? "" : removeWhy || "You can't remove permissions you don't have." },
     ],
     { data: { userMenu: u.login }, wrap: "rmore umore" },
   );
@@ -153,7 +153,7 @@ function row(u: AccessUser): HTMLElement {
           textContent: "Remove",
           disabled: !removable,
           // The same reason the More… menu gives (removeWhy is empty when only some permissions are out of reach).
-          title: removable ? "" : removeWhy || "You can't take away permissions you don't hold yourself.",
+          title: removable ? "" : removeWhy || "You can't remove permissions you don't have.",
           dataset: { action: "remove-user" },
           onclick: remove,
         }),
@@ -171,7 +171,7 @@ function render(): void {
   const rows = [...(owner ? [owner] : []), ...rest].map(row);
   $("#users").replaceChildren(...(rows.length ? [head] : []), ...rows);
   $("#users-count").textContent = String(draft.length);
-  if (!owner) $("#users").prepend(h("p", { className: "muted small", textContent: "The repository owner isn't listed, but can always do everything." }));
+  if (!owner) $("#users").prepend(h("p", { className: "muted small", textContent: "The repository owner isn't listed but can do everything." }));
   const d = dirty();
   $<HTMLButtonElement>("#users-save").disabled = !d;
   $<HTMLButtonElement>("#users-reset").disabled = !d;
@@ -296,7 +296,7 @@ async function save(message = summary(), then?: () => Promise<unknown>): Promise
     await deps.act("Saving users…", async () => {
       const sha = await deps.gh().commit(message, async () => {
         const cur = await deps.gh().fileSha(ACCESS_PATH);
-        if (cur !== loadedSha) throw new Error("Someone else changed the user list since you opened it. Undo your changes (or reload the page) and try again.");
+        if (cur !== loadedSha) throw new Error("Someone else changed the user list. Undo your changes (or reload) and try again.");
         return [{ path: ACCESS_PATH, content }];
       });
       ok = true;
@@ -339,7 +339,7 @@ function openAddDialog(opener: HTMLElement): void {
   const form = h(
     "form",
     { id: "user-add", className: "dlg-form dlg-body", noValidate: true },
-    h("p", { className: "muted small", textContent: "They can sign in with that GitHub account. What they may do is set by the access level; you can change it in the list afterwards." }),
+    h("p", { className: "muted small", textContent: "They sign in with that GitHub account. Access sets what they can do; you can change it later." }),
     h("label", {}, "GitHub username", login),
     h("label", {}, "Access", sel),
     err,
@@ -375,7 +375,7 @@ function openAddDialog(opener: HTMLElement): void {
           draft.push(newUser(a, preset.permissions.filter(can)));
           render();
           m.close();
-          note(`${a.login} added as ${preset.name}. Press Save changes to give them access.`, "warn small");
+          note(`${a.login} added as ${preset.name}. Press Save changes to apply.`, "warn small");
         },
         (e) => {
           if (!closed) fail((e as Error).message);

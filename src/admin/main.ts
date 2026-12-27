@@ -154,10 +154,10 @@ function updateStrip(): void {
   const saving = acting ? acting.replace(/…$/, "") : saveCheck?.state === "pending" ? `Saving · ${saveCheck.detail ?? "your change"}` : null;
   if (saving) return setStrip({ state: "saving", long: `${saving}…${test ? "" : " then deploying (about 2 min)"}`, short: "Saving…", pane: "checks" });
   if (saveCheck?.state === "error")
-    return setStrip({ state: "failed", long: `Last change wasn't saved and was undone · ${saveCheck.detail ?? ""}`.replace(/ · $/, ""), short: "Save failed · Details", pane: "checks" });
+    return setStrip({ state: "failed", long: `Last change not saved, undone · ${saveCheck.detail ?? ""}`.replace(/ · $/, ""), short: "Save failed · Details", pane: "checks" });
   const waiting = liveWaiting();
   if (runs.some((r) => r.status !== "completed"))
-    return setStrip({ state: "deploying", long: waiting?.long ?? (test ? "Saved · checks are running on this branch" : "Saved · deploying to the embeds (about 2 min)"), short: waiting?.short ?? (test ? "Saved · checks running" : "Deploying · ~2 min"), pane: "deploys" });
+    return setStrip({ state: "deploying", long: waiting?.long ?? (test ? "Saved · checks running on this branch" : "Saved · deploying (about 2 min)"), short: waiting?.short ?? (test ? "Saved · checks running" : "Deploying · ~2 min"), pane: "deploys" });
   const failed = runs.find((r) => r.conclusion === "failure");
   if (failed) {
     const when = new Date(failed.updated_at ?? failed.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -169,10 +169,10 @@ function updateStrip(): void {
     });
   }
   if (waiting) return setStrip({ state: "deploying", long: waiting.long, short: waiting.short, pane: "deploys" });
-  if (test) return setStrip({ state: "saved", long: "All changes saved to the test branch · they don't go live from here", short: "All saved (test branch)" });
+  if (test) return setStrip({ state: "saved", long: "Saved to the test branch · not live", short: "All saved (test branch)" });
   const deploy = runs.find((r) => r.name === "Deploy" && r.conclusion === "success");
   const when = deploy ? ago(deploy.updated_at ?? deploy.created_at) : "";
-  setStrip({ state: "saved", long: when ? `All changes saved · live on the embeds ${when}` : "All changes saved", short: when ? `All saved · live ${when}` : "All saved" });
+  setStrip({ state: "saved", long: when ? `All saved · live ${when}` : "All changes saved", short: when ? `All saved · live ${when}` : "All saved" });
 }
 // "live 2 min ago" keeps counting.
 setInterval(updateStrip, 30_000);
@@ -262,8 +262,8 @@ function pollRuns(): void {
     const busy = runs.some((r) => r.status !== "completed");
     if (!busy && runs.length && Date.now() > until - 14 * 60_000) {
       const failed = latestPerWorkflow(runs).find((r) => r.conclusion === "failure");
-      if (failed) setStatus(`A workflow failed: open "${failed.name}" below to see why.`, "error");
-      else setStatus("Live. Embeds update within about 10 minutes (GitHub Pages caching).", "ok");
+      if (failed) setStatus(`A workflow failed. Open "${failed.name}" below to see why.`, "error");
+      else setStatus("Live. Embeds update within about 10 minutes.", "ok");
       await loadAll().catch(() => {});
       return;
     }
@@ -275,7 +275,7 @@ function pollRuns(): void {
 
 /** After a commit: tell the user, watch the workflows, reload everything. */
 async function afterCommit(sha: string, reload = true): Promise<void> {
-  if (gh!.branch !== gh!.defaultBranch) setStatus(`Saved ${sha.slice(0, 7)} to the test branch ${gh!.branch}. It won't go live from here.`, "ok");
+  if (gh!.branch !== gh!.defaultBranch) setStatus(`Saved ${sha.slice(0, 7)} to the test branch ${gh!.branch}. It won't go live.`, "ok");
   else setStatus(`Saved ${sha.slice(0, 7)} to ${gh!.branch}. Publishing…`, "ok");
   pollRuns();
   if (can("users")) void loadUsers();
@@ -404,7 +404,7 @@ function takeFragment(): { session?: string; error?: string } {
       return { error: "Sign-in didn't work. Try again." };
     }
   }
-  if (!ours) return { error: "That sign-in didn't start on this page, so it was ignored. Sign in again." };
+  if (!ours) return { error: "That sign-in didn't start on this page. Sign in again." };
   return { session: m[2] };
 }
 
@@ -463,7 +463,7 @@ async function signIn(token: string): Promise<void> {
   keepFresh(client, token);
   // The account's saved theme (null: never chose, so the defaults), and where later changes are saved.
   adopt(parsePrefs(me.prefs));
-  connectAccount((p) => client.savePrefs(p), () => setStatus("Couldn't save your colour theme to your account; it only applies in this browser for now.", "error"));
+  connectAccount((p) => client.savePrefs(p), () => setStatus("Couldn't save your colour theme. It only applies in this browser.", "error"));
   $("#theme-ctl").hidden = false;
   setWho(`${__REPO__} · signed in as ${me.login}`);
   account.setLogin(me.login);
@@ -516,7 +516,7 @@ window.addEventListener("beforeunload", (e) => {
 
 async function signOut(): Promise<void> {
   // Asked before anything is forgotten, so staying leaves the page working.
-  if (unsavedHere() && !(await confirmBox("Sign out?", acting ? "A save is still under way and may be lost." : "The changes on the Users tab aren't saved yet and would be lost.", "Sign out", "Stay", true))) return;
+  if (unsavedHere() && !(await confirmBox("Sign out?", acting ? "A save is still under way and may be lost." : "Unsaved changes in Users would be lost.", "Sign out", "Stay", true))) return;
   leaving = true;
   renewer.stop();
   store.clear();

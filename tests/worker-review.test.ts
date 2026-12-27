@@ -263,7 +263,7 @@ describe("admin API categories", () => {
   it("people without Create regions can't change categories", async () => {
     const mute = { id: 8001, login: "reader" };
     await client(OWNER).then((gh) => tryCommit(gh, [put("content/access.json", JSON.stringify({ users: [...ACCESS.users, { ...mute, permissions: ["maps"] }] }) + "\n")]));
-    expect(await tryCommit(await client(mute), [write([cat("x", undefined)])])).toMatch(/permission to change categories/);
+    expect(await tryCommit(await client(mute), [write([cat("x", undefined)])])).toMatch(/permission to change folders/);
   });
 
   it("anyone who can create regions puts any region in any folder; the region must exist", async () => {
@@ -311,7 +311,7 @@ describe("admin API categories", () => {
     expect(await tryCommit(ann, [write([cat("b", SIMON), cat("c", BO), cat("a", ANN)])])).toBeNull();
     expect(await tryCommit(ann, [write([cat("a", ANN, ["ann-land"]), cat("a", ANN)])])).toMatch(/used twice/);
     expect(await tryCommit(ann, [write([cat("a", ANN, [], "x"), cat("b", ANN, [], "X")])])).toMatch(/two folders called/);
-    expect(await tryCommit(ann, [write([cat("a", ANN, ["ann-land"]), cat("b", ANN, ["ann-land"])])])).toMatch(/in two categories/);
+    expect(await tryCommit(ann, [write([cat("a", ANN, ["ann-land"]), cat("b", ANN, ["ann-land"])])])).toMatch(/in two folders/);
     expect(await tryCommit(ann, [write([{ ...cat("a", ANN), name: "" }])])).toMatch(/schema|name/);
     expect(await tryCommit(ann, [put(CATS, "{not json")])).toMatch(/isn't valid JSON/);
   });

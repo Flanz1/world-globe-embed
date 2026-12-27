@@ -101,7 +101,7 @@ export type { EditorOptions } from "./ctx.ts";
 export function openEditor(o: EditorOptions): void {
   const slotName = o.feature?.properties.slot ?? o.slot!;
   const slot = o.slots.slots[slotName];
-  if (!slot) return alertBox("Slot missing", `The slot "${slotName}" doesn't exist any more, so this map can't be edited.`);
+  if (!slot) return alertBox("Slot missing", `Slot "${slotName}" is gone, so this map can't be edited.`);
   const map = o.maps.find((m) => m.id === slot.map);
   const aspect = map?.aspect ?? 2;
   const ky = 2 / aspect;
@@ -277,7 +277,7 @@ export function openEditor(o: EditorOptions): void {
   // Not drawn yet: the canvas comes below (the layer is refreshed once the editor is up).
   syncOwn(false);
   const spotBar = spot ? createSpotBar(spot, { snap: () => c.snapToSpot(), onHide: () => c.draw() }) : null;
-  spotBar?.setSnap(spotNb.size ? "" : "The other map isn't on this slot, so there is nothing to snap to.");
+  spotBar?.setSnap(spotNb.size ? "" : "The other map isn't on this slot: nothing to snap to.");
 
   /* ── Crash recovery: a local copy of unsaved work (draft.ts, kept by draft-keeper.ts) ── */
   /**
@@ -319,12 +319,12 @@ export function openEditor(o: EditorOptions): void {
           renderId();
         }
         changed();
-        setMsg(`Restored your unsaved work. Undo (Ctrl+Z) goes back to the saved version.${note ? ` ${note}` : ""}`, mv.seam || mv.truncated ? "error" : "ok");
+        setMsg(`Restored your unsaved work. Ctrl+Z goes back to the saved version.${note ? ` ${note}` : ""}`, mv.seam || mv.truncated ? "error" : "ok");
       }
       void drafts.answer(restore);
     };
     draftBar.replaceChildren(
-      h("span", { textContent: `Unsaved work from ${new Date(d.at).toLocaleString()} was kept after the editor closed.${stale ? " The map changed on GitHub since then; restoring replaces those changes when you save (undo brings them back)." : ""}${note ? ` ${note}` : ""}` }),
+      h("span", { textContent: `Unsaved work from ${new Date(d.at).toLocaleString()} was kept.${stale ? " The map changed on GitHub since. Restoring and saving replaces those changes (undo brings them back)." : ""}${note ? ` ${note}` : ""}` }),
       h("span", { className: "row" },
         h("button", { type: "button", textContent: "Restore", dataset: { draft: "restore" }, onclick: () => done(true) }),
         h("button", { type: "button", className: "ghost", textContent: "Discard", dataset: { draft: "discard" }, onclick: () => done(false) }),
@@ -403,27 +403,27 @@ export function openEditor(o: EditorOptions): void {
   const gridBtn = iconify(btn("Grid", "Show the globe's 15° grid (G)", () => toggleGrid(), "grid"), "grid", true);
   const snapBtn = iconify(btn(
     "Snap",
-    "Snap to the vertices and lines of other parts and maps while drawing and dragging, so borders are shared exactly (S). Hold Ctrl to place a point freely.",
+    "Snap to other parts and maps so borders match exactly (S). Hold Ctrl to place freely.",
     () => c.toggleSnap(),
     "snap",
   ), "snap", true);
-  const keepOpenBtn = h("input", { type: "checkbox", title: "Don't close the shape when you lift the pen. Tap the first point or press Enter to close. (K)", dataset: { act: "keep-open" }, onchange: () => c.toggleKeepOpen() });
+  const keepOpenBtn = h("input", { type: "checkbox", title: "Don't close when you lift the pen. Tap the first point or press Enter to close. (K)", dataset: { act: "keep-open" }, onchange: () => c.toggleKeepOpen() });
   /** Top left of the map while Freehand is active: its option, so the toolbar row never changes. */
   const optBar = h("div", { className: "ed-opt-bar", hidden: true, role: "toolbar", ariaLabel: "Freehand option" }, switchRow("Open line", keepOpenBtn, { word: true }));
   const coastBtn = iconify(btn(
     "Coast",
-    "Also snap to the base map's coastline (shown in amber) where no part or map is in reach, and follow it between two clicks (O). Rivers, lakes and marshes count as land.",
+    "Also snap to the coast (amber) and follow it between two clicks (O). Rivers, lakes and marshes count as land.",
     () => toggleCoast(),
     "coast",
   ), "coast", true);
   coastBtn.hidden = true;
-  const simplifyBtn = iconify(btn("Simplify…", "Fewer vertices, same shape", () => c.toggleSimplify(), "simplify"), "simplify", false);
-  const smoothBtn = iconify(btn("Smooth", "Round the corners (one Chaikin pass; doubles the vertices)", () => c.smooth(), "smooth"), "smooth", false);
+  const simplifyBtn = iconify(btn("Simplify…", "Fewer points, same shape", () => c.toggleSimplify(), "simplify"), "simplify", false);
+  const smoothBtn = iconify(btn("Smooth", "Round the corners (doubles the points)", () => c.smooth(), "smooth"), "smooth", false);
 
   const nameIn = h("input", { type: "text", maxLength: NAME_MAX, autocomplete: "off", value: hist.state.props.name ?? "", name: "name", placeholder: "e.g. Kingdom of Aerthos" });
   const idLine = h("p", { className: "muted small ed-id", dataset: { role: "region-id" } });
   const renderId = (): void => {
-    idLine.textContent = `Id: ${doc.id} · ${doc.isNew ? "set when you save, then permanent" : "permanent, used in embed addresses"}`;
+    idLine.textContent = `Id: ${doc.id} · ${doc.isNew ? "set on first save, then permanent" : "permanent, used in embed addresses"}`;
   };
   renderId();
   const colorIn = h("input", { type: "color", value: hist.state.props.color, name: "color", ariaLabel: "Colour of the Default colour folder" });
@@ -434,7 +434,7 @@ export function openEditor(o: EditorOptions): void {
     value: hist.state.props.colorLabel,
     name: "color-label",
     ariaLabel: "Label for the default colour",
-    title: "Rename this colour; once it has a label the embed's legend lists it",
+    title: "Name this colour to list it in the embed's legend",
   });
   const opacityIn = h("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(hist.state.props.fillOpacity), name: "opacity" });
   const opacityOut = h("output", {});
@@ -471,7 +471,7 @@ export function openEditor(o: EditorOptions): void {
     "div",
     { className: "ed-layer-fill" },
     h("div", { className: "ed-under-fill" }, h("label", { className: "small" }, "This map's fill while a layer is on", layerFillIn, layerFillOut), layerFillAuto),
-    h("p", { className: "muted small", textContent: "Automatic: hidden under a layer that has parts, kept under a layer that only has pins or routes, and kept when groups are not clipped to this map." }),
+    h("p", { className: "muted small", textContent: "Automatic hides this fill under a layer with parts. It stays under pin or route layers, and when clipping is off." }),
   );
   /** The Legend tab's sections fold; each remembers being open or closed while the editor is open. */
   const legendOpen = new Map<string, boolean>();
@@ -495,11 +495,11 @@ export function openEditor(o: EditorOptions): void {
   const underSec: LegendSection = legendSection(
     "region",
     "Map groups",
-    groupNewBtn("region", "Make a group of maps (a religion map, culture…) that readers switch on and off together", "group-new", () => c.addGroup(), () => underSec),
+    groupNewBtn("region", "Make a group of maps (religion, culture…) that readers switch on and off", "group-new", () => c.addGroup(), () => underSec),
     [
-      h("p", { className: "muted small", textContent: "Other maps drawn under this one; each group is one legend switch." }),
+      h("p", { className: "muted small", textContent: "Other maps drawn under this one. Each group is one legend switch." }),
       lgList,
-      switchRow("Clip groups to this map", underClipIn, { help: "Only what lies inside its outline shows." }),
+      switchRow("Clip groups to this map", underClipIn, { help: "Only what's inside its outline shows." }),
       layerFillBox,
     ],
     () => true,
@@ -555,7 +555,7 @@ export function openEditor(o: EditorOptions): void {
     title: "Fold every colour's parts away",
     dataset: { act: "fold-all" },
   });
-  const addKeyBtn = btn("+ Colour", "Add a colour (a new folder) for parts", () => c.addLegendEntry(), "key-add");
+  const addKeyBtn = btn("+ Colour", "Add a colour folder for parts", () => c.addLegendEntry(), "key-add");
   addKeyBtn.classList.add("tiny");
   /** A "?" button that shows or hides a short explanation (the panel `box`) in place. */
   const helpBtn = (label: string, box: HTMLElement): HTMLButtonElement => {
@@ -574,7 +574,7 @@ export function openEditor(o: EditorOptions): void {
     className: "muted small ed-help-pop",
     id: "ed-parts-help",
     hidden: true,
-    textContent: "Each colour is a folder of parts; a labelled colour is listed in the embed's legend. Select a part to get its actions at the bottom. More in Help → How it works.",
+    textContent: "Each colour is a folder of parts. Label a colour to list it in the legend. Select a part for its actions. More in Help.",
   });
   const partsHead = h(
     "div",
@@ -586,7 +586,7 @@ export function openEditor(o: EditorOptions): void {
   const overlapsBox = h(
     "div",
     { className: "ed-overlaps", id: "ed-overlaps", hidden: true, role: "region", ariaLabel: "Overlaps" },
-    h("p", { className: "muted small", textContent: "Overlaps of different colours are striped (contested). Help → How it works explains more." }),
+    h("p", { className: "muted small", textContent: "Overlapping colours are striped (contested). More in Help." }),
     clashList,
   );
   /** The overlaps chip: only while there are overlaps; it opens the list above it. */
@@ -616,7 +616,7 @@ export function openEditor(o: EditorOptions): void {
   const dockColour = h("select", { name: "part-colour", title: "Move this part to another colour", dataset: { part: "" } });
   dockColour.addEventListener("change", onDock((p) => c.setPartStyle(p, Number(dockColour.value))));
   // Editing together: which region the part belongs to (and is saved to). Changing it moves the part.
-  const dockOwner = live ? h("select", { name: "part-owner", title: "The map this part belongs to; pick another to move the part there", dataset: { partOwner: "" } }, ...live.map((x) => h("option", { value: x.id, textContent: x.id }))) : null;
+  const dockOwner = live ? h("select", { name: "part-owner", title: "This part's map. Pick another to move it", dataset: { partOwner: "" } }, ...live.map((x) => h("option", { value: x.id, textContent: x.id }))) : null;
   dockOwner?.addEventListener("change", onDock((p) => c.setPartOwner(p, dockOwner.value)));
   const dockCentre = dockBtn("Centre", "centre", "part-centre", (p) => c.centrePart(p));
   const dockOcc = dockBtn("Contested", "contested", "part-occupied", (p) => c.togglePartOccupied(p));
@@ -665,7 +665,7 @@ export function openEditor(o: EditorOptions): void {
     { className: "ed-simplify", hidden: true },
     h("label", {}, "Tolerance", simpRange),
     simpInfo,
-    h("div", { className: "row" }, btn("Apply", "Apply the simplification (one undo step)", () => c.applySimplify(), "simplify-apply"), btn("Cancel", "", () => c.toggleSimplify(false))),
+    h("div", { className: "row" }, btn("Apply", "Apply the simplification", () => c.applySimplify(), "simplify-apply"), btn("Cancel", "", () => c.toggleSimplify(false))),
   );
 
   /* ── The context every part is handed (ctx.ts): the parts below add themselves to it as they are made ── */
@@ -742,7 +742,7 @@ export function openEditor(o: EditorOptions): void {
     return live
       ? { id: doc.newOwner, name: regionName(doc.newOwner) }
       : doc.isNew
-        ? { why: `Save the map first: a ${noun} belongs to a saved map, and this one gets its id when you save it (it can be saved with just a name).` }
+        ? { why: `Save the map first to add a ${noun} (a name is enough to save).` }
         : { id: doc.id, name: hist.state.props.name?.trim() || doc.id };
   }
   /** The Pin, Comment and Route tools are on one at a time: turning one on turns the others off first (each may refuse). */
@@ -789,19 +789,19 @@ export function openEditor(o: EditorOptions): void {
   /** The tool palette (palette.ts): Select, then Draw, Reshape, Tidy and Place; on phones group tabs. A tool that needs something first is dimmed and says why. */
   const palette = createPalette({
     tools: {
-      select: iconify(toolBtn("select", "Select", "V", ": click a part to select it, drag inside it to move it, Ctrl+drag to move the whole map, Alt+click for the next part where parts overlap"), "select", true),
-      polygon: iconify(toolBtn("polygon", "Polygon", "P", ": click points to draw a part; double-click or click the first point to close it"), "polygon", true),
+      select: iconify(toolBtn("select", "Select", "V", ": click to select a part, drag to move it (Ctrl+drag: whole map), Alt+click for the one underneath"), "select", true),
+      polygon: iconify(toolBtn("polygon", "Polygon", "P", ": click points to draw a part. Double-click or click the first point to close"), "polygon", true),
       freehand: iconify(toolBtn("freehand", "Freehand", "F", ": drag to draw a part freehand"), "freehand", true),
-      fill: iconify(toolBtn("fill", "Fill", "B", ": click inside an area (an island, a province between borders) to trace it out to the coast and to the borders of other parts and maps"), "fill", true),
-      part: iconify(btn("Add part", "Draw another polygon (an island or exclave), in the default colour; a colour's + Part draws one in that colour", () => c.startDraw("part", () => ((tsel.newPartStyle = OWN_COLOUR), (tsel.newPartOccupied = false), (doc.newPartOwner = null))), "add-part"), "add-part", false),
-      cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part it makes a hole, across a part's edge it bites it, right across it splits it into separate parts", () => c.startDraw("cut"), "cut-hole"), "cut", false),
-      split: iconify(btn("Split", "Draw a line right across a part to split it into separate parts", () => c.startDraw("split"), "split"), "split", false),
-      combine: iconify(btn("Combine…", "Combine the parts you picked (click one, Shift+click the others) into one part, filling small gaps (C)", () => c.combineTool.open(), "combine"), "combine", false),
-      extend: iconify(btn("Extend", "Draw a shape that touches the selected part to add it to that part (E)", () => c.startExtend(), "extend"), "extend", false),
+      fill: iconify(toolBtn("fill", "Fill", "B", ": click inside an area (an island, a province) to fill it up to the coast and borders"), "fill", true),
+      part: iconify(btn("Add part", "Draw another polygon (island, exclave) in the default colour. A colour's + Part uses that colour", () => c.startDraw("part", () => ((tsel.newPartStyle = OWN_COLOUR), (tsel.newPartOccupied = false), (doc.newPartOwner = null))), "add-part"), "add-part", false),
+      cut: iconify(btn("Cut", "Draw a shape to cut away: inside a part makes a hole, over its edge takes a bite, right across splits it", () => c.startDraw("cut"), "cut-hole"), "cut", false),
+      split: iconify(btn("Split", "Draw a line across a part to split it", () => c.startDraw("split"), "split"), "split", false),
+      combine: iconify(btn("Combine…", "Combine picked parts (click, then Shift+click) into one, filling small gaps (C)", () => c.combineTool.open(), "combine"), "combine", false),
+      extend: iconify(btn("Extend", "Draw a shape touching the selected part to add it (E)", () => c.startExtend(), "extend"), "extend", false),
       border: iconify(
         btn(
           "Province border",
-          "Draw a province border inside the map: a dashed line in the embed, shown only inside the parts. It doesn't change the parts. Click a border to select it; Delete removes it.",
+          "Draw a province border: a dashed line in the embed, shown inside parts only. Click one to select it; Delete removes it.",
           () => c.startDraw("border"),
           "province-border",
         ),
@@ -848,7 +848,7 @@ export function openEditor(o: EditorOptions): void {
     menu: [
       ...(live ? [] : [{ text: "Embed code…", action: "embed", onclick: () => embed(), hint: "The code to put this map on a page" }]),
       { text: "History", action: "history", onclick: () => showHistory(), why: () => (doc.isNew ? "The map has no saved versions yet." : live ? "Open a map on its own to see its history." : "") },
-      { text: "Help", action: "help", onclick: () => showHelp(), hint: "Keyboard shortcuts and what each tool does (?)" },
+      { text: "Help", action: "help", onclick: () => showHelp(), hint: "Shortcuts and tools (?)" },
       { text: "Discard changes", action: "discard", onclick: () => discard(), danger: true, why: () => (dirty() ? "" : "There are no unsaved changes.") },
     ],
   });
@@ -895,7 +895,7 @@ export function openEditor(o: EditorOptions): void {
     // A linked region has underlays of its own (shown under each of its regions); anything else stays with each region.
     underBox.hidden = !link;
     if (link) {
-      (underBox.querySelector("p.muted") as HTMLElement).textContent = "Drawn under every map in this combination. The toggle-list heading and clipping come from each map.";
+      (underBox.querySelector("p.muted") as HTMLElement).textContent = "Drawn under every map here. Each map keeps its own heading and clipping.";
       underSec.title.textContent = "Show under all its maps";
     }
     // Hidden before the first refresh, so a Legend tab with nothing in it (editing unlinked regions together) hides itself.
@@ -911,7 +911,7 @@ export function openEditor(o: EditorOptions): void {
       h(
         "p",
         { className: "muted small ed-live-note" },
-        `Editing ${live.length} maps together: ${live.map((x) => x.id).join(", ")}. Each part belongs to one of them (its Map menu in the Parts list), and Save writes every map that changed, in one commit. Each map keeps its own fill, description${link ? "" : ", legend title"} and province borders.${link ? " The legend heading and the colour names you set here belong to the linked map only: the maps keep theirs." : ""}`,
+        `Editing ${live.length} maps together: ${live.map((x) => x.id).join(", ")}. Each part belongs to one map (see its Map menu). Save writes all changed maps at once. Each map keeps its own fill, description${link ? "" : ", legend title"} and province borders.${link ? " Legend heading and colour names set here apply to the linked map only." : ""}`,
       ),
       h("label", {}, "New parts go to", ownerIn),
       h("div", { className: "row" }, btn("Maps…", "Add maps to this view or take them out", () => c.openLiveRegions(), "live-regions")),
@@ -986,8 +986,8 @@ export function openEditor(o: EditorOptions): void {
     tsel.pickedVersion = hist.version;
     if (!tsel.picked.length && tsel.selPart >= 0 && tsel.selPart !== p) tsel.picked = [tsel.selPart];
     tsel.picked = tsel.picked.includes(p) ? tsel.picked.filter((q) => q !== p) : [...tsel.picked, p];
-    selectPart(p, tsel.picked.length > 1 ? `${tsel.picked.length} parts picked: press C to combine them, Esc to clear` : "");
-    if (tsel.picked.length > 1) setMsg(`${tsel.picked.length} parts picked (Shift+click adds or removes). Press C or Combine to merge them.`);
+    selectPart(p, tsel.picked.length > 1 ? `${tsel.picked.length} parts picked: C combines, Esc clears` : "");
+    if (tsel.picked.length > 1) setMsg(`${tsel.picked.length} parts picked (Shift+click adds or removes). Press C to combine.`);
   }
   /** The picked parts, or none if an edit made the picks stale. */
   function pickedNow(): number[] {
@@ -1143,7 +1143,7 @@ export function openEditor(o: EditorOptions): void {
       return f();
     } catch (err) {
       console.warn("merge failed", err);
-      return "The shapes are too tangled to merge here. Try a smaller gap, or simplify the parts first.";
+      return "Shapes too tangled to combine. Try a smaller gap, or simplify the parts first.";
     }
   }
 
@@ -1164,8 +1164,8 @@ export function openEditor(o: EditorOptions): void {
     if (prefs.coastOn && !prefs.snapOn) c.toggleSnap();
     setMsg(
       prefs.coastOn
-        ? "Coast snapping on: points also snap to the coastline (amber) where no part or map is in reach. Click two points on the coast to follow it; hold Ctrl to place a point freely."
-        : "Coast snapping off: points snap to parts and maps only.",
+        ? "Coast snapping on. Click two coast points to follow it. Hold Ctrl to place freely."
+        : "Coast snapping off.",
     );
     c.draw();
     c.updateStatus();
@@ -1206,7 +1206,7 @@ export function openEditor(o: EditorOptions): void {
   }
 
   function embed(): void {
-    if (doc.isNew) return alertBox("Save first", "Save the map before copying its embed code: the embed loads the saved map by its id.");
+    if (doc.isNew) return alertBox("Save first", "Save the map before copying its embed code.");
     openEmbedDialog({ region: { id: doc.id, name: hist.state.props.name?.trim() || doc.id, label: hist.state.props.label, hasLegend: hist.state.props.legend.length > 0, hasParts: parts().length > 0 }, slot: slotName, slotTitle: slot.title ?? map?.name ?? slotName });
   }
   /** Preview: the map's embed as readers will see it, with the unsaved changes. */
@@ -1216,7 +1216,7 @@ export function openEditor(o: EditorOptions): void {
   /** History (⋮): the map's saved versions, to look at. Restoring one is done from the Maps list, with the editor closed. */
   function showHistory(): void {
     if (doc.isNew || live || !doc.lastFeature) return;
-    openHistory({ gh: o.gh, id: doc.id, path: regionPath(doc.id), feature: doc.lastFeature, map, maps: o.maps, noRestore: "Close the editor first: restoring saves an older version over this map.", act: async () => {} });
+    openHistory({ gh: o.gh, id: doc.id, path: regionPath(doc.id), feature: doc.lastFeature, map, maps: o.maps, noRestore: "Close the editor first. Restoring overwrites this map.", act: async () => {} });
   }
   /** Discard changes (⋮): back to the saved map, as one step that Undo takes back. */
   function discard(): void {
@@ -1225,7 +1225,7 @@ export function openEditor(o: EditorOptions): void {
     hist.apply("Discard changes", base);
     selectPart(-1);
     changed();
-    setMsg("Discarded the unsaved changes. Undo (Ctrl+Z) brings them back.", "ok");
+    setMsg("Changes discarded. Ctrl+Z brings them back.", "ok");
   }
 
   /* ── Save (save.ts), and editing several regions together (live-save.ts) ── */
@@ -1253,9 +1253,9 @@ export function openEditor(o: EditorOptions): void {
   window.addEventListener("beforeunload", beforeUnload);
   async function tryClose(): Promise<void> {
     // A commit in flight finishes first: closing now would drop what it reports (a conflict, the new SHA).
-    if (doc.saving) return setMsg("Saving… The editor can close once it's done.");
+    if (doc.saving) return setMsg("Saving… Close the editor when it's done.");
     if (!(await c.pinTool.okToLeave()) || !(await c.routeTool.okToLeave()) || !(await c.commentTool.okToLeave())) return;
-    if (dirty() && !(await confirmBox("Unsaved changes", "Leave the editor and lose the changes you haven't saved?", "Discard changes", "Keep editing"))) return;
+    if (dirty() && !(await confirmBox("Unsaved changes", "Leave and lose your unsaved changes?", "Discard changes", "Keep editing"))) return;
     // Closed on purpose (saved, or discarded): nothing of this session to recover. (A crash or a closed tab never gets here, so the draft stays.)
     await drafts.stop();
     close();
@@ -1322,7 +1322,7 @@ export function openEditor(o: EditorOptions): void {
   c.lists.renderRoutesList();
   if (review) {
     setMsg(`${review.by}: ${review.note ? `“${review.note}”` : "no note"}${review.warning ? ` ${review.warning}` : ""}`);
-    msg.title = "The grey outline is the map as it is now. Accept saves this version in its place.";
+    msg.title = "Grey outline: the current map. Accept replaces it with this version.";
   } else if (propose) setMsg("Change the map here, then Send suggestion.");
   canvas.focus();
   if (o.openComments) c.commentTool.toggle(true);

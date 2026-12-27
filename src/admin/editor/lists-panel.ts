@@ -27,7 +27,7 @@ export function createListsPanel(c: EditorCtx): ListsPanel {
   // This map's own words for its pin legend (`pinLegend`): part of the map, so they save with Save and undo like its other settings.
   const legendBtn = h("button", { type: "button", className: "text tiny lg-open", dataset: { action: "legend-names" } });
   legendBtn.addEventListener("click", () =>
-    legendDialog(hist.state.props.pinLegend, "For this map's pins, on its embed and on the embeds that show it as a layer. Saved with the map (Save).", (legend) => {
+    legendDialog(hist.state.props.pinLegend, "Names for this map's pins in embeds. Saved with Save.", (legend) => {
       setProp("pinLegend", legend, "Legend names");
       changed();
     }),
@@ -35,7 +35,7 @@ export function createListsPanel(c: EditorCtx): ListsPanel {
   function syncLegendBtn(): void {
     const set = !!hist.state.props.pinLegend;
     legendBtn.textContent = set ? "Legend names ✓" : "Legend names…";
-    legendBtn.title = "Change what this map's pin legend calls the panel and each kind of pin";
+    legendBtn.title = "Rename the pin legend and pin kinds";
     legendBtn.ariaLabel = set ? "Legend names, custom names set" : "Legend names";
     // Editing several regions together: each keeps its own words.
     legendBtn.hidden = !!live;
@@ -50,13 +50,13 @@ export function createListsPanel(c: EditorCtx): ListsPanel {
   const pinsDeleteBtn = h("button", { type: "button", className: "ghost danger", textContent: "Delete…", dataset: { act: "pins-delete" }, onclick: () => deletePinsDialog() });
   const pinsBulk = h("div", { className: "ed-pins-bulk", hidden: true }, pinsCount, h("div", { className: "row" }, pinsMoveBtn, pinsDeleteBtn));
   const pinsRows = h("div", { className: "ed-pins-list", dataset: { role: "own-pins" } });
-  const pinsIntro = h("p", { className: "muted small", textContent: "The pins that belong to this map: its embed shows them. Place more with the Pin tool. Pins save on their own, not with Save." });
+  const pinsIntro = h("p", { className: "muted small", textContent: "This map's pins, shown in its embed. Add with the Pin tool. Pins save right away, not with Save." });
   const pinsTools = h("div", { className: "row ed-pins-tools" }, pinsSearch, pinsSelectBtn, legendBtn);
   /** No pins yet: what the tab is for and how to add the first one. */
   const pinsEmpty = h(
     "div",
     { className: "empty ed-empty-tab", hidden: true, dataset: { empty: "pins" } },
-    h("p", { textContent: "No pins on this map yet. Pick the Pin tool (I) and click the map to place one; pins save on their own, as soon as you place them." }),
+    h("p", { textContent: "No pins yet. Pick the Pin tool (I) and click the map. Pins save right away." }),
     h("button", { type: "button", className: "tonal", textContent: "Place a pin", dataset: { act: "pins-first" }, onclick: () => void c.pinTool.toggle(true) }),
   );
   const pinsBox = h("fieldset", { className: "ed-pins" }, h("legend", { textContent: "Pins on this map" }), pinsEmpty, pinsIntro, pinsTools, pinsBulk, pinsRows);
@@ -69,12 +69,12 @@ export function createListsPanel(c: EditorCtx): ListsPanel {
   const routesDeleteBtn = h("button", { type: "button", className: "ghost danger", textContent: "Delete…", dataset: { act: "routes-delete" }, onclick: () => deleteRoutesDialog() });
   const routesBulk = h("div", { className: "ed-pins-bulk", hidden: true }, routesCount, h("div", { className: "row" }, routesMoveBtn, routesDeleteBtn));
   const routesRows = h("div", { className: "ed-pins-list", dataset: { role: "own-routes" } });
-  const routesIntro = h("p", { className: "muted small", textContent: "The routes that belong to this map: its embed shows them. Draw more with the Route tool. Routes save on their own, not with Save." });
+  const routesIntro = h("p", { className: "muted small", textContent: "This map's routes, shown in its embed. Add with the Route tool. Routes save right away, not with Save." });
   const routesTools = h("div", { className: "row ed-pins-tools" }, routesSearch, routesSelectBtn);
   const routesEmpty = h(
     "div",
     { className: "empty ed-empty-tab", hidden: true, dataset: { empty: "routes" } },
-    h("p", { textContent: "No routes on this map yet. Pick the Route tool (R), click the map to add points and double-click (or Enter) to finish; routes save on their own." }),
+    h("p", { textContent: "No routes yet. Pick the Route tool (R), click points, then double-click or Enter. Routes save right away." }),
     h("button", { type: "button", className: "tonal", textContent: "Draw a route", dataset: { act: "routes-first" }, onclick: () => void c.routeTool.toggle(true) }),
   );
   const routesBox = h("fieldset", { className: "ed-pins ed-routes" }, h("legend", { textContent: "Routes on this map" }), routesEmpty, routesIntro, routesTools, routesBulk, routesRows);
@@ -158,7 +158,7 @@ export function createListsPanel(c: EditorCtx): ListsPanel {
     const moveWhy = ids.length ? pinsWhy.move(ids) : none;
     const delWhy = ids.length ? pinsWhy.delete(ids) : none;
     pinsMoveBtn.disabled = !!moveWhy;
-    pinsMoveBtn.title = moveWhy || "Move the ticked pins to another map of this slot";
+    pinsMoveBtn.title = moveWhy || "Move ticked pins to another map on this slot";
     pinsDeleteBtn.disabled = !!delWhy;
     pinsDeleteBtn.title = delWhy || "Delete the ticked pins";
     c.side.badge("pins", all.length ? String(all.length) : "");
@@ -183,7 +183,7 @@ export function createListsPanel(c: EditorCtx): ListsPanel {
   function deletePinsDialog(): void {
     const ids = [...pinSel.ids];
     if (!ids.length || pinsWhy.delete(ids)) return;
-    bulkDeleteDialog({ ids, noun: "pin", perSave: 16, effect: "They disappear once the site has rebuilt.", run: (x) => void deletePins(x).then(() => setPinsSelecting(false)) });
+    bulkDeleteDialog({ ids, noun: "pin", perSave: 16, effect: "They disappear after the site rebuilds.", run: (x) => void deletePins(x).then(() => setPinsSelecting(false)) });
   }
   pinsSearch.addEventListener("input", () => renderPinsList());
 
@@ -232,7 +232,7 @@ export function createListsPanel(c: EditorCtx): ListsPanel {
     const moveWhy = ids.length ? routesWhy.move(ids) : none;
     const delWhy = ids.length ? routesWhy.delete(ids) : none;
     routesMoveBtn.disabled = !!moveWhy;
-    routesMoveBtn.title = moveWhy || "Move the ticked routes to another map of this slot";
+    routesMoveBtn.title = moveWhy || "Move ticked routes to another map on this slot";
     routesDeleteBtn.disabled = !!delWhy;
     routesDeleteBtn.title = delWhy || "Delete the ticked routes";
     c.side.badge("routes", all.length ? String(all.length) : "");
@@ -256,7 +256,7 @@ export function createListsPanel(c: EditorCtx): ListsPanel {
   function deleteRoutesDialog(): void {
     const ids = [...routeSel.ids];
     if (!ids.length || routesWhy.delete(ids)) return;
-    bulkDeleteDialog({ ids, noun: "route", perSave: 16, effect: "They disappear once the site has rebuilt.", run: (x) => void deleteRoutes(x).then(() => setRoutesSelecting(false)) });
+    bulkDeleteDialog({ ids, noun: "route", perSave: 16, effect: "They disappear after the site rebuilds.", run: (x) => void deleteRoutes(x).then(() => setRoutesSelecting(false)) });
   }
   routesSearch.addEventListener("input", () => renderRoutesList());
   return { pinsBox, routesBox, ownPinsNow, ownRoutesNow, renderPinsList, renderRoutesList, syncLegendBtn };

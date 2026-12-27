@@ -95,7 +95,7 @@ await step(T, "Fix in editor centres the editor on the spot; Snap to neighbour c
   const after = (await ed("state")).parts;
   const xs = after[0][0].map((p) => p[0]);
   check(T, "Snap moved the east side onto the neighbour's border", xs.filter((x) => Math.abs(x - 110.05) < 1e-6).length === 2 && !xs.includes(110), JSON.stringify(after[0][0]));
-  check(T, "and said what it did", (await page.textContent("dialog.editor .ed-msg")).includes("Snapped 2 vertices"));
+  check(T, "and said what it did", (await page.textContent("dialog.editor .ed-msg")).includes("Snapped 2 points"));
   await page.keyboard.press("Control+z");
   check(T, "one undo puts it back", JSON.stringify((await ed("state")).parts) === before);
   await page.keyboard.press("Control+Shift+z");

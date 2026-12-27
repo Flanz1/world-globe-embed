@@ -48,7 +48,7 @@ export function copyText(text: string, status: HTMLElement, field?: HTMLInputEle
     () => (status.textContent = "Copied"),
     () => {
       field?.select();
-      status.textContent = field ? "Couldn't reach the clipboard; the code is selected, press Ctrl+C." : "Couldn't reach the clipboard: select the address and press Ctrl+C.";
+      status.textContent = field ? "Couldn't copy. The code is selected: press Ctrl+C." : "Couldn't copy. Select the address and press Ctrl+C.";
     },
   );
 }

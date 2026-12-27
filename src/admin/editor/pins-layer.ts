@@ -64,7 +64,7 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
   const box = h("input", { type: "checkbox", checked: on, name: "ed-pins-show" });
   const info = h("span", { className: "muted small" });
   const row = switchRow(h("span", {}, "Show other pins", info), box, { className: "ed-ov-pins" });
-  row.title = "Show the pins of this slot's other maps, dimmed, on the editor map (this map's own pins always show; open their map and use the Pin tool to edit them)";
+  row.title = "Show other maps' pins on this slot, dimmed. To edit one, open its map.";
 
   let ready = false;
   function refresh(): void {

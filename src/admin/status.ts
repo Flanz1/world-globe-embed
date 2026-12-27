@@ -63,7 +63,7 @@ export function setBranch(branch: string, defaultBranch: string): void {
   const el = $("#branch");
   el.hidden = branch === defaultBranch;
   el.textContent = `Branch ${branch}`;
-  el.title = `Writing to branch ${branch} (not ${defaultBranch}): changes won't go live from here`;
+  el.title = `Writing to branch ${branch} (not ${defaultBranch}): changes won't go live`;
 }
 
 /** The Deploys tab's count: runs still going or failed (none shows no count). */

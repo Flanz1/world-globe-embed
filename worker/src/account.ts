@@ -31,7 +31,7 @@ async function readPrefs(env: Env, id: number): Promise<Prefs | null> {
 export async function savePrefs(req: Request, env: Env, up: Upstream): Promise<Response> {
   const a = await listedActor(req, env, up);
   const kv = prefsStore(env);
-  if (!kv) throw new HttpError(501, "This admin API has no place to keep preferences.");
+  if (!kv) throw new HttpError(501, "This admin API can't save preferences.");
   let body: unknown = {};
   try {
     body = JSON.parse(await readBodyText(req, MAX_SMALL_BODY, "That request is too big."));
@@ -42,7 +42,7 @@ export async function savePrefs(req: Request, env: Env, up: Upstream): Promise<R
   if (sizeProblem(body) !== null || !validatePrefs(body)) {
     // The validator keeps its last errors until it runs again; let them go now, as schemaError does.
     validatePrefs.errors = null;
-    throw new HttpError(400, "That isn't a valid colour theme (a #rrggbb colour and light, dark or system).");
+    throw new HttpError(400, "Invalid colour theme (needs a #rrggbb colour and light, dark or system).");
   }
   const next = body as Prefs;
   // KV's free plan allows 1,000 writes a day: skip the write when nothing changed.

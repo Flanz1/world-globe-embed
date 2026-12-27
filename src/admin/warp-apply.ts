@@ -137,7 +137,7 @@ export function createWarpApply(o: WarpApplyOptions): WarpApply {
     const held = heldText(go);
     const ok = await confirmWarp(
       go.length
-        ? `Moves ${plural(nr, "map")} and ${held} from ${from} onto ${toMap}, in ${plural(saves, "save")}. You can bring back any map's old outline from its History.`
+        ? `Moves ${plural(nr, "map")} and ${held} from ${from} onto ${toMap}, in ${plural(saves, "save")}. History brings back old outlines.`
         : "Nothing can move with these points.",
       bad.map((b) => `${b.item.name}: ${b.problem}`),
       go.length > 0,
@@ -169,7 +169,7 @@ export function createWarpApply(o: WarpApplyOptions): WarpApply {
             for (const [i, it] of batch.entries()) {
               const text = texts[i];
               if (text === null) {
-                batchSkipped.push(`${it.name}: it was deleted meanwhile`);
+                batchSkipped.push(`${it.name}: it was deleted`);
                 continue;
               }
               const r = rewrite(it, text, f, from, toMap);
@@ -238,9 +238,9 @@ function confirmWarp(text: string, cant: string[], canGo: boolean): Promise<bool
     m.body.append(h("p", { textContent: text }));
     if (cant.length)
       m.body.append(
-        h("p", { className: "small", textContent: `${cant.length === 1 ? "One map" : `${cant.length} maps`} can't move with these points and will stay as they are:` }),
+        h("p", { className: "small", textContent: `${cant.length === 1 ? "One map" : `${cant.length} maps`} can't move with these points and will stay put:` }),
         h("ul", { className: "small wp-cant" }, ...cant.map((c) => h("li", { textContent: c }))),
-        h("p", { className: "small muted", textContent: "Add a pair near them, or raise Smoothness, and try again for those." }),
+        h("p", { className: "small muted", textContent: "Add a pair near them or raise Smoothness, then retry." }),
       );
     m.foot.append(h("button", { type: "button", className: "ghost", textContent: "Cancel", onclick: m.close }));
     if (canGo) m.foot.append(h("button", { type: "button", textContent: "Apply warp", dataset: { action: "confirm-warp" }, onclick: () => ((answer = true), m.close()) }));

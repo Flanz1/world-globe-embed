@@ -193,7 +193,7 @@ function notLive(kind: LiveKind, id: string): boolean {
   return kind === "region" ? w.regions.has(id) : kind === "pin" ? w.pins.has(id) : state.slots.has(id);
 }
 
-const NOT_LIVE_HINT = "Saved, but the live site doesn't have it yet: embeds show the earlier version until the deploy finishes.";
+const NOT_LIVE_HINT = "Saved, but the live site doesn't have it yet. Embeds update after the deploy.";
 
 /** The "Not live yet" badge, or null when it's live (or nothing is known). */
 export function notLiveBadge(kind: LiveKind, id: string): HTMLElement | null {

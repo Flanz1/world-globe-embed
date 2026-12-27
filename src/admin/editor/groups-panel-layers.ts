@@ -45,7 +45,7 @@ export function createLayerGroups(c: EditorCtx) {
     const fold = h("button", { type: "button", className: "ghost ed-group-fold", ariaExpanded: String(open), title: "Open or close this group", ariaLabel: "Open or close this group" }, h("span", { className: "rfolder-arrow", ariaHidden: "true", textContent: "▾" }));
     const bodyEl = h("div", { className: "ed-group-body" }, ...body);
     bodyEl.hidden = !open;
-    const on = h("span", { className: "ed-group-on", title: "Shown when the embed opens: on, the group starts switched on in the embed's legend" }, switchCtl(onIn));
+    const on = h("span", { className: "ed-group-on", title: "Start switched on in the embed's legend" }, switchCtl(onIn));
     const card = h("section", { className: `ed-group${open ? "" : " closed"}`, dataset: { group: key } }, h("div", { className: "ed-group-head" }, fold, nameIn, h("span", { className: "muted small", textContent: count }), on, menu), bodyEl);
     fold.addEventListener("click", () => {
       const now = bodyEl.hidden === true;
@@ -61,7 +61,7 @@ export function createLayerGroups(c: EditorCtx) {
     const m = moreMenu(`More for ${label}`, [
       { text: "Move up", action: `${act}-up`, onclick: () => move(-1), hint: hints[0], why: gi <= 0 ? "Already the first group" : "" },
       { text: "Move down", action: `${act}-down`, onclick: () => move(1), hint: hints[1], why: gi >= len - 1 ? "Already the last group" : "" },
-      { text: "Delete group", action: `${act}-delete`, onclick: del, hint: "Delete this group (its maps are not deleted)", danger: true },
+      { text: "Delete group", action: `${act}-delete`, onclick: del, hint: "Delete group (keeps its maps)", danger: true },
     ], { wrap: "rmore ed-group-menu" });
     const b = m.querySelector<HTMLButtonElement>("button[data-action=more]")!;
     b.textContent = "⋯";
@@ -180,7 +180,7 @@ export function createLayerGroups(c: EditorCtx) {
           update((x) => ({ ...x, fill: v }), "Group fill");
           changed();
         });
-        const fillLine = h("div", { className: "ed-under-fill" }, h("label", { className: "small", title: "How strongly the group's maps are filled: raise it to make them stand out" }, "Fill", fillIn, fillOut));
+        const fillLine = h("div", { className: "ed-under-fill" }, h("label", { className: "small", title: "Fill strength of the group's maps" }, "Fill", fillIn, fillOut));
         const resetFill = btn("Reset", "Use each map's own fill again", () => {
           update((x) => ({ ...x, fill: undefined }), "Group fill");
           changed();

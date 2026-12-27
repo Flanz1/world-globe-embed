@@ -68,7 +68,7 @@ export async function authRateLimited(req: Request, env: Env): Promise<Response 
 export async function authLogin(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const ret = url.searchParams.get("return") ?? "";
-  if (!returnAllowed(ret, env)) return text(400, "This sign-in link doesn't come from the admin page.");
+  if (!returnAllowed(ret, env)) return text(400, "This sign-in link isn't from the admin page.");
   const normalizedRet = new URL(ret).href;
   // The admin page keeps a random value for this tab and gets it back with the session, so a session link from somewhere else is refused.
   // Without a good one the page can't recognise the error either (it ignores it), but it lands back on the sign-in screen.
@@ -94,7 +94,7 @@ export async function authCallback(req: Request, env: Env, up: Upstream): Promis
   if (!st || typeof st.r !== "string" || !returnAllowed(st.r, env)) {
     const old = await signedState(raw, env);
     if (old) return backTo(old.r, failed("The sign-in took too long. Sign in again."), old.c ?? "");
-    return text(400, "This sign-in link has expired. Go back to the admin page and sign in again.");
+    return text(400, "Sign-in link expired. Sign in again from the admin page.");
   }
   const back = (fragment: string) => backTo(st.r, fragment, st.c ?? "");
   const code = url.searchParams.get("code");

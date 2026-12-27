@@ -207,10 +207,10 @@ export function renderRegions(): void {
   $(".r-listhead").hidden = !entries.length;
   renderMoreMenu([
     isNarrow() ? { text: "+ Folder", action: "new-folder", onclick: () => newCategory(), why: canAddCategory() ? "" : "You don't have permission to create folders." } : null,
-    { text: "Recently deleted…", action: "trash", onclick: () => openTrash({ gh: deps.gh(), act: deps.act }), hint: "Maps, pins and routes deleted in the last 3 days, with a Restore button" },
+    { text: "Recently deleted…", action: "trash", onclick: () => openTrash({ gh: deps.gh(), act: deps.act }), hint: "Restore maps, pins and routes deleted in the last 3 days" },
     cats.length ? { text: allClosed() ? "Expand all" : "Collapse all", action: "collapse-all", onclick: collapseAll } : null,
     // Keys are for a keyboard: touch screens don't get the entry.
-    finePointer() ? { text: "Keyboard shortcuts…", action: "keys", onclick: showKeys, hint: "The keys that work on this screen (?)" } : null,
+    finePointer() ? { text: "Keyboard shortcuts…", action: "keys", onclick: showKeys, hint: "Keys for this screen (?)" } : null,
   ]);
   renderInspector();
   markPicked();

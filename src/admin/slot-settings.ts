@@ -170,7 +170,7 @@ export function initSlotSettings(deps: SlotSettingsDeps): SlotSettings {
     radiusHint.textContent = Number.isNaN(r)
       ? `Enter a radius between ${MIN_RADIUS_KM.toLocaleString()} and ${MAX_RADIUS_KM.toLocaleString()} km.`
       : r
-        ? `Circumference ${formatLength(2 * Math.PI * r, radiusUnit.value as DistUnit)}. Readers get a ruler (distance and area) in every embed of this slot.`
+        ? `Circumference ${formatLength(2 * Math.PI * r, radiusUnit.value as DistUnit)}. Every embed of this slot gets a ruler.`
         : "Leave empty for no ruler. Earth's radius is 6,371 km.";
     const noRadius = !r || Number.isNaN(r);
     travelBox.disabled = noRadius;
@@ -178,10 +178,10 @@ export function initSlotSettings(deps: SlotSettingsDeps): SlotSettings {
     const badTravel = !noRadius && tv.bad;
     travelHint.classList.toggle("error", badTravel);
     travelHint.textContent = noRadius
-      ? "Set a world radius first to use travel speeds."
+      ? "Set a world radius first."
       : badTravel
-        ? `Give each ticked speed a name and between ${MIN_KM_PER_DAY} and ${MAX_KM_PER_DAY.toLocaleString()} km per day.`
-        : "Readers pick one on the ruler and see the travel time for the distance they measure.";
+        ? `Each ticked speed needs a name and ${MIN_KM_PER_DAY}–${MAX_KM_PER_DAY.toLocaleString()} km per day.`
+        : "Readers pick one on the ruler to see travel time.";
     travelCount.textContent = noRadius ? "Needs a world radius" : `${tv.list.length} of ${TRAVEL_ROWS.length} on`;
     // A problem must not hide in a folded row.
     if (badTravel) travelDet.open = true;
@@ -322,7 +322,7 @@ export function initSlotSettings(deps: SlotSettingsDeps): SlotSettings {
       slug = next;
       from = slot;
       fill(slot);
-      note.textContent = "Save to slot commits the base map, default view, padding, prime meridian, world radius, travel speeds and timeline to this slot. Dragging and zooming here don't change the embed's starting view.";
+      note.textContent = "Save to slot saves these settings. Dragging and zooming here don't change the embed's starting view.";
       baseline = key(snapshot());
       load();
     },

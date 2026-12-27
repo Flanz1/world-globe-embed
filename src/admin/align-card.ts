@@ -69,7 +69,7 @@ function flagList(a: MapAlignment): HTMLElement | null {
   return h(
     "div",
     { className: "al-flags" },
-    h("p", { className: "small" }, h("strong", { textContent: `${plural(a.flagged.length, "item")} to check`, title: "The old map's edge, or the picture under them, didn't line up." })),
+    h("p", { className: "small" }, h("strong", { textContent: `${plural(a.flagged.length, "item")} to check`, title: "The old map's edge, or the image under them, didn't line up." })),
     h("ul", { className: "small al-flaglist" }, ...a.flagged.slice(0, SHOWN).map(flagItem)),
     more.length ? h("details", {}, h("summary", { className: "small", textContent: `${more.length} more` }), h("ul", { className: "small al-flaglist" }, ...more.map(flagItem))) : null,
   );
@@ -99,7 +99,7 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
   const dlg = modal(`Review: ${m.name}`, "al-review al-wide");
   const status = h("p", { className: "muted", role: "status", textContent: "Loading images…" });
   dlg.body.append(
-    h("p", { className: "small", textContent: `${when(a.date)} · ${a.by} · ${sourceWords(a.source)}. Outlines should sit on the same coasts in both.` }),
+    h("p", { className: "small", textContent: `${when(a.date)} · ${a.by} · ${sourceWords(a.source)}. Outlines should follow the same coasts in both.` }),
     h("p", { className: "small", textContent: describePlacement(a.placement, m.width, m.height) }),
     status,
   );
@@ -128,7 +128,7 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
     slotPick.append(h("option", { value: slug, textContent: `${deps.slots().slots[slug]?.title ?? slug}${n ? ` (${n} flagged)` : ""}` }));
   }
   const fix = h("button", { type: "button", textContent: "Fix by hand…", title: "Open Warp with the previous image", dataset: { action: "align-fix" } });
-  const why = !canWarp() ? "Needs the Maps and edit-others permissions." : !slotsFor.length ? "No slots on this map." : "";
+  const why = !canWarp() ? "Needs the “Base maps & slots” and “Edit others' maps” permissions." : !slotsFor.length ? "No slots on this map." : "";
   fix.disabled = !!why;
   if (why) fix.title = why;
   fix.addEventListener("click", () => {
@@ -147,7 +147,7 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
   void Promise.all([
     new Promise<HTMLImageElement>((ok, fail) => {
       ref.onload = () => ok(ref);
-      ref.onerror = () => fail(new Error("Previous image unavailable (a newer upload may have deleted it)."));
+      ref.onerror = () => fail(new Error("Previous image is gone (a newer upload may have deleted it)."));
       ref.src = url;
     }),
     loadMapImage(m, 2048),

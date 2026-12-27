@@ -74,7 +74,7 @@ export function createRouteSave(host: RouteSaveOptions): RouteSave {
     if (!st.draft || st.selected === "new" || st.busy) return;
     const subject = st.draft;
     const f = savedOf(st.selected) ?? st.draft;
-    if (!(await confirmBox("Delete route", `Delete “${f.properties.name}”? Embeds stop showing it once the site has rebuilt. It can be restored from Recently deleted for a few days.`, "Delete route", "Cancel", true))) return;
+    if (!(await confirmBox("Delete route", `Delete “${f.properties.name}”? Embeds stop showing it after the site rebuilds. Restore it from Recently deleted for a few days.`, "Delete route", "Cancel", true))) return;
     // Closed, switched or already saving while the question was open.
     if (st.draft !== subject || st.busy) return;
     st.busy = true;

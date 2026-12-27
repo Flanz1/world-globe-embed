@@ -48,7 +48,7 @@ export function createPinTool(c: EditorCtx): PinTool {
   const coordText = (f: PinFeature, ok: boolean): string =>
     `${f.geometry.coordinates[1].toFixed(2)}° lat, ${f.geometry.coordinates[0].toFixed(2)}° lon${ok ? " · drag the pin to move it" : ""}`;
 
-  const button = h("button", { type: "button", className: "ghost", textContent: "Pin", title: "Pin (I): click the map to place a pin, click a pin to edit it, drag a pin to move it, drag the map to pan", ariaPressed: "false", dataset: { act: "pin-tool" } });
+  const button = h("button", { type: "button", className: "ghost", textContent: "Pin", title: "Pin (I): click the map to add, click a pin to edit, drag to move", ariaPressed: "false", dataset: { act: "pin-tool" } });
   const popover = h("div", { className: "ed-pin-pop", hidden: true, role: "dialog", ariaLabel: "Pin" });
   for (const t of ["pointerdown", "pointerup", "mousedown", "wheel", "dblclick", "contextmenu"] as const) popover.addEventListener(t, (e) => e.stopPropagation());
 
@@ -57,7 +57,7 @@ export function createPinTool(c: EditorCtx): PinTool {
 
   async function okToLeave(): Promise<boolean> {
     if (!dirty()) return true;
-    const keep = !(await confirmBox("Unsaved pin", "The pin you are editing has changes that aren't saved. Discard them?", "Discard pin", "Keep editing", true));
+    const keep = !(await confirmBox("Unsaved pin", "This pin has unsaved changes. Discard them?", "Discard pin", "Keep editing", true));
     if (keep) return false;
     closePopover();
     return true;
@@ -197,7 +197,7 @@ export function createPinTool(c: EditorCtx): PinTool {
         dates.el,
         coords,
         err,
-        ok ? null : h("p", { className: "muted small", textContent: "You can look at this pin, but only the person who placed it (or someone allowed to edit others' maps) can change it." }),
+        ok ? null : h("p", { className: "muted small", textContent: "View only. Only whoever placed it, or someone who can edit others' maps, can change it." }),
       ),
       h("div", { className: "ed-pin-foot" }, !isNew && canDelete(f) ? del : null, h("span", { className: "grow" }), cancel, ok ? save : null),
     );
@@ -248,7 +248,7 @@ export function createPinTool(c: EditorCtx): PinTool {
   async function remove(err: HTMLElement): Promise<void> {
     if (!draft || isNew || busy) return;
     const f = draft;
-    if (!(await confirmBox("Delete pin", `Delete “${f.properties.name}”? Embeds that show pins stop showing it once the site has rebuilt.`, "Delete pin", "Cancel", true))) return;
+    if (!(await confirmBox("Delete pin", `Delete “${f.properties.name}”? Embeds stop showing it after the site rebuilds.`, "Delete pin", "Cancel", true))) return;
     // Closed, switched or already saving while the question was open.
     if (draft !== f || busy) return;
     busy = true;

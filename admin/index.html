@@ -62,14 +62,14 @@
   <section id="signin" class="card entry-card" aria-labelledby="signin-title" hidden>
     <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3c-2.5 2.7-3.8 5.7-3.8 9s1.3 6.3 3.8 9"/></svg>
     <h2 id="signin-title">Globe maps admin</h2>
-    <p class="entry-line">Sign in with GitHub to draw and edit the maps. You'll only see what you've been given access to.</p>
+    <p class="entry-line">Sign in with GitHub to draw and edit maps.</p>
     <button id="signin-github" type="button">Sign in with GitHub</button>
-    <p id="signin-setup" class="warn small" hidden>Sign-in isn't set up for this copy of the site yet (it was built without VITE_ADMIN_API).</p>
+    <p id="signin-setup" class="warn small" hidden>Sign-in isn't set up on this site (built without VITE_ADMIN_API).</p>
     <p id="signin-error" class="error" role="alert"></p>
     <label class="sw-row single"><span class="sw-text"><span>Keep me signed in</span></span><span class="sw-ctl word"><input id="signin-remember" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label>
     <details class="how">
       <summary>How sign-in works</summary>
-      <p class="muted small">GitHub asks once whether to let this site know your username. The page never sees your GitHub password or a token that can change your repositories, and the sign-in lasts 12 hours in this tab, or 30 days (renewed whenever you use the page) if you tick "Keep me signed in". Only tick it on a browser that's yours.</p>
+      <p class="muted small">This site only gets your GitHub username, never your password or access to your repositories. You stay signed in for 12 hours in this tab. "Keep me signed in" lasts 30 days from your last visit, so only tick it on your own browser.</p>
     </details>
   </section>
 
@@ -77,7 +77,7 @@
     <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3c-2.5 2.7-3.8 5.7-3.8 9s1.3 6.3 3.8 9"/></svg>
     <h2 id="waiting-title">Waiting for access</h2>
     <p class="entry-line">You're signed in as <strong id="waiting-who"></strong>, but you aren't on the admin list yet.</p>
-    <p>Ask <a id="waiting-owner" target="_blank" rel="noopener noreferrer">the site's owner</a> to add you in the Users tab. Your name already shows up for them there; once they add you, reload this page.</p>
+    <p>Ask <a id="waiting-owner" target="_blank" rel="noopener noreferrer">the site's owner</a> to add you (your name is already in their Users tab). Then reload.</p>
     <button id="waiting-out" type="button" class="ghost">Sign out</button>
   </section>
 
@@ -87,14 +87,14 @@
     <div id="maps-home" class="maps-home">
     <section class="card">
       <div class="card-head"><h2>Slots</h2><button type="button" id="new-slot-btn" class="ghost" aria-haspopup="dialog">+ Slot…</button></div>
-      <p class="muted small">Each slot is one embed address. Settings… opens the slot's settings page; nothing changes in the live embed until you press Save to slot there (allow up to ~10 minutes for GitHub Pages caching).</p>
+      <p class="muted small">Each slot is one embed address. Changes made in Settings… go live only after Save to slot, and can take about 10 minutes.</p>
       <div id="slots" class="slots"></div>
     </section>
 
     <!-- The + Slot… and Upload base map… forms: each opens in a dialog from its button (base-maps.ts wireDialog). -->
     <div id="dlg-forms" hidden>
       <form id="new-slot" class="dlg-form" data-title="New slot">
-        <p class="muted small">A slot is one embed address (<code>/v/&lt;slot&gt;/</code>) showing one of the base maps.</p>
+        <p class="muted small">A slot is one embed address (<code>/v/&lt;slot&gt;/</code>) for one base map.</p>
         <label>Slot name <input name="slug" required pattern="[a-z0-9][a-z0-9\-]{0,63}" placeholder="e.g. inara"></label>
         <label>Title <input name="title" maxlength="120" placeholder="Shown as the page title"></label>
         <label>Base map <select name="map" class="map-select" required></select></label>
@@ -102,10 +102,10 @@
         <div class="form-foot"><button type="button" class="ghost" data-close>Cancel</button><button type="submit">Add slot</button></div>
       </form>
       <form id="upload" class="dlg-form" data-title="Upload a base map">
-        <p class="muted small">An equirectangular base map, ideally twice as wide as tall (square to 4:1 works): an image, or an SVG from Illustrator to keep it sharp at every zoom.</p>
+        <p class="muted small">A flat (equirectangular) world map, best twice as wide as tall (1:1 to 4:1 works). Use an image, or an Illustrator SVG to stay sharp at any zoom.</p>
         <details class="size-tips">
           <summary>Size tips</summary>
-          <p class="muted small">Pole padding fills any space above and below the base map. Bigger base maps stay sharp when zoomed in: 8192 px wide or more gets an extra-sharp version, and 16384 or 32768 px wide also gets close-up detail. Base maps over 16384 px wide are uploaded unchanged, so save them as JPEG (quality 80–90) and keep them under 100 MB. An SVG keeps its artboard's proportions and is drawn as vectors: flat fills and strokes, text as labels; embedded images, effects and masks are left out, and gradients get one colour.</p>
+          <p class="muted small">Pole padding fills space above and below the map. Bigger is sharper when zoomed in: 8192 px wide or more gets an extra-sharp version, 16384 or 32768 px also gets close-up detail. Over 16384 px, files upload unchanged: save as JPEG (quality 80–90), under 100 MB. SVGs keep their artboard shape and are drawn as vectors (fills, strokes, text). Images, effects and masks are dropped; gradients become one colour.</p>
         </details>
         <label>Image <input name="file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" required></label>
         <label>Base map id <input name="id" required pattern="[a-z0-9][a-z0-9\-]{0,63}" placeholder="from the file name"></label>
@@ -144,8 +144,8 @@
                 <span id="pv-view-l" class="sp-l">Opens as</span>
                 <div class="seg"><button id="pv-view-globe" type="button" data-view="globe" aria-pressed="true">Globe</button><button id="pv-view-flat" type="button" data-view="flat" aria-pressed="false" class="ghost">Flat map</button></div>
               </div>
-              <p class="sp-help">What the embed shows first. Readers can still switch with the button in its corner.</p>
-              <label class="sw-row"><span class="sw-text"><span>Show grid</span><span class="sw-help">Only in this preview, to line things up. Readers have their own grid button.</span></span><span class="sw-ctl word"><input id="pv-grid" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label>
+              <p class="sp-help">What readers see first. They can still switch.</p>
+              <label class="sw-row"><span class="sw-text"><span>Show grid</span><span class="sw-help">Preview only, for lining up. Readers have their own grid button.</span></span><span class="sw-ctl word"><input id="pv-grid" type="checkbox" class="md-switch" role="switch"><span class="sw-state" aria-hidden="true"></span></span></label>
             </div>
           </section>
           <section class="sp-group" aria-labelledby="sp-g-base">
@@ -156,7 +156,7 @@
               <div class="sp-row"><label for="pv-south" class="sp-l">South pole padding</label><span class="sp-range"><input id="pv-south" type="range" min="0" max="49" step="0.5"><output id="pv-south-v" for="pv-south"></output></span></div>
               <div class="sp-row"><label for="pv-pole" class="sp-l">Pole colour</label><input id="pv-pole" type="color"></div>
               <div class="sp-row"><span class="sp-l" id="pv-shift-l">Prime meridian</span><span class="sp-range" role="group" aria-labelledby="pv-shift-l"><input id="pv-shift" type="range" min="-180" max="180" step="0.01" aria-label="Prime meridian slider"><input id="pv-shift-n" type="number" min="-180" max="180" step="0.01" inputmode="decimal" aria-label="Prime meridian in degrees"><span aria-hidden="true">°</span></span></div>
-              <p class="sp-help">← West · East →. Line the red grid line up with your base map's prime meridian.</p>
+              <p class="sp-help">← West · East →. Put the red grid line on your map's prime meridian.</p>
               <div class="sp-row sp-fit"><p id="pv-hint" class="sp-help"></p><button id="pv-fit" type="button" class="ghost tiny">Fit padding to image</button></div>
             </div>
           </section>
@@ -219,7 +219,7 @@
               <div id="suggestions" class="suggestions" hidden></div>
               <div class="r-listhead"><p id="r-summary" class="muted small" aria-live="polite"></p><button id="r-collapse" type="button" class="text" hidden>Collapse all</button></div>
               <div id="regions-empty" class="empty" hidden>
-                <p><strong>No maps yet.</strong> A map is a named set of borders, pins and routes drawn over a base map: a country, a province, a kingdom, a trade network. You draw it here on the flat map, and each map gets its own embed code, which shows it on the globe (or on the flat map) in an Obsidian note.</p>
+                <p><strong>No maps yet.</strong> A map is a set of borders, pins and routes, like a country or a trade network. Draw one here, then paste its embed code into an Obsidian note.</p>
                 <button type="button" class="r-new" data-action="new-map">New map</button>
               </div>
               <div id="r-tree" class="r-tree" role="group" aria-label="Maps and folders"></div>
@@ -237,12 +237,12 @@
     <div id="tab-users" role="tabpanel" aria-labelledby="tab-btn-users" class="tabpanel" data-waiting="none" hidden>
       <section id="waiting-card" class="card">
         <div class="card-head"><h2>Asked for access <span id="waiting-count" class="rcount-pill"></span></h2></div>
-        <p class="muted small">People who signed in but aren't on the list yet (kept for 30 days). Adding one saves right away; you can change their role in People afterwards.</p>
+        <p class="muted small">Signed in but not added yet (kept 30 days). Adding saves right away; you can change their role under People.</p>
         <div id="waiting-list" class="users"></div>
       </section>
       <section class="card">
         <div class="card-head"><h2>People <span id="users-count" class="rcount-pill"></span></h2><button type="button" id="user-add-btn" class="ghost" aria-haspopup="dialog">+ Add person…</button></div>
-        <p class="muted small">Everyone who may use this admin page, and what they may do. The repository owner can always do everything. Changes save as one commit with <em>Save changes</em>.</p>
+        <p class="muted small">Who can use this page and what they can do. The repository owner can do everything. Press <em>Save changes</em> to apply.</p>
         <div id="users" class="users"></div>
         <p id="users-note" class="muted small" aria-live="polite"></p>
         <div id="users-bar" class="users-bar" role="group" aria-label="Unsaved changes" hidden>

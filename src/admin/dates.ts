@@ -14,13 +14,13 @@ export function yearValue(text: string): number | undefined {
 }
 
 /** What to type, for hints and errors. */
-export const DATE_HOW = "a year (412), or year-month-day (412-3-14; negative years for before year 0)";
+export const DATE_HOW = "a year (412) or year-month-day (412-3-14). Use negative years before year 0";
 
 /** Why the dates can't be saved, or "" when they can. `cal` (the slot's timeline) also checks them against its months. */
 function datesProblem(d: { from?: number; to?: number }, cal?: Calendar | null): string {
   if (Number.isNaN(d.from) || Number.isNaN(d.to)) return `Type ${DATE_HOW}.`;
   const p = checkDates(d, "x");
-  if (p.length) return `"Until" must come after "From": it's the first date it no longer exists.`;
+  if (p.length) return `"Until" must come after "From". It's the first date it no longer exists.`;
   return (isYear(d.from) && calendarProblem(d.from, cal)) || (isYear(d.to) && calendarProblem(d.to, cal)) || "";
 }
 
@@ -73,7 +73,7 @@ export function datesFields(initial: Dated, opts: { disabled?: boolean; onInput?
     "fieldset",
     { className: "pv-travel ed-dates", dataset: { dates: "" } },
     h("legend", { textContent: "Dates" }),
-    h("p", { className: "muted small", textContent: `When ${opts.what ?? "it"} exists. Embeds of a slot with a timeline show it only then. Type ${DATE_HOW}; leave one empty for no limit.` }),
+    h("p", { className: "muted small", textContent: `When ${opts.what ?? "it"} exists (only matters with a timeline). Type ${DATE_HOW}. Empty means no limit.` }),
     h("div", { className: "row" }, h("label", { className: "grow" }, "From", from), h("label", { className: "grow" }, "Until (not included)", to)),
     reads,
     err,

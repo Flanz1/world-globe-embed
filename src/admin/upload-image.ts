@@ -117,8 +117,8 @@ export interface PreparedImage {
 
 function checkShape(w: number, h: number): void {
   const aspect = w / h;
-  if (aspect < 1 || aspect > 4) throw new Error(`This image is ${w}×${h}. A base map needs to be at least as wide as it is tall, and at most 4× as wide.`);
-  if (w < 1024) throw new Error(`This image is only ${w}px wide; a base map needs at least 1024px.`);
+  if (aspect < 1 || aspect > 4) throw new Error(`This image is ${w}×${h}. A base map's width must be 1× to 4× its height.`);
+  if (w < 1024) throw new Error(`This image is ${w}px wide. A base map needs at least 1024px.`);
 }
 
 /** Whether a file is an SVG, by its first bytes (an <svg element after any XML prolog). */
@@ -133,16 +133,16 @@ export async function isSvgFile(file: Blob): Promise<boolean> {
 function prepareSvg(bytes: Uint8Array): PreparedImage {
   const text = new TextDecoder().decode(bytes);
   const art = svgArtboard(text);
-  if (!art) throw new Error("This SVG has no viewBox (or width and height), so its proportions are unknown. Export it from Illustrator with “Responsive” off, or add a viewBox.");
+  if (!art) throw new Error("This SVG has no size (viewBox or width and height). Export from Illustrator with “Responsive” off, or add a viewBox.");
   const aspect = art.width / art.height;
-  if (aspect < 1 || aspect > 4) throw new Error(`This SVG's artboard is ${art.width}×${art.height}. A base map needs to be at least as wide as it is tall, and at most 4× as wide.`);
-  if (bytes.length > PASS_MAX_BYTES) throw new Error(`This SVG is ${(bytes.length / 1048576).toFixed(0)} MB; it has to be under ${PASS_MAX_BYTES / 1048576} MB. Simplify paths in Illustrator (Object › Path › Simplify) or remove embedded images.`);
+  if (aspect < 1 || aspect > 4) throw new Error(`This SVG's artboard is ${art.width}×${art.height}. A base map's width must be 1× to 4× its height.`);
+  if (bytes.length > PASS_MAX_BYTES) throw new Error(`This SVG is ${(bytes.length / 1048576).toFixed(0)} MB, over the ${PASS_MAX_BYTES / 1048576} MB limit. In Illustrator, simplify paths (Object › Path › Simplify) or remove embedded images.`);
   return {
     blob: new Blob([bytes as BlobPart], { type: "image/svg+xml" }),
     ext: "svg",
     w: Math.round(art.width),
     h: Math.round(art.height),
-    note: " It's a vector map: the globe will draw it sharp at every zoom.",
+    note: " It's a vector map: sharp at every zoom.",
   };
 }
 
@@ -197,12 +197,12 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   const info = imageSize(bytes);
   if (info && info.width > REENCODE_MAX) {
     checkShape(info.width, info.height);
-    if (info.kind === "webp") throw new Error("WebP can't be wider than 16383 px, so this file looks broken. Save it as JPEG instead.");
+    if (info.kind === "webp") throw new Error("This WebP looks broken (WebP maxes out at 16383 px wide). Save it as JPEG.");
     const clean = stripMetadata(bytes, info.kind);
     if (clean.length > PASS_MAX_BYTES)
       throw new Error(
-        `This ${info.width} px image is ${(clean.length / 1048576).toFixed(0)} MB, and images wider than ${REENCODE_MAX} px are uploaded as they are, so it has to be under ${PASS_MAX_BYTES / 1048576} MB. ` +
-          `Save it as a JPEG at quality 80–90 (a 32768 px base map is usually 40–70 MB), or shrink it. For bigger files, ask whoever runs the repo to add it with "npm run import-map".`,
+        `This ${info.width} px image is ${(clean.length / 1048576).toFixed(0)} MB, and over ${REENCODE_MAX} px wide it uploads unchanged, so it must be under ${PASS_MAX_BYTES / 1048576} MB. ` +
+          `Save as JPEG, quality 80–90, or shrink it. For bigger files, ask the repo owner to run "npm run import-map".`,
       );
     const ext = info.kind === "jpeg" ? "jpg" : "png";
     return {
@@ -238,7 +238,7 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
       const wanted = Math.min(bmp.width, REENCODE_MAX);
       const note =
         w < wanted
-          ? ` Your browser couldn't make an image ${wanted} px wide, so it was shrunk to ${w} px and this base map won't get the ${wanted >= 16384 ? "16384 tiles" : "8192 version"}. Try Chrome or Edge on a desktop.`
+          ? ` Your browser couldn't handle ${wanted} px, so it was shrunk to ${w} px, without the ${wanted >= 16384 ? "16384 tiles" : "8192 version"}. Try Chrome or Edge on a computer.`
           : "";
       return { blob, ext, w, h: hgt, note };
     }

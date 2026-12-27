@@ -87,13 +87,13 @@ export function convertOldPin(f: { properties?: Record<string, unknown> } & Reco
   const p = f.properties;
   const old = p?.pinMap;
   if (!p || old === undefined) return { file: f };
-  if (typeof old !== "string" || !old) return { why: `This ${what} is from before pin maps became maps and names no map it could belong to.` };
+  if (typeof old !== "string" || !old) return { why: `This ${what} is from before pin maps became maps and belongs to no map.` };
   if (typeof p.region === "string" && p.region) {
     const { pinMap: _drop, ...rest } = p;
     void _drop;
     return { file: { ...f, properties: rest } };
   }
-  if (!mapExists(old)) return { why: `This ${what} is from before pin maps became maps. It was in the pin map "${old}", and there is no map with that id to put it on. Make a map called "${old}" first (or ask someone to), then restore it.` };
+  if (!mapExists(old)) return { why: `This ${what} is from before pin maps became maps. It was in "${old}", and there is no map with that id. Make a map called "${old}" first (or ask someone to), then restore it.` };
   return { file: { ...f, properties: Object.fromEntries(Object.entries(p).map(([k, v]) => (k === "pinMap" ? ["region", v] : [k, v]))) } };
 }
 
@@ -139,7 +139,7 @@ export function convertOldRegion(f: { properties?: Record<string, unknown> } & R
         continue;
       }
       if (count >= GROUP_REGIONS_MAX) {
-        dropped.push(`the pin map "${id}" (the layer groups are full: at most ${GROUP_REGIONS_MAX} maps)`);
+        dropped.push(`the pin map "${id}" (map groups are full: max ${GROUP_REGIONS_MAX} maps)`);
         continue;
       }
       keep.push(id);
@@ -148,13 +148,13 @@ export function convertOldRegion(f: { properties?: Record<string, unknown> } & R
     }
     if (!keep.length) continue;
     if (groups.length >= GROUPS_MAX) {
-      dropped.push(...keep.map((id) => `the pin map "${id}" (the map already has ${GROUPS_MAX} layer groups)`));
+      dropped.push(...keep.map((id) => `the pin map "${id}" (the map already has ${GROUPS_MAX} map groups)`));
       continue;
     }
     const name = g.name || (mapName(keep[0]) ?? keep[0]).trim().slice(0, GROUP_NAME_MAX) || keep[0];
     groups.push({ name, regions: keep.map((id) => ({ id })), on: g.on });
   }
-  if (pinLegends && typeof pinLegends === "object" && Object.keys(pinLegends).length) dropped.push("its own legend words for pin maps (each map has its own legend words now)");
+  if (pinLegends && typeof pinLegends === "object" && Object.keys(pinLegends).length) dropped.push("custom pin map legend names (each map has its own now)");
   const props: Record<string, unknown> = { ...rest };
   delete props.under;
   delete props.underTitle;

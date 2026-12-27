@@ -277,7 +277,7 @@ export function combineKind(contested: readonly number[], ps: readonly number[])
     if (!normals.length) return k;
     if (normals.length === 1 && normals[0] === k) return -1;
   }
-  return "Only parts of the same kind can be combined: normal parts together, contested zones of the same part together, or a part with its own contested zones.";
+  return "Can't combine these. Combine normal parts, contested areas of one part, or a part with its contested areas.";
 }
 
 /**
@@ -301,7 +301,7 @@ export function combineParts(s: EditorState, ps: readonly number[], gap: number,
   const merged = toParts(polys, ky);
   if (merged.length !== 1)
     return merged.length > 1
-      ? `Those parts don't touch (${merged.length} separate pieces after filling gaps). Move them closer, or raise "Fill gaps up to".`
+      ? `Parts don't touch (${merged.length} pieces left). Move them closer, or raise "Fill gaps up to".`
       : "Nothing left to combine.";
   return assemble(s, list, merged[0], kind, filled);
 }
@@ -319,7 +319,7 @@ export function extendPart(s: EditorState, p: number, ring: Ring, gap: number, k
   const groups = [[rings.filter((r) => r.length >= 3).map((r) => toClip(r, 0, ky))], [[toClip(ring, k, ky)]]];
   const { polys, filled } = unionFilled(groups, gap);
   const merged = toParts(polys, ky);
-  if (merged.length !== 1) return `The shape has to touch or overlap ${partName(p, s.labels)}. Draw it from inside the part, or closer to its edge.`;
+  if (merged.length !== 1) return `The shape has to touch or overlap ${partName(p, s.labels)}. Start inside the part or nearer its edge.`;
   return assemble(s, [p], merged[0], s.contested[p] ?? -1, filled);
 }
 

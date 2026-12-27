@@ -67,7 +67,7 @@ export function createRenderClashes(c: EditorCtx): RenderClashes {
           oh !== ol
             ? `${cap(partName(oh ? hi : lo))} occupies part of ${partName(oh ? lo : hi)}`
             : oh
-              ? `${cap(partName(lo))} and ${partName(hi)} overlap (both occupied areas)`
+              ? `${cap(partName(lo))} and ${partName(hi)} overlap (both contested areas)`
               : !contested
                 ? `${cap(partName(lo))} and ${partName(hi)} overlap (same colour)`
                 : `${cap(partName(lo))} and ${partName(hi)}: contested, striped in both colours`,

@@ -294,11 +294,11 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
         axisSel,
         reset,
       ),
-      h("p", { className: "small muted", textContent: "Drag, or use arrow keys and + / −. Shift = 10 px.", title: "One step is one pixel of the 1000 px wide preview." }),
+      h("p", { className: "small muted", textContent: "Drag, or use arrow keys and + / −. Shift = 10 px.", title: "One step = 1 px of the 1000 px preview." }),
     );
     confirmInput = h("input", { type: "checkbox", name: "align-confirm" });
     confirmInput.addEventListener("change", () => void (confirmed = confirmInput.checked));
-    confirmBox = h("label", { className: "al-confirm", dataset: { role: "align-confirm" } }, confirmInput, h("span", { textContent: "Weak match. I checked that it lines up." }));
+    confirmBox = h("label", { className: "al-confirm", dataset: { role: "align-confirm" } }, confirmInput, h("span", { textContent: "Weak match. I checked it lines up." }));
     confirmBox.hidden = true;
     el.replaceChildren(h("h3", { textContent: "Align content" }), note(c), matchEl, wordsEl, view.el, nudge, choices(), confirmBox);
     refreshWords();
@@ -329,7 +329,7 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
     },
     decision() {
       if (!key || state === "off") return { active: false };
-      if (state === "loading") return { active: true, blocked: "Still comparing. Try again in a moment." };
+      if (state === "loading") return { active: true, blocked: "Still comparing. Try again shortly." };
       if (state === "failed") return { active: true, choice: mode === "keep" ? "keep" : "auto" };
       if (mode === "keep") return { active: true, choice: "keep" };
       if (!strong() && !touched && !confirmed) return { active: true, blocked: "Weak match: tick the box, or move the old map into place." };

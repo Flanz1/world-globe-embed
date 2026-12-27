@@ -37,7 +37,7 @@ export function createRouteEmbed(c: EditorCtx): RouteEmbed {
     m.body.append(
       h("fieldset", { className: "rt-embed-opts" }, h("legend", { textContent: "Show" }), ...options.map(([, label], i) => h("label", { className: "check" }, radios[i].box, label))),
       code,
-      h("p", { className: "muted small", textContent: "The map's own embed shows its routes too. Add &routes=… to any embed of this slot. New and changed routes show up in embeds after the next deploy." }),
+      h("p", { className: "muted small", textContent: "The map's embed shows its routes. Add &routes=… to other embeds of this slot. Changes appear after the next deploy." }),
     );
     m.foot.append(copied, h("button", { type: "button", textContent: "Copy embed code", onclick: () => copyText(code.value, copied, code) }));
     update();

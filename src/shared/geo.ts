@@ -170,7 +170,7 @@ export function checkGeometry(g: RegionGeometry, where = "geometry"): string[] {
       if (ri > 0 && poly[0].length >= 4 && !pointInRing(ring[0], poly[0])) errs.push(`${at} lies outside its outer ring`);
     });
   });
-  if (total > MAX_VERTICES) errs.push(`${where} has ${total} vertices; the limit is ${MAX_VERTICES.toLocaleString("en")}. Simplify it in the admin page`);
+  if (total > MAX_VERTICES) errs.push(`${where} has ${total} points; the limit is ${MAX_VERTICES.toLocaleString("en")}. Simplify it in the admin page`);
   return errs;
 }
 

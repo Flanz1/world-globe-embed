@@ -51,7 +51,7 @@ export function attachPointerMenu(c: EditorCtx): PointerMenu {
     }
     const refs = tsel.selection.has(vkey(v)) && tsel.selection.size > 1 ? [...tsel.selection.values()] : [v];
     ctxMenu.replaceChildren(
-      h("button", { type: "button", role: "menuitem", textContent: refs.length > 1 ? `Delete ${refs.length} vertices` : "Delete", onclick: () => (hideMenu(), c.deleteRefs(refs)) }),
+      h("button", { type: "button", role: "menuitem", textContent: refs.length > 1 ? `Delete ${refs.length} points` : "Delete", onclick: () => (hideMenu(), c.deleteRefs(refs)) }),
     );
     ctxMenu.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     ctxMenu.hidden = false;

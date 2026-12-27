@@ -45,7 +45,7 @@ export interface TopBar {
 }
 
 export function topBar(o: TopBarOptions): TopBar {
-  const back = iconify(h("button", { type: "button", className: "ghost ed-close ed-back", textContent: "Back to Maps", title: "Back to the Maps list (Esc). Asks first if there are unsaved changes.", dataset: { act: "close" }, onclick: () => o.back() }), "back", false);
+  const back = iconify(h("button", { type: "button", className: "ghost ed-close ed-back", textContent: "Back to Maps", title: "Back to Maps (Esc). Asks before losing changes", dataset: { act: "close" }, onclick: () => o.back() }), "back", false);
 
   /* The name, and renaming it in place. */
   const title = h("h2", { className: "ed-name-h" });
@@ -105,7 +105,7 @@ export function topBar(o: TopBarOptions): TopBar {
     chipIcon.replaceChildren(dirty ? h("span", { className: "ed-chip-dot" }) : icon("check"));
     chipLong.textContent = dirty ? "Unsaved changes" : "Saved";
     chipShort.textContent = dirty ? "Unsaved" : "Saved";
-    chip.title = dirty ? "Changes you haven't saved yet. A copy is kept in this browser until you save or discard them." : "Everything here is saved.";
+    chip.title = dirty ? "Unsaved. A copy stays in this browser until you save or discard." : "Everything here is saved.";
   };
 
   /* Who else has it open: one round initial each. */
@@ -120,8 +120,8 @@ export function topBar(o: TopBarOptions): TopBar {
 
   /* ⋮: the less used actions. Preview is in it too, shown only on phones (the bar has its own button). */
   const whys = new Map(o.menu.map((m) => [m.action, m.why]));
-  const hints = new Map<string, string>([["preview", "The map's embed as readers will see it, with your unsaved changes"], ...o.menu.map((m): [string, string] => [m.action, m.hint ?? ""])]);
-  const items: MoreItem[] = [{ text: "Preview", action: "preview", onclick: () => o.preview(), hint: "The map's embed as readers will see it, with your unsaved changes" }, ...o.menu.map((m): MoreItem => ({ text: m.text, action: m.action, onclick: m.onclick, hint: m.hint, danger: m.danger }))];
+  const hints = new Map<string, string>([["preview", "Preview the embed, including unsaved changes"], ...o.menu.map((m): [string, string] => [m.action, m.hint ?? ""])]);
+  const items: MoreItem[] = [{ text: "Preview", action: "preview", onclick: () => o.preview(), hint: "Preview the embed, including unsaved changes" }, ...o.menu.map((m): MoreItem => ({ text: m.text, action: m.action, onclick: m.onclick, hint: m.hint, danger: m.danger }))];
   const more = moreMenu("More editor actions", items, { data: { menu: "editor" }, wrap: "rmore ed-more" });
   const moreBtn = more.querySelector<HTMLButtonElement>('button[data-action="more"]')!;
   moreBtn.textContent = "";
@@ -139,7 +139,7 @@ export function topBar(o: TopBarOptions): TopBar {
     }
   });
 
-  const preview = h("button", { type: "button", className: "ed-hb ed-preview", textContent: "Preview", title: "The map's embed as readers will see it, with your unsaved changes", dataset: { act: "preview" }, onclick: () => o.preview() });
+  const preview = h("button", { type: "button", className: "ed-hb ed-preview", textContent: "Preview", title: "Preview the embed, including unsaved changes", dataset: { act: "preview" }, onclick: () => o.preview() });
   for (const b of [o.undo, o.redo]) {
     b.classList.remove("ghost");
     b.classList.add("ed-hb", "plain");

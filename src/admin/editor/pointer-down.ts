@@ -112,7 +112,7 @@ export function attachPointerDown(c: EditorCtx): void {
         y0: y,
         w0: [nearest(vp[0], w0[0]), vp[1]],
         moved: false,
-        label: chosen.length > 1 ? `Move ${chosen.length} vertices` : "Move vertex",
+        label: chosen.length > 1 ? `Move ${chosen.length} points` : "Move point",
         toggle: was && e.shiftKey,
         ...dragSnap(parts(), refs),
         ...lineBase(parts()),
@@ -123,7 +123,7 @@ export function attachPointerDown(c: EditorCtx): void {
     if (m) {
       // On a shared border the vertex goes into both sides, attached.
       const edges = [{ p: m.p, r: m.r, i: m.i }, ...(free ? [] : sharedEdges(parts(), m.p, m.r, m.i, c.glue().index))];
-      if (countVertices(parts()) + edges.length > vertexCap) return setMsg(`That would go over the ${MAX_VERTICES.toLocaleString()}-vertex limit.`, "error");
+      if (countVertices(parts()) + edges.length > vertexCap) return setMsg(`That would pass the ${MAX_VERTICES.toLocaleString()}-point limit.`, "error");
       hist.begin();
       const ins = edges.length > 1 ? insertOnEdges(parts(), edges, m.pos) : (({ parts: ps, v: nv }) => ({ parts: ps, refs: [nv] }))(insertVertex(parts(), m.p, m.r, m.i, m.pos));
       const grab = ins.refs.find((q) => q.p === m.p && q.r === m.r) ?? ins.refs[0];
@@ -140,7 +140,7 @@ export function attachPointerDown(c: EditorCtx): void {
         y0: y,
         w0: [nearest(m.pos[0], w0[0]), m.pos[1]],
         moved: true,
-        label: "Insert vertex",
+        label: "Add point",
         toggle: false,
         ...dragSnap(ins.parts, ins.refs),
         ...lineBase(ins.parts),

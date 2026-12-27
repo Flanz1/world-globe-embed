@@ -114,7 +114,7 @@ export function checkCategories(c: unknown): string[] {
       }
       const at = home.get(r);
       if (here.has(r)) errs.push(`${where}.regions: "${r}" is listed twice.`);
-      else if (at !== undefined) errs.push(`The map "${r}" is in two categories ("${at}" and "${k.id}").`);
+      else if (at !== undefined) errs.push(`The map "${r}" is in two folders ("${at}" and "${k.id}").`);
       here.add(r);
       home.set(r, k.id);
     }
@@ -253,7 +253,7 @@ export const cleanName = (s: string): string => s.replace(/\s+/g, " ").trim();
 export function nameProblem(c: CategoriesFile, name: string, except?: string, parent: string | null = null): string | null {
   const n = cleanName(name);
   if (!n) return "Give the folder a name.";
-  if (n.length > CATEGORY_NAME_MAX) return `Keep the name to ${CATEGORY_NAME_MAX} characters or fewer.`;
+  if (n.length > CATEGORY_NAME_MAX) return `Name must be ${CATEGORY_NAME_MAX} characters or fewer.`;
   if (childrenOf(c, parent).some((k) => k.id !== except && k.name.toLowerCase() === n.toLowerCase())) return `There's already a folder called "${n}" here.`;
   return null;
 }

@@ -99,7 +99,7 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
 
   /** Stops a delete that would throw away someone else's change. */
   async function checkDelete(e: Entry, head: string): Promise<void> {
-    if (await changedByOthers(e, head)) throw new Error(`"${e.feature!.properties.name}" was changed or deleted by someone else since this page loaded it. Look at it again first.`);
+    if (await changedByOthers(e, head)) throw new Error(`"${e.feature!.properties.name}" was changed or deleted by someone else. Check it again first.`);
   }
 
   /* ── Saving one ── */
@@ -167,7 +167,7 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
         // Checked inside the commit, on the state each attempt builds on: a push in between makes it run again.
         gh.commit(`${label} on slot "${f.properties.slot}"`, async (head) => {
           if (isNew && (await gh.fileSha(path, head)) !== null) throw new Error(`A ${noun} with the id "${f.id}" already exists. Try a different name.`);
-          if (!isNew && (await changedByOthers({ path, sha: baseSha ?? "" }, head))) throw new Error(`"${f.properties.name}" was changed by someone else since you opened it. Close it and open it again.`);
+          if (!isNew && (await changedByOthers({ path, sha: baseSha ?? "" }, head))) throw new Error(`"${f.properties.name}" was changed by someone else. Close it and reopen.`);
           return [{ path, content: text }];
         }),
     });

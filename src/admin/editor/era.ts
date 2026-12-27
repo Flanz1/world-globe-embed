@@ -42,8 +42,8 @@ export function eraPanel(initial: Dated & { eraOf?: string }, o: { id: () => str
   const show = (p: Dated & { eraOf?: string }) => {
     const why = o.why();
     btn.disabled = !!why;
-    btn.title = why || "Make a copy of this map tied to another date, to redraw its borders for that time";
-    info.textContent = p.eraOf ? `"${p.eraOf}" at another date. Each of its maps shows from its own date until the next one starts; an embed of any of them shows the one of the date chosen.` : "";
+    btn.title = why || "Copy this map to another date and redraw its borders";
+    info.textContent = p.eraOf ? `"${p.eraOf}" at another date. Each version shows until the next one starts. Embeds show the version for the chosen date.` : "";
     info.hidden = !p.eraOf;
   };
   show(initial);
@@ -110,10 +110,10 @@ export function askNewEra(o: { id: string; base: string; maps: string; calendar?
     });
     const named = o.calendar?.dates?.filter((d) => d.name).length ? ` The timeline's dates are offered as you type (${o.calendar!.dates!.filter((d) => d.name).slice(0, 3).map((d) => formatDate(d.at, o.calendar)).join(", ")}${o.calendar!.dates!.filter((d) => d.name).length > 3 ? "…" : ""}).` : "";
     m.body.append(
-      h("p", { textContent: `A copy of "${o.id}", a new map, is tied to that date: before, between or after the dates it already has. Each map shows from its date until the next one starts, so nothing else changes. Redraw the copy's borders for its time.` }),
+      h("p", { textContent: `Makes a copy of "${o.id}" for that date. Each version shows from its date until the next one. Then redraw the copy's borders.` }),
       h("p", { className: "muted small", textContent: o.maps }),
       h("label", {}, `Date of the new map: ${DATE_HOW}.${named}`, year),
-      h("label", {}, "Id of the new map (permanent, used in embed addresses)", idIn),
+      h("label", {}, "New map id (permanent, used in embed addresses)", idIn),
       err,
       summary,
     );

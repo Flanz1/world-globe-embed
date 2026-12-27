@@ -16,7 +16,7 @@ export const SHORTCUTS: Group[] = [
     title: "On the Maps screen",
     rows: [
       [["/"], "Search maps"],
-      [["N"], "New map (with several slots, opens the list of slots)"],
+      [["N"], "New map (asks which slot if there are several)"],
       [["?"], "Show these keys"],
     ],
   },
@@ -24,13 +24,13 @@ export const SHORTCUTS: Group[] = [
     title: "In the list",
     rows: [
       [["↑", "↓"], "Previous or next map or folder"],
-      [["→"], "Open a folder; on an open folder, go to its first map"],
-      [["←"], "Close a folder; on a map or a closed folder, go up to its folder"],
+      [["→"], "Open folder, or go to its first map"],
+      [["←"], "Close folder, or go up"],
       [["Home", "End"], "First or last one"],
       [["Space"], "Tick or untick the map or folder"],
       [["Enter"], "Open the map in the editor"],
-      [["Delete"], "Delete the ticked maps, the map in focus or the picked map (it always asks first)"],
-      [["Esc"], "Leave the ticks, then close the details"],
+      [["Delete"], "Delete ticked, focused or picked map (asks first)"],
+      [["Esc"], "Clear ticks, then close details"],
     ],
   },
   {
@@ -49,7 +49,7 @@ export function openShortcuts(back?: () => HTMLElement | null): void {
   const m = modal("Keyboard shortcuts", "keys-dlg");
   m.dlg.setAttribute("data-keys", "");
   m.body.append(
-    h("p", { className: "muted small", textContent: "These work on the Maps screen when the cursor isn't in a field or a dialog." }),
+    h("p", { className: "muted small", textContent: "Work on the Maps screen, outside fields and dialogs." }),
     ...SHORTCUTS.map((g) =>
       h(
         "section",

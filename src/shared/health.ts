@@ -47,15 +47,15 @@ export interface HealthInput {
 
 /** The checks, in the order the Health tab lists them. */
 export const HEALTH_CHECKS: { code: HealthCode; title: string; help: string }[] = [
-  { code: "unreadable", title: "Files that can't be read", help: "A map, pin or route file that is broken or has the wrong shape." },
-  { code: "older-map", title: "Drawn on a different base map", help: "Drawn or placed on another base map than the one its slot shows now, so it may sit in the wrong place." },
-  { code: "no-region", title: "Pins and routes in no map", help: "A pin or route that doesn't name the map it belongs to (its region field), so no map's embed shows it. It can't be saved like this; open its file and set its region field." },
-  { code: "missing-region", title: "Map doesn't exist", help: "A pin or route names a map (its region field) as the one it belongs to, but that map isn't on its slot." },
-  { code: "no-category", title: "Maps in no folder", help: "Maps that aren't in any folder of the Maps tab." },
-  { code: "empty-colour", title: "Empty colour folders", help: "A colour (legend entry) that no part of the map is drawn in." },
-  { code: "near-cap", title: "Close to the vertex limit", help: `Maps with ${WARN_VERTICES.toLocaleString("en")} or more of the ${MAX_VERTICES.toLocaleString("en")} vertices a map may have.` },
-  { code: "gap", title: "Gaps between borders", help: "Small or thin strips of unclaimed land between the borders of maps in the same folder tree, where they look as if they should meet. Maps of different top-level folders are never compared." },
-  { code: "sliver", title: "Slivers where borders overlap", help: "Thin or tiny overlaps of the borders of two different maps in the same folder tree, where they look as if they should meet. Big overlaps are left alone." },
+  { code: "unreadable", title: "Files that can't be read", help: "A broken map, pin or route file." },
+  { code: "older-map", title: "Drawn on a different base map", help: "Drawn on a base map the slot no longer shows, so it may be in the wrong place." },
+  { code: "no-region", title: "Pins and routes in no map", help: "No embed shows it and it can't be saved. Set the region field in its file." },
+  { code: "missing-region", title: "Map doesn't exist", help: "A pin or route's region field names a map that isn't on its slot." },
+  { code: "no-category", title: "Maps in no folder", help: "Maps not in any folder." },
+  { code: "empty-colour", title: "Empty colour folders", help: "A legend colour no part uses." },
+  { code: "near-cap", title: "Close to the point limit", help: `Maps with ${WARN_VERTICES.toLocaleString("en")} or more of the ${MAX_VERTICES.toLocaleString("en")} points a map can have.` },
+  { code: "gap", title: "Gaps between borders", help: "Thin unclaimed strips between maps that look like they should meet. Only maps under the same top folder are compared." },
+  { code: "sliver", title: "Slivers where borders overlap", help: "Small overlaps between two maps under the same top folder. Big overlaps are ignored." },
 ];
 
 /**
@@ -100,7 +100,7 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
   for (const { kind, id, f } of held) {
     if (f.properties.region) continue;
     const old = (f.properties as { pinMap?: unknown }).pinMap;
-    add("no-region", "problem", kind, id, typeof old === "string" ? `Belongs to no map: it still names "${old}", from before pin maps became maps.` : "Belongs to no map.");
+    add("no-region", "problem", kind, id, typeof old === "string" ? `Belongs to no map: still names old pin map "${old}".` : "Belongs to no map.");
   }
 
   // A pin or route that belongs to a map (region): that map must exist, on its own slot.
@@ -130,8 +130,8 @@ export function checkHealth(input: HealthInput, opts: { spots?: boolean | readon
 
   for (const { id, feature: f } of regions) {
     const n = vertexCount(f!.geometry);
-    if (n > MAX_VERTICES) add("near-cap", "problem", "region", id, `${n.toLocaleString("en")} vertices, over the limit of ${MAX_VERTICES.toLocaleString("en")}.`);
-    else if (n >= WARN_VERTICES) add("near-cap", "notice", "region", id, `${n.toLocaleString("en")} of ${MAX_VERTICES.toLocaleString("en")} vertices (${Math.round((n / MAX_VERTICES) * 100)}%).`);
+    if (n > MAX_VERTICES) add("near-cap", "problem", "region", id, `${n.toLocaleString("en")} points, over the limit of ${MAX_VERTICES.toLocaleString("en")}.`);
+    else if (n >= WARN_VERTICES) add("near-cap", "notice", "region", id, `${n.toLocaleString("en")} of ${MAX_VERTICES.toLocaleString("en")} points (${Math.round((n / MAX_VERTICES) * 100)}%).`);
   }
 
   const order = new Map(HEALTH_CHECKS.map((c, i) => [c.code, i]));

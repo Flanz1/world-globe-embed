@@ -49,7 +49,7 @@ export async function proxy(req: Request, env: Env, up: Upstream, path: string, 
     if (rest === "/actions/runs") return pass(await gh(env, up, `${base}/actions/runs${q(["per_page", "branch", "event"])}`));
   }
   if (method === "POST" && ["/git/blobs", "/git/trees", "/git/commits"].includes(rest)) {
-    if (!canWriteAnything(actor)) throw new HttpError(403, "You can look around, but you don't have permission to change anything.");
+    if (!canWriteAnything(actor)) throw new HttpError(403, "You can view, but you don't have permission to change anything.");
     if (rest === "/git/blobs") {
       const { text: body } = await readCapped(req, MAX_BLOB_REQUEST, "That upload part is too big.", (s) => s.length);
       return pass(await gh(env, up, `${base}/git/blobs`, { method: "POST", body }));

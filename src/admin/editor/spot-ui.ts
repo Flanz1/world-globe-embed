@@ -53,7 +53,7 @@ export function createSpotBar(spot: SpotFocus, o: { snap: () => void; onHide: ()
   const snap = h("button", { type: "button", className: "ghost", textContent: "Snap to neighbour", dataset: { act: "spot-snap" }, onclick: o.snap });
   // Its name says what it does next (Hide marker / Show marker), so it isn't also a pressed toggle.
   const hide = h("button", { type: "button", className: "ghost", textContent: "Hide marker", dataset: { act: "spot-hide" } });
-  const text = h("span", { className: "ed-spot-text", textContent: spot.text ?? (spot.kind === "gap" ? "A gap between borders." : "A thin overlap of borders.") });
+  const text = h("span", { className: "ed-spot-text", textContent: spot.text ?? (spot.kind === "gap" ? "A gap between borders." : "Borders overlap slightly.") });
   const el = h("div", { className: "ed-spot-bar", role: "group", ariaLabel: spot.kind === "gap" ? "Gap to fix" : "Sliver to fix", dataset: { spot: spot.kind } }, text, h("span", { className: "ed-spot-act" }, snap, hide));
   for (const t of ["pointerdown", "mousedown", "wheel"] as const) el.addEventListener(t, (e) => e.stopPropagation());
   hide.addEventListener("click", () => {
@@ -66,7 +66,7 @@ export function createSpotBar(spot: SpotFocus, o: { snap: () => void; onHide: ()
     shown: () => shown,
     setSnap: (why) => {
       snap.disabled = !!why;
-      snap.title = why || "Moves the vertices near the spot onto the neighbour's border (one undo step)";
+      snap.title = why || "Move nearby points onto the neighbour's border";
     },
   };
 }

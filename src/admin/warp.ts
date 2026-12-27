@@ -357,9 +357,9 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpS
     clear.disabled = !spots.length || busy;
     hint.textContent = spots.length
       ? ps.length < MIN_PAIRS
-        ? `Place ${MIN_PAIRS - ps.length} more pair${MIN_PAIRS - ps.length > 1 ? "s" : ""}: click a spot on the old base map, then the same spot on the new base map.`
-        : "Add more pairs where the new base map differs most. A pair with a much larger error than the others is probably misplaced."
-      : "Click a spot you can recognise on the old base map (a cape, a river mouth, a city), then the same spot on the new base map. Place at least 3 pairs, spread out.";
+        ? `Place ${MIN_PAIRS - ps.length} more pair${MIN_PAIRS - ps.length > 1 ? "s" : ""}: a spot on the old base map, then on the new.`
+        : "Add pairs where the maps differ most. A pair with a much bigger error is probably misplaced."
+      : "Click a landmark (cape, river mouth, city) on the old base map, then the same spot on the new one. Place 3 or more pairs, spread out.";
     fitNote.textContent = ps.length >= MIN_PAIRS && fitWhy ? fitWhy : "";
     fitNote.classList.toggle("error", !!fitWhy && ps.length >= MIN_PAIRS);
   }

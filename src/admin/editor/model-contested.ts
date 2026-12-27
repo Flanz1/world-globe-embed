@@ -26,10 +26,10 @@ export function remapContested(contested: readonly number[], kept: readonly numb
 /** Why part p can't become a zone of part k (or back to normal with k = -1), or null if it can. */
 export function contestedProblem(contested: readonly number[], p: number, k: number): string | null {
   if (k === -1) return null;
-  if (k === p) return "A part can't be a contested zone of itself.";
+  if (k === p) return "A part can't contest itself.";
   if (k < 0 || k >= contested.length) return "That part doesn't exist.";
-  if ((contested[k] ?? -1) !== -1) return `Part ${k + 1} is itself a contested zone; a zone has to extend a normal part.`;
-  if (contested.some((v) => v === p)) return `Part ${p + 1} has contested zones of its own, so it can't become one. Change those zones first.`;
+  if ((contested[k] ?? -1) !== -1) return `Part ${k + 1} is a contested area. Contested areas must extend a normal part.`;
+  if (contested.some((v) => v === p)) return `Part ${p + 1} has its own contested areas. Change those first.`;
   return null;
 }
 

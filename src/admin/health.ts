@@ -129,7 +129,7 @@ export function renderHealth(checked = false): void {
         h("h2", {}, "Content health", total ? h("span", { className: "rcount-pill", textContent: String(total) }) : null),
         h("button", { type: "button", className: "ghost", textContent: "Check again", onclick: () => ((spots = null), (spotsRunning = ""), renderHealth(true)) }),
       ),
-      h("p", { className: "muted small", textContent: "Things in maps, pins and folders worth a look. Nothing here blocks saving." }),
+      h("p", { className: "muted small", textContent: "Things worth a look. Nothing here blocks saving." }),
       h(
         "div",
         { className: "row hl-head" },

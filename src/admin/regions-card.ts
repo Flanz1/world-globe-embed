@@ -169,7 +169,7 @@ export function card(e: RegionEntry): HTMLElement {
         ? h(
             "div",
             { className: "small rlinked" },
-            h("span", { className: "badge", textContent: "linked", title: "A linked combined map: it's made of these maps as they are now. Editing it edits them; editing them changes it." }),
+            h("span", { className: "badge", textContent: "linked", title: "Linked map, made of these maps. Editing it edits them, and the other way round." }),
             ` ${linked.join(", ")}`,
             e.linkMissing?.length ? h("span", { className: "badge warn", textContent: `missing: ${e.linkMissing.join(", ")}` }) : null,
           )
@@ -195,7 +195,7 @@ export function card(e: RegionEntry): HTMLElement {
         ? h(
             "div",
             { className: "muted small" },
-            [n ? `${n} ${n === 1 ? "vertex" : "vertices"}` : "", p.legend?.length ? `${p.legend.length + 1} colours` : ""].filter(Boolean).join(" · "),
+            [n ? `${n} ${n === 1 ? "point" : "points"}` : "", p.legend?.length ? `${p.legend.length + 1} colours` : ""].filter(Boolean).join(" · "),
             datesBadge(e, calOf(e)),
             e.problem ? h("span", { className: "badge error", textContent: "invalid shape", title: e.problem }) : null,
           )
@@ -227,8 +227,8 @@ export function regionWhy(e: RegionEntry, f: RegionFeature): { noEdit: string; n
   const someoneElse = ownerOf(f) !== currentUser()?.id;
   const linkBlock = f.properties.linked ? linkProblem(e) : "";
   return {
-    noEdit: linkBlock ? linkBlock : canEdit(f) ? "" : someoneElse ? `${creatorName(e)} created this map, and you can't edit other people's maps.` : "You don't have permission to edit maps.",
-    noDelete: canDelete(f) ? "" : someoneElse ? `${creatorName(e)} created this map, and you can't delete other people's maps.` : "You don't have permission to delete maps.",
+    noEdit: linkBlock ? linkBlock : canEdit(f) ? "" : someoneElse ? `${creatorName(e)} created this map. You can't edit other people's maps.` : "You don't have permission to edit maps.",
+    noDelete: canDelete(f) ? "" : someoneElse ? `${creatorName(e)} created this map. You can't delete other people's maps.` : "You don't have permission to delete maps.",
   };
 }
 
@@ -238,11 +238,11 @@ export function regionMore(e: RegionEntry, f: RegionFeature, map: MapMeta | unde
   const noCreate = can("regions") ? "" : "You don't have permission to create maps.";
   return moreMenu(`More actions for ${e.id}`, [
     // Editors who can edit it themselves can still send a suggestion for somebody else to accept (same name as everywhere).
-    canEdit(f) && can("regions") && !linked ? item("Suggest changes", () => suggest(e), "", "Draw changes and send them for somebody else to accept or decline") : null,
-    item("Rename…", () => renameRegion(e), canEdit(f) ? "" : noEdit, "Change the name shown for this map. The id and embed links stay the same"),
+    canEdit(f) && can("regions") && !linked ? item("Suggest changes", () => suggest(e), "", "Draw changes for someone else to accept or decline") : null,
+    item("Rename…", () => renameRegion(e), canEdit(f) ? "" : noEdit, "Rename. The id and embed links stay the same"),
     item("Change id…", () => changeId(e), linkedNoRename(e, f), "Change the id that embed links use"),
     item("Duplicate", () => duplicate(e), noCreate),
-    item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, maps: deps.maps(), noRestore: noEdit, act: deps.act, mapName: (id) => regionDisplayName(id) ?? undefined }), linked ? "A linked map has no history of its own: open the maps it combines." : ""),
+    item("History", () => openHistory({ gh: deps.gh(), id: e.id, path: e.path, feature: f, map, maps: deps.maps(), noRestore: noEdit, act: deps.act, mapName: (id) => regionDisplayName(id) ?? undefined }), linked ? "Linked maps have no history. Open the maps it combines." : ""),
     canTransfer() ? item("Transfer", () => transfer(e, f), "") : null,
     item("Delete", () => del(e), noDelete, "Shortcut: the Delete key", true),
   ], { data: { region: e.id } });

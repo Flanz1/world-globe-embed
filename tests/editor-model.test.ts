@@ -349,8 +349,8 @@ describe("editor model: contested zones", () => {
   it("checks what can become a zone of what", () => {
     const s = zoneState();
     expect(contestedProblem(s.contested, 1, 1)).toMatch(/itself/);
-    expect(contestedProblem(s.contested, 2, 1)).toMatch(/itself a contested zone/);
-    expect(contestedProblem(s.contested, 0, 2)).toMatch(/has contested zones/);
+    expect(contestedProblem(s.contested, 2, 1)).toMatch(/is a contested area/);
+    expect(contestedProblem(s.contested, 0, 2)).toMatch(/has its own contested areas/);
     expect(contestedProblem(s.contested, 1, 2)).toBeNull();
     expect(contestedProblem(s.contested, 1, -1)).toBeNull();
     expect(setContested(s, 0, 2)).toBeTypeOf("string");
