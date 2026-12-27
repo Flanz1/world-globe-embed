@@ -6,11 +6,11 @@
     "name": "Ballina",
     "slot": "inara",
     "map": "globe-map",
-    "color": "#9c0be0",
+    "color": "#ff0066",
     "colorLabel": "Ballina",
     "fillOpacity": 0.35,
     "label": true,
-    "updated": "2026-12-27T17:01:14Z",
+    "updated": "2026-12-27T17:03:28Z",
     "created": "2026-12-27T17:01:06Z",
     "createdBy": {
       "id": 138310181,
