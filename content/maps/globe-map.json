@@ -3,16 +3,16 @@
   "id": "globe-map",
   "name": "Globe Map",
   "uploadedBy": "LoopSimon",
-  "date": "2026-12-17T18:05:48.844Z",
+  "date": "2026-12-28T21:09:23.958Z",
   "aspect": 2,
   "width": 32768,
   "height": 16384,
-  "hash": "0ad7ac8865bf",
+  "hash": "0c14acd0b682",
   "sizes": {
-    "1024": "maps/globe-map/0ad7ac8865bf-1024.webp",
-    "2048": "maps/globe-map/0ad7ac8865bf-2048.webp",
-    "4096": "maps/globe-map/0ad7ac8865bf-4096.webp",
-    "8192": "maps/globe-map/0ad7ac8865bf-8192.webp"
+    "1024": "maps/globe-map/0c14acd0b682-1024.webp",
+    "2048": "maps/globe-map/0c14acd0b682-2048.webp",
+    "4096": "maps/globe-map/0c14acd0b682-4096.webp",
+    "8192": "maps/globe-map/0c14acd0b682-8192.webp"
   },
   "tiles": {
     "16384": {
@@ -21,7 +21,7 @@
       "size": 2048,
       "cols": 8,
       "rows": 4,
-      "url": "maps/globe-map/0ad7ac8865bf-16384"
+      "url": "maps/globe-map/0c14acd0b682-16384"
     },
     "32768": {
       "w": 32768,
@@ -29,11 +29,11 @@
       "size": 2048,
       "cols": 16,
       "rows": 8,
-      "url": "maps/globe-map/0ad7ac8865bf-32768"
+      "url": "maps/globe-map/0c14acd0b682-32768"
     }
   },
-  "coast": "maps/globe-map/0ad7ac8865bf-coast.bin",
-  "lqip": "data:image/webp;base64,UklGRnQBAABXRUJQVlA4IGgBAABQBgCdASowABgAPtFcpk4oJSMiKqgBABoJYwDKAmyZWA3D2mgOKqY9qrOhqDNRx0LhF+EjCrNIu+WQ5AD+9KF6fwokhni138ypbsdq/vHz8pYOSJE037f9HkP2U+5JQxmmqg0lcyT4D6QLH/9PzZX8BAqXOJefa9VRri4Y/CLZ57tYqTSEuX7+37CJFI0m1UyY+P6EmxQ9fUFZsnFgwp1wnw+yGOYQxnO2uF6COk71aQzobtf/D0YOaBWjkyyURoSC+qZ0CP5ha7sM81GVpYkCTS/7Og92zb/cBqVj5Omwu1W/4WVQeHScruTlr89Lu6x+MFEA+f9s23Y+IoOO5/7blWoVC+uQqIvXpZ2xuXLqwndmAB+40Jlgcbsf+TDcKuckLzrhVww3Bd7VtwO/RJPESQCUfBB/qmsNlaHIn78MS889rjT7Crosp/nhnPrBfjQdqaezoQXuzZpC5MvjBm9W++tpfPJwAAA=",
+  "coast": "maps/globe-map/0c14acd0b682-coast.bin",
+  "lqip": "data:image/webp;base64,UklGRnQBAABXRUJQVlA4IGgBAABQBgCdASowABgAPtFapk4oJSMiKqgBABoJYwDKAmyZWA3D2mgOKqY9qrOhqchrbH4C1KW0B9bj3uMowAD+9KF6fwokhni138ypbsdq/vHz8pYOSJE037f9HkP2U+5JQxmmqg0lcyT4D6QLH/9PzZX8BAqXOJefa9VRri4Y/CLZ57tYqTSEuX7+37CJFI0m1UyY+P6EmxQ9fUFZsnFgwp1wnw+yGOYQxnO2uF5aZqtO58CnKVSsw1UzFZkFRqk4Mp0ZTH+ulzSR3lovgQf2akDTmyX1oXtcOcpfoVXlPGcdMJ++sP+FlUHh0nK4UhlKVLmGk4dTbSHn/bOCqucU76Hs0IjZusqhyhA2bLKtgPH21TY4zoHw/AgJZrZO3XJ4HF1aPzrSXu7Xgw/hL1Zozn0EbTJAJR8EH+qaw2VoPpdyjJaOe1xp9hV0WU/zwzn1gvx8AN+0Nbq1HMJs7Uk+Ku1M3XWVBW+7oAA=",
   "alignments": [
     {
       "from": "e1aa33773ad7",
@@ -54,8 +54,7 @@
         "routes": 0,
         "slots": 1
       },
-      "flagged": [],
-      "reference": "maps/globe-map/e1aa33773ad7-ref.webp"
+      "flagged": []
     }
   ]
 }
