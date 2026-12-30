@@ -241,6 +241,26 @@ describe("globe tiles", () => {
     await vi.advanceTimersByTimeAsync(20000);
     expect(g.all()).toBe(0);
   });
+
+  it("resets the idle clear timer after it fires so a tile uploaded later is still cleared", async () => {
+    const g = globe({ auto: false, levels: [L16], distance: 1.4 });
+    g.tiles.update(L16);
+    await flush();
+    const firstUrl = [...g.waiting.keys()][0];
+    // Zoom out before the in-flight tile answers, wait out the first idle clear.
+    g.tiles.update(undefined);
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(g.all()).toBe(0);
+    // Zoom in briefly, start a load, zoom back out and let it finish; a second idle clear must still run.
+    g.tiles.update(L16);
+    await flush();
+    g.answer(firstUrl);
+    await flush();
+    expect(g.all()).toBeGreaterThan(0);
+    g.tiles.update(undefined);
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(g.all()).toBe(0);
+  });
 });
 
 describe("globe tiles in place of the 8192", () => {

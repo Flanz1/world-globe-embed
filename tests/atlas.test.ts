@@ -70,8 +70,11 @@ describe("atlas page", () => {
   });
   it("is no longer marked experimental and links back to the embed and the landing page", () => {
     expect(html).not.toMatch(/experimental/i);
-    expect(html).toContain('<a class="btn ghost" href="../../">Open the embed</a>');
+    expect(html).toContain('<a class="btn ghost" href="../">Open the embed</a>');
     expect(html).toContain('href="../../../">All embeds</a>');
+    // Atlas lives at v/<slot>/atlas/index.html: ../ is v/<slot>/, ../../../ is the site root.
+    expect(new URL("../", "https://example.test/v/inara/atlas/").pathname).toBe("/v/inara/");
+    expect(new URL("../../../", "https://example.test/v/inara/atlas/").pathname).toBe("/");
   });
   it("has a folder list that follows the tree, with counts, collapsible, and a phone menu button", () => {
     expect(html).toContain('<nav class="folders" id="folders" aria-label="Folders">');

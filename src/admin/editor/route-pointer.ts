@@ -202,8 +202,8 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
     true,
   );
   const up = (e: PointerEvent) => {
-    if (!mine(e)) return;
     st.pts.delete(e.pointerId);
+    if (!mine(e)) return;
     const g = st.gesture;
     if (g?.kind === "pinch") {
       if (st.pts.size < 2) {

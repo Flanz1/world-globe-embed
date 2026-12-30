@@ -613,13 +613,13 @@ function closeSheet(restoreFocus = true) {
 
 /* ── Search ── */
 let matchAt = -1;
-function search(q) {
+function search(q, keepIndex = false) {
   const svg = current?.svg;
   if (!svg) return [];
   for (const el of svg.querySelectorAll(".match")) el.classList.remove("match");
   const t = q.trim().toLowerCase();
   svg.classList.toggle("found", !!t);
-  matchAt = -1;
+  if (!keepIndex) matchAt = -1;
   if (!t) {
     $("search-count").textContent = "";
     return [];
@@ -630,9 +630,9 @@ function search(q) {
   return hits;
 }
 function nextMatch(back = false) {
-  const hits = search($("search").value);
+  const hits = search($("search").value, true);
   if (!hits.length) return;
-  matchAt = (matchAt + (back ? hits.length - 1 : 1) + hits.length) % hits.length;
+  matchAt = matchAt < 0 || matchAt >= hits.length ? (back ? hits.length - 1 : 0) : (matchAt + (back ? hits.length - 1 : 1)) % hits.length;
   const el = hits[matchAt].els[0];
   if (!el) return;
   const r = el.getBoundingClientRect();

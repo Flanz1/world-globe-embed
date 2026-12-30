@@ -13,13 +13,15 @@ import { recordingCanvas } from "./recording-canvas.ts";
  */
 const g = globalThis as Record<string, unknown>;
 const saved = { window: g.window, location: g.location, document: g.document };
-g.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
+g.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout, matchMedia: () => ({ matches: false }) });
 g.location = { href: "http://localhost/admin/", pathname: "/admin/", search: "", hash: "" };
 g.document = { querySelector: () => null, addEventListener: () => {}, removeEventListener: () => {} };
 afterAll(() => Object.assign(g, saved));
 
 const { createRouteSave } = await import("../src/admin/editor/route-save.ts");
 const { createRouteLayer } = await import("../src/admin/editor/route-layer.ts");
+const { createRouteForm } = await import("../src/admin/editor/route-form.ts");
+const { attachRoutePointer } = await import("../src/admin/editor/route-pointer.ts");
 
 const frame: GlobeFrame = { north: 0, south: 0, shift: 0 };
 
@@ -121,5 +123,129 @@ describe("the Route tool's save refuses before it commits", () => {
     st.busy = true;
     await save.commit(err);
     expect(err.textContent).toBe("");
+  });
+});
+
+describe("the Route tool's form and pointer cleanup", () => {
+  it("expands a saved 3-digit #rgb route colour to #rrggbb for the colour input", () => {
+    class FakeEl extends EventTarget {
+      tag: string;
+      type = "";
+      name = "";
+      value = "";
+      checked = false;
+      disabled = false;
+      hidden = false;
+      className = "";
+      textContent = "";
+      dataset: Record<string, string> = {};
+      style: Record<string, string> = {};
+      classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
+      children: FakeEl[] = [];
+      constructor(tag: string) {
+        super();
+        this.tag = tag;
+      }
+      setAttribute() {}
+      removeAttribute() {}
+      focus() {}
+      getBoundingClientRect() {
+        return { left: 0, top: 0, width: 200, height: 200 };
+      }
+      append(...nodes: unknown[]) {
+        for (const n of nodes) if (n instanceof FakeEl) this.children.push(n);
+      }
+      replaceChildren(...nodes: unknown[]) {
+        this.children = [];
+        this.append(...nodes);
+      }
+      querySelector() {
+        return null;
+      }
+      querySelectorAll() {
+        return [];
+      }
+      findAll(pred: (e: FakeEl) => boolean): FakeEl[] {
+        const out: FakeEl[] = [];
+        const walk = (n: FakeEl) => {
+          if (pred(n)) out.push(n);
+          for (const c of n.children) walk(c);
+        };
+        walk(this);
+        return out;
+      }
+    }
+    const prevDoc = g.document;
+    g.document = {
+      createElement: (tag: string) => new FakeEl(tag),
+      createElementNS: (_ns: string, tag: string) => new FakeEl(tag),
+      createTextNode: (t: string) => ({ textContent: t }),
+      querySelector: () => null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    try {
+      const popover = new FakeEl("div");
+      const st = createRouteState();
+      st.on = true;
+      st.selected = "r1";
+      st.lines = [[[0, 0], [10, 0]]];
+      st.draft = {
+        type: "Feature",
+        id: "r1",
+        properties: { slot: "s", map: "m", name: "Road", kind: "road", region: "a", color: "#f80" },
+        geometry: { type: "LineString", coordinates: [[0, 0], [10, 0]] },
+      };
+      const form = createRouteForm({
+        st,
+        c: { slot: {}, frame, draw: () => {}, size: () => ({ w: 800, h: 600, vw: 800 }), sx: () => 0, sy: () => 0, cam: { view: { cx: 0, cy: 0, k: 1 } } } as unknown as EditorCtx,
+        popover: popover as unknown as HTMLDivElement,
+        dirty: () => false,
+        editable: () => true,
+        okToLeave: async () => true,
+        finish: () => {},
+        addSection: () => {},
+        embedDialog: () => {},
+        commit: async () => {},
+        remove: async () => {},
+      });
+      form.render();
+      const colorInput = popover.findAll((el) => el.tag === "input" && el.name === "route-color")[0];
+      expect(colorInput.value).toBe("#ff8800");
+    } finally {
+      g.document = prevDoc;
+    }
+  });
+
+  it("clears st.pts when a pointer is released after the route tool was turned off", () => {
+    const prevMM = g.matchMedia;
+    g.matchMedia = () => ({ matches: false });
+    try {
+      const canvas = Object.assign(new EventTarget(), {
+        focus() {},
+        setPointerCapture() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+      });
+      const st = createRouteState();
+      st.on = true;
+      attachRoutePointer({
+        st,
+        c: { canvas, local: () => ({ x: 10, y: 10 }), lonLat: () => [0, 0], draw: () => {}, panBy: () => {}, zoomAt: () => {}, setMsg: () => {}, pinsLayer: { on: () => false }, slotPins: () => [], cam: { view: { cx: 0, cy: 0, k: 1 } }, frame } as unknown as EditorCtx,
+        popover: {} as HTMLDivElement,
+        editable: () => true,
+        savedOf: () => null,
+        open: async () => {},
+        finish: () => {},
+        refreshForm: () => {},
+        reposition: () => {},
+      });
+      canvas.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerId: 7, button: 0, clientX: 10, clientY: 10 }));
+      expect(st.pts.has(7)).toBe(true);
+      st.on = false;
+      canvas.dispatchEvent(Object.assign(new Event("pointerup"), { pointerId: 7, button: 0, clientX: 10, clientY: 10 }));
+      expect(st.pts.has(7)).toBe(false);
+    } finally {
+      g.matchMedia = prevMM;
+    }
   });
 });

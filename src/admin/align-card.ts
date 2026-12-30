@@ -107,7 +107,12 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
   const ref = new Image();
   ref.decoding = "async";
   let view: ReturnType<typeof createAlignView> | null = null;
-  dlg.dlg.addEventListener("close", () => view?.destroy());
+  let closed = false;
+  dlg.dlg.addEventListener("close", () => {
+    closed = true;
+    view?.destroy();
+    view = null;
+  });
   // The slots with content on this map: the Warp tool works on one slot at a time.
   // Each slot's count of flagged items: the one with the most is offered first, and a picker shows when there are several.
   const flaggedIn = new Map<string, number>();
@@ -153,12 +158,14 @@ export function openReview(m: MapMeta, a: MapAlignment, deps: AlignCardDeps): vo
     loadMapImage(m, 2048),
   ]).then(
     ([old, cur]) => {
+      if (closed) return;
       const c = deps.content(m.id);
       view = createAlignView({ oldName: "Previous image", newName: "Current image", neu: cur, old, placement: a.placement, shapes: c?.shapes ?? [], moveShapes: false, label: "Previous image over the current one, content outlined" });
       status.replaceWith(view.el);
       view.draw();
     },
     (e: Error) => {
+      if (closed) return;
       status.textContent = e.message;
       status.className = "error";
       status.setAttribute("role", "alert");

@@ -217,7 +217,12 @@ export function createGlobeTiles(o: GlobeTilesOptions) {
     if (top >= 0) {
       clearTimeout(idle);
       idle = undefined;
-    } else idle ??= setTimeout(() => cache.clear(), IDLE_MS);
+    } else {
+      idle ??= setTimeout(() => {
+        idle = undefined;
+        cache.clear();
+      }, IDLE_MS);
+    }
     report();
     next();
   }

@@ -249,6 +249,7 @@ export function flattenPath(d: string, tol: number): Sub[] {
   let i = 0;
   const num = () => Number(toks[i++]);
   const lineTo = (nx: number, ny: number) => {
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
     if (!cur) {
       cur = { pts: [[x, y]], closed: false };
       subs.push(cur);
@@ -258,6 +259,7 @@ export function flattenPath(d: string, tol: number): Sub[] {
     y = ny;
   };
   const cubic = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) => {
+    if (!Number.isFinite(x1 + y1 + x2 + y2 + x3 + y3)) return;
     const x0 = x;
     const y0 = y;
     // Segments needed for a chord error under tol: (3/4)·max|second difference of the control points| / n² ≤ tol.
@@ -271,6 +273,7 @@ export function flattenPath(d: string, tol: number): Sub[] {
   };
   const quad = (x1: number, y1: number, x2: number, y2: number) => cubic(x + (2 / 3) * (x1 - x), y + (2 / 3) * (y1 - y), x2 + (2 / 3) * (x1 - x2), y2 + (2 / 3) * (y1 - y2), x2, y2);
   const arc = (rx: number, ry: number, phi: number, large: boolean, sweep: boolean, x2: number, y2: number) => {
+    if (!Number.isFinite(rx + ry + phi + x2 + y2)) return;
     // SVG arc to centre parameterisation (SVG 1.1 F.6.5).
     const x1 = x;
     const y1 = y;
@@ -324,6 +327,7 @@ export function flattenPath(d: string, tol: number): Sub[] {
       case "M": {
         const nx = num() + ox;
         const ny = num() + oy;
+        if (!Number.isFinite(nx) || !Number.isFinite(ny)) break;
         cur = { pts: [[nx, ny]], closed: false };
         subs.push(cur);
         x = sx = nx;
@@ -378,6 +382,7 @@ export function flattenPath(d: string, tol: number): Sub[] {
         // Flags may be written without separators ("a1 1 0 01 1 1").
         const flag = () => {
           const t = toks[i];
+          if (!t) return false;
           if (t.length > 1 && (t[0] === "0" || t[0] === "1")) {
             toks[i] = t.slice(1);
             return t[0] === "1";
