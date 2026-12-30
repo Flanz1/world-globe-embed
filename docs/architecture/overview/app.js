@@ -243,6 +243,8 @@ async function showNow(id, { view = null, keepView = false, focusTitle = false }
   $("viewport").setAttribute("aria-label", `Diagram: ${plain(doc.title)}`);
   $("search").value = "";
   $("search-count").textContent = "";
+  matchAt = -1;
+  matchQuery = "";
   if (focusTitle) $("title").focus({ preventScroll: false });
 
   const vp = $("viewport");
@@ -613,18 +615,21 @@ function closeSheet(restoreFocus = true) {
 
 /* ── Search ── */
 let matchAt = -1;
+let matchQuery = "";
 function search(q, keepIndex = false) {
   const svg = current?.svg;
   if (!svg) return [];
   for (const el of svg.querySelectorAll(".match")) el.classList.remove("match");
   const t = q.trim().toLowerCase();
   svg.classList.toggle("found", !!t);
-  if (!keepIndex) matchAt = -1;
+  if (!keepIndex || t !== matchQuery || !t) matchAt = -1;
+  matchQuery = t;
   if (!t) {
     $("search-count").textContent = "";
     return [];
   }
   const hits = current.model.nodes.filter((n) => plain(n.label).toLowerCase().includes(t) || n.id.toLowerCase() === t);
+  if (!hits.length) matchAt = -1;
   for (const n of hits) for (const el of n.els) el.classList.add("match");
   $("search-count").textContent = hits.length ? `${hits.length} found` : "None found";
   return hits;

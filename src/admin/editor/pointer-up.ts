@@ -11,6 +11,7 @@ const MIN_STROKE = 12;
 export function attachPointerUp(c: EditorCtx): void {
   const { pointers, gest, canvas, tsel, selectPart, wx, parts, sx, nearest, sy, changed, cam, ky, prefs, setMsg, hist, setHoverPart } = c;
   const endPointer = (e: PointerEvent) => {
+    const ok = e.type === "pointerup";
     pointers.delete(e.pointerId);
     if (gest.pinch) {
       if (pointers.size < 2) gest.pinch = null;
@@ -22,6 +23,10 @@ export function attachPointerUp(c: EditorCtx): void {
     if (!d) return;
     if (d.kind === "pan") canvas.style.cursor = gest.spaceHeld ? "grab" : "default";
     if (d.kind === "box") {
+      if (!ok) {
+        gest.edgePick = null;
+        return c.draw();
+      }
       const [x0, x1] = [Math.min(d.x0, d.x1), Math.max(d.x0, d.x1)];
       const [y0, y1] = [Math.min(d.y0, d.y1), Math.max(d.y0, d.y1)];
       if (!d.add) tsel.selection.clear();
@@ -51,6 +56,7 @@ export function attachPointerUp(c: EditorCtx): void {
       return changed();
     }
     if (d.kind === "free") {
+      if (!ok) return c.draw();
       // Simplify the sketch: Douglas–Peucker at about 2 screen pixels.
       const tol = 2 / cam.view.k;
       const simple = (pts: Position[]) => simplifyRing(pts.map(([px, py]) => [px, py * ky]), tol).map(([px, py]) => [px, py / ky] as Position);
@@ -100,22 +106,25 @@ export function attachPointerUp(c: EditorCtx): void {
       return;
     }
     if (d.kind === "lvertex") {
-      if (d.moved) hist.commit("Move border point");
+      if (ok && d.moved) hist.commit("Move border point");
       else hist.cancel();
       return changed();
     }
     if (d.kind === "shape") {
       canvas.style.cursor = "default";
-      if (d.moved) hist.commit(d.part === null ? "Move map" : d.part.length > 1 ? "Move part and its areas" : "Move part");
+      if (ok && d.moved) hist.commit(d.part === null ? "Move map" : d.part.length > 1 ? "Move part and its areas" : "Move part");
       else {
         hist.cancel();
-        if (gest.edgePick) c.pickRing(gest.edgePick, e.shiftKey);
+        if (ok && gest.edgePick) c.pickRing(gest.edgePick, e.shiftKey);
       }
       gest.edgePick = null;
       return changed();
     }
     if (d.kind === "vertex") {
-      if (tsel.problem) {
+      if (!ok) {
+        hist.cancel();
+        tsel.problem = null;
+      } else if (tsel.problem) {
         // Refuse the drop: snap back.
         hist.cancel();
         setMsg(tsel.problem.message + " The vertex went back.", "error");
@@ -132,6 +141,7 @@ export function attachPointerUp(c: EditorCtx): void {
   };
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("lostpointercapture", endPointer);
   canvas.addEventListener("pointerleave", () => {
     const followed = !!gest.drawing || !!gest.snapHint;
     gest.cursor = null;

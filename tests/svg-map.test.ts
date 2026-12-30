@@ -94,6 +94,18 @@ describe("geometry", () => {
       const subs = flattenPath(d, 0.5);
       for (const s of subs) for (const [x, y] of s.pts) expect(Number.isFinite(x) && Number.isFinite(y), d).toBe(true);
     }
+    // Truncated C/S/Q/T commands must not poison qx/qy with NaN for a following smooth S/T curve.
+    for (const [d, end] of [
+      ["M0 0 C1 2 3 4 S10 10 20 20", [20, 20]],
+      ["M0 0 S1 2 S10 10 20 20", [20, 20]],
+      ["M0 0 Q1 2 T10 10", [10, 10]],
+      ["M0 0 T1 T10 10", [10, 10]],
+    ] as const) {
+      const subs = flattenPath(d, 0.5);
+      expect(subs.length, d).toBe(1);
+      for (const [x, y] of subs[0].pts) expect(Number.isFinite(x) && Number.isFinite(y), d).toBe(true);
+      expect(subs[0].pts[subs[0].pts.length - 1], d).toEqual(end);
+    }
   });
   it("ranks vertices so a threshold simplifies consistently, keeping a ring's last three", () => {
     const pts: [number, number][] = [[0, 0], [5, 0.01], [10, 0], [10, 10], [0, 10]];

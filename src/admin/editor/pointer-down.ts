@@ -10,6 +10,7 @@ export function attachPointerDown(c: EditorCtx): void {
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
     c.hideMenu();
+    if (e.button === 2) return;
     const { x, y } = local(e);
     pointers.set(e.pointerId, { x, y });
     canvas.setPointerCapture(e.pointerId);
@@ -24,7 +25,6 @@ export function attachPointerDown(c: EditorCtx): void {
       c.draw();
       return;
     }
-    if (e.button === 2) return;
     if (e.button === 1 || gest.spaceHeld) {
       e.preventDefault();
       gest.drag = { kind: "pan", x0: x, y0: y, v0: { ...cam.view } };

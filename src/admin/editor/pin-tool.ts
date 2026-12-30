@@ -376,6 +376,7 @@ export function createPinTool(c: EditorCtx): PinTool {
   };
   c.canvas.addEventListener("pointerup", up, true);
   c.canvas.addEventListener("pointercancel", up, true);
+  c.canvas.addEventListener("lostpointercapture", up, true);
   c.canvas.addEventListener("dblclick", (e) => void mine(e), true);
 
   async function toggle(v = !on): Promise<boolean> {

@@ -151,8 +151,9 @@ const win = Object.assign(new EventTarget(), {
   },
 });
 
-const README = `| # | File | Answers |\n| - | - | - |\n| 1 | [01-test.md](01-test.md) | Test |\n`;
+const README = `| # | File | Answers |\n| - | - | - |\n| 1 | [01-test.md](01-test.md) | Test |\n| 2 | [02-other.md](02-other.md) | Other |\n`;
 const DOC = `# 1. Test\n\nIntro text long enough for the overview page to render cleanly.\n\n\`\`\`mermaid\nflowchart LR\n  api1[Admin API one]\n  api2[Admin API two]\n  api3[Admin API three]\n  api1 --> api2 --> api3\n\`\`\`\n`;
+const DOC2 = `# 2. Other\n\nSecond diagram intro text long enough for the overview page to render cleanly.\n\n\`\`\`mermaid\nflowchart LR\n  api1[Admin API one]\n  api2[Admin API two]\n  api3[Admin API three]\n  api1 --> api2 --> api3\n\`\`\`\n`;
 
 g.window = win;
 g.addEventListener = win.addEventListener.bind(win);
@@ -174,7 +175,7 @@ g.document = Object.assign(new EventTarget(), {
   fonts: { load: async () => [] },
 });
 g.fetch = async (url: string) => {
-  const body = url.endsWith("README.md") ? README : DOC;
+  const body = url.endsWith("README.md") ? README : url.endsWith("02-other.md") ? DOC2 : DOC;
   return new Response(body, { status: 200 });
 };
 
@@ -218,5 +219,28 @@ describe("overview search cycling (app.js)", () => {
     expect(count.textContent).toBe("3 found");
     pressEnter(true);
     expect(count.textContent).toBe("3 of 3");
+
+    // Changing the input value without an input event still resets matchAt instead of reusing the prior query's index.
+    searchInput.value = "admin";
+    pressEnter(false);
+    expect(count.textContent).toBe("1 of 3");
+    pressEnter(false);
+    expect(count.textContent).toBe("2 of 3");
+
+    // Switching diagrams resets matchAt so searching on the new diagram starts at match 1.
+    await (win as unknown as { overview: { show: (id: string) => Promise<void> } }).overview.show("02-other");
+    searchInput.value = "admin";
+    pressEnter(false);
+    expect(count.textContent).toBe("1 of 3");
+    pressEnter(false);
+    expect(count.textContent).toBe("2 of 3");
+
+    // An unmatched query resets matchAt so returning to a matching query starts at match 1.
+    searchInput.value = "no-such-node";
+    pressEnter(false);
+    expect(count.textContent).toBe("None found");
+    searchInput.value = "admin";
+    pressEnter(false);
+    expect(count.textContent).toBe("1 of 3");
   });
 });

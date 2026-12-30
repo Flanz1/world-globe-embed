@@ -212,6 +212,18 @@ describe("the Route tool's form and pointer cleanup", () => {
       form.render();
       const colorInput = popover.findAll((el) => el.tag === "input" && el.name === "route-color")[0];
       expect(colorInput.value).toBe("#ff8800");
+
+      // Editing an unrelated field keeps the saved #rgb spelling instead of rewriting to #rrggbb.
+      const nameInput = popover.findAll((el) => el.tag === "input" && el.name === "route-name")[0];
+      nameInput.value = "King's Road";
+      nameInput.dispatchEvent(new Event("input"));
+      expect(st.draft.properties.name).toBe("King's Road");
+      expect(st.draft.properties.color).toBe("#f80");
+
+      // Picking a genuinely different colour updates p.color.
+      colorInput.value = "#123456";
+      colorInput.dispatchEvent(new Event("input"));
+      expect(st.draft.properties.color).toBe("#123456");
     } finally {
       g.document = prevDoc;
     }
@@ -244,6 +256,41 @@ describe("the Route tool's form and pointer cleanup", () => {
       st.on = false;
       canvas.dispatchEvent(Object.assign(new Event("pointerup"), { pointerId: 7, button: 0, clientX: 10, clientY: 10 }));
       expect(st.pts.has(7)).toBe(false);
+    } finally {
+      g.matchMedia = prevMM;
+    }
+  });
+
+  it("clears st.pts and st.gesture on lostpointercapture without opening a route", () => {
+    const prevMM = g.matchMedia;
+    g.matchMedia = () => ({ matches: false });
+    try {
+      const canvas = Object.assign(new EventTarget(), {
+        focus() {},
+        setPointerCapture() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+      });
+      const st = createRouteState();
+      st.on = true;
+      let opened = 0;
+      attachRoutePointer({
+        st,
+        c: { canvas, local: () => ({ x: 10, y: 10 }), lonLat: () => [0, 0], draw: () => {}, panBy: () => {}, zoomAt: () => {}, setMsg: () => {}, pinsLayer: { on: () => false }, slotPins: () => [], cam: { view: { cx: 0, cy: 0, k: 1 } }, frame } as unknown as EditorCtx,
+        popover: {} as HTMLDivElement,
+        editable: () => true,
+        savedOf: () => null,
+        open: async () => void opened++,
+        finish: () => {},
+        refreshForm: () => {},
+        reposition: () => {},
+      });
+      canvas.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerId: 9, button: 0, clientX: 10, clientY: 10 }));
+      expect(st.pts.has(9)).toBe(true);
+      expect(st.gesture).not.toBeNull();
+      canvas.dispatchEvent(Object.assign(new Event("lostpointercapture"), { pointerId: 9, button: 0, clientX: 10, clientY: 10 }));
+      expect(st.pts.has(9)).toBe(false);
+      expect(st.gesture).toBeNull();
+      expect(opened).toBe(0);
     } finally {
       g.matchMedia = prevMM;
     }

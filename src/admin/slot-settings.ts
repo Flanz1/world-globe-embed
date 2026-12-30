@@ -8,6 +8,7 @@
 import type { PreviewMessage } from "../viewer/contract.ts";
 import type { MapMeta, Slot, TravelSpeed, ViewMode } from "../shared/types.ts";
 import { DEFAULT_VIEW } from "../shared/types.ts";
+import { hex6 } from "../shared/combine.ts";
 import type { SlotTimeline } from "../shared/timeline.ts";
 import { timelineFields } from "./timeline-settings.ts";
 import { EARTH_RADIUS_KM, KM_PER_MI, MAX_KM_PER_DAY, MAX_RADIUS_KM, MIN_KM_PER_DAY, MIN_RADIUS_KM, TRAVEL_PRESETS, cleanTravel, formatLength, validKmPerDay, validRadius, type DistUnit } from "../shared/measure.ts";
@@ -291,7 +292,7 @@ export function initSlotSettings(deps: SlotSettingsDeps): SlotSettings {
     shift.value = shiftN.value = String(roundShift(s.shift ?? DEFAULT_VIEW.shift));
     north.value = String(s.north ?? DEFAULT_VIEW.north);
     south.value = String(s.south ?? DEFAULT_VIEW.south);
-    pole.value = s.pole && /^#[0-9a-f]{6}$/i.test(s.pole) ? s.pole : DEFAULT_VIEW.pole;
+    pole.value = s.pole && /^#([0-9a-f]{3}){1,2}$/i.test(s.pole) ? hex6(s.pole) : DEFAULT_VIEW.pole;
     radiusUnit.value = "km";
     radius.value = s.radius ? String(s.radius) : "";
     // The folded rows start folded each time the page opens.

@@ -231,6 +231,7 @@ export function attachRoutePointer(host: RoutePointerOptions): RoutePointer {
   };
   c.canvas.addEventListener("pointerup", up, true);
   c.canvas.addEventListener("pointercancel", up, true);
+  c.canvas.addEventListener("lostpointercapture", up, true);
   c.canvas.addEventListener(
     "dblclick",
     (e) => {

@@ -142,8 +142,10 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
     const sync = () => {
       p.name = name.value;
       color.disabled = !ok || !useColor.checked;
-      if (useColor.checked) p.color = color.value;
-      else delete p.color;
+      // Unchanged, a saved colour keeps its own spelling (#rgb stays #rgb).
+      if (useColor.checked) {
+        if (!p.color || hex6(p.color) !== hex6(color.value)) p.color = color.value;
+      } else delete p.color;
       const d = desc.value.trim();
       if (d) p.description = d;
       else delete p.description;
