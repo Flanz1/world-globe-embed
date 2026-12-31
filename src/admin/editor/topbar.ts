@@ -155,6 +155,7 @@ export function topBar(o: TopBarOptions): TopBar {
     h("div", { className: "ed-title" }, title, subtitle),
     chip,
     who,
+    h("span", { className: "ed-top-gap" }),
     o.modeSwitch ?? null,
     h("span", { className: "ed-top-gap" }),
     acts,

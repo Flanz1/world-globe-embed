@@ -706,11 +706,23 @@ export function openEditor(o: EditorOptions): void {
   c.composeTools = createComposeTools(c);
   c.composePanel = createComposePanel(c);
 
-  /* The inspector: tabbed sections (Map, Parts, Compose, Pins, Routes, Legend), docked beside the map (wide) or a bottom sheet (phones, tablets). */
+  /* The inspector: Split Studio (Layers stack on top + Selection/Layer Properties below on desktop; bottom sheet on phones/tablets). */
   const side = sidePanel({
     frame: frameEl,
     banners: [draftBar, editingBanner, msg],
     sections: [
+      { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, ownBox] },
+      { id: "compose", title: "Compose", icon: "compose", children: [c.composePanel.section] },
+      { id: "pins", title: "Pins", icon: "pin", children: [c.lists.pinsBox] },
+      { id: "routes", title: "Routes", icon: "route", children: [c.lists.routesBox] },
+      {
+        id: "parts",
+        title: "Territories",
+        icon: "parts",
+        head: partsHead,
+        foot: partsFoot,
+        children: [h("fieldset", { className: "ed-colours" }, h("legend", { textContent: "Colours and parts" }), folders)],
+      },
       {
         id: "region",
         title: "Map",
@@ -728,19 +740,6 @@ export function openEditor(o: EditorOptions): void {
           live ? null : h("div", { className: "row ed-embed-row" }, btn("Embed code…", "The code to put this map on a page", () => embed(), "inspector-embed")),
         ],
       },
-      {
-        id: "parts",
-        title: "Parts",
-        icon: "parts",
-        head: partsHead,
-        foot: partsFoot,
-        children: [h("fieldset", { className: "ed-colours" }, h("legend", { textContent: "Colours and parts" }), folders)],
-      },
-      { id: "compose", title: "Compose", icon: "compose", children: [c.composePanel.section] },
-      { id: "pins", title: "Pins", icon: "pin", children: [c.lists.pinsBox] },
-      { id: "routes", title: "Routes", icon: "route", children: [c.lists.routesBox] },
-      // Everything that changes the embed's legend. ("Layers" keeps one meaning in the editor: the stacking order of parts.)
-      { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, ownBox] },
     ],
     centre: () => c.sendPreview(true),
     start: o.isNew ? "region" : "parts",
@@ -785,6 +784,7 @@ export function openEditor(o: EditorOptions): void {
     panel.pinsVersion++;
     pinsLayer.refresh();
     c.lists.renderPinsList();
+    c.composePanel.sync();
     c.sendPinsPreview();
   });
   const stopRoutesWatch = onRoutesChange(() => {
@@ -830,8 +830,9 @@ export function openEditor(o: EditorOptions): void {
     },
     refuse: (name, why) => hint.note(name, why),
   });
-  /** The view switches at the map's top right: Snap, Coast, Grid, Other maps (one View button on phones). */
-  const viewSw = viewSwitches([onHead(snapBtn), onHead(coastBtn), onHead(gridBtn), onHead(overlays.button)]);
+  /** The view switches at the map's top right: Snap, Coast, Grid, Other maps, Basemap (one View button on phones). */
+  const viewSw = viewSwitches([onHead(snapBtn), onHead(coastBtn), onHead(gridBtn), onHead(overlays.button), onHead(c.composePanel.basemapBtn)]);
+  palette.el.append(c.composePanel.geoSwitchBtn);
   /** Bottom right of the map: the zoom controls, and Undo and Redo on phones (the top bar moves them here). */
   const zoomCtl = zoomControls({
     zoomIn: () => zoomAt(ZOOM_STEP, size().vw / 2, size().h / 2),
@@ -881,6 +882,8 @@ export function openEditor(o: EditorOptions): void {
     c.commentTool.popover,
     viewSw.el,
     overlays.panel,
+    shield(c.composePanel.floatBar),
+    shield(c.composePanel.canvasLegend),
     h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, c.combineTool.panel),
     ctxMenu,
     tip,
@@ -1048,6 +1051,9 @@ export function openEditor(o: EditorOptions): void {
     if (document.activeElement !== colorLabelIn) colorLabelIn.value = s.colorLabel;
     c.syncColours();
     c.composePanel.sync();
+    side.badge("parts", parts().length ? String(parts().length) : "");
+    const annN = (s.annotations?.length ?? 0) + (hist.state.labelOffsets?.filter(Boolean).length ?? 0);
+    side.badge("compose", annN ? String(annN) : "");
     if (document.activeElement !== nameIn) nameIn.value = s.name ?? "";
     if (doc.isNew && !o.feature && !live && !link) doc.id = idFor(s.name ?? "");
     renderId();

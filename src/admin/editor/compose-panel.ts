@@ -7,6 +7,8 @@
  * Uses strictly M3 design tokens from src/admin/css/tokens.css (zero hard-coded UI colours).
  */
 import { round, type Position } from "../../shared/geo.ts";
+import { pinIcon } from "../../shared/pin-icons.ts";
+import { kindLabel, type PinKind } from "../../shared/pins.ts";
 import {
   ANNOTATION_TEXT_MAX,
   OWN_COLOUR,
@@ -25,10 +27,18 @@ import type { ComposeTool, EditorMode } from "./compose-state.ts";
 import { icon, iconify, type IconName } from "./icons.ts";
 
 export interface ComposePanel {
-  /** Top bar segmented switch (Geometry | Compose). */
+  /** Top bar segmented switch (Compose | Geometry). */
   modeSwitch: HTMLElement;
   /** Compose-mode tool rail (shown in place of the Geometry palette when mode === "compose"). */
   rail: HTMLElement;
+  /** Footer mode-switch button mounted below the Geometry rail (outside .ed-rail). */
+  geoSwitchBtn: HTMLButtonElement;
+  /** Floating top-left Paint swatch / Frame action bar on the canvas. */
+  floatBar: HTMLElement;
+  /** Live WYSIWYG Unified Legend Card overlay on the canvas. */
+  canvasLegend: HTMLElement;
+  /** Quick Basemap cycle pill for the top-right canvas bar. */
+  basemapBtn: HTMLButtonElement;
   /** Inspector tab content for the Compose tab. */
   section: HTMLElement;
   /** Switches between Geometry and Compose modes cleanly. */
@@ -45,10 +55,10 @@ const swatchStyle = (color: string, stripe?: string): string =>
 export function createComposePanel(c: EditorCtx): ComposePanel {
   const { compose, hist, changed, typed, setMsg, size, wx, wy } = c;
 
-  /* ── Top bar mode switch: Geometry | Compose ── */
-  const btnGeo = h("button", { type: "button", className: "ed-mode-btn", role: "radio", ariaChecked: "true", textContent: "Geometry", title: "Draw and reshape borders, vertices, coast snapping", dataset: { mode: "geometry" }, onclick: () => setMode("geometry") });
-  const btnComp = h("button", { type: "button", className: "ed-mode-btn", role: "radio", ariaChecked: "false", textContent: "Compose", title: "Frame detail maps, paint factions, drag labels, callouts, and legend", dataset: { mode: "compose" }, onclick: () => setMode("compose") });
-  const modeSwitch = h("div", { className: "ed-mode-sw", role: "radiogroup", ariaLabel: "Editor mode" }, btnGeo, btnComp);
+  /* ── Top bar mode switch: Compose | Geometry ── */
+  const btnComp = h("button", { type: "button", className: "ed-mode-btn", role: "radio", ariaChecked: "false", title: "Frame detail maps, paint factions, drag labels, callouts, and legend", dataset: { mode: "compose" }, onclick: () => setMode("compose") }, h("span", { className: "ed-mode-tick", ariaHidden: "true" }), "Compose");
+  const btnGeo = h("button", { type: "button", className: "ed-mode-btn", role: "radio", ariaChecked: "true", title: "Draw and reshape borders, vertices, coast snapping", dataset: { mode: "geometry" }, onclick: () => setMode("geometry") }, h("span", { className: "ed-mode-tick", ariaHidden: "true" }), "Geometry");
+  const modeSwitch = h("div", { className: "ed-mode-sw", role: "radiogroup", ariaLabel: "Editor mode" }, btnComp, btnGeo);
 
   /* ── Compose tool rail ── */
   const composeBtns = new Map<ComposeTool, HTMLButtonElement>();
@@ -116,7 +126,68 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
       h("div", { className: "ed-gtools" }, pinProxy, routeProxy, commentProxy),
     ),
   );
-  const rail = h("div", { className: "ed-palette ed-compose-palette", hidden: true }, railInner);
+  const compSwitchBtn = h(
+    "button",
+    { type: "button", className: "ed-rail-switch", title: "Switch to Geometry tools to draw or edit borders", onclick: () => setMode("geometry") },
+    h("strong", { textContent: "Edit borders" }),
+    h("span", { textContent: "Switch to Geometry ↗" }),
+  );
+  const geoSwitchBtn = h(
+    "button",
+    { type: "button", className: "ed-rail-switch", title: "Switch to Compose mode to frame, paint factions, drag labels & callouts", onclick: () => setMode("compose") },
+    h("strong", { textContent: "Style & compose" }),
+    h("span", { textContent: "Switch to Compose ↗" }),
+  );
+  const rail = h("div", { className: "ed-palette ed-compose-palette", hidden: true }, railInner, compSwitchBtn);
+
+  /* ── Quick Basemap cycle pill (top-right canvas view bar) ── */
+  const BASEMAP_ORDER: BasemapStyle[] = ["default", "muted", "grayscale"];
+  const BASEMAP_LABEL: Record<BasemapStyle, string> = { default: "Full", muted: "Muted", grayscale: "Grayscale" };
+  const basemapVal = h("strong", { textContent: "Full" });
+  const basemapBtn = h(
+    "button",
+    {
+      type: "button",
+      className: "ghost ed-bm-pill",
+      title: "Cycle basemap treatment (Full colour / Muted / Grayscale)",
+      dataset: { act: "basemap-cycle" },
+      onclick: () => {
+        const cur = hist.state.props.basemapStyle ?? "default";
+        const next = BASEMAP_ORDER[(BASEMAP_ORDER.indexOf(cur) + 1) % BASEMAP_ORDER.length];
+        const props = { ...hist.state.props };
+        if (next === "default") delete props.basemapStyle;
+        else {
+          props.basemapStyle = next;
+          if (next === "grayscale" && props.basemapBrightness === undefined) props.basemapBrightness = 1.04;
+        }
+        hist.apply("Basemap style", { ...hist.state, props }, "prop:basemapStyle");
+        changed();
+      },
+    },
+    "Basemap: ",
+    basemapVal,
+  );
+
+  /* ── Floating top-left active tool sub-bar (Paint swatches / Frame controls) ── */
+  const floatBar = h("div", { className: "ed-float-tl", hidden: true, role: "toolbar", ariaLabel: "Active Compose tool options" });
+
+  /* ── Live WYSIWYG Unified Legend Card on the editor canvas ── */
+  const canvasLegend = h("div", {
+    className: "ed-canvas-legend",
+    hidden: true,
+    tabIndex: 0,
+    role: "button",
+    title: "Live legend preview — click to configure Legend & corner",
+    onclick: () => {
+      c.side.show(compose.mode === "compose" ? "compose" : "legend");
+    },
+    onkeydown: (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        c.side.show(compose.mode === "compose" ? "compose" : "legend");
+      }
+    },
+  });
 
   /* ── Context Inspector (top of Compose tab) ── */
   const ctxBox = h("div", { className: "ed-comp-card", dataset: { role: "compose-context" } });
@@ -569,6 +640,106 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
     c.draw();
   }
 
+  function renderFloatBar(): void {
+    const isComp = compose.mode === "compose";
+    const placeActive = c.pinTool.active() || c.routeTool.active() || c.commentTool.active();
+    if (!isComp || placeActive) {
+      floatBar.hidden = true;
+      return;
+    }
+    if (compose.tool === "paint") {
+      const s = hist.state;
+      const items: { idx: number; color: string; stripe?: string; label: string }[] = [
+        { idx: OWN_COLOUR, color: s.props.color, stripe: s.props.colorStripe, label: s.props.colorLabel?.trim() || s.props.name?.trim() || "Default" },
+        ...s.props.legend.map((e, i) => ({ idx: i, color: e.color, stripe: e.stripeColor, label: e.label.trim() || `Colour ${i + 1}` })),
+      ];
+      floatBar.hidden = false;
+      floatBar.replaceChildren(
+        h("span", { className: "ed-float-lbl", textContent: "Paint:" }),
+        ...items.map((it) => {
+          const active = compose.paintSwatch === it.idx;
+          const chip = h("span", { className: "ed-comp-sw-chip" });
+          chip.style.background = swatchStyle(it.color, it.stripe);
+          return h(
+            "button",
+            {
+              type: "button",
+              className: "ed-float-sw",
+              ariaPressed: String(active),
+              title: `Paint territories with ${it.label}`,
+              onclick: () => {
+                compose.paintSwatch = it.idx;
+                sync();
+              },
+            },
+            chip,
+            h("span", { textContent: it.label }),
+          );
+        }),
+        h("button", { type: "button", className: "ed-float-act", textContent: "+ Colour", title: "Add a new faction swatch", onclick: () => c.addLegendEntry() }),
+      );
+      return;
+    }
+    if (compose.tool === "frame") {
+      const f = hist.state.props.frame;
+      floatBar.hidden = false;
+      floatBar.replaceChildren(
+        h("span", { className: "ed-float-lbl", textContent: f ? `Frame: ${(f[2] - f[0]).toFixed(1)}° × ${(f[3] - f[1]).toFixed(1)}°` : "Frame: drag on map to set crop" }),
+        h("button", { type: "button", className: "ed-float-act", textContent: "Frame view", onclick: () => setFrameViewBtn.click() }),
+        ...(f ? [h("button", { type: "button", className: "ed-float-act", textContent: "Clear", onclick: () => clearFrameBtn.click() })] : []),
+      );
+      return;
+    }
+    floatBar.hidden = true;
+  }
+
+  function renderCanvasLegend(): void {
+    const p = hist.state.props;
+    if (!compose.showGuides) {
+      canvasLegend.hidden = true;
+      return;
+    }
+    const rows: { color: string; stripe?: string; label: string }[] = [];
+    if (p.colorLabel?.trim()) rows.push({ color: p.color, stripe: p.colorStripe, label: p.colorLabel.trim() });
+    for (const e of p.legend) if (e.label.trim()) rows.push({ color: e.color, stripe: e.stripeColor, label: e.label.trim() });
+    const ownPins = c.lists.ownPinsNow();
+    const kinds: PinKind[] = [];
+    if (p.legendUnified) {
+      for (const pin of ownPins) if (!kinds.includes(pin.properties.kind)) kinds.push(pin.properties.kind);
+    }
+    if (!rows.length && !kinds.length) {
+      canvasLegend.hidden = true;
+      return;
+    }
+    canvasLegend.hidden = false;
+    canvasLegend.dataset.corner = p.legendPosition ?? "top-right";
+    const title = p.legendTitle?.trim() || p.name?.trim() || "Legend";
+    const ul = h("ul", {});
+    for (const r of rows) {
+      const sw = h("span", { className: "ed-leg-sw" });
+      sw.style.background = swatchStyle(r.color, r.stripe);
+      ul.append(h("li", {}, sw, h("span", { textContent: r.label })));
+    }
+    const partsOut: HTMLElement[] = [h("h4", { textContent: title })];
+    if (rows.length) partsOut.push(ul);
+    if (rows.length && kinds.length) partsOut.push(h("div", { className: "ed-leg-div" }));
+    if (kinds.length) {
+      const kul = h("ul", {});
+      for (const k of kinds) {
+        kul.append(
+          h(
+            "li",
+            {},
+            h("span", { className: "ed-leg-ic" }, pinIcon(k, 12)),
+            h("span", { textContent: kindLabel(k, p.pinLegend) }),
+          ),
+        );
+      }
+      partsOut.push(kul);
+    }
+    canvasLegend.replaceChildren(...partsOut);
+  }
+
   function sync(): void {
     const isComp = compose.mode === "compose";
     btnGeo.setAttribute("aria-checked", String(!isComp));
@@ -584,7 +755,10 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
     commentProxy.setAttribute("aria-pressed", String(c.commentTool.active()));
 
     const p = hist.state.props;
-    bmStyleSel.value = p.basemapStyle ?? "default";
+    const bmStyle = p.basemapStyle ?? "default";
+    bmStyleSel.value = bmStyle;
+    basemapVal.textContent = BASEMAP_LABEL[bmStyle];
+    basemapBtn.setAttribute("aria-pressed", String(bmStyle !== "default"));
     const br = p.basemapBrightness ?? 1;
     bmBrightIn.value = String(br);
     bmBrightOut.value = `${Math.round(br * 100)}%`;
@@ -611,6 +785,8 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
     if (!ctxBox.contains(document.activeElement)) renderContext();
     renderPaintSwatches();
     renderAnnList();
+    renderFloatBar();
+    renderCanvasLegend();
   }
 
   function focusSelectedText(): void {
@@ -619,5 +795,5 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
     inp?.select();
   }
 
-  return { modeSwitch, rail, section, setMode, sync, focusSelectedText };
+  return { modeSwitch, rail, geoSwitchBtn, floatBar, canvasLegend, basemapBtn, section, setMode, sync, focusSelectedText };
 }
