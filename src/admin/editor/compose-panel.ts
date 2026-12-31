@@ -130,13 +130,13 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
     "button",
     { type: "button", className: "ed-rail-switch", title: "Switch to Geometry tools to draw or edit borders", onclick: () => setMode("geometry") },
     h("strong", { textContent: "Edit borders" }),
-    h("span", { textContent: "Switch to Geometry ↗" }),
+    h("span", { textContent: "Geometry ↗" }),
   );
   const geoSwitchBtn = h(
     "button",
     { type: "button", className: "ed-rail-switch", title: "Switch to Compose mode to frame, paint factions, drag labels & callouts", onclick: () => setMode("compose") },
-    h("strong", { textContent: "Style & compose" }),
-    h("span", { textContent: "Switch to Compose ↗" }),
+    h("strong", { textContent: "Style map" }),
+    h("span", { textContent: "Compose ↗" }),
   );
   const rail = h("div", { className: "ed-palette ed-compose-palette", hidden: true }, railInner, compSwitchBtn);
 

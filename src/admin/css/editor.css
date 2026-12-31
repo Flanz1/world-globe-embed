@@ -59,7 +59,7 @@ dialog.editor .ed-view-list button.ed-hb[aria-pressed="true"]::before { content:
 /* The tool palette (palette.ts): a rail two columns wide. Select first on its own, then four named groups (Draw, Reshape, Tidy,
    Place) with a small text heading each. Icon over a short name; pressed = tonal fill and a bold name. All 15 fit a window
    700 px tall; shorter ones scroll the rail. On phones and tablets it becomes four group buttons (a radio group) over one row of tools (below). */
-.ed-palette { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; background: var(--md-sys-color-surface-container); border-right: 1px solid var(--md-sys-color-outline-variant); }
+.ed-palette { display: grid; grid-template-rows: minmax(0, 1fr) auto; width: 132px; min-height: 0; background: var(--md-sys-color-surface-container); border-right: 1px solid var(--md-sys-color-outline-variant); }
 .ed-gtabs { display: none; }
 .ed-rail, .ed-crail { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 0; padding: 8px 6px 8px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .ed-rail-switch { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 0 6px 8px; padding: 6px 8px; border-radius: 10px; border: 1px dashed var(--md-sys-color-outline-variant); background-color: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface-variant); font-size: 11px; line-height: 1.25; text-align: left; }
@@ -324,7 +324,7 @@ dialog.editor .ed-mini-bar > .ed-ib .ed-ic { width: 15px; height: 15px; }
      tools in one row that fits the width (nothing scrolls sideways). The tools of the other groups are hidden. */
   /* Positioned and above the handle, whose touch area (::after) hangs 12 px below it: a tap on the top of a group button
      chooses the group, never resizes the sheet. The handle keeps its area above. */
-  .ed-palette { position: relative; z-index: 1; grid-template-rows: auto auto; gap: 6px; padding: 0 8px 6px; border-right: 0; background: transparent; }
+  .ed-palette { position: relative; z-index: 1; width: auto; grid-template-rows: auto auto; gap: 6px; padding: 0 8px 6px; border-right: 0; background: transparent; }
   .ed-rail-switch, .ed-layers-head, .ed-props-head, .ed-canvas-legend, .ed-mini-lbl { display: none; }
   .ed-insp-head { display: flex; align-items: center; padding: 0 6px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
   .ed-tabs { flex: 1 1 auto; flex-direction: row; gap: 0; }
@@ -484,14 +484,18 @@ dialog.help-dlg { width: min(640px, calc(100vw - 32px)); }
 /* Phones: the top bar keeps Back, the name, the chip (short form), Save and ⋮; Undo and Redo sit on the map with the zoom;
    the four view switches fold into one View button; the hint runs along the map's bottom edge. */
 @media (max-width: 600px) {
-  dialog.editor > .ed-top { gap: 4px; padding: 4px 6px 4px 2px; min-height: 52px; }
-  .ed-title h2 { font-size: 16px; }
+  dialog.editor > .ed-top { gap: 3px; padding: 4px 6px 4px 2px; min-height: 52px; overflow: hidden; }
+  dialog.editor > .ed-top > .ed-title { flex: 1 1 0; min-width: 0; }
+  dialog.editor > .ed-top > .ed-top-gap { display: none; }
+  dialog.editor button.ed-back { width: 32px; min-width: 32px; height: 32px; }
+  .ed-title h2 { font-size: 15px; }
   .ed-subtitle { display: none; }
-  .ed-chip { padding: 0 8px; gap: 4px; }
+  .ed-chip { padding: 0 6px; gap: 4px; font-size: 12px; }
   .ed-chip-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ed-chip-short { display: inline; }
   .ed-who .ed-av:not(:first-child) { display: none; }
-  dialog.editor .ed-head-row > .ed-save { padding: 0 14px; }
+  dialog.editor .ed-head-row > .ed-save { padding: 0 11px; font-size: 13px; }
+  dialog.editor .ed-more > button.ed-hb { width: 32px; min-width: 32px; }
   dialog.editor button.ed-preview { display: none; }
   .ed-head-row { gap: 2px; }
   dialog.editor .ed-view-tools .ed-view-fold { display: inline-flex; min-width: 40px; min-height: 40px; }
@@ -581,5 +585,6 @@ dialog.editor button.ed-comp-ann-row.sel { background-color: var(--md-sys-color-
 }
 @media (max-width: 600px) {
   .ed-mode-sw { height: 28px; }
-  dialog.editor button.ed-mode-btn { padding: 0 8px; font-size: 12px; }
+  dialog.editor button.ed-mode-btn { padding: 0 7px; font-size: 11px; gap: 0; }
+  dialog.editor button.ed-mode-btn[aria-checked="true"] .ed-mode-tick { display: none; }
 }

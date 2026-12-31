@@ -58,7 +58,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   };
   const secs = opts.sections.map((s) => {
     const bodyId = `ed-sec-${s.id}`;
-    const badge = h("span", { className: "ed-tab-badge", hidden: true });
+    const badge = h("span", { className: "ed-tab-badge", hidden: true, ariaHidden: "true" });
     const tab = h("button", { type: "button", className: "ed-tab", id: `${bodyId}-tab`, title: s.title }, icon(s.icon), h("span", { className: "ed-tab-name", textContent: s.title }), badge);
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", bodyId);

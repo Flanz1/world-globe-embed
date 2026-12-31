@@ -717,7 +717,7 @@ export function openEditor(o: EditorOptions): void {
       { id: "routes", title: "Routes", icon: "route", children: [c.lists.routesBox] },
       {
         id: "parts",
-        title: "Territories",
+        title: "Parts",
         icon: "parts",
         head: partsHead,
         foot: partsFoot,
