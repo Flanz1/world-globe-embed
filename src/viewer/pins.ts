@@ -39,19 +39,19 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 const CSS = `
 .wpins{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
-.wpin{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;display:grid;place-items:center;border-radius:50%;border:2px solid rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(0,0,0,.55);cursor:pointer;pointer-events:auto;will-change:transform}
-.wpin.contrast{background:#f9f6ef!important;color:#1b1713!important;border-color:#1b1713;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.wpin{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;display:grid;place-items:center;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--wge-on) 75%,transparent);box-shadow:0 2px 6px rgba(0,0,0,.38);cursor:pointer;pointer-events:auto;will-change:transform}
+.wpin.contrast{background:var(--wge-solid)!important;color:var(--wge-on)!important;border:2px solid var(--pin-c,var(--wge-accent));box-shadow:0 2px 8px rgba(0,0,0,.38)}
 .wpin[hidden]{display:none}
 .wpin:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.wpin[aria-expanded=true]{box-shadow:0 0 0 3px rgba(255,255,255,.55),0 1px 4px rgba(0,0,0,.55);z-index:2}
-.wpin::after{content:attr(data-name);position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);padding:2px 7px;border-radius:5px;background:var(--wge-solid);color:var(--wge-on);font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .12s}
+.wpin[aria-expanded=true]{box-shadow:0 0 0 3px color-mix(in srgb,var(--wge-accent) 55%,transparent),0 2px 6px rgba(0,0,0,.45);z-index:2}
+.wpin::after{content:attr(data-name);position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);padding:3px 9px;border-radius:999px;background:var(--wge-solid);color:var(--wge-on);border:1px solid var(--wge-line);font:500 12px/1.3 system-ui,-apple-system,sans-serif;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .12s}
 .wpin.has-cap::after{display:none}
 .wpin:hover::after,.wpin:focus-visible::after{opacity:1}
-.wpin-cap{position:absolute;left:0;top:0;z-index:3;padding:2px 6px;border-radius:5px;background:var(--wge-chip);color:var(--wge-on);font:600 11px/1.25 system-ui,sans-serif;white-space:nowrap;pointer-events:none;max-width:55vw;overflow:hidden;text-overflow:ellipsis;transition:opacity .18s ease}
+.wpin-cap{position:absolute;left:0;top:0;z-index:3;padding:2px 9px;border-radius:999px;background:var(--wge-chip);color:var(--wge-on);border:1px solid var(--wge-line);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);font:500 11.5px/1.3 system-ui,-apple-system,sans-serif;letter-spacing:.01em;white-space:nowrap;pointer-events:none;max-width:55vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 4px rgba(0,0,0,.22);transition:opacity .18s ease}
 .wpin-cap[hidden]{display:none}
-.wpin-cap.light{background:rgba(246,241,231,.94);color:#1f1a15;box-shadow:0 1px 3px rgba(0,0,0,.28),inset 0 0 0 1px rgba(31,26,21,.22)}
-.wpin-cap.plain{background:none;color:var(--wge-on);text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 5px rgba(0,0,0,.65);padding:1px 3px}
-.wpin-cap .date{font-weight:500;opacity:.85;margin-left:4px}
+.wpin-cap.light{background:color-mix(in srgb,var(--wge-on) 92%,var(--wge-bg));color:var(--wge-bg);border-color:color-mix(in srgb,var(--wge-bg) 16%,transparent);box-shadow:0 2px 6px rgba(0,0,0,.24)}
+.wpin-cap.plain{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--wge-on);font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.78),0 0 6px rgba(0,0,0,.45);padding:1px 4px}
+.wpin-cap .date{font-weight:400;opacity:.78;margin-left:5px;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.wpin::after{transition:none}}
 @media (prefers-reduced-motion:reduce){.wpin-cap{transition:none}}
 .wpin:hover,.wpin:focus-visible{z-index:2}
@@ -242,6 +242,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     b.setAttribute("aria-label", `${p.name}, ${labelOf(p) ? `${labelOf(p)}, ` : ""}${kindLabel(p.kind, legend)}`);
     b.setAttribute("aria-expanded", "false");
     const bg = pinColor(p);
+    b.style.setProperty("--pin-c", bg);
     b.style.background = bg;
     b.style.color = inkFor(bg);
     b.style.width = b.style.height = `${size}px`;
@@ -497,8 +498,9 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
         if (!m.line) {
           m.line = document.createElementNS(SVG_NS, "line");
           m.line.setAttribute("class", "rleader-g");
-          m.line.setAttribute("stroke", "rgba(25,20,16,0.85)");
-          m.line.setAttribute("stroke-width", "1.4");
+          m.line.setAttribute("stroke", "var(--wge-on)");
+          m.line.setAttribute("stroke-opacity", "0.62");
+          m.line.setAttribute("stroke-width", "1.25");
           m.line.setAttribute("stroke-linecap", "round");
           leaderSvg(stage).append(m.line);
         }

@@ -18,6 +18,7 @@ export function attachPointerDown(c: EditorCtx): void {
       if (gest.drag && gest.drag.kind !== "pan" && hist.dragging) hist.cancel();
       gest.drag = null;
       if (c.compose?.drag) {
+        if (c.compose.drag.kind === "pin-icon" || c.compose.drag.kind === "pin-caption") c.pinsLayer.setDraft(null);
         if (hist.dragging) hist.cancel();
         c.compose.drag = null;
       }

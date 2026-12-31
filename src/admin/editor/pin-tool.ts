@@ -158,9 +158,9 @@ export function createPinTool(c: EditorCtx): PinTool {
     const labelStyle = h(
       "select",
       { disabled: !ok, ariaLabel: "Caption style", name: "pin-label-style" },
-      h("option", { value: "", textContent: "Default (dark)" }),
-      h("option", { value: "dark", textContent: "Dark pill" }),
-      h("option", { value: "light", textContent: "Light pill" }),
+      h("option", { value: "", textContent: "Default (surface)" }),
+      h("option", { value: "dark", textContent: "Surface pill" }),
+      h("option", { value: "light", textContent: "Inverse pill" }),
       h("option", { value: "plain", textContent: "Plain text" }),
     );
     labelStyle.value = p.labelStyle ?? "";
@@ -168,8 +168,8 @@ export function createPinTool(c: EditorCtx): PinTool {
       "select",
       { disabled: !ok, ariaLabel: "Badge style", name: "pin-badge" },
       h("option", { value: "", textContent: "Map default" }),
-      h("option", { value: "classic", textContent: "Classic coloured" }),
-      h("option", { value: "contrast", textContent: "High-contrast light" }),
+      h("option", { value: "classic", textContent: "Filled colour" }),
+      h("option", { value: "contrast", textContent: "Elevated surface" }),
     );
     badgeSel.value = p.badge ?? "";
     const dynamicIn = h("input", { type: "checkbox", checked: p.dynamic === true, disabled: !ok, name: "pin-dynamic" });
@@ -269,27 +269,37 @@ export function createPinTool(c: EditorCtx): PinTool {
     reposition();
   }
 
-  // A commit takes seconds: by the time it lands the person may have closed this pin, opened another or placed a new one.
-  // Only the pin that was saved (or deleted) closes, and only if it is still the one open.
+  // Optimistic save: close the popover immediately once validation passes and the pin appears on the map,
+  // instead of lingering while the GitHub commit finishes in the background (errors roll back and notify).
   async function commit(err: HTMLElement): Promise<void> {
     if (!draft || busy) return;
     busy = true;
     const f = draft;
-    // No edits while it saves: the popover closes on success and would drop them.
-    popover.inert = true;
+    let applied = false;
     let why: string | null;
     try {
-      why = await savePinFrom(f, isNew);
+      why = await savePinFrom(f, isNew, () => {
+        applied = true;
+        busy = false;
+        lastKind = isPinKind(f.properties.kind) ? f.properties.kind : lastKind;
+        if (draft === f) closePopover();
+        c.pinsLayer.refresh();
+        c.lists.renderPinsList();
+      });
     } finally {
-      busy = false;
-      popover.inert = false;
+      if (!applied) busy = false;
     }
     if (why) {
-      if (draft === f) err.textContent = why;
+      if (!applied && draft === f) err.textContent = why;
+      else c.setMsg(why, "error");
+      c.pinsLayer.refresh();
+      c.lists.renderPinsList();
       return;
     }
-    lastKind = isPinKind(f.properties.kind) ? f.properties.kind : lastKind;
-    if (draft === f) closePopover();
+    if (!applied) {
+      lastKind = isPinKind(f.properties.kind) ? f.properties.kind : lastKind;
+      if (draft === f) closePopover();
+    }
     c.pinsLayer.refresh();
     c.lists.renderPinsList();
   }
@@ -301,17 +311,27 @@ export function createPinTool(c: EditorCtx): PinTool {
     // Closed, switched or already saving while the question was open.
     if (draft !== f || busy) return;
     busy = true;
+    let applied = false;
     let why: string | null;
     try {
-      why = await deletePinById(f.id);
+      why = await deletePinById(f.id, () => {
+        applied = true;
+        busy = false;
+        if (draft === f) closePopover();
+        c.pinsLayer.refresh();
+        c.lists.renderPinsList();
+      });
     } finally {
-      busy = false;
+      if (!applied) busy = false;
     }
     if (why) {
-      if (draft === f) err.textContent = why;
+      if (!applied && draft === f) err.textContent = why;
+      else c.setMsg(why, "error");
+      c.pinsLayer.refresh();
+      c.lists.renderPinsList();
       return;
     }
-    if (draft === f) closePopover();
+    if (!applied && draft === f) closePopover();
     c.pinsLayer.refresh();
     c.lists.renderPinsList();
   }

@@ -4,6 +4,7 @@
  * active canvas drag gesture, guide visibility, and cached screen hit boxes for 1:1 direct manipulation.
  */
 import type { Position } from "../../shared/geo.ts";
+import type { PinFeature } from "../../shared/pins.ts";
 import { OWN_COLOUR, type MapAnnotation, type PartLabelOverride } from "../../shared/region.ts";
 
 export type EditorMode = "geometry" | "compose";
@@ -22,6 +23,8 @@ export type ComposeDrag =
   | { kind: "part-anchor"; part: number; x0: number; y0: number; base: (PartLabelOverride | null)[]; moved: boolean }
   | { kind: "ann-text"; id: string; x0: number; y0: number; at0: Position; base: MapAnnotation[]; moved: boolean }
   | { kind: "ann-anchor"; id: string; x0: number; y0: number; base: MapAnnotation[]; moved: boolean }
+  | { kind: "pin-icon"; pin: PinFeature; draft: PinFeature; x0: number; y0: number; moved: boolean }
+  | { kind: "pin-caption"; pin: PinFeature; draft: PinFeature; x0: number; y0: number; moved: boolean }
   | { kind: "frame"; handle: FrameHandle; x0: number; y0: number; w0: Position; frame0: [number, number, number, number] | null; moved: boolean };
 
 export interface ComposeLabelHit {

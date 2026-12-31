@@ -147,7 +147,7 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
    * be saved (refused, or the commit failed and the change was undone), or null when it was saved. `saved` gets the
    * feature as it was saved, with its id, and only when the commit succeeded.
    */
-  async function save(draft: F, isNew: boolean, saved?: (f: F) => void): Promise<string | null> {
+  async function save(draft: F, isNew: boolean, saved?: (f: F) => void, onApplied?: (f: F) => void): Promise<string | null> {
     const prepared = prepare(draft, isNew);
     if (typeof prepared === "string") return prepared;
     const { f, path, text, label } = prepared;
@@ -159,6 +159,7 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
         const before = entries;
         const entry: Entry = { id: f.id, path, sha: baseSha ?? "", feature: f };
         entries = isNew ? [...entries, entry].sort((a, b) => a.id.localeCompare(b.id)) : entries.map((x) => (x.id === f.id ? entry : x));
+        onApplied?.(f);
         return before;
       },
       undo: (before) => void (entries = before),
@@ -176,7 +177,7 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
   }
 
   /** Deletes a saved one (the caller has already asked the person). Resolves once done: why not, or null when deleted. */
-  async function deleteById(id: string): Promise<string | null> {
+  async function deleteById(id: string, onApplied?: () => void): Promise<string | null> {
     const e = entryOf(id);
     if (!e?.feature) return `That ${noun} is already gone.`;
     const why = refusal({ path: e.path, before: serialize(e.feature), after: null });
@@ -187,6 +188,7 @@ export function featureStore<F extends StoredFeature>({ noun, createVerb, gh: cl
       apply: () => {
         const before = entries;
         entries = entries.filter((x) => x.id !== e.id);
+        onApplied?.();
         return before;
       },
       undo: (before) => void (entries = before),

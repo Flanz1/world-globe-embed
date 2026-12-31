@@ -8,7 +8,7 @@
  */
 import { round, type Position } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
-import { kindLabel, type PinKind } from "../../shared/pins.ts";
+import { kindInfo, kindLabel, type PinKind } from "../../shared/pins.ts";
 import {
   ANNOTATION_TEXT_MAX,
   OWN_COLOUR,
@@ -342,8 +342,8 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
   const pinBadgeSel = h(
     "select",
     { name: "pin-badge", ariaLabel: "Pin badge theme" },
-    h("option", { value: "classic", textContent: "Classic coloured disc" }),
-    h("option", { value: "contrast", textContent: "High-contrast light disc" }),
+    h("option", { value: "classic", textContent: "Filled colour" }),
+    h("option", { value: "contrast", textContent: "Elevated surface" }),
   );
   pinBadgeSel.addEventListener("change", () =>
     updatePinStyle({ badge: pinBadgeSel.value === "classic" ? undefined : "contrast" }, "Pin badge"),
@@ -416,8 +416,8 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
       const styleSel = h(
         "select",
         { ariaLabel: "Label style" },
-        h("option", { value: "dark", textContent: "Dark pill" }),
-        h("option", { value: "light", textContent: "Light pill" }),
+        h("option", { value: "dark", textContent: "Surface pill" }),
+        h("option", { value: "light", textContent: "Inverse pill" }),
         h("option", { value: "plain", textContent: "Plain text" }),
       );
       styleSel.value = ann.style ?? "dark";
@@ -496,8 +496,8 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
       const styleSel = h(
         "select",
         { ariaLabel: "Label style" },
-        h("option", { value: "dark", textContent: "Dark pill" }),
-        h("option", { value: "light", textContent: "Light pill" }),
+        h("option", { value: "dark", textContent: "Surface pill" }),
+        h("option", { value: "light", textContent: "Inverse pill" }),
         h("option", { value: "plain", textContent: "Plain text" }),
       );
       styleSel.value = ov?.style ?? "dark";
@@ -726,14 +726,9 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
     if (kinds.length) {
       const kul = h("ul", {});
       for (const k of kinds) {
-        kul.append(
-          h(
-            "li",
-            {},
-            h("span", { className: "ed-leg-ic" }, pinIcon(k, 12)),
-            h("span", { textContent: kindLabel(k, p.pinLegend) }),
-          ),
-        );
+        const ic = h("span", { className: "ed-leg-ic" }, pinIcon(k, 12));
+        ic.style.borderColor = kindInfo(k).color;
+        kul.append(h("li", {}, ic, h("span", { textContent: kindLabel(k, p.pinLegend) })));
       }
       partsOut.push(kul);
     }

@@ -40,7 +40,7 @@ export const ownPins = store.own;
 export const onPinsChange = store.onChange;
 export const loadPins = store.load;
 /** Saves a pin (the region editor's Pin tool): resolves with why it wasn't saved, or null when it was. */
-export const savePinFrom = (draft: PinFeature, isNew: boolean): Promise<string | null> => store.save(draft, isNew);
+export const savePinFrom = (draft: PinFeature, isNew: boolean, onApplied?: (f: PinFeature) => void): Promise<string | null> => store.save(draft, isNew, undefined, onApplied);
 export const deletePinById = store.deleteById;
 /* Several pins at once (the region editor's Pins list). */
 export const pinsWhy = store.why;

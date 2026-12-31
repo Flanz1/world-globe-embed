@@ -10,6 +10,8 @@
 import { MAX_VERTICES, round, wrapLonHalfOpen, type Position } from "../../shared/geo.ts";
 import { PARTS_MAX } from "../../shared/combine.ts";
 import { ANNOTATIONS_MAX, OWN_COLOUR, type MapAnnotation, type PartLabelOverride } from "../../shared/region.ts";
+import { savePinFrom } from "../pins.ts";
+import { canEdit } from "../session.ts";
 import type { EditorCtx } from "./ctx.ts";
 import type { FrameHandle } from "./compose-state.ts";
 import { countVertices, partAt, partsFromGeometry } from "./model.ts";
@@ -41,13 +43,18 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
     for (const h of compose.frameHandles) {
       if (Math.hypot(h.x - x, h.y - y) <= HANDLE_HIT_R) return h.handle;
     }
+    const fr = hist.state.props.frame;
+    const x0 = Math.min(sx(fr[0]), sx(fr[2]));
+    const x1 = Math.max(sx(fr[0]), sx(fr[2]));
+    const y0 = Math.min(sy(fr[3]), sy(fr[1]));
+    const y1 = Math.max(sy(fr[3]), sy(fr[1]));
     if (compose.tool === "frame") {
-      const fr = hist.state.props.frame;
-      const x0 = Math.min(sx(fr[0]), sx(fr[2]));
-      const x1 = Math.max(sx(fr[0]), sx(fr[2]));
-      const y0 = Math.min(sy(fr[3]), sy(fr[1]));
-      const y1 = Math.max(sy(fr[3]), sy(fr[1]));
       if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return "move";
+    } else {
+      // In Select mode, allow dragging any edge of the dashed crop border to move the frame.
+      const nearH = (Math.abs(y - y0) <= 7 || Math.abs(y - y1) <= 7) && x >= x0 - 7 && x <= x1 + 7;
+      const nearV = (Math.abs(x - x0) <= 7 || Math.abs(x - x1) <= 7) && y >= y0 - 7 && y <= y1 + 7;
+      if (nearH || nearV) return "move";
     }
     return null;
   }
@@ -206,7 +213,7 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
       return true;
     }
 
-    // Compose Select tool: frame handles → anchor dots → label/annotation pills → territories → pan.
+    // Compose Select tool: frame handles/edges → anchor dots → pin captions → label/annotation pills → pin icons → territories/pan.
     const fh = hitFrameHandle(x, y);
     if (fh) {
       hist.begin();
@@ -238,6 +245,16 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
       c.side.show("compose");
       canvas.setPointerCapture(e.pointerId);
       changed();
+      return true;
+    }
+
+    const capPin = c.pinsLayer.captionAt?.(x, y) ?? null;
+    if (capPin && c.pinsLayer.isOwn(capPin) && canEdit(capPin)) {
+      const draft = structuredClone(capPin);
+      compose.drag = { kind: "pin-caption", pin: capPin, draft, x0: x, y0: y, moved: false };
+      c.pinsLayer.setDraft(draft);
+      canvas.setPointerCapture(e.pointerId);
+      c.draw();
       return true;
     }
 
@@ -275,12 +292,28 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
       return true;
     }
 
-    // Territory click in Compose Select mode selects the part (or pans on drag).
+    const hitPin = c.pinsLayer.pinAt?.(x, y, c.offsets()) ?? null;
+    if (hitPin && c.pinsLayer.isOwn(hitPin)) {
+      if (canEdit(hitPin)) {
+        const draft = structuredClone(hitPin);
+        compose.drag = { kind: "pin-icon", pin: hitPin, draft, x0: x, y0: y, moved: false };
+        c.pinsLayer.setDraft(draft);
+        canvas.setPointerCapture(e.pointerId);
+        c.draw();
+      } else {
+        void c.pinTool.edit(hitPin);
+      }
+      return true;
+    }
+
+    // Territory click in Compose Select mode selects the part AND still lets the user drag-pan smoothly!
     const p = partAt(parts(), w0, hist.state.contested);
     if (p >= 0) {
       compose.sel = { kind: "part-label", part: p };
       selectPart(p);
       c.side.show("compose");
+      c.gest.drag = { kind: "pan", x0: x, y0: y, v0: { ...c.cam.view } };
+      canvas.setPointerCapture(e.pointerId);
       changed();
       return true;
     }
@@ -302,8 +335,10 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
       if (compose.tool === "select") {
         const fh = hitFrameHandle(x, y);
         const anc = hitAnchor(x, y);
+        const capPin = c.pinsLayer.captionAt?.(x, y) ?? null;
         const pill = hitPill(x, y);
-        canvas.style.cursor = fh ? "nwse-resize" : anc || pill ? "grab" : c.gest.spaceHeld ? "grab" : "default";
+        const hitPin = c.pinsLayer.pinAt?.(x, y, c.offsets()) ?? null;
+        canvas.style.cursor = fh ? (fh === "move" ? "grab" : "nwse-resize") : anc || capPin || pill || hitPin ? "grab" : c.gest.spaceHeld ? "grab" : "default";
       } else if (compose.tool === "paint") {
         canvas.style.cursor = "crosshair";
       } else {
@@ -315,6 +350,20 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
     if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < 3) return true;
     d.moved = true;
     canvas.style.cursor = "grabbing";
+
+    if (d.kind === "pin-icon") {
+      d.draft.geometry.coordinates = [round(w[0]), round(w[1])];
+      c.pinsLayer.setDraft(d.draft);
+      c.draw();
+      return true;
+    }
+    if (d.kind === "pin-caption") {
+      d.draft.properties.labelAt = [round(w[0]), round(w[1])];
+      d.draft.properties.labelAlways = true;
+      c.pinsLayer.setDraft(d.draft);
+      c.draw();
+      return true;
+    }
 
     if (d.kind === "ann-text") {
       const next = d.base.map((a) => (a.id === d.id ? { ...a, at: [round(w[0]), round(w[1])] as Position } : a));
@@ -394,6 +443,25 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
     const d = compose.drag;
     compose.drag = null;
     canvas.style.cursor = "default";
+    if (d.kind === "pin-icon" || d.kind === "pin-caption") {
+      if (d.moved) {
+        void savePinFrom(d.draft, false, () => {
+          c.pinsLayer.setDraft(null);
+          c.pinsLayer.refresh();
+          c.lists.renderPinsList();
+        }).then((why) => {
+          c.pinsLayer.setDraft(null);
+          if (why) setMsg(why, "error");
+          c.pinsLayer.refresh();
+          c.lists.renderPinsList();
+        });
+      } else {
+        c.pinsLayer.setDraft(null);
+        void c.pinTool.edit(d.pin);
+      }
+      c.draw();
+      return true;
+    }
     if (d.moved) {
       const msg =
         d.kind === "frame"
@@ -428,7 +496,12 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
       changed();
       return true;
     }
-    if (e.key === "Escape" && (compose.tool !== "select" || compose.sel)) {
+    if (e.key === "Escape" && (compose.drag || compose.tool !== "select" || compose.sel)) {
+      if (compose.drag) {
+        if (compose.drag.kind === "pin-icon" || compose.drag.kind === "pin-caption") c.pinsLayer.setDraft(null);
+        if (hist.dragging) hist.cancel();
+        compose.drag = null;
+      }
       compose.tool = "select";
       compose.sel = null;
       changed();

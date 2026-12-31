@@ -10,10 +10,10 @@ export const PIN_ICON_PATHS: Record<PinKind, string[]> = {
   port: ["M12 3a2 2 0 1 0 0 4a2 2 0 0 0 0-4Z", "M12 7v14", "M5 13a7 7 0 0 0 14 0", "M8 11h8"],
   temple: ["M3 9 12 4l9 5H3Z", "M5 9v9", "M10 9v9", "M14 9v9", "M19 9v9", "M3 20h18"],
   ruin: ["M7 20h10", "M9 20V8h6v5l-2 2 2 5"],
-  battle: ["M5 5l14 14", "M19 5 5 19", "M3 7l4-4", "M17 21l4-4", "M7 21l-4-4", "M21 7l-4-4"],
-  siege: ["M5 20V9h3v2h2V9h4v2h2V9h3v11", "M3 20h18", "M12 3v4", "M9 5l3-2 3 2"],
-  raid: ["M12 3c2.5 3 5 5.6 5 9a5 5 0 1 1-10 0c0-2 1-4 2.5-5.5C9.8 8.3 10.8 9 12 9c0-2 .8-4 0-6Z"],
-  army: ["M6 4v16", "M6 5h12l-3 4 3 4H6"],
+  battle: ["M5.5 5.5 18.5 18.5", "M18.5 5.5 5.5 18.5", "M4 8.5 8.5 4", "M15.5 20 20 15.5"],
+  siege: ["M4 20h16", "M6 20V10h3v2h6v-2h3v10", "M10 20v-4a2 2 0 0 1 4 0v4", "M12 4v4", "M10 6l2-2 2 2"],
+  raid: ["M12 3.5c2.2 2.8 5 5.4 5 9a5 5 0 1 1-10 0c0-2 1-3.8 2.4-5.2.3 1.4 1.2 2.2 2.2 2.2 0-2 .6-4 .4-6Z"],
+  army: ["M7 4v16", "M7 5h10.5l-2.5 3.5 2.5 3.5H7"],
   landmark: ["M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.1 9.5l6.1-.9L12 3Z"],
   mountain: ["M3 20 10 7l4 6 2-3 5 10H3Z"],
   other: ["M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8Z"],
@@ -29,7 +29,7 @@ export function pinIcon(kind: PinKind, size = 14): SVGSVGElement {
   svg.setAttribute("height", String(size));
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-width", "1.75");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
