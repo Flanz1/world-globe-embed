@@ -4,9 +4,22 @@
  */
 import { traceLine } from "./borders.ts";
 import type { Position, RegionGeometry } from "./geo.ts";
+import type { BasemapStyle, FillBlend } from "./region.ts";
 import { fillBoxes, intersectBoxes, meets, polyBoxes, tracePoly, traceVisible, viewOf, type Area, type Box, type Ctx, type View } from "./raster-trace.ts";
 
 export { traceGeometry, traceOutline, traceRing, traceRingOutline } from "./raster-trace.ts";
+
+/** Canvas 2D filter string for flat basemap style and brightness. */
+export function basemapFilter(style: BasemapStyle = "default", brightness = 1, blend: FillBlend = "wash"): string {
+  const b0 = Number.isFinite(brightness) ? Math.min(1.6, Math.max(0.4, brightness)) : 1;
+  // Recalibrate multiply slightly brighter so terrain shadows don't crush faction colours.
+  const b = blend === "multiply" ? Math.min(1.6, Math.round(b0 * 1.14 * 100) / 100) : Math.round(b0 * 100) / 100;
+  const parts: string[] = [];
+  if (style === "grayscale") parts.push("grayscale(1)");
+  else if (style === "muted") parts.push("saturate(0.35)");
+  if (b !== 1) parts.push(`brightness(${b})`);
+  return parts.length ? parts.join(" ") : "none";
+}
 
 export interface RegionStyle {
   color: string;
@@ -17,6 +30,8 @@ export interface RegionStyle {
   dim?: boolean;
   /** Draw only the borders: no fill, no contested stripes (a region under the layers shown over it). */
   noFill?: boolean;
+  /** How fills blend onto the canvas (flat views & editor): wash (default), tint, or multiply. */
+  fillBlend?: FillBlend;
 }
 
 /** Dim (optional), fill and outline a region. The canvas transform and size are the caller's. */
@@ -62,15 +77,42 @@ export function paintLayers(
     if (!s.noFill) {
       ctx.beginPath();
       trace();
-      ctx.globalAlpha = Math.max(0, Math.min(1, s.fillOpacity));
-      ctx.fillStyle = l.color;
-      ctx.fill("evenodd");
+      fillWithBlend(ctx, l.color, Math.max(0, Math.min(1, s.fillOpacity)), s.fillBlend, () => ctx.fill("evenodd"));
     }
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
     ctx.strokeStyle = l.color;
     insetStroke(ctx, s.lineWidth, outline, trace);
   }
   ctx.restore();
+}
+
+/** Paints a territory fill using the requested blend mode (wash / tint / multiply), then resets composite state. */
+function fillWithBlend(ctx: Ctx, style: string | CanvasPattern, alpha: number, blend: FillBlend | undefined, doFill: () => void): void {
+  if (alpha <= 0) return;
+  ctx.fillStyle = style;
+  if (blend === "multiply") {
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    ctx.globalAlpha = Math.min(1, alpha * 1.15);
+    doFill();
+    ctx.restore();
+    return;
+  }
+  if (blend === "tint") {
+    // Hue/chroma tint preserves dark mountain & river linework while a soft wash keeps light areas clearly tinted.
+    ctx.save();
+    ctx.globalCompositeOperation = "color";
+    ctx.globalAlpha = Math.min(1, alpha * 1.35);
+    doFill();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = alpha * 0.52;
+    doFill();
+    ctx.restore();
+    return;
+  }
+  ctx.globalAlpha = alpha;
+  doFill();
 }
 
 /**
@@ -92,10 +134,12 @@ function insetStroke(ctx: Ctx, lw: number, trace: () => void, interior: () => vo
 
 /* ── Layered parts ── */
 
-/** One part as the painter needs it: its polygon (outer ring then holes), colour, and whether it's an occupied area (it leaves the borders under it as they are). */
+/** One part as the painter needs it: its polygon (outer ring then holes), colour, optional stripe colour, and whether it's an occupied area. */
 export interface PaintPart {
   rings: Position[][];
   color: string;
+  /** Optional second colour for a dual-colour diagonal stripe legend swatch. */
+  stripeColor?: string;
   occupied?: boolean;
   /** Per ring: edges shared with another part, left out of this part's coloured outline (see borders.ts). */
   hide?: Set<number>[];
@@ -120,14 +164,16 @@ export interface PaintSpec {
    * borders of the parts under it as they are (see paintSpec).
    */
   cells: { parts: number[]; colors: string[]; outside: number[] }[];
-  /** National borders (lines parts of different legend colours share) and province borders (lines drawn inside the region), as open polylines. */
-  borders?: { national: Position[][]; provincial: Position[][] };
+  /** National, internal same-colour polity, and province borders, as open polylines. */
+  borders?: { national: Position[][]; provincial: Position[][]; internal?: Position[][] };
 }
 
-/** National borders: dark ink over a light parchment casing; provincial: fine ink dashes, thinner than the outline and longer than their gaps. Widths and lengths in line widths. */
+/** National borders: dark ink over a light parchment casing; internal polity borders: crisp thin dark ink; provincial: fine ink dashes. Widths and lengths in line widths. */
 export const BORDER_INK = "rgba(20,14,10,0.95)";
 export const BORDER_CASING = "rgba(243,230,200,0.85)";
+export const INTERNAL_INK = "rgba(20,14,10,0.72)";
 export const NATIONAL_W = 1;
+export const INTERNAL_W = 0.72;
 export const CASING_W = 1.8;
 export const PROVINCIAL_W = 0.6;
 export const PROVINCIAL_DASH = 5;
@@ -227,6 +273,13 @@ function paintBorders(ctx: Ctx, spec: PaintSpec, x: (lon: number) => number, y: 
       ctx.restore();
     });
   }
+  if (b.internal?.length) {
+    ctx.beginPath();
+    for (const l of b.internal) traceLine(ctx, l, x, y, offsets);
+    ctx.lineWidth = INTERNAL_W * lw;
+    ctx.strokeStyle = INTERNAL_INK;
+    ctx.stroke();
+  }
   if (b.national.length) {
     ctx.beginPath();
     for (const l of b.national) traceLine(ctx, l, x, y, offsets);
@@ -296,14 +349,20 @@ export function paintSpec(
   // Fills: each part where no part of another colour overlaps it (and, within one colour, only once).
   if (!s.noFill) spec.parts.forEach((p, i) => {
     if (p.occupied || !boxes[i].length) return; // occupied: hatched below
-    const out = (spec.overlaps[i] ?? []).filter((j) => j > i || spec.parts[j]?.color !== p.color);
+    const out = (spec.overlaps[i] ?? []).filter((j) => j > i || spec.parts[j]?.color !== p.color || spec.parts[j]?.stripeColor !== p.stripeColor);
     ctx.save();
     outside(out, boxes[i]);
     ctx.beginPath();
     trace(p);
-    ctx.globalAlpha = fo;
-    ctx.fillStyle = p.color;
-    ctx.fill("evenodd");
+    if (p.stripeColor) {
+      const pat = stripePattern(ctx, [p.color, p.stripeColor], Math.max(2, Math.round(lw * STRIPE_W)));
+      if (pat) {
+        ctx.clip("evenodd");
+        fillWithBlend(ctx, pat, Math.max(fo, STRIPE_ALPHA), s.fillBlend, () => fillBoxes(ctx, intersectBoxes([boxes[i]], view.canvas)));
+      }
+    } else {
+      fillWithBlend(ctx, p.color, fo, s.fillBlend, () => ctx.fill("evenodd"));
+    }
     ctx.restore();
   });
   // An occupied area is hatched in its colour (stripes with gaps) wherever no part of another colour overlaps it;
@@ -318,10 +377,7 @@ export function paintSpec(
     ctx.beginPath();
     trace(p);
     ctx.clip("evenodd");
-    ctx.globalAlpha = Math.max(fo, STRIPE_ALPHA);
-    ctx.fillStyle = pat;
-    // The pattern is anchored to the canvas, not the rectangle: filling just the part's bounds paints the same stripes.
-    fillBoxes(ctx, intersectBoxes([boxes[i]], view.canvas));
+    fillWithBlend(ctx, pat, Math.max(fo, STRIPE_ALPHA), s.fillBlend, () => fillBoxes(ctx, intersectBoxes([boxes[i]], view.canvas)));
     ctx.restore();
   });
   // Contested land: equal stripes of every colour there.
@@ -332,9 +388,7 @@ export function paintSpec(
     if (!pat) continue;
     ctx.save();
     clipCell(cell);
-    ctx.globalAlpha = Math.max(fo, STRIPE_ALPHA);
-    ctx.fillStyle = pat;
-    fillBoxes(ctx, inside);
+    fillWithBlend(ctx, pat, Math.max(fo, STRIPE_ALPHA), s.fillBlend, () => fillBoxes(ctx, inside));
     ctx.restore();
   }
   // Borders: a thin solid line in the part's colour, inset so touching parts keep both their lines…

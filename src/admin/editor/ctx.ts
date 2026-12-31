@@ -12,7 +12,7 @@
 import type { GlobeFrame, Position } from "../../shared/geo.ts";
 import type { LayerGroup } from "../../shared/groups.ts";
 import type { PinFeature } from "../../shared/pins.ts";
-import type { RegionFeature } from "../../shared/region.ts";
+import type { PartLabelOverride, RegionFeature } from "../../shared/region.ts";
 import type { RouteFeature } from "../../shared/routes.ts";
 import type { MapMeta, Slot, SlotsFile } from "../../shared/types.ts";
 import type { EditorAddress } from "../editor-route.ts";
@@ -21,6 +21,10 @@ import type { BaseMap } from "./base-map.ts";
 import type { BaseMapState } from "./base-map-state.ts";
 import type { CombineTool } from "./combine-tool.ts";
 import type { CommentTool } from "./comments.ts";
+import type { ComposePanel } from "./compose-panel.ts";
+import type { ComposeRender } from "./compose-render.ts";
+import type { ComposeState } from "./compose-state.ts";
+import type { ComposeTools } from "./compose-tools.ts";
 import type { DocState } from "./doc-state.ts";
 import type { DraftKeeper } from "./draft-keeper.ts";
 import type { DrawTools } from "./draw-tools.ts";
@@ -226,6 +230,7 @@ export interface EditorBase {
   simp: SimplifyState;
   panel: PanelState;
   baseMap: BaseMapState;
+  compose: ComposeState;
   /** The pointers down on the map (two of them pinch). */
   pointers: Map<number, { x: number; y: number }>;
 
@@ -261,8 +266,8 @@ export interface EditorBase {
 
   /* The edit hub: parts, selection, messages, and what follows a change. */
   parts: () => Parts;
-  /** Geometry edits. `styles`, `labels`, `contested` and `locked` must be given whenever parts are removed (added parts start locked). */
-  setParts: (label: string, next: Parts, merge?: string, styles?: number[], labels?: string[], contested?: number[], locked?: boolean[], labelHidden?: boolean[], owners?: string[]) => void;
+  /** Geometry edits. `styles`, `labels`, `contested`, `locked` and `labelOffsets` must be given whenever parts are removed (added parts start locked). */
+  setParts: (label: string, next: Parts, merge?: string, styles?: number[], labels?: string[], contested?: number[], locked?: boolean[], labelHidden?: boolean[], owners?: string[], labelOffsets?: (PartLabelOverride | null)[]) => void;
   setProp: <K extends keyof EditorState["props"]>(k: K, v: EditorState["props"][K], label: string) => void;
   /** The parts a move of part p (or the whole region, null) takes along, or why a lock refuses the move. */
   moveSet: (p: number | null) => { parts: number[] | null } | { refused: string };
@@ -339,6 +344,9 @@ export interface EditorPieces {
   commentTool: CommentTool;
   routeTool: RouteTool;
   palette: Palette;
+  composeRender: ComposeRender;
+  composeTools: ComposeTools;
+  composePanel: ComposePanel;
   viewSw: ReturnType<typeof viewSwitches>;
   zoomCtl: ZoomControls;
   top: TopBar;

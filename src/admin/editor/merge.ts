@@ -337,6 +337,10 @@ function assemble(s: EditorState, list: number[], rings: Ring[], parent: number,
   next.labels = kept.map((q) => (q === into ? label : (s.labels[q] ?? "")));
   // The merged part's label shows unless every part that fed it had its label switched off.
   next.labelHidden = kept.map((q) => (q === into ? list.every((r) => s.labelHidden?.[r] === true || !s.labels[r]?.trim()) && list.some((r) => s.labelHidden?.[r] === true) : s.labelHidden?.[q] === true));
+  if (s.labelOffsets) {
+    const remapped = kept.map((q) => (q === into ? (list.map((r) => s.labelOffsets?.[r] ?? null).find(Boolean) ?? null) : (s.labelOffsets?.[q] ?? null)));
+    next.labelOffsets = remapped.some(Boolean) ? remapped : undefined;
+  }
   next.locked = kept.map((q) => (q === into ? list.some((r) => s.locked[r] !== false) : s.locked[q] !== false));
   // Editing several regions together: the combined part stays with the region of the part that keeps its place.
   if (s.owners) next.owners = kept.map((q) => s.owners![q] ?? "");

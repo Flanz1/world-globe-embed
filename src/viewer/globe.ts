@@ -318,7 +318,12 @@ export async function start(ctx: StartContext): Promise<void> {
     overlay.labelAt().forEach((pt, i) => {
       // One projection of the label point gives both where it goes and whether it faces the camera.
       const { x, y, facing, fit } = kit.labelOnScreen(pt, toScreen);
-      labels.place(i, x, y, facing, fit);
+      let anchor: { x: number; y: number } | null = null;
+      if (pt.leader && pt.anchor && facing) {
+        const a = toScreen(pt.anchor);
+        if (a.facing) anchor = { x: a.x, y: a.y };
+      }
+      labels.place(i, x, y, facing, fit, anchor);
     });
   }
 
@@ -394,17 +399,23 @@ export async function start(ctx: StartContext): Promise<void> {
     invalidate();
     return true;
   };
+  const syncGlobePinStyle = () => {
+    const tr = reg?.members ? reg.members[reg.members.length - 1] : reg;
+    if (tr) pinLayer?.setStyle?.(tr.pinStyle, !!tr.legendUnified);
+  };
   void pinsP
     ?.then(async (m) => {
       // The admin preview gets its pins from the admin page (only there: a published embed has no one to ask).
       if (cfg.slug === "preview")
         return m.watchPreviewPins(stage, canvas, (l) => {
           pinLayer = l;
+          syncGlobePinStyle();
           invalidate();
         }, zoomToPins, regionOff);
       const l = await m.setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, regionOff, ctx.firstPins);
       if (!l) return;
       pinLayer = l;
+      syncGlobePinStyle();
       invalidate();
     })
     .catch(() => {});
@@ -747,6 +758,7 @@ export async function start(ctx: StartContext): Promise<void> {
       reg = r;
       layerBar.init(r);
       drawRegion();
+      syncGlobePinStyle();
       // No inline index (the admin preview): frame it now, unless the reader already moved the view.
       if (!R.fitted) {
         fit();
@@ -758,6 +770,7 @@ export async function start(ctx: StartContext): Promise<void> {
       reg = r;
       // The preview's underlays changed: new toggles.
       layerBar.update(r);
+      syncGlobePinStyle();
       repaintSoon();
       if (centre) {
         fit(focus);

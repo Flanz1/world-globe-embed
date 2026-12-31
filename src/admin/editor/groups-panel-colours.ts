@@ -189,7 +189,28 @@ export function createColourFolders(c: EditorCtx, syncDock: () => void) {
       h("input", { type: "checkbox", title: "Show or hide all labels in this colour", dataset: { act: "folder-labels" }, onchange: () => toggleFolderLabels(members) }),
       { className: "ed-switch-line" },
     );
-    const menu = h("div", { className: "ed-folder-more", hidden: !moreOpen.has(k) }, labelsBtn, addOcc);
+    const curStripe = own ? s.props.colorStripe : s.props.legend[k]?.stripeColor;
+    const stripeOn = h("input", { type: "checkbox", checked: !!curStripe, dataset: { act: "folder-stripe-on" }, ariaLabel: "Dual-colour striped swatch" });
+    const stripeCol = h("input", { type: "color", value: curStripe ?? "#f1c40f", disabled: !curStripe, dataset: { act: "folder-stripe-color" }, ariaLabel: "Second stripe colour" });
+    const applyStripe = () => {
+      stripeCol.disabled = !stripeOn.checked;
+      if (own) {
+        const props = { ...hist.state.props };
+        if (stripeOn.checked) props.colorStripe = stripeCol.value.toLowerCase();
+        else delete props.colorStripe;
+        hist.apply("Striped swatch", { ...hist.state, props }, "prop:colorStripe");
+        changed();
+      } else {
+        const legend = hist.state.props.legend.map((x) => ({ ...x }));
+        if (stripeOn.checked) legend[k].stripeColor = stripeCol.value.toLowerCase();
+        else delete legend[k].stripeColor;
+        setLegend("Striped swatch", legend, `key-stripe:${k}`);
+      }
+    };
+    stripeOn.addEventListener("change", applyStripe);
+    stripeCol.addEventListener("input", applyStripe);
+    const stripeRow = h("div", { className: "ed-stripe-row" }, switchRow("Striped swatch", stripeOn, { className: "ed-switch-line" }), stripeCol);
+    const menu = h("div", { className: "ed-folder-more", hidden: !moreOpen.has(k) }, labelsBtn, stripeRow, addOcc);
     const moreBtn = h("button", {
       type: "button",
       className: "ghost tiny ed-more",

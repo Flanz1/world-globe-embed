@@ -28,6 +28,8 @@ export interface TopBarOptions {
   save: HTMLButtonElement;
   /** Reviewing a suggestion: Decline, beside Save. */
   decline: HTMLButtonElement | null;
+  /** Optional Geometry | Compose segmented mode switch. */
+  modeSwitch?: HTMLElement;
   menu: TopMenuItem[];
   /** Where Undo and Redo go on phones: a group on the map. */
   undoHome: HTMLElement;
@@ -153,6 +155,7 @@ export function topBar(o: TopBarOptions): TopBar {
     h("div", { className: "ed-title" }, title, subtitle),
     chip,
     who,
+    o.modeSwitch ?? null,
     h("span", { className: "ed-top-gap" }),
     acts,
   );

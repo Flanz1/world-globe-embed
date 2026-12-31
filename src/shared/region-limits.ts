@@ -21,6 +21,9 @@ export const OWN_COLOUR = -1;
 
 /** Most positions in a region's province borders, all lines together. */
 export const PROVINCE_BORDER_MAX = 5000;
+/** Most standalone map annotations (labels/callouts) per region. */
+export const ANNOTATIONS_MAX = 120;
+export const ANNOTATION_TEXT_MAX = 140;
 
 /** Whether `v` is a usable fill opacity (a number from 0 to 1). */
 export const isFill = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;

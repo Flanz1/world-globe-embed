@@ -57,6 +57,8 @@ export interface Borders {
   hide: Set<number>[][];
   /** Lines between polygons of different groups (different legend colours): open polylines, each once. */
   national: Position[][];
+  /** Lines between polygons of the same group (same legend colour): open polylines, each once. */
+  internal: Position[][];
 }
 
 /**
@@ -65,7 +67,7 @@ export interface Borders {
  * different groups is national; within one group it's only hidden.
  */
 export function regionBorders(polys: readonly Ring[][], group: (p: number) => number | null): Borders {
-  const none = (): Borders => ({ hide: polys.map((poly) => poly.map(() => new Set<number>())), national: [] });
+  const none = (): Borders => ({ hide: polys.map((poly) => poly.map(() => new Set<number>())), national: [], internal: [] });
   if (polys.length < 2) return none();
   // Quick out: without a position two polygons share there are no shared lines (most regions, and every drag of a lone part).
   const first = new Map<number, number>();
@@ -99,6 +101,7 @@ export function regionBorders(polys: readonly Ring[][], group: (p: number) => nu
   );
   const hide: Set<number>[][] = opened.map((poly) => poly.map(() => new Set<number>()));
   const national: Position[][] = [];
+  const internal: Position[][] = [];
   keys.forEach((poly, p) =>
     poly.forEach((ring, r) => {
       const others = ring.map((k) => (k ? (owners.get(k) ?? []).filter((q) => q !== p) : []));
@@ -109,9 +112,11 @@ export function regionBorders(polys: readonly Ring[][], group: (p: number) => nu
       const g = group(p);
       const nat = others.map((o, i) => mine[i] && o.some((q) => group(q) !== g));
       if (nat.some(Boolean)) national.push(...runsOf(opened[p][r], nat));
+      const same = others.map((o, i) => mine[i] && !nat[i] && o.some((q) => group(q) === g));
+      if (same.some(Boolean)) internal.push(...runsOf(opened[p][r], same));
     }),
   );
-  return { hide, national };
+  return { hide, national, internal };
 }
 
 /** Adds an open polyline (once per offset) to the current path, unwrapped so it can cross the antimeridian. */

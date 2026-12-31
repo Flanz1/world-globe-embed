@@ -41,7 +41,20 @@ export function createRenderClashes(c: EditorCtx): RenderClashes {
     // Editing several regions together: each region is its own map, so only its own parts overlap (as in the embed).
     const own = st.owners;
     const clashes: Clashes = { internal: own ? found.pairs.filter(([i, j]) => own[i] === own[j]) : found.pairs };
-    const spec = paintSpecOf({ color: st.props.color, legend: st.props.legend, parts: st.styles, ...(occupied.some(Boolean) ? { occupied } : {}), geometry: asGeometry(ps), ...(st.lines?.length ? { provinceBorders: st.lines } : {}), ...(st.props.nationalBorders ? { nationalBorders: true } : {}) }, clashes);
+    const spec = paintSpecOf(
+      {
+        color: st.props.color,
+        ...(st.props.colorStripe ? { colorStripe: st.props.colorStripe } : {}),
+        legend: st.props.legend,
+        parts: st.styles,
+        ...(occupied.some(Boolean) ? { occupied } : {}),
+        geometry: asGeometry(ps),
+        ...(st.lines?.length ? { provinceBorders: st.lines } : {}),
+        ...(st.props.nationalBorders ? { nationalBorders: true } : {}),
+        ...(st.props.internalBorders ? { internalBorders: true } : {}),
+      },
+      clashes,
+    );
     clashCache = { version: hist.version, parts: ps, preps: found.preps, clashes, spec };
     return clashCache;
   }

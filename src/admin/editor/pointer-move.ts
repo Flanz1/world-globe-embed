@@ -34,6 +34,13 @@ export function attachPointerMove(c: EditorCtx): void {
       gest.pinch = { d, mx, my };
       return c.draw();
     }
+    if (gest.drag?.kind === "pan") {
+      cam.view.cx = gest.drag.v0.cx - (x - gest.drag.x0) / cam.view.k;
+      cam.view.cy = Math.max(-90, Math.min(90, gest.drag.v0.cy + (y - gest.drag.y0) / (cam.view.k * ky)));
+      cam.touched = true;
+      return c.draw();
+    }
+    if (c.composeTools.onMove(e)) return;
     const free = e.ctrlKey || e.metaKey;
     const hinted = gest.snapHint;
     if (tsel.tool === "polygon" || tsel.tool === "freehand") {
@@ -49,12 +56,6 @@ export function attachPointerMove(c: EditorCtx): void {
       }
       // Only the outline being drawn and the snap ring follow the pointer on the map; otherwise its place is all that changed.
       return gest.drawing || !sameHint(hinted, gest.snapHint) ? c.draw() : c.updateReadout();
-    }
-    if (gest.drag.kind === "pan") {
-      cam.view.cx = gest.drag.v0.cx - (x - gest.drag.x0) / cam.view.k;
-      cam.view.cy = Math.max(-90, Math.min(90, gest.drag.v0.cy + (y - gest.drag.y0) / (cam.view.k * ky)));
-      cam.touched = true;
-      return c.draw();
     }
     if (gest.drag.kind === "box") {
       gest.drag.x1 = x;

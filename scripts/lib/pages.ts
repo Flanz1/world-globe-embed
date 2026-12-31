@@ -183,7 +183,7 @@ export function regionIndex(content: Content, slug: string): Record<string, Regi
   const whole = { lon: slot.lon ?? DEFAULT_VIEW.lon, lat: slot.lat ?? DEFAULT_VIEW.lat, zoom: slot.zoom ?? DEFAULT_VIEW.zoom };
   const ends = groupEnds(content.regions ?? new Map());
   for (const [id, r] of content.regions ?? [])
-    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole), ...underIndex(r, content.regions, counts), ...datesIndex(r, content.regions, ends) };
+    if (r.properties.slot === slug) out[id] = { ...regionIndexEntry(r.geometry, frame, framePoints(r, content.regions, own), whole, r.properties.frame), ...underIndex(r, content.regions, counts), ...datesIndex(r, content.regions, ends) };
   return out;
 }
 

@@ -16,6 +16,7 @@ export const PIN_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 export const PIN_NAME_MAX = 80;
 export const PIN_DESCRIPTION_MAX = 300;
 export const PIN_LINK_MAX = 400;
+export const PIN_DATE_LABEL_MAX = 60;
 /** Most pins one slot's embed will draw (keeps the bundle and the page light). */
 export const MAX_PINS_PER_SLOT = 2000;
 
@@ -27,6 +28,9 @@ export const PIN_KINDS = [
   { id: "temple", label: "Temple or shrine", color: "#9b6fc9" },
   { id: "ruin", label: "Ruin", color: "#8a8f7a" },
   { id: "battle", label: "Battle", color: "#c2453d" },
+  { id: "siege", label: "Siege", color: "#b55233" },
+  { id: "raid", label: "Raid", color: "#d4732a" },
+  { id: "army", label: "Army or camp", color: "#5d7a99" },
   { id: "landmark", label: "Landmark", color: "#3fa56a" },
   { id: "mountain", label: "Mountain or cave", color: "#7a6a5a" },
   { id: "other", label: "Other", color: "#6b7280" },
@@ -69,6 +73,20 @@ export interface PinFeature {
     /** The years the place exists: `from` inclusive, `to` exclusive (shared/timeline.ts). Missing: always. */
     from?: number;
     to?: number;
+    /** Show this pin's caption permanently (not only on hover). */
+    labelAlways?: boolean;
+    /** Optional [lon, lat] position for a dragged pin caption (draws a leader line back to the pin). */
+    labelAt?: [number, number];
+    /** Caption pill theme. */
+    labelStyle?: "dark" | "light" | "plain";
+    /** Optional short date/subtitle shown alongside the pin caption. */
+    dateLabel?: string;
+    /** Marker badge theme: classic coloured disc or high-contrast light disc with dark rim. */
+    badge?: "classic" | "contrast";
+    /** Optional icon size scale factor (0.5..2). */
+    scale?: number;
+    /** Scale this marker dynamically with zoom and anti-overlap crowding. */
+    dynamic?: boolean;
     createdBy?: Account;
     created?: string;
     updatedBy?: Account;
@@ -94,6 +112,13 @@ export interface PinData {
   /** The years it exists (shared/timeline.ts). Missing: always. */
   from?: number;
   to?: number;
+  labelAlways?: boolean;
+  labelAt?: [number, number];
+  labelStyle?: "dark" | "light" | "plain";
+  dateLabel?: string;
+  badge?: "classic" | "contrast";
+  scale?: number;
+  dynamic?: boolean;
 }
 
 /** The https link of a pin as a clean URL, or null when it isn't a usable one. Never returns anything but https. */
@@ -141,6 +166,13 @@ export function pinData(f: PinFeature): PinData {
     ...(p.link ? { link: p.link } : {}),
     ...(isYear(p.from) ? { from: p.from } : {}),
     ...(isYear(p.to) ? { to: p.to } : {}),
+    ...(p.labelAlways === true ? { labelAlways: true } : {}),
+    ...(Array.isArray(p.labelAt) && p.labelAt.length === 2 && Number.isFinite(p.labelAt[0]) && Number.isFinite(p.labelAt[1]) ? { labelAt: [round(p.labelAt[0]), round(p.labelAt[1])] as [number, number] } : {}),
+    ...(p.labelStyle === "dark" || p.labelStyle === "light" || p.labelStyle === "plain" ? { labelStyle: p.labelStyle } : {}),
+    ...(p.dateLabel?.trim() ? { dateLabel: p.dateLabel.trim().slice(0, PIN_DATE_LABEL_MAX) } : {}),
+    ...(p.badge === "classic" || p.badge === "contrast" ? { badge: p.badge } : {}),
+    ...(typeof p.scale === "number" && Number.isFinite(p.scale) && p.scale >= 0.5 && p.scale <= 2 ? { scale: Math.round(p.scale * 100) / 100 } : {}),
+    ...(typeof p.dynamic === "boolean" ? { dynamic: p.dynamic } : {}),
   };
 }
 
@@ -191,6 +223,15 @@ export function parsePinsFile(j: unknown): PinsFile | null {
     if (typeof r.id !== "string" || !PIN_ID.test(r.id) || !isPinKind(r.kind) || !text(r.name, PIN_NAME_MAX) || !r.name.trim()) continue;
     if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === "number" && Number.isFinite(n)) || Math.abs(at[0]) > 180 || Math.abs(at[1]) > 90) continue;
     const link = r.link === undefined ? undefined : safeLink(r.link);
+    const la = r.labelAt;
+    const validLabelAt =
+      Array.isArray(la) &&
+      la.length === 2 &&
+      la.every((n) => typeof n === "number" && Number.isFinite(n)) &&
+      Math.abs(la[0]) <= 180 &&
+      Math.abs(la[1]) <= 90
+        ? ([la[0], la[1]] as [number, number])
+        : undefined;
     out.push({
       id: r.id,
       name: r.name,
@@ -202,6 +243,13 @@ export function parsePinsFile(j: unknown): PinsFile | null {
       ...(link ? { link } : {}),
       ...(isYear(r.from) ? { from: r.from } : {}),
       ...(isYear(r.to) ? { to: r.to } : {}),
+      ...(r.labelAlways === true ? { labelAlways: true } : {}),
+      ...(validLabelAt ? { labelAt: validLabelAt } : {}),
+      ...(r.labelStyle === "dark" || r.labelStyle === "light" || r.labelStyle === "plain" ? { labelStyle: r.labelStyle } : {}),
+      ...(text(r.dateLabel, PIN_DATE_LABEL_MAX) && r.dateLabel.trim() ? { dateLabel: r.dateLabel.trim() } : {}),
+      ...(r.badge === "classic" || r.badge === "contrast" ? { badge: r.badge } : {}),
+      ...(typeof r.scale === "number" && Number.isFinite(r.scale) && r.scale >= 0.5 && r.scale <= 2 ? { scale: r.scale } : {}),
+      ...(typeof r.dynamic === "boolean" ? { dynamic: r.dynamic } : {}),
     });
   }
   const raw = (j as { regions?: unknown }).regions;

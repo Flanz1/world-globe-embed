@@ -4,7 +4,8 @@ export type IconName =
   | "select" | "polygon" | "freehand" | "fill" | "add-part" | "cut" | "split" | "combine" | "extend" | "province-border"
   | "undo" | "redo" | "simplify" | "smooth" | "snap" | "coast" | "grid" | "pin" | "route" | "comment" | "layers" | "help"
   | "region" | "parts" | "code" | "panel" | "expand" | "legend" | "centre" | "lock" | "contested" | "label-off" | "trash"
-  | "back" | "more" | "check" | "minus" | "plus" | "fit" | "view";
+  | "back" | "more" | "check" | "minus" | "plus" | "fit" | "view"
+  | "compose" | "frame" | "paint" | "label" | "callout";
 
 /** Each icon: path data, drawn on a 20 x 20 grid. */
 export const ICON_PATHS: Record<IconName, string[]> = {
@@ -48,6 +49,11 @@ export const ICON_PATHS: Record<IconName, string[]> = {
   plus: ["M10 4.5v11M4.5 10h11"],
   fit: ["M3 7.5V3h4.5M12.5 3H17v4.5M17 12.5V17h-4.5M7.5 17H3v-4.5", "M7 7h6v6H7z"],
   view: ["M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z", "M8 10a2 2 0 104 0 2 2 0 10-4 0"],
+  compose: ["M3 4h14v12H3z", "M6 8h5", "M6 11h3", "M13 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z"],
+  frame: ["M5 2v13h13", "M2 5h13v13"],
+  paint: ["M4 4h10v4H4z", "M14 6h2v4l-6 1v5"],
+  label: ["M4 5h12", "M10 5v11", "M7.5 16h5"],
+  callout: ["M4 4h12v8H9l-3 3v-3H4z", "M7 8h6"],
 };
 
 const NS = "http://www.w3.org/2000/svg";

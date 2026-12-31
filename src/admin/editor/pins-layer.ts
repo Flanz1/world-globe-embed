@@ -8,6 +8,7 @@
 import { h, switchRow } from "../dom.ts";
 import { PIN_ICON_PATHS, inkFor } from "../../shared/pin-icons.ts";
 import { kindInfo, pinColor, type PinFeature } from "../../shared/pins.ts";
+import type { PinStyleDefaults } from "../../shared/region.ts";
 import { tryStorage } from "../../shared/storage.ts";
 
 export const PINS_PREF = "wge.editor.pins";
@@ -31,8 +32,12 @@ export interface PinsLayer {
   /** The hover tooltip, for the map area. */
   tip: HTMLElement;
   on: () => boolean;
+  /** Draws pin-caption leader lines (strictly below pin icons, no white anchor dot). */
+  drawLeaders: (g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults) => void;
   /** Paints the markers (call before the region's handles); `offs` are the world-copy offsets in degrees. */
-  draw: (g: CanvasRenderingContext2D, offs: number[]) => void;
+  draw: (g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults) => void;
+  /** Draws always-visible pin captions (strictly above pin icons). */
+  drawCaptions: (g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults) => void;
   /** Shows the tooltip for the pin under the pointer (canvas CSS pixels), or hides it. */
   hover: (x: number, y: number, offs: number[]) => void;
   /** Re-reads the pins (and redraws). */
@@ -75,40 +80,140 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
     if (ready) o.changed();
   }
 
-  function draw(g: CanvasRenderingContext2D, offs: number[]): void {
+  function radiusFor(p: PinFeature, allPts: { p: PinFeature; x: number; y: number }[], x: number, y: number, style?: PinStyleDefaults): number {
+    const sc = p.properties.scale ?? style?.scale ?? 1;
+    const dyn = p.properties.dynamic ?? style?.dynamic ?? false;
+    let r = R * sc;
+    if (dyn && allPts.length > 1) {
+      let nearest = Infinity;
+      for (const other of allPts) {
+        if (other.p === p) continue;
+        const d = Math.hypot(other.x - x, other.y - y);
+        if (d < nearest) nearest = d;
+      }
+      if (nearest < r * 2.5) r = Math.max(5.5, Math.min(r, nearest * 0.41));
+    }
+    return Math.max(5.5, Math.min(18, r));
+  }
+
+  function drawLeaders(g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults): void {
     const pins = list();
     if (!pins.length) return;
     g.save();
     for (const p of pins) {
+      const showCap = p.properties.labelAlways === true || style?.showLabels === true;
+      if (!showCap || !p.properties.labelAt) continue;
+      const [lon, lat] = p.geometry.coordinates;
+      const [llon, llat] = p.properties.labelAt;
+      const py = o.sy(lat);
+      const ly = o.sy(llat);
+      g.globalAlpha = p === draftPin || o.own(p) ? 1 : OTHER_ALPHA;
+      g.strokeStyle = "rgba(25, 20, 16, 0.85)";
+      g.lineWidth = 1.4;
+      g.lineCap = "round";
+      for (const off of offs) {
+        const px = o.sx(lon + off);
+        const lx = o.sx(llon + off);
+        if (Math.hypot(lx - px, ly - py) <= R + 4) continue;
+        g.beginPath();
+        g.moveTo(px, py);
+        g.lineTo(lx, ly);
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+
+  function draw(g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults): void {
+    const pins = list();
+    if (!pins.length) return;
+    const basePts = pins.map((p) => ({ p, x: o.sx(p.geometry.coordinates[0]), y: o.sy(p.geometry.coordinates[1]) }));
+    g.save();
+    for (const p of pins) {
       g.globalAlpha = p === draftPin || o.own(p) ? 1 : OTHER_ALPHA;
       const bg = pinColor(p.properties);
+      const contrast = (p.properties.badge ?? style?.badge ?? "classic") === "contrast";
       const [lon, lat] = p.geometry.coordinates;
       const y = o.sy(lat);
+      const r = radiusFor(p, basePts, o.sx(lon), y, style);
+      const iconScale = (r * 1.28) / 24;
       for (const off of offs) {
         const x = o.sx(lon + off);
         g.beginPath();
-        g.arc(x, y, R, 0, Math.PI * 2);
-        g.fillStyle = bg;
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fillStyle = contrast ? "#f9f6ef" : bg;
         g.fill();
-        g.lineWidth = 2;
-        g.strokeStyle = "rgba(255,255,255,.92)";
+        g.lineWidth = Math.max(1.2, Math.min(2.2, r * 0.17));
+        g.strokeStyle = contrast ? "#1b1713" : "rgba(255,255,255,.92)";
         g.stroke();
         if (p === draftPin) {
           g.beginPath();
-          g.arc(x, y, R + 4, 0, Math.PI * 2);
+          g.arc(x, y, r + 4, 0, Math.PI * 2);
           g.lineWidth = 2;
           g.strokeStyle = "#ffd400";
           g.stroke();
         }
         g.save();
-        g.translate(x - 7, y - 7);
-        g.scale(14 / 24, 14 / 24);
-        g.strokeStyle = inkFor(bg);
+        g.translate(x - 12 * iconScale, y - 12 * iconScale);
+        g.scale(iconScale, iconScale);
+        g.strokeStyle = contrast ? "#1b1713" : inkFor(bg);
         g.lineWidth = 2;
         g.lineCap = "round";
         g.lineJoin = "round";
         for (const d of iconPaths(p.properties.kind)) g.stroke(d);
         g.restore();
+      }
+    }
+    g.restore();
+  }
+
+  function drawCaptions(g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults): void {
+    const pins = list();
+    if (!pins.length) return;
+    g.save();
+    g.font = "600 11px system-ui, sans-serif";
+    g.textBaseline = "middle";
+    for (const p of pins) {
+      const showCap = p.properties.labelAlways === true || style?.showLabels === true;
+      if (!showCap || !p.properties.name.trim()) continue;
+      const text = p.properties.dateLabel ? `${p.properties.name} · ${p.properties.dateLabel}` : p.properties.name;
+      const st = p.properties.labelStyle ?? "dark";
+      const tw = g.measureText(text).width;
+      const bw = tw + (st === "plain" ? 6 : 12);
+      const bh = 18;
+      const [lon, lat] = p.geometry.coordinates;
+      const la = p.properties.labelAt;
+      g.globalAlpha = p === draftPin || o.own(p) ? 1 : OTHER_ALPHA;
+      for (const off of offs) {
+        const cx = la ? o.sx(la[0] + off) : o.sx(lon + off) + R + 5 + bw / 2;
+        const cy = la ? o.sy(la[1]) : o.sy(lat);
+        const x0 = cx - bw / 2;
+        const y0 = cy - bh / 2;
+        g.textAlign = "center";
+        if (st === "dark") {
+          g.fillStyle = "rgba(25, 23, 36, 0.88)";
+          g.beginPath();
+          g.roundRect(x0, y0, bw, bh, 4);
+          g.fill();
+          g.fillStyle = "#ece2d0";
+          g.fillText(text, cx, cy);
+        } else if (st === "light") {
+          g.fillStyle = "rgba(246, 241, 231, 0.94)";
+          g.beginPath();
+          g.roundRect(x0, y0, bw, bh, 4);
+          g.fill();
+          g.strokeStyle = "rgba(31, 26, 21, 0.24)";
+          g.lineWidth = 1;
+          g.stroke();
+          g.fillStyle = "#1f1a15";
+          g.fillText(text, cx, cy);
+        } else {
+          g.lineWidth = 2.8;
+          g.strokeStyle = "rgba(20, 18, 14, 0.85)";
+          g.strokeText(text, cx, cy);
+          g.fillStyle = "#faf5eb";
+          g.fillText(text, cx, cy);
+        }
       }
     }
     g.restore();
@@ -145,7 +250,9 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
     row,
     tip,
     on: othersVisible,
+    drawLeaders,
     draw,
+    drawCaptions,
     hover,
     refresh,
     pinAt,

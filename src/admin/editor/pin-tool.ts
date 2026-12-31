@@ -10,7 +10,7 @@ import { applyDates, datesFields } from "../dates.ts";
 import { hex6 } from "../../shared/combine.ts";
 import { round, wrapLonHalfOpen } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
-import { PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, isPinKind, kindInfo, type PinFeature, type PinKind } from "../../shared/pins.ts";
+import { PIN_DATE_LABEL_MAX, PIN_DESCRIPTION_MAX, PIN_KINDS, PIN_NAME_MAX, isPinKind, kindInfo, type PinFeature, type PinKind } from "../../shared/pins.ts";
 import { confirmBox } from "../region-dialogs.ts";
 import { canDelete, canEdit, can } from "../session.ts";
 import { deletePinById, savePinFrom } from "../pins.ts";
@@ -153,6 +153,28 @@ export function createPinTool(c: EditorCtx): PinTool {
     const color = h("input", { type: "color", value: p.color && /^#([0-9a-f]{3}){1,2}$/i.test(p.color) ? hex6(p.color) : kindInfo(p.kind).color, disabled: !ok || !p.color, name: "pin-color", ariaLabel: "Colour" });
     const desc = h("textarea", { rows: 2, maxLength: PIN_DESCRIPTION_MAX, value: p.description ?? "", disabled: !ok, ariaLabel: "Description", name: "pin-description" });
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the place's note)", autocomplete: "off", ariaLabel: "Link", name: "pin-link" });
+    const labelAlways = h("input", { type: "checkbox", checked: p.labelAlways === true, disabled: !ok, name: "pin-label-always" });
+    const dateLabel = h("input", { type: "text", maxLength: PIN_DATE_LABEL_MAX, value: p.dateLabel ?? "", disabled: !ok, placeholder: "e.g. 786 PA", autocomplete: "off", ariaLabel: "Date or subtitle", name: "pin-date-label" });
+    const labelStyle = h(
+      "select",
+      { disabled: !ok, ariaLabel: "Caption style", name: "pin-label-style" },
+      h("option", { value: "", textContent: "Default (dark)" }),
+      h("option", { value: "dark", textContent: "Dark pill" }),
+      h("option", { value: "light", textContent: "Light pill" }),
+      h("option", { value: "plain", textContent: "Plain text" }),
+    );
+    labelStyle.value = p.labelStyle ?? "";
+    const badgeSel = h(
+      "select",
+      { disabled: !ok, ariaLabel: "Badge style", name: "pin-badge" },
+      h("option", { value: "", textContent: "Map default" }),
+      h("option", { value: "classic", textContent: "Classic coloured" }),
+      h("option", { value: "contrast", textContent: "High-contrast light" }),
+    );
+    badgeSel.value = p.badge ?? "";
+    const dynamicIn = h("input", { type: "checkbox", checked: p.dynamic === true, disabled: !ok, name: "pin-dynamic" });
+    const scaleIn = h("input", { type: "range", min: "0.5", max: "2", step: "0.05", value: String(p.scale ?? 1), disabled: !ok, ariaLabel: "Icon scale", name: "pin-scale" });
+    const scaleOut = h("output", { textContent: `${Math.round((p.scale ?? 1) * 100)}%` });
     const err = h("p", { className: "error small", role: "alert" });
     // The years the pin exists (src/admin/dates.ts); only applied while they make sense.
     const dates = datesFields(p, { disabled: !ok, onInput: () => sync(), what: "the place", calendar: c.slot.timeline });
@@ -171,12 +193,38 @@ export function createPinTool(c: EditorCtx): PinTool {
       const l = link.value.trim();
       if (l) p.link = l;
       else delete p.link;
+      if (labelAlways.checked) p.labelAlways = true;
+      else delete p.labelAlways;
+      const dl = dateLabel.value.trim();
+      if (dl) p.dateLabel = dl.slice(0, PIN_DATE_LABEL_MAX);
+      else delete p.dateLabel;
+      if (labelStyle.value === "dark" || labelStyle.value === "light" || labelStyle.value === "plain") p.labelStyle = labelStyle.value;
+      else delete p.labelStyle;
+      if (badgeSel.value === "classic" || badgeSel.value === "contrast") p.badge = badgeSel.value;
+      else delete p.badge;
+      if (dynamicIn.checked) p.dynamic = true;
+      else delete p.dynamic;
+      const sc = Number(scaleIn.value);
+      scaleOut.textContent = `${Math.round(sc * 100)}%`;
+      if (Math.abs(sc - 1) >= 0.01) p.scale = Math.round(sc * 100) / 100;
+      else delete p.scale;
       if (!dates.problem()) applyDates(p, dates.read());
       err.textContent = "";
       save.disabled = !dirty() || !!dates.problem();
       c.pinsLayer.setDraft(f);
     };
-    for (const c of [name, desc, link, useColor, color]) c.addEventListener("input", sync);
+    for (const el of [name, desc, link, useColor, color, labelAlways, dateLabel, labelStyle, badgeSel, dynamicIn, scaleIn]) el.addEventListener("input", sync);
+    for (const el of [labelStyle, badgeSel]) el.addEventListener("change", sync);
+    const detailBox = h(
+      "details",
+      { className: "ed-pin-detail", open: !!(p.labelAlways || p.dateLabel || p.badge || p.scale || p.dynamic) },
+      h("summary", { className: "small", textContent: "Detail caption & icon" }),
+      switchRow("Always show caption", labelAlways),
+      h("label", {}, "Date / subtitle", dateLabel),
+      h("div", { className: "ed-comp-grid2" }, h("label", {}, "Caption", labelStyle), h("label", {}, "Badge", badgeSel)),
+      switchRow("Dynamic anti-overlap size", dynamicIn),
+      h("label", { className: "ed-fill" }, h("span", { className: "small" }, "Scale"), scaleIn, scaleOut),
+    );
     const cancel = h("button", { type: "button", className: "ghost", textContent: "Cancel", dataset: { act: "pin-close" } });
     const coords = h("p", { className: "muted small", textContent: coordText(f, ok) });
     coordEl = coords;
@@ -194,6 +242,7 @@ export function createPinTool(c: EditorCtx): PinTool {
         h("div", { className: "ed-pin-color" }, switchRow("Custom colour", useColor), color),
         h("label", {}, `Description (optional)`, desc),
         h("label", {}, "Link to the note (optional)", link),
+        detailBox,
         dates.el,
         coords,
         err,

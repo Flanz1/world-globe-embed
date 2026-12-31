@@ -7,7 +7,8 @@
  */
 import { lonDelta } from "../shared/geo.ts";
 import { pinIcon, inkFor } from "../shared/pin-icons.ts";
-import { leftStack } from "./stack.ts";
+import type { PinStyleDefaults } from "../shared/region.ts";
+import { leaderSvg, leftStack } from "./stack.ts";
 import type { PinsMessage, PinsWantedMessage, Unchecked } from "./contract.ts";
 import { activeAt, hasDates } from "../shared/timeline.ts";
 import { currentYear, onYear, register } from "./timeline.ts";
@@ -26,21 +27,34 @@ export type ZoomTo = (points: [number, number][]) => boolean;
 export interface PinLayer {
   /** Positions every marker. `project` gets a pin's [lon, lat] in the map image's frame. */
   place(project: (at: [number, number]) => PinPoint): void;
+  /** Applies region-level pin styling (contrast badges, dynamic anti-overlap sizing, always-on captions, unified legend). */
+  setStyle?(style?: PinStyleDefaults, unified?: boolean): void;
+  /** Passes current zoom & lock state so dynamic icons and captions scale/fade smoothly. */
+  setZoomContext?(ctx: { zoomRatio?: number; unlocked?: boolean }): void;
   /** Takes the markers and the card off the page. */
   destroy(): void;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
 const CSS = `
-.wpins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.wpins{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
 .wpin{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;display:grid;place-items:center;border-radius:50%;border:2px solid rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(0,0,0,.55);cursor:pointer;pointer-events:auto;will-change:transform}
+.wpin.contrast{background:#f9f6ef!important;color:#1b1713!important;border-color:#1b1713;box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .wpin[hidden]{display:none}
 .wpin:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .wpin[aria-expanded=true]{box-shadow:0 0 0 3px rgba(255,255,255,.55),0 1px 4px rgba(0,0,0,.55);z-index:2}
 .wpin::after{content:attr(data-name);position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);padding:2px 7px;border-radius:5px;background:var(--wge-solid);color:var(--wge-on);font:600 12px/1.3 system-ui,sans-serif;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .12s}
+.wpin.has-cap::after{display:none}
 .wpin:hover::after,.wpin:focus-visible::after{opacity:1}
-@media (prefers-reduced-motion:reduce){.wpin::after{transition:none}}
+.wpin-cap{position:absolute;left:0;top:0;z-index:3;padding:2px 6px;border-radius:5px;background:var(--wge-chip);color:var(--wge-on);font:600 11px/1.25 system-ui,sans-serif;white-space:nowrap;pointer-events:none;max-width:55vw;overflow:hidden;text-overflow:ellipsis;transition:opacity .18s ease}
+.wpin-cap[hidden]{display:none}
+.wpin-cap.light{background:rgba(246,241,231,.94);color:#1f1a15;box-shadow:0 1px 3px rgba(0,0,0,.28),inset 0 0 0 1px rgba(31,26,21,.22)}
+.wpin-cap.plain{background:none;color:var(--wge-on);text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 5px rgba(0,0,0,.65);padding:1px 3px}
+.wpin-cap .date{font-weight:500;opacity:.85;margin-left:4px}
+@media (prefers-reduced-motion:reduce){.wpin::after,.wpin-cap{transition:none}}
 .wpin:hover,.wpin:focus-visible{z-index:2}
-.wpin-card{position:absolute;left:8px;bottom:8px;z-index:3;box-sizing:border-box;width:min(300px,calc(100% - 16px));max-height:60%;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--wge-solid);color:var(--wge-on);font:13px/1.4 system-ui,sans-serif;pointer-events:auto}
+.wpin-card{position:absolute;left:8px;bottom:8px;z-index:6;box-sizing:border-box;width:min(300px,calc(100% - 16px));max-height:60%;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--wge-solid);color:var(--wge-on);font:13px/1.4 system-ui,sans-serif;pointer-events:auto}
 .wpin-card[hidden]{display:none}
 .wpin-card h3{margin:0 24px 2px 0;font:700 14px/1.3 system-ui,sans-serif;overflow-wrap:anywhere}
 .wpin-card .kind{margin:0 0 6px;font-size:11px;letter-spacing:.02em;color:var(--wge-muted)}
@@ -209,6 +223,15 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
   canvas.addEventListener("pointerdown", close, { signal: gone.signal });
 
   const size = markerSize(Math.min(stage.clientWidth, stage.clientHeight));
+  let regionStyle: PinStyleDefaults | undefined;
+  let unifiedLegend = false;
+  let zoomRatio = 1;
+  let unlocked = false;
+  const capLayer = document.createElement("div");
+  capLayer.className = "wpins";
+  capLayer.style.zIndex = "3";
+  stage.append(capLayer);
+
   const markers = pins.map((p) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -221,32 +244,73 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     b.style.background = bg;
     b.style.color = inkFor(bg);
     b.style.width = b.style.height = `${size}px`;
-    b.append(pinIcon(p.kind, Math.round(size * 0.6)));
+    const svgIcon = pinIcon(p.kind, Math.round(size * 0.6));
+    b.append(svgIcon);
     b.addEventListener("click", () => show(b, p));
     layer.append(b);
-    return { b, p, x: 0, y: 0, on: false };
+    const cap = document.createElement("div");
+    cap.className = "wpin-cap";
+    cap.hidden = true;
+    cap.setAttribute("aria-hidden", "true");
+    cap.textContent = p.name;
+    if (p.dateLabel) {
+      const dt = document.createElement("span");
+      dt.className = "date";
+      dt.textContent = p.dateLabel;
+      cap.append(dt);
+    }
+    capLayer.append(cap);
+    return { b, svgIcon, cap, capDims: null as { w: number; h: number } | null, line: null as SVGLineElement | null, p, x: 0, y: 0, d: size, on: false };
   });
+
+  const applyMarkerStyle = () => {
+    for (const m of markers) {
+      const badge = m.p.badge ?? regionStyle?.badge ?? "classic";
+      m.b.classList.toggle("contrast", badge === "contrast");
+      const showCap = m.p.labelAlways === true || regionStyle?.showLabels === true;
+      m.b.classList.toggle("has-cap", showCap);
+      const st = m.p.labelStyle ?? "dark";
+      m.cap.classList.toggle("light", st === "light");
+      m.cap.classList.toggle("plain", st === "plain");
+      m.capDims = null;
+    }
+  };
+  applyMarkerStyle();
 
   /* ── Kind filter: one toggle chip per kind present, in the top-left stack ── */
   const off = new Set<string>();
   const counts = new Map<string, number>();
   for (const p of pins) counts.set(p.kind, (counts.get(p.kind) ?? 0) + 1);
   let panel: HTMLElement | null = null;
-  if (counts.size >= 2) {
+  let chips: HTMLDivElement | null = null;
+  const dockPinChips = () => {
+    if (!chips) return;
+    const slot = unifiedLegend ? stage.querySelector<HTMLElement>(".rkey-pins") : null;
+    if (slot) {
+      slot.replaceChildren(...[...chips.children]);
+      if (panel) panel.hidden = true;
+    } else if (panel) {
+      const existing = stage.querySelector<HTMLElement>(".rkey-pins");
+      if (existing && existing.childElementCount) chips.replaceChildren(...[...existing.children]);
+      panel.hidden = counts.size < 2;
+    }
+  };
+  if (counts.size >= 1) {
     panel = document.createElement("div");
     panel.className = "wpl";
+    if (counts.size < 2) panel.hidden = true;
     const head = document.createElement("button");
     head.type = "button";
     head.className = "wpl-head";
     head.textContent = legendTitle(legend);
-    const chips = document.createElement("div");
+    chips = document.createElement("div");
     chips.className = "wpl-chips";
     chips.id = "wpl-chips";
     head.setAttribute("aria-controls", chips.id);
     const fold = (open: boolean) => {
       head.setAttribute("aria-expanded", String(open));
       head.title = open ? "Hide pin filter" : "Show pin filter";
-      chips.hidden = !open;
+      chips!.hidden = !open;
     };
     fold(stage.clientWidth >= 420);
     head.addEventListener("click", () => fold(head.getAttribute("aria-expanded") !== "true"));
@@ -382,7 +446,7 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     if (lastProject) cluster(lastProject);
   });
 
-  /** Positions every marker and merges those that would overlap. */
+  /** Positions every marker, applies dynamic anti-overlap sizing, captions, leader lines, or clustering. */
   function cluster(project: (at: [number, number]) => PinPoint): void {
     lastProject = project;
     // A pin whose region was switched off in the legend (its layer's switch) goes with it, an open card too.
@@ -393,16 +457,115 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
       open = null;
       card.hidden = true;
     }
-    const cell = gap;
-    const grid = new Map<string, { x: number; y: number; members: typeof markers }[]>();
-    const groups: { x: number; y: number; members: typeof markers }[] = [];
-    const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
+    const noCluster = regionStyle?.cluster === false;
+    const hidePinCap = (m: (typeof markers)[number]) => {
+      if (!m.cap.hidden) m.cap.hidden = true;
+      if (m.line) m.line.style.display = "none";
+    };
+    const placePinCap = (m: (typeof markers)[number], d: number) => {
+      const showCap = m.p.labelAlways === true || regionStyle?.showLabels === true;
+      if (!showCap || m.b.hidden) return hidePinCap(m);
+      // Smoothly fade pin captions when unlocked and zoomed far out.
+      const capAlpha = unlocked ? Math.max(0, Math.min(1, (zoomRatio - 0.55) / 0.25)) : 1;
+      if (capAlpha <= 0.02) return hidePinCap(m);
+      const r = d / 2;
+      let cx = m.x + r + 5;
+      let cy = m.y;
+      let hasLeader = false;
+      if (m.p.labelAt) {
+        const lp = project(m.p.labelAt);
+        if (lp.visible && Number.isFinite(lp.x) && Number.isFinite(lp.y)) {
+          cx = lp.x;
+          cy = lp.y;
+          hasLeader = Math.hypot(cx - m.x, cy - m.y) > r + 4;
+        }
+      }
+      if (m.cap.hidden) m.cap.hidden = false;
+      if (!m.capDims) {
+        const w = m.cap.offsetWidth;
+        const h = m.cap.offsetHeight;
+        if (w > 0 && h > 0) m.capDims = { w, h };
+      }
+      const cw = m.capDims?.w ?? 60;
+      const ch = m.capDims?.h ?? 18;
+      const left = m.p.labelAt ? Math.round(cx - cw / 2) : Math.round(cx);
+      const top = Math.round(cy - ch / 2);
+      m.cap.style.transform = `translate(${left}px,${top}px)`;
+      m.cap.style.opacity = capAlpha < 0.99 ? capAlpha.toFixed(2) : "";
+      if (hasLeader) {
+        if (!m.line) {
+          m.line = document.createElementNS(SVG_NS, "line");
+          m.line.setAttribute("class", "rleader-g");
+          m.line.setAttribute("stroke", "rgba(25,20,16,0.85)");
+          m.line.setAttribute("stroke-width", "1.4");
+          m.line.setAttribute("stroke-linecap", "round");
+          leaderSvg(stage).append(m.line);
+        }
+        m.line.style.display = "";
+        m.line.style.opacity = capAlpha < 0.99 ? capAlpha.toFixed(2) : "";
+        m.line.setAttribute("x1", String(Math.round(m.x)));
+        m.line.setAttribute("y1", String(Math.round(m.y)));
+        m.line.setAttribute("x2", String(Math.round(cx)));
+        m.line.setAttribute("y2", String(Math.round(cy)));
+      } else if (m.line) {
+        m.line.style.display = "none";
+      }
+    };
+    const sizeMarker = (m: (typeof markers)[number], d: number) => {
+      const di = Math.round(d);
+      if (m.d !== di) {
+        m.d = di;
+        m.b.style.width = m.b.style.height = `${di}px`;
+        m.b.style.borderWidth = `${Math.max(1.2, Math.min(2.2, di * 0.085)).toFixed(1)}px`;
+        const isz = String(Math.max(8, Math.round(di * 0.6)));
+        m.svgIcon.setAttribute("width", isz);
+        m.svgIcon.setAttribute("height", isz);
+      }
+    };
+    const visMarkers: (typeof markers)[number][] = [];
     for (const m of markers) {
       const pt = project(m.p.at);
       m.on = pt.visible && Number.isFinite(pt.x) && Number.isFinite(pt.y) && !off.has(m.p.kind) && !offByLayer(m.p) && aliveNow(m.p);
       m.x = pt.x;
       m.y = pt.y;
-      if (!m.on) continue;
+      if (m.on) visMarkers.push(m);
+    }
+    if (noCluster) {
+      clusterData.clear();
+      for (const c of clusterEls) c.hidden = true;
+      // Zoom-responsive + nearest-neighbor anti-overlap sizing so nearby event markers never swallow each other.
+      const zoomFactor = Math.max(0.55, Math.min(1.25, Math.pow(Math.max(0.15, zoomRatio), 0.25)));
+      for (const m of visMarkers) {
+        const dyn = m.p.dynamic ?? regionStyle?.dynamic ?? true;
+        const sc = m.p.scale ?? regionStyle?.scale ?? 1;
+        let d = size * sc * (dyn ? zoomFactor : 1);
+        if (dyn && visMarkers.length > 1) {
+          let nearest = Infinity;
+          for (const o of visMarkers) {
+            if (o === m) continue;
+            const dist = Math.hypot(o.x - m.x, o.y - m.y);
+            if (dist < nearest) nearest = dist;
+          }
+          if (nearest < d * 1.25) d = Math.max(11, Math.min(d, nearest * 0.82));
+        }
+        d = Math.max(11, Math.min(34, d));
+        sizeMarker(m, d);
+        if (m.b.hidden) m.b.hidden = false;
+        m.b.style.transform = `translate(${Math.round(m.x - m.d / 2)}px,${Math.round(m.y - m.d / 2)}px)`;
+        placePinCap(m, m.d);
+      }
+      for (const m of markers)
+        if (!m.on) {
+          if (!m.b.hidden) m.b.hidden = true;
+          hidePinCap(m);
+        }
+      return;
+    }
+    const cell = gap;
+    const grid = new Map<string, { x: number; y: number; members: typeof markers }[]>();
+    const groups: { x: number; y: number; members: typeof markers }[] = [];
+    const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
+    for (const m of visMarkers) {
       // The open marker stays a single pin so its card keeps pointing at something.
       let g: (typeof groups)[number] | undefined;
       if (m.b !== open) {
@@ -433,8 +596,13 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
     for (const g of groups) {
       if (g.members.length === 1) {
         const m = g.members[0];
+        const sc = m.p.scale ?? regionStyle?.scale ?? 1;
+        const dyn = m.p.dynamic ?? regionStyle?.dynamic ?? false;
+        const zf = dyn ? Math.max(0.6, Math.min(1.2, Math.pow(Math.max(0.15, zoomRatio), 0.25))) : 1;
+        sizeMarker(m, Math.max(12, Math.min(34, size * sc * zf)));
         if (m.b.hidden) m.b.hidden = false;
-        m.b.style.transform = `translate(${Math.round(m.x - size / 2)}px,${Math.round(m.y - size / 2)}px)`;
+        m.b.style.transform = `translate(${Math.round(m.x - m.d / 2)}px,${Math.round(m.y - m.d / 2)}px)`;
+        placePinCap(m, m.d);
         continue;
       }
       // Cluster centre: the mean of its members.
@@ -450,18 +618,41 @@ function buildPins(stage: HTMLElement, canvas: HTMLElement, file: ReturnType<typ
       c.hidden = false;
       c.style.transform = `translate(${Math.round(x - csize / 2)}px,${Math.round(y - csize / 2)}px)`;
       clusterData.set(c, { members: g.members, x, y });
-      for (const m of g.members) m.b.hidden = true;
+      for (const m of g.members) {
+        m.b.hidden = true;
+        hidePinCap(m);
+      }
     }
     for (let i = ci; i < clusterEls.length; i++) clusterEls[i].hidden = true;
-    for (const m of markers) if (!m.on && !m.b.hidden) m.b.hidden = true;
+    for (const m of markers)
+      if (!m.on) {
+        if (!m.b.hidden) m.b.hidden = true;
+        hidePinCap(m);
+      }
   }
 
   return {
+    setStyle(st, unified) {
+      regionStyle = st;
+      if (unified !== undefined && unified !== unifiedLegend) {
+        unifiedLegend = unified;
+        dockPinChips();
+      }
+      applyMarkerStyle();
+      if (lastProject) cluster(lastProject);
+    },
+    setZoomContext(ctx) {
+      zoomRatio = ctx.zoomRatio ?? 1;
+      unlocked = !!ctx.unlocked;
+    },
     destroy() {
       gone.abort();
       stopYear();
       register("pins", []);
+      if (unifiedLegend) stage.querySelector<HTMLElement>(".rkey-pins")?.replaceChildren();
+      for (const m of markers) m.line?.remove();
       layer.remove();
+      capLayer.remove();
       card.remove();
       list.remove();
       panel?.remove();

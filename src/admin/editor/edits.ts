@@ -44,6 +44,7 @@ export function createEdits(c: EditorCtx): Edits {
       res.kept.map((p) => hist.state.locked[p] ?? true),
       res.kept.map((p) => hist.state.labelHidden[p] === true),
       hist.state.owners && res.kept.map((p) => hist.state.owners![p]),
+      hist.state.labelOffsets && res.kept.map((p) => hist.state.labelOffsets![p] ?? null),
     );
     tsel.selection.clear();
     if (res.removedParts) tsel.selPart = tsel.selPart >= 0 ? res.kept.indexOf(tsel.selPart) : -1;
@@ -90,6 +91,7 @@ export function createEdits(c: EditorCtx): Edits {
       res.kept.map((k) => s.locked[k] ?? true),
       res.kept.map((k) => s.labelHidden[k] === true),
       s.owners && res.kept.map((k) => s.owners![k]),
+      s.labelOffsets && res.kept.map((k) => s.labelOffsets![k] ?? null),
     );
     if (keptLines.length !== (s.lines ?? []).length) hist.apply(`Delete part ${p + 1}`, { ...hist.state, lines: keptLines }, `del-lines:${p}`);
     tsel.selection.clear();

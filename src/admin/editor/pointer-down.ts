@@ -14,9 +14,13 @@ export function attachPointerDown(c: EditorCtx): void {
     pointers.set(e.pointerId, { x, y });
     canvas.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
-      // Pinch: abandon whatever the first finger started.
+      // Pinch: abandon whatever the first finger started (Geometry or Compose drag).
       if (gest.drag && gest.drag.kind !== "pan" && hist.dragging) hist.cancel();
       gest.drag = null;
+      if (c.compose.drag) {
+        if (hist.dragging) hist.cancel();
+        c.compose.drag = null;
+      }
       tsel.problem = null;
       gest.snapHint = null;
       const [a, b] = [...pointers.values()];
@@ -24,13 +28,14 @@ export function attachPointerDown(c: EditorCtx): void {
       c.draw();
       return;
     }
-    if (e.button === 2) return;
     if (e.button === 1 || gest.spaceHeld) {
       e.preventDefault();
       gest.drag = { kind: "pan", x0: x, y0: y, v0: { ...cam.view } };
       canvas.style.cursor = "grabbing";
       return;
     }
+    if (c.composeTools.onDown(e)) return;
+    if (e.button === 2) return;
     const w0: Position = [wx(x), wy(y)];
     if (c.simp.preview) return;
     if (c.combineTool.state) return void c.combineTool.togglePart(partsAt(parts(), w0, hist.state.contested), c.hitBadge(x, y));

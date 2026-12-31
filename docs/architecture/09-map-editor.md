@@ -54,7 +54,7 @@ flowchart LR
 
   subgraph mods["Other modules (src/admin/editor/)"]
     pure["Pure: model.ts (10 model-*.ts parts),<br/>snap.ts (6 snap-*.ts parts),<br/>fill.ts, merge.ts, coast.ts, sheet-math.ts"]
-    factories["Factories: pin-tool.ts, comments.ts, pins-layer.ts,<br/>route-tool.ts (route-state, -layer, -pointer,<br/>-form, -save, -embed, -geometry)"]
+    factories["Factories: pin-tool.ts, comments.ts, pins-layer.ts,<br/>route-tool.ts (route-state, -layer, -pointer,<br/>-form, -save, -embed, -geometry),<br/>compose-state/render/tools/panel.ts"]
     ui["UI parts: sheet, palette, topbar,<br/>tool-groups, era, spot-ui, hint,<br/>map-controls, overlay-filter, icons"]
     persist["draft-keeper.ts, draft.ts (IndexedDB),<br/>presence.ts, live.ts"]
   end

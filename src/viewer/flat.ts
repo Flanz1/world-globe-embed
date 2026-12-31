@@ -66,10 +66,12 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   let touched = false;
 
   /* ── Framing: same flatFit as the boot script's poster, so the crossfade lines up ── */
+  const topReg = (): RegionData | null => (reg?.members ? reg.members[reg.members.length - 1] : reg);
   let bounds: [number, number, number, number] = R?.bounds ?? [-180, -90, 180, 90];
+  let customFramed = false;
   const home = (): FlatView => {
     const { w, h } = size();
-    const v = flatFit(bounds, aspect, w, h);
+    const v = flatFit(bounds, aspect, w, h, customFramed ? 0 : undefined);
     if (R?.explicit.lon) v.cx = cfg.lon;
     if (R?.explicit.lat) v.cy = cfg.lat;
     if (R?.explicit.zoom) v.k = clamp(v.k * cfg.zoom, flatMinK(aspect, w, h), FLAT_K_MAX);
@@ -206,20 +208,27 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     const height = 180 * view.k * ky;
     const offsets = mapOffsets(w);
     const img = textures.img();
+    const tr = topReg();
+    const blend = tr?.fillBlend;
     // A vector map is drawn by its own layer under the canvas.
     if (img && !vflat) {
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = "high";
+      const filt = kit ? kit.basemapFilter(tr?.basemapStyle, tr?.basemapBrightness, blend) : "none";
+      if (filt !== "none") g.filter = filt;
       for (const off of offsets) g.drawImage(img, sx(-180 + off, w), top, span, height);
       tiles.draw(g, sx, w, h, offsets, span, top, height);
+      if (filt !== "none") g.filter = "none";
     }
     if (grid.on()) grid.draw(w, h, offsets);
     if (reg && spec && kit) {
       const s = spec;
       const dim = !!R?.dim;
-      // Moving: the last painted layer, moved or scaled into place (repainted once the view settles). Otherwise the
-      // cached layer, repainted only if the region, the view or the canvas changed since.
-      if (!moving || !regionLayer.blit(g, view, s, dim, canvas.width, canvas.height, d, ky)) {
+      if (blend === "tint" || blend === "multiply") {
+        // Direct compositing lets tint/multiply interact with the actual terrain pixels underneath.
+        const all = [offsets[0] - 360, ...offsets, offsets[offsets.length - 1] + 360];
+        kit.paintLayerStack(g, s, (lon) => sx(lon, w), (lat) => sy(lat, h), all, { lineWidth: 1.2, dim, fillBlend: blend }, { w, h });
+      } else if (!moving || !regionLayer.blit(g, view, s, dim, canvas.width, canvas.height, d, ky)) {
         // A region may unwrap up to 180° either side of its first vertex, so draw one copy more each way.
         const all = [offsets[0] - 360, ...offsets, offsets[offsets.length - 1] + 360];
         regionLayer.draw(g, { spec: s, dim, cx: view.cx, cy: view.cy, k: view.k, w: canvas.width, h: canvas.height, d }, (lg) =>
@@ -230,22 +239,29 @@ export async function start(ctx: FlatStartContext): Promise<void> {
     }
   }
   function paintOverlays(w: number, h: number): void {
+    const unlocked = !lock?.locked;
+    const zoomRatio = view.k / Math.max(1e-4, home().k);
     if (kit) labelAt.forEach((pt, i) => {
       // The copy of the label point nearest the middle of the view.
       const shift = 360 * Math.round((view.cx - pt.at[0]) / 360);
       const { x, y, fit } = kit.labelOnScreen(pt, ([lon, lat]) => ({ x: sx(lon + shift, w), y: sy(lat, h) }));
-      labels?.place(i, x, y, x >= 0 && x <= w && y >= 0 && y <= h, fit);
+      const anchor =
+        pt.leader && pt.anchor
+          ? { x: sx(pt.anchor[0] + 360 * Math.round((view.cx - pt.anchor[0]) / 360), w), y: sy(pt.anchor[1], h) }
+          : null;
+      labels?.place(i, x, y, x >= 0 && x <= w && y >= 0 && y <= h, fit, anchor);
     });
     ruler.redraw();
     routeLayer?.redraw();
     card?.redraw();
+    pinLayer?.setZoomContext?.({ zoomRatio, unlocked });
     pinLayer?.place(([plon, plat]) => {
       const x = sx(plon + 360 * Math.round((view.cx - plon) / 360), w);
       const y = sy(plat, h);
       return { x, y, visible: x >= -12 && x <= w + 12 && y >= -12 && y <= h + 12 };
     });
     inset?.update();
-    labels?.settle(stage);
+    labels?.settle(stage, { unlocked, zoomRatio });
   }
   function schedule(): void {
     if (!raf && !contextLost) raf = requestAnimationFrame(render);
@@ -330,15 +346,21 @@ export async function start(ctx: FlatStartContext): Promise<void> {
   };
   void pinsP
     ?.then(async (m) => {
+      const syncPinStyle = () => {
+        const tr = topReg();
+        if (tr) pinLayer?.setStyle?.(tr.pinStyle, !!tr.legendUnified);
+      };
       // The admin preview gets its pins from the admin page (only there: a published embed has no one to ask).
       if (cfg.slug === "preview")
         return m.watchPreviewPins(stage, canvas, (l) => {
           pinLayer = l;
+          syncPinStyle();
           schedule();
         }, zoomToPins, regionOff);
       const l = await m.setupPins(stage, canvas, cfg.slug, location.search, cfg.pins, zoomToPins, cfg.pinWords, regionOff, ctx.firstPins);
       if (!l) return;
       pinLayer = l;
+      syncPinStyle();
       schedule();
     })
     .catch(() => {});
@@ -359,17 +381,27 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       full = whole;
       const r = visible.of(whole);
       reg = r;
+      const tr = topReg();
       spec = kit.regionPaintLayers(r);
+      regionKey?.setPosition(tr?.legendPosition);
+      regionKey?.setUnified(!!tr?.legendUnified);
       regionKey?.set(R.key ? kit.mainLegendRows(r, visible) : [], r.legendTitle, R.key && kit.hasContestedLayers(spec));
+      pinLayer?.setStyle?.(tr?.pinStyle, !!tr?.legendUnified);
       const pts = (R.label ?? r.label) ? kit.regionLabelPoints(r, R.label === true) : [];
       labelAt = pts;
-      labels?.set(pts.map((p) => p.text));
+      labels?.set(pts);
     };
     const fitTo = (r: RegionData, animate: boolean, focus = -1) => {
       // Same bounds the page generator inlines, recomputed (the admin preview has no index).
-      const ownGeo = r.members ? r.members[r.members.length - 1].geometry : r.geometry;
-      const part = focus >= 0 ? polygonsOf(ownGeo)[focus] : undefined;
-      bounds = geometryBounds(part ? { type: "Polygon", coordinates: part } : r.geometry);
+      const own = r.members ? r.members[r.members.length - 1] : r;
+      const part = focus >= 0 ? polygonsOf(own.geometry)[focus] : undefined;
+      if (focus < 0 && own.frame) {
+        bounds = own.frame;
+        customFramed = true;
+      } else {
+        bounds = geometryBounds(part ? { type: "Polygon", coordinates: part } : r.geometry);
+        customFramed = false;
+      }
       goHome(animate);
     };
     const layerBar = kit.layerSwitches(R, regionKey, visible, () => (setRegion(full!), schedule()));
@@ -381,7 +413,14 @@ export async function start(ctx: FlatStartContext): Promise<void> {
       }
       layerBar.init(r);
       setRegion(r);
-      if (!R.fitted && !touched) fitTo(r, false);
+      const own = r.members ? r.members[r.members.length - 1] : r;
+      if (own.frame && !touched) {
+        bounds = own.frame;
+        customFramed = true;
+        goHome(false);
+      } else if (!R.fitted && !touched) {
+        fitTo(r, false);
+      }
       schedule();
     });
     R.subscribe?.((r, centre, focus) => {

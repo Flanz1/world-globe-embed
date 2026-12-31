@@ -507,3 +507,37 @@ dialog.legend-dlg .dlg-foot .grow { flex: 1 1 auto; }
   dialog.legend-dlg { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0; }
 }
 dialog.legend-dlg::backdrop { background: rgba(0, 0, 0, .45); }
+/* Unified Geometry | Compose mode switch (top bar) and Compose studio controls (M3 tokens only). */
+.ed-mode-sw { display: inline-flex; align-items: center; height: 32px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; overflow: hidden; background: var(--md-sys-color-surface-container-low); }
+dialog.editor button.ed-mode-btn { min-height: 0; height: 100%; padding: 0 12px; border: 0; border-radius: 0; background-color: transparent; color: var(--md-sys-color-on-surface-variant); font-size: 13px; font-weight: 500; }
+dialog.editor button.ed-mode-btn + button.ed-mode-btn { border-left: 1px solid var(--md-sys-color-outline-variant); }
+dialog.editor button.ed-mode-btn[aria-checked="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+.ed-palette[hidden] { display: none; }
+.ed-comp-sec { display: grid; gap: 10px; min-width: 0; }
+.ed-comp-card { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--md-sys-color-surface-container); min-width: 0; }
+.ed-comp-card[hidden] { display: none; }
+.ed-comp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ed-comp-card > .ed-sub, .ed-comp-card-head > .ed-sub { margin: 0; }
+.ed-comp-card label:where(:not(.sw-row, .ed-fill)) { display: grid; gap: 3px; font-size: 13px; }
+.ed-comp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ed-comp-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+dialog.editor button.ed-comp-sw { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0 10px 0 6px; }
+dialog.editor button.ed-comp-sw > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-comp-sw-chip { flex: none; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--md-sys-color-outline); }
+.ed-comp-ann-list { display: grid; gap: 4px; }
+dialog.editor button.ed-comp-ann-row { display: flex; align-items: center; gap: 6px; width: 100%; justify-content: flex-start; text-align: left; }
+dialog.editor button.ed-comp-ann-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.editor button.ed-comp-ann-row.sel { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: var(--md-sys-color-outline); }
+.ed-stripe-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.ed-stripe-row > label.sw-row { flex: 1 1 auto; min-width: 0; }
+.ed-pin-detail { display: grid; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--md-sys-color-surface-container); }
+.ed-pin-detail > summary { cursor: pointer; font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
+@media (max-width: 860px) {
+  .ed-compose-palette .ed-rail { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .ed-compose-palette .ed-tgroup, .ed-compose-palette .ed-gtools { flex: 0 0 auto; }
+  dialog.editor .ed-compose-palette .ed-rail button { flex: 0 0 auto; width: 58px; min-width: 58px; max-width: none; }
+}
+@media (max-width: 600px) {
+  .ed-mode-sw { height: 28px; }
+  dialog.editor button.ed-mode-btn { padding: 0 8px; font-size: 12px; }
+}
