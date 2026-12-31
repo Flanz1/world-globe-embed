@@ -92,7 +92,7 @@ background-image:var(--lqip);background-size:var(--fw) var(--fh);background-posi
 .rstack[data-pos=bottom-left]{left:10px;top:auto;right:auto;bottom:10px;transform:none;align-items:flex-start}
 .rstack[data-pos=bottom-right]{left:auto;right:52px;top:auto;bottom:10px;transform:none;align-items:flex-end}
 .rstack>*{pointer-events:auto;min-height:0;max-width:100%}
-.rkey{position:relative;max-width:100%;min-width:0;max-height:100%;overflow:auto;border-radius:14px;border:1px solid var(--wge-line);background:var(--wge-panel);color:var(--wge-on);font:14px/1.35 system-ui,-apple-system,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.24);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur)}
+.rkey{position:relative;max-width:100%;min-width:0;max-height:100%;overflow:auto;border-radius:14px;background:var(--wge-panel);color:var(--wge-on);font:14px/1.35 system-ui,-apple-system,sans-serif;box-shadow:0 0 0 1px var(--wge-line);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur)}
 .rkey-pins{border-top:1px solid var(--wge-line);padding:6px 12px 8px;display:flex;flex-direction:column;gap:4px}
 .rkey-pins[hidden]{display:none}
 .rkey-pins .wpl-chip{min-height:24px}
