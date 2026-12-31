@@ -11,10 +11,7 @@
     "description": "Demonstrates a high-contrast battle marker with an always-visible dated caption and leader line.",
     "dateLabel": "Showcase · Battle",
     "labelAlways": true,
-    "labelAt": [
-      -21.4,
-      43.4
-    ],
+    "labelAt": [-21.4, 43.4],
     "labelStyle": "dark",
     "badge": "contrast",
     "dynamic": true,
@@ -23,7 +20,7 @@
       "id": 45669787,
       "login": "Flanz1"
     },
-    "updated": "2026-12-31T12:05:31Z",
+    "updated": "2026-12-31T12:11:48Z",
     "updatedBy": {
       "id": 45669787,
       "login": "Flanz1"
@@ -31,9 +28,6 @@
   },
   "geometry": {
     "type": "Point",
-    "coordinates": [
-      -24.4,
-      42.3
-    ]
+    "coordinates": [-24.3865, 42.3203]
   }
 }
