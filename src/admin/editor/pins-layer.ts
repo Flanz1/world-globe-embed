@@ -39,6 +39,12 @@ const iconPaths = (kind: PinFeature["properties"]["kind"]): Path2D[] => {
   return p;
 };
 
+export interface CaptionHit {
+  pin: PinFeature;
+  cx: number;
+  cy: number;
+}
+
 export interface PinsLayer {
   /** The "Show pins" row, for the Other regions panel. */
   row: HTMLElement;
@@ -50,7 +56,7 @@ export interface PinsLayer {
   /** Paints the markers (call before the region's handles); `offs` are the world-copy offsets in degrees. */
   draw: (g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults) => void;
   /** Draws always-visible pin captions (strictly above pin icons). */
-  drawCaptions: (g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults) => void;
+  drawCaptions: (g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults, selectedPinId?: string | null) => void;
   /** Shows the tooltip for the pin under the pointer (canvas CSS pixels), or hides it. */
   hover: (x: number, y: number, offs: number[]) => void;
   /** Re-reads the pins (and redraws). */
@@ -61,6 +67,10 @@ export interface PinsLayer {
   pinAt: (x: number, y: number, offs: number[]) => PinFeature | null;
   /** The pin whose always-visible caption pill is under (x, y) in canvas CSS pixels, if any. */
   captionAt: (x: number, y: number) => PinFeature | null;
+  /** The pin and pill centre of the always-visible caption under (x, y) in canvas CSS pixels, if any. */
+  captionHitAt: (x: number, y: number) => CaptionHit | null;
+  /** Finds a pin on this slot by id (preferring the live draft when active). */
+  findById: (id: string) => PinFeature | null;
   /** Shows the pins whether or not the switch is on (the Pin tool needs them), or goes back to the switch. */
   force: (on: boolean) => void;
   /** Whether the pin belongs to the open map (drawn at full strength, always shown). */
@@ -192,7 +202,7 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
     g.restore();
   }
 
-  function drawCaptions(g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults): void {
+  function drawCaptions(g: CanvasRenderingContext2D, offs: number[], style?: PinStyleDefaults, selectedPinId?: string | null): void {
     captionHits = [];
     const pins = list();
     if (!pins.length) return;
@@ -211,6 +221,7 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
       const r = bh / 2;
       const [lon, lat] = p.geometry.coordinates;
       const la = p.properties.labelAt;
+      const selected = !!selectedPinId && p.id === selectedPinId;
       g.globalAlpha = p === draftPin || o.own(p) ? 1 : OTHER_ALPHA;
       for (const off of offs) {
         const cx = la ? o.sx(la[0] + off) : o.sx(lon + off) + R + 6 + bw / 2;
@@ -261,6 +272,13 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
           g.fillStyle = t.onSurf;
           g.fillText(text, cx, cy);
         }
+        if (selected) {
+          g.strokeStyle = t.primary;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.roundRect(x0 - 2.5, y0 - 2.5, bw + 5, bh + 5, r + 2.5);
+          g.stroke();
+        }
       }
     }
     g.restore();
@@ -273,12 +291,23 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
     return hit;
   }
 
-  function captionAt(x: number, y: number): PinFeature | null {
+  function captionHitAt(x: number, y: number): CaptionHit | null {
     for (let i = captionHits.length - 1; i >= 0; i--) {
       const h = captionHits[i];
-      if (x >= h.x0 - 3 && x <= h.x1 + 3 && y >= h.y0 - 3 && y <= h.y1 + 3) return h.pin;
+      if (x >= h.x0 - 3 && x <= h.x1 + 3 && y >= h.y0 - 3 && y <= h.y1 + 3) {
+        return { pin: h.pin, cx: (h.x0 + h.x1) / 2, cy: (h.y0 + h.y1) / 2 };
+      }
     }
     return null;
+  }
+
+  function captionAt(x: number, y: number): PinFeature | null {
+    return captionHitAt(x, y)?.pin ?? null;
+  }
+
+  function findById(id: string): PinFeature | null {
+    if (draftPin && draftPin.id === id) return draftPin;
+    return shown.find((p) => p.id === id) ?? null;
   }
 
   function hover(x: number, y: number, offs: number[]): void {
@@ -312,6 +341,8 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
     refresh,
     pinAt,
     captionAt,
+    captionHitAt,
+    findById,
     setDraft: (d) => {
       draftPin = d;
       o.changed();

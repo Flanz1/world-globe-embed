@@ -14,6 +14,7 @@ export type ComposeSelection =
   | null
   | { kind: "part-label"; part: number }
   | { kind: "annotation"; id: string }
+  | { kind: "pin-label"; pinId: string }
   | { kind: "frame" };
 
 export type FrameHandle = "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w" | "move" | "new";
@@ -24,7 +25,7 @@ export type ComposeDrag =
   | { kind: "ann-text"; id: string; x0: number; y0: number; at0: Position; base: MapAnnotation[]; moved: boolean }
   | { kind: "ann-anchor"; id: string; x0: number; y0: number; base: MapAnnotation[]; moved: boolean }
   | { kind: "pin-icon"; pin: PinFeature; draft: PinFeature; x0: number; y0: number; moved: boolean }
-  | { kind: "pin-caption"; pin: PinFeature; draft: PinFeature; x0: number; y0: number; moved: boolean }
+  | { kind: "pin-caption"; pin: PinFeature; draft: PinFeature; x0: number; y0: number; ox: number; oy: number; moved: boolean }
   | { kind: "frame"; handle: FrameHandle; x0: number; y0: number; w0: Position; frame0: [number, number, number, number] | null; moved: boolean };
 
 export interface ComposeLabelHit {

@@ -42,6 +42,7 @@ export function createPinTool(c: EditorCtx): PinTool {
   let busy = false;
   let coordEl: HTMLElement | null = null;
   let saveBtn: HTMLButtonElement | null = null;
+  let labelAlwaysEl: HTMLInputElement | null = null;
   /** Whether the open form's years don't make sense yet (Save stays off until they do). */
   let datesBad = (): boolean => false;
 
@@ -68,6 +69,7 @@ export function createPinTool(c: EditorCtx): PinTool {
     draft = null;
     coordEl = null;
     saveBtn = null;
+    labelAlwaysEl = null;
     datesBad = () => false;
     popover.hidden = true;
     popover.replaceChildren();
@@ -229,6 +231,7 @@ export function createPinTool(c: EditorCtx): PinTool {
     const coords = h("p", { className: "muted small", textContent: coordText(f, ok) });
     coordEl = coords;
     saveBtn = save;
+    labelAlwaysEl = labelAlways;
     datesBad = () => !!dates.problem();
     const form = h(
       "form",
@@ -337,7 +340,12 @@ export function createPinTool(c: EditorCtx): PinTool {
   }
 
   /* ── The map ── */
-  type Gesture = { kind: "pin"; id: string; x: number; y: number; moved: boolean; editable: boolean } | { kind: "map"; x: number; y: number; moved: boolean } | { kind: "pinch"; d: number; mx: number; my: number } | null;
+  type Gesture =
+    | { kind: "pin"; id: string; x: number; y: number; moved: boolean; editable: boolean }
+    | { kind: "caption"; id: string; x: number; y: number; ox: number; oy: number; moved: boolean; editable: boolean }
+    | { kind: "map"; x: number; y: number; moved: boolean }
+    | { kind: "pinch"; d: number; mx: number; my: number }
+    | null;
   let gesture: Gesture = null;
   /** Fingers (and the mouse) currently down, so two fingers can pinch-zoom while the tool is on. */
   const pts = new Map<number, { x: number; y: number }>();
@@ -364,6 +372,19 @@ export function createPinTool(c: EditorCtx): PinTool {
         return;
       }
       if (pts.size > 2) return;
+      const capHit = c.pinsLayer.captionHitAt?.(x, y) ?? null;
+      if (capHit) {
+        const hit = capHit.pin;
+        if (hit !== draft && dirty()) {
+          gesture = null;
+          void open(hit);
+          return;
+        }
+        const editable = !(busy && hit === draft) && (hit === draft ? (isNew ? can("regions") : canEdit(hit)) : canEdit(hit));
+        gesture = { kind: "caption", id: hit.id, x, y, ox: capHit.cx - x, oy: capHit.cy - y, moved: false, editable };
+        if (hit !== draft) void open(hit);
+        return;
+      }
       const hit = c.pinsLayer.pinAt(x, y, c.offsets());
       if (hit) {
         if (hit !== draft && dirty()) {
@@ -411,6 +432,16 @@ export function createPinTool(c: EditorCtx): PinTool {
         draft.geometry.coordinates = [round(lon), round(lat)];
         c.pinsLayer.setDraft(draft);
         if (coordEl) coordEl.textContent = coordText(draft, true);
+        if (saveBtn) saveBtn.disabled = !dirty() || datesBad();
+      } else if (gesture.kind === "caption") {
+        if (!gesture.editable || !draft || draft.id !== gesture.id) return;
+        let [lon, lat] = c.lonLat(x + gesture.ox, y + gesture.oy);
+        lon = wrapLonHalfOpen(lon);
+        lat = Math.max(-90, Math.min(90, lat));
+        draft.properties.labelAt = [round(lon), round(lat)];
+        draft.properties.labelAlways = true;
+        if (labelAlwaysEl) labelAlwaysEl.checked = true;
+        c.pinsLayer.setDraft(draft);
         if (saveBtn) saveBtn.disabled = !dirty() || datesBad();
       } else {
         c.panBy(x - gesture.x, y - gesture.y);

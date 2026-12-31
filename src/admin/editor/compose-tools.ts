@@ -248,13 +248,25 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
       return true;
     }
 
-    const capPin = c.pinsLayer.captionAt?.(x, y) ?? null;
-    if (capPin && c.pinsLayer.isOwn(capPin) && canEdit(capPin)) {
-      const draft = structuredClone(capPin);
-      compose.drag = { kind: "pin-caption", pin: capPin, draft, x0: x, y0: y, moved: false };
-      c.pinsLayer.setDraft(draft);
-      canvas.setPointerCapture(e.pointerId);
-      c.draw();
+    const capHit = c.pinsLayer.captionHitAt?.(x, y) ?? null;
+    if (capHit && c.pinsLayer.isOwn(capHit.pin)) {
+      compose.sel = { kind: "pin-label", pinId: capHit.pin.id };
+      c.side.show("compose");
+      if (canEdit(capHit.pin)) {
+        const draft = structuredClone(capHit.pin);
+        compose.drag = {
+          kind: "pin-caption",
+          pin: capHit.pin,
+          draft,
+          x0: x,
+          y0: y,
+          ox: capHit.cx - x,
+          oy: capHit.cy - y,
+          moved: false,
+        };
+        canvas.setPointerCapture(e.pointerId);
+      }
+      changed();
       return true;
     }
 
@@ -360,7 +372,8 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
       return true;
     }
     if (d.kind === "pin-caption") {
-      d.draft.properties.labelAt = [round(w[0]), round(w[1])];
+      const cw: Position = [wrapLonHalfOpen(wx(x + d.ox)), clampLat(wy(y + d.oy))];
+      d.draft.properties.labelAt = [round(cw[0]), round(cw[1])];
       d.draft.properties.labelAlways = true;
       c.pinsLayer.setDraft(d.draft);
       c.draw();
@@ -446,7 +459,7 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
     compose.drag = null;
     canvas.style.cursor = "default";
     if (cancelled) {
-      if (d.kind === "pin-icon" || d.kind === "pin-caption") c.pinsLayer.setDraft(null);
+      if (d.kind === "pin-icon" || (d.kind === "pin-caption" && d.moved)) c.pinsLayer.setDraft(null);
       else if (hist.dragging) hist.cancel();
       changed();
       return true;
@@ -459,13 +472,16 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
           c.pinsLayer.setDraft(null);
           c.pinsLayer.refresh();
           c.lists.renderPinsList();
+          c.composePanel.sync();
         }).then((why) => {
           if (!applied) c.pinsLayer.setDraft(null);
           if (why) setMsg(why, "error");
           c.pinsLayer.refresh();
           c.lists.renderPinsList();
+          c.composePanel.sync();
         });
       } else {
+        if (d.kind === "pin-caption") return true;
         c.pinsLayer.setDraft(null);
         void c.pinTool.edit(d.pin);
       }
