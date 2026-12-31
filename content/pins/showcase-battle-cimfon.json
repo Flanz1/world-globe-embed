@@ -20,7 +20,7 @@
       "id": 45669787,
       "login": "Flanz1"
     },
-    "updated": "2026-12-31T13:15:54Z",
+    "updated": "2026-12-31T13:16:01Z",
     "updatedBy": {
       "id": 45669787,
       "login": "Flanz1"
@@ -28,6 +28,6 @@
   },
   "geometry": {
     "type": "Point",
-    "coordinates": [-23.1998, 41.9958]
+    "coordinates": [-24.1926, 42.3145]
   }
 }
