@@ -1,0 +1,39 @@
+{
+  "$schema": "../../schema/pin.schema.json",
+  "type": "Feature",
+  "id": "showcase-raid-droil",
+  "properties": {
+    "slot": "inara",
+    "map": "globe-map",
+    "region": "compose-showcase",
+    "name": "Droil Coast Raids",
+    "kind": "raid",
+    "description": "Demonstrates the new Raid pin kind paired with a coastal sea route.",
+    "dateLabel": "Showcase · Raid",
+    "labelAlways": true,
+    "labelAt": [
+      -32.6,
+      43.1
+    ],
+    "labelStyle": "light",
+    "badge": "contrast",
+    "dynamic": true,
+    "created": "2026-12-31T12:05:31Z",
+    "createdBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    },
+    "updated": "2026-12-31T12:05:31Z",
+    "updatedBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    }
+  },
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -31.4,
+      44.5
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "../../schema/pin.schema.json",
+  "type": "Feature",
+  "id": "showcase-siege-gairwin",
+  "properties": {
+    "slot": "inara",
+    "map": "globe-map",
+    "region": "compose-showcase",
+    "name": "Siege of Gairwin",
+    "kind": "siege",
+    "description": "Demonstrates the new Siege pin kind with dynamic anti-overlap icon sizing.",
+    "dateLabel": "Showcase · Siege",
+    "labelAlways": true,
+    "labelAt": [
+      -29,
+      43.6
+    ],
+    "labelStyle": "dark",
+    "badge": "contrast",
+    "dynamic": true,
+    "created": "2026-12-31T12:05:31Z",
+    "createdBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    },
+    "updated": "2026-12-31T12:05:31Z",
+    "updatedBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    }
+  },
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -26.85,
+      42.55
+    ]
+  }
+}
