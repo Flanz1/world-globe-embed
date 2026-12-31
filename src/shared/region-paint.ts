@@ -10,13 +10,21 @@ import { normalizeWinding, polygonsOf, type Position, type Ring } from "./geo.ts
 import type { PaintLayer, PaintSpec } from "./raster.ts";
 import { OWN_COLOUR, legendRows, regionLayers, type LegendEntry, type RegionData } from "./region.ts";
 
-export type PaintInput = Pick<RegionData, "color" | "legend" | "parts" | "occupied" | "geometry" | "provinceBorders" | "nationalBorders">;
+export type PaintInput = Pick<RegionData, "color" | "colorStripe" | "legend" | "parts" | "occupied" | "geometry" | "provinceBorders" | "nationalBorders" | "internalBorders">;
 
 /** The colour each part is drawn in: its legend colour, else the region's. */
 export function partColours(r: Pick<RegionData, "color" | "legend" | "parts">, n: number): string[] {
   return Array.from({ length: n }, (_, i) => {
     const k = r.parts[i] ?? OWN_COLOUR;
     return k >= 0 && k < r.legend.length ? r.legend[k].color : r.color;
+  });
+}
+
+/** Optional second stripe colour per part (for dual-colour striped legend swatches). */
+export function partStripes(r: Pick<RegionData, "colorStripe" | "legend" | "parts">, n: number): (string | undefined)[] {
+  return Array.from({ length: n }, (_, i) => {
+    const k = r.parts[i] ?? OWN_COLOUR;
+    return k >= 0 && k < r.legend.length ? r.legend[k].stripeColor : r.colorStripe;
   });
 }
 
@@ -65,16 +73,19 @@ export function contestedCells(colours: readonly string[], overlaps: readonly nu
 export function paintSpecOf(r: PaintInput, clashes: Clashes): PaintSpec {
   const polys = polygonsOf(r.geometry);
   // Only when the region asks for them: lines parts share exactly are national borders between different
-  // legend colours, hidden within one (the parts read as one province). Otherwise parts that touch just
-  // touch. Province borders are the region's own drawn lines.
-  const borders = r.nationalBorders
+  // legend colours, hidden within one (or drawn as thin solid internal ink lines when internalBorders is set).
+  const wantBorders = !!(r.nationalBorders || r.internalBorders);
+  const rawBorders = wantBorders
     ? regionBorders(polys, (i) => r.parts[i] ?? OWN_COLOUR)
-    : { hide: polys.map((poly) => poly.map(() => new Set<number>())), national: [] as Position[][] };
+    : { hide: polys.map((poly) => poly.map(() => new Set<number>())), national: [] as Position[][], internal: [] as Position[][] };
+  const national = r.nationalBorders ? rawBorders.national : [];
+  const internal = r.internalBorders ? rawBorders.internal : [];
   const provincial = r.provinceBorders ?? [];
-  const hidden = borders.hide.some((poly) => poly.some((h) => h.size));
-  const shared = hidden || borders.national.length > 0 || provincial.length > 0;
+  const hidden = rawBorders.hide.some((poly) => poly.some((h) => h.size));
+  const shared = hidden || national.length > 0 || internal.length > 0 || provincial.length > 0;
   const occupied = polys.map((_, i) => r.occupied?.[i] === true);
-  const plain = !clashes.internal.length && !shared && !occupied.some(Boolean);
+  const stripes = partStripes(r, polys.length);
+  const plain = !clashes.internal.length && !shared && !occupied.some(Boolean) && !stripes.some(Boolean);
   const colours = partColours(r, polys.length);
   const front: number[][] = polys.map(() => []);
   const overlaps: number[][] = polys.map(() => []);
@@ -92,13 +103,14 @@ export function paintSpecOf(r: PaintInput, clashes: Clashes): PaintSpec {
     parts: polys.map((rings, i) => ({
       rings,
       color: colours[i],
+      ...(stripes[i] ? { stripeColor: stripes[i] } : {}),
       ...(occupied[i] ? { occupied: true } : {}),
-      ...(shared && borders.hide[i].some((h) => h.size) ? { hide: borders.hide[i] } : {}),
+      ...(shared && rawBorders.hide[i].some((h) => h.size) ? { hide: rawBorders.hide[i] } : {}),
     })),
     front,
     overlaps,
     cells: contestedCells(colours, overlaps),
-    ...(shared ? { borders: { national: borders.national, provincial } } : {}),
+    ...(shared ? { borders: { national, provincial, ...(internal.length ? { internal } : {}) } } : {}),
   };
 }
 
@@ -132,7 +144,7 @@ export function legendRowsFor(r: RegionData, pick?: (m: RegionData) => boolean):
         if (!hostPrepared.has(h.id)) hostPrepared.set(h.id, polygonsOf(h.geometry).map((p) => prepare(p)));
         return presentRows(m, hostPrepared.get(h.id)!);
       })
-      .filter((e) => !seenRows.has(`${e.color}\u0000${e.label}`) && !!seenRows.add(`${e.color}\u0000${e.label}`));
+      .filter((e) => !seenRows.has(`${e.color}\u0000${e.stripeColor ?? ""}\u0000${e.label}`) && !!seenRows.add(`${e.color}\u0000${e.stripeColor ?? ""}\u0000${e.label}`));
   }
   if (!members || !r.clip) {
     if (!members || !pick) return legendRows(r);
@@ -140,14 +152,14 @@ export function legendRowsFor(r: RegionData, pick?: (m: RegionData) => boolean):
     return members
       .filter(pick)
       .flatMap(legendRows)
-      .filter((e) => !seen.has(`${e.color}\u0000${e.label}`) && !!seen.add(`${e.color}\u0000${e.label}`));
+      .filter((e) => !seen.has(`${e.color}\u0000${e.stripeColor ?? ""}\u0000${e.label}`) && !!seen.add(`${e.color}\u0000${e.stripeColor ?? ""}\u0000${e.label}`));
   }
   const top = members[members.length - 1];
   const topPrepared = polygonsOf(top.geometry).map((p) => prepare(p));
   const seen = new Set<string>();
   return members
     .flatMap((m, i) => (pick && !pick(m) ? [] : i === members.length - 1 ? legendRows(m) : presentRows(m, topPrepared)))
-    .filter((e) => !seen.has(`${e.color}\u0000${e.label}`) && !!seen.add(`${e.color}\u0000${e.label}`));
+    .filter((e) => !seen.has(`${e.color}\u0000${e.stripeColor ?? ""}\u0000${e.label}`) && !!seen.add(`${e.color}\u0000${e.stripeColor ?? ""}\u0000${e.label}`));
 }
 
 function presentRows(m: RegionData, within: Prepared[]): LegendEntry[] {
@@ -159,9 +171,9 @@ function presentRows(m: RegionData, within: Prepared[]): LegendEntry[] {
     const prepared = prepare(poly);
     if (within.some((t) => clash(prepared, t))) used.add(key);
   });
-  return [{ label: m.colorLabel, color: m.color, key: OWN_COLOUR }, ...m.legend.map((e, j) => ({ ...e, key: j }))]
+  return [{ label: m.colorLabel, color: m.color, stripeColor: m.colorStripe, key: OWN_COLOUR }, ...m.legend.map((e, j) => ({ ...e, key: j }))]
     .filter((e) => e.label.trim() && used.has(e.key))
-    .map(({ label, color }) => ({ label, color }));
+    .map(({ label, color, stripeColor }) => ({ label, color, ...(stripeColor ? { stripeColor } : {}) }));
 }
 
 /** What a map has under it: no layer, layers that only hold pins or routes, or at least one layer that has parts. */

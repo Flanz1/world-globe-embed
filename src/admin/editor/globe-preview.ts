@@ -43,30 +43,50 @@ export function createGlobePreview(c: EditorCtx): GlobePreview {
   };
   /** The legend and part colours the globe preview gets: editing together, squeezed to what one region may show. */
   const previewStyles = () =>
-    live ? previewLegend(hist.state) : { legend: hist.state.props.legend.map((e) => ({ label: e.label.slice(0, LEGEND_LABEL_MAX), color: e.color })), styles: hist.state.styles };
-  const regionNow = (): RegionData => ({
-    id: previewId(),
-    slot: slotName,
-    name: "",
-    color: hist.state.props.color,
-    colorLabel: hist.state.props.colorLabel.trim().slice(0, LEGEND_LABEL_MAX),
-    fillOpacity: hist.state.props.fillOpacity,
-    ...(typeof hist.state.props.layerFill === "number" ? { layerFill: hist.state.props.layerFill } : {}),
-    label: hist.state.props.label,
-    legendTitle: hist.state.props.legendTitle.slice(0, LEGEND_TITLE_MAX),
-    ...(hist.state.props.nationalBorders ? { nationalBorders: true } : {}),
-    legend: previewStyles().legend,
-    ...(({ geometry, partLegend, partLabels, partLabelHidden, partOccupied }) => ({
-      geometry,
-      parts: partLegend,
-      labels: partLabels.map((t) => t.slice(0, PART_LABEL_MAX)),
-      ...(partLabelHidden.some(Boolean) ? { labelHidden: partLabelHidden } : {}),
-      ...(partOccupied.some(Boolean) ? { occupied: partOccupied } : {}),
-    }))(
-      toStyledGeometry(parts(), previewStyles().styles, hist.state.labels, hist.state.contested, hist.state.locked, hist.state.labelHidden),
-    ),
-    ...(hist.state.lines?.length ? { provinceBorders: storedLines(hist.state.lines) } : {}),
-  });
+    live
+      ? previewLegend(hist.state)
+      : {
+          legend: hist.state.props.legend.map((e) => ({
+            label: e.label.slice(0, LEGEND_LABEL_MAX),
+            color: e.color,
+            ...(e.stripeColor ? { stripeColor: e.stripeColor } : {}),
+          })),
+          styles: hist.state.styles,
+        };
+  const regionNow = (): RegionData => {
+    const p = hist.state.props;
+    const styled = toStyledGeometry(parts(), previewStyles().styles, hist.state.labels, hist.state.contested, hist.state.locked, hist.state.labelHidden, hist.state.labelOffsets);
+    return {
+      id: previewId(),
+      slot: slotName,
+      name: p.name ?? "",
+      color: p.color,
+      colorLabel: p.colorLabel.trim().slice(0, LEGEND_LABEL_MAX),
+      ...(p.colorStripe ? { colorStripe: p.colorStripe } : {}),
+      fillOpacity: p.fillOpacity,
+      ...(typeof p.layerFill === "number" ? { layerFill: p.layerFill } : {}),
+      label: p.label,
+      legendTitle: p.legendTitle.slice(0, LEGEND_TITLE_MAX),
+      ...(p.nationalBorders ? { nationalBorders: true } : {}),
+      ...(p.internalBorders ? { internalBorders: true } : {}),
+      ...(p.basemapStyle && p.basemapStyle !== "default" ? { basemapStyle: p.basemapStyle } : {}),
+      ...(typeof p.basemapBrightness === "number" && p.basemapBrightness !== 1 ? { basemapBrightness: p.basemapBrightness } : {}),
+      ...(p.fillBlend && p.fillBlend !== "wash" ? { fillBlend: p.fillBlend } : {}),
+      ...(p.frame ? { frame: p.frame } : {}),
+      ...(p.legendPosition && p.legendPosition !== "left" ? { legendPosition: p.legendPosition } : {}),
+      ...(p.legendUnified ? { legendUnified: true } : {}),
+      ...(p.annotations?.length ? { annotations: p.annotations } : {}),
+      ...(p.pinStyle ? { pinStyle: p.pinStyle } : {}),
+      legend: previewStyles().legend,
+      geometry: styled.geometry,
+      parts: styled.partLegend,
+      labels: styled.partLabels.map((t) => t.slice(0, PART_LABEL_MAX)),
+      ...(styled.partLabelHidden.some(Boolean) ? { labelHidden: styled.partLabelHidden } : {}),
+      ...(styled.partLabelOffsets?.some(Boolean) ? { partLabelOffsets: styled.partLabelOffsets } : {}),
+      ...(styled.partOccupied.some(Boolean) ? { occupied: styled.partOccupied } : {}),
+      ...(hist.state.lines?.length ? { provinceBorders: storedLines(hist.state.lines) } : {}),
+    };
+  };
   /** The pins the embed will show by default, in the preview: this map's own and its layer groups' regions' own (a layer that is switched off hides its pins there). */
   const pinShow = (): string => regionPinShow(slotName, [...doc.ownSet], groupRegionIds(groupsNow()));
   /** The legend words by map id: this map's own (`pinLegend`; each region's own when editing together), then its layers' own. */

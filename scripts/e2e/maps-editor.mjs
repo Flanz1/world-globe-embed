@@ -118,7 +118,7 @@ await step(A, "a new map: save first, then pins go on it", async () => {
   await page.click('dialog.editor [data-act="pin-tool"]');
   await page.mouse.click(spot.x, spot.y);
   await pop(page).waitFor({ state: "visible", timeout: 5000 });
-  check(A, "there is no Belongs to choice: the pin goes on the open map", (await pop(page).locator("select").count()) === 0 && !/Belongs to/.test(await pop(page).textContent()), await pop(page).textContent());
+  check(A, "there is no Belongs to choice: the pin goes on the open map", (await pop(page).locator('select[name="pin-region"]').count()) === 0 && !/Belongs to/.test(await pop(page).textContent()), await pop(page).textContent());
   check(A, "a custom colour field is there, off at first", (await pop(page).locator('input[name="pin-use-color"]').count()) === 1 && (await pop(page).locator('input[name="pin-color"]').isDisabled()));
   await pop(page).locator('input[name="pin-name"]').fill("Atlas Port");
   await pop(page).locator('input[name="pin-use-color"]').check();

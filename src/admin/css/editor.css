@@ -12,10 +12,10 @@ kbd { font: 12px ui-monospace, monospace; padding: 1px 6px; border: 1px solid va
 dialog.editor { inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); box-shadow: none; overflow: hidden; }
 @supports (height: 100dvh) { dialog.editor { height: 100dvh; } }
 dialog.editor[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
-/* The top bar, about the map: Back, name over slot · base map, the save chip, who else is in, then Undo, Redo, Preview, Save, ⋮. */
-dialog.editor > .ed-top { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 12px 6px 6px; background: var(--md-sys-color-surface-container); }
+/* The top bar, about the map: Back, name over slot · base map, save chip, centered Compose | Geometry studio switch, then Undo, Redo, Preview, Save, ⋮. */
+dialog.editor > .ed-top { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 12px 6px 8px; background: var(--md-sys-color-surface-container); border-bottom: 1px solid var(--md-sys-color-outline-variant); }
 dialog.editor > .ed-top > * { flex: none; }
-dialog.editor button.ed-back { width: 40px; min-width: 40px; padding: 0; justify-content: center; display: inline-grid; place-items: center; border-color: transparent; color: var(--md-sys-color-on-surface); }
+dialog.editor button.ed-back { width: 38px; min-width: 38px; height: 38px; padding: 0; justify-content: center; display: inline-grid; place-items: center; border-color: transparent; border-radius: 999px; color: var(--md-sys-color-on-surface); }
 .ed-title { display: grid; min-width: 0; flex: 0 1 auto; }
 dialog.editor > .ed-top > .ed-title { flex: 0 1 auto; }
 .ed-title h2 { display: flex; min-width: 0; margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; white-space: nowrap; overflow: hidden; }
@@ -45,8 +45,9 @@ dialog.editor > .ed-top > .ed-top-gap { flex: 1 1 auto; min-width: 0; }
 dialog.editor button.ed-hb { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; background-color: transparent; color: var(--md-sys-color-primary); border-color: var(--md-sys-color-outline); }
 dialog.editor button.ed-hb.plain { border-color: transparent; color: var(--md-sys-color-on-surface-variant); }
 dialog.editor button.ed-hb.icon-only { position: relative; justify-content: center; min-width: 36px; padding: 0; }
-dialog.editor .ed-head-row > .ed-save, dialog.editor .ed-head-row > button { min-height: 36px; }
-dialog.editor .ed-more > button.ed-hb { width: 36px; }
+dialog.editor .ed-head-row > .ed-save, dialog.editor .ed-head-row > button { min-height: 34px; border-radius: 999px; }
+dialog.editor button.ed-preview { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; font-weight: 600; }
+dialog.editor .ed-more > button.ed-hb { width: 36px; border-radius: 999px; }
 /* Preview sits in ⋮ only on phones, where the bar has no room for it. */
 @media (min-width: 601px) { .rmenu[data-menu="editor"] [data-action="preview"] { display: none; } }
 /* Pressed (toggled-on) editor tools: a lighter tint with an inset edge, so they never look like the filled Save button and are not colour-only. */
@@ -58,18 +59,23 @@ dialog.editor .ed-view-list button.ed-hb[aria-pressed="true"]::before { content:
 /* The tool palette (palette.ts): a rail two columns wide. Select first on its own, then four named groups (Draw, Reshape, Tidy,
    Place) with a small text heading each. Icon over a short name; pressed = tonal fill and a bold name. All 15 fit a window
    700 px tall; shorter ones scroll the rail. On phones and tablets it becomes four group buttons (a radio group) over one row of tools (below). */
-.ed-palette { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--md-sys-color-surface-container); }
+.ed-palette { display: grid; grid-template-rows: minmax(0, 1fr) auto; width: 132px; min-height: 0; background: var(--md-sys-color-surface-container); border-right: 1px solid var(--md-sys-color-outline-variant); }
 .ed-gtabs { display: none; }
-.ed-rail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; padding: 8px 6px 12px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.ed-rail, .ed-crail { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 0; padding: 8px 6px 8px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.ed-rail-switch { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 0 6px 8px; padding: 6px 8px; border-radius: 10px; border: 1px dashed var(--md-sys-color-outline-variant); background-color: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface-variant); font-size: 11px; line-height: 1.25; text-align: left; }
+dialog.editor button.ed-rail-switch { min-height: 0; width: calc(100% - 12px); }
+dialog.editor button.ed-rail-switch strong { font-size: 11px; font-weight: 600; color: var(--md-sys-color-on-surface); }
+dialog.editor button.ed-rail-switch:hover { border-color: var(--md-sys-color-primary); color: var(--md-sys-color-on-surface); }
+@media (max-height: 740px) { .ed-rail-switch { display: none; } }
 .ed-tgroup { display: grid; flex: none; gap: 2px; }
 .ed-tgroup[hidden] { display: none; }
 .ed-gh { padding: 0 4px; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
 .ed-gtools { display: grid; grid-template-columns: repeat(2, 58px); gap: 2px; }
-dialog.editor .ed-rail button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; min-height: 48px; padding: 4px 0; border: 0; border-radius: 16px; background: none; color: var(--md-sys-color-on-surface-variant); }
+dialog.editor .ed-rail button, dialog.editor .ed-crail button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; min-height: 48px; padding: 4px 0; border: 0; border-radius: 16px; background: none; color: var(--md-sys-color-on-surface-variant); }
 /* M3 rail, as in the admin rail: the whole tool (icon and name) is one pill; the active tool fills it and its name turns bold, so it isn't colour-only. */
-dialog.editor .ed-rail button:hover:not(:disabled):not([aria-disabled="true"]) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
-dialog.editor .ed-rail button[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
-.ed-rail .ed-lbl { font-size: 11px; line-height: 13px; white-space: nowrap; }
+dialog.editor .ed-rail button:hover:not(:disabled):not([aria-disabled="true"]), dialog.editor .ed-crail button:hover:not(:disabled):not([aria-disabled="true"]) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+dialog.editor .ed-rail button[aria-pressed="true"], dialog.editor .ed-crail button[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+.ed-rail .ed-lbl, .ed-crail .ed-lbl { font-size: 11px; line-height: 13px; white-space: nowrap; }
 /* A tool that needs something first: dimmed (icon and name; the focus ring stays full), no hover or press layer, and its
    reason is its tooltip and description. Choosing it shows the reason in the hint bar. */
 dialog.editor .ed-rail button[aria-disabled="true"] { cursor: not-allowed; background-image: none; }
@@ -82,7 +88,7 @@ dialog.editor .ed-rail button[aria-disabled="true"] > * { opacity: .5; }
 .ed-canvas:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -3px; }
 /* The hint bar (hint.ts), bottom centre: the tool in bold, the next step and its keys. Light text on a dark panel over the
    map in both themes (the map background is dark in both), as the status line it replaced. */
-.ed-hint { position: absolute; left: 50%; bottom: 12px; z-index: 2; transform: translateX(-50%); max-width: calc(100% - 2 * 200px); padding: 6px 12px; border-radius: 8px; font-size: 12px; line-height: 18px; color: #e8dcc8; background: rgba(20, 18, 14, .84); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-hint { position: absolute; left: 50%; bottom: 12px; z-index: 2; transform: translateX(-50%); max-width: calc(100% - 2 * 200px); padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(6px); font-size: 12px; line-height: 18px; color: #e8dcc8; background: rgba(18, 17, 22, .86); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-hint-tool { color: #fff; font-weight: 700; }
 /* A dimmed tool was chosen: its reason replaces the hint for a few seconds, wrapped (it is a sentence), with a marker on the edge. */
 /* The marker is a fixed amber (the dark scheme's --app-warn), like the hint's other fixed colours: the panel is dark in
@@ -103,14 +109,15 @@ dialog.editor .ed-rail button[aria-disabled="true"] > * { opacity: .5; }
 }
 /* Bottom right: the zoom controls (and Undo / Redo on phones). */
 .ed-map-br { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 8px; }
-.ed-zoom, .ed-map-br > .ed-undo { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
-dialog.editor .ed-zoom button.ed-hb { min-height: 32px; color: var(--md-sys-color-on-surface); }
+.ed-zoom, .ed-map-br > .ed-undo { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--md-sys-color-outline-variant); background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 92%, transparent); backdrop-filter: blur(8px); box-shadow: var(--app-shadow); }
+dialog.editor .ed-zoom button.ed-hb { min-height: 28px; border-radius: 999px; color: var(--md-sys-color-on-surface); }
 dialog.editor .ed-zoom button.ed-fit { padding: 0 10px; }
 .ed-zoom-pct { min-width: 4.5ch; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--md-sys-color-on-surface-variant); }
-/* Top right: the view switches (Snap, Coast, Grid, Other maps). One View button on phones. */
-.ed-view-tools { position: absolute; right: 12px; top: 12px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 4px; border-radius: 12px; background: var(--md-sys-color-surface-container-high); box-shadow: var(--app-shadow); }
-.ed-view-list { display: flex; align-items: center; gap: 4px; }
-dialog.editor .ed-view-list button.ed-hb { min-height: 32px; padding: 0 12px; border-color: transparent; color: var(--md-sys-color-on-surface); }
+/* Top right: the view switches (Snap, Coast, Grid, Other maps, Basemap). One View button on phones. */
+.ed-view-tools { position: absolute; right: 12px; top: 12px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid var(--md-sys-color-outline-variant); background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 90%, transparent); backdrop-filter: blur(8px); box-shadow: var(--app-shadow); }
+.ed-view-list { display: flex; align-items: center; gap: 2px; }
+dialog.editor .ed-view-list button.ed-hb { min-height: 30px; padding: 0 11px; border-radius: 999px; border-color: transparent; font-size: 12px; color: var(--md-sys-color-on-surface); }
+dialog.editor .ed-view-list button.ed-bm-pill strong { font-weight: 700; }
 dialog.editor .ed-view-tools .ed-view-fold { display: none; }
 .ed-menu { position: absolute; left: 0; top: 0; background: var(--md-sys-color-surface-container); border: 0; border-radius: 8px; padding: 4px 0; box-shadow: var(--app-shadow); }
 dialog.editor .ed-menu button { display: block; width: 100%; min-height: 36px; text-align: left; background-color: transparent; color: var(--md-sys-color-on-surface); border: 0; border-radius: 0; padding: 0 16px; font-weight: 400; }
@@ -220,33 +227,35 @@ dialog.editor .ed-folder-head button.ed-plus, dialog.editor .ed-folder-head butt
 .ed-part-row.hot .ed-badge { outline: 2px solid var(--md-sys-color-primary); outline-offset: 1px; }
 .ed-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, .3); }
 .ed-badge { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 11px/1 system-ui, sans-serif; font-style: normal; box-sizing: border-box; background: rgba(20, 18, 14, .85); color: #fff; border: 2.5px solid; }
-/* The inspector (sheet.ts). Wide: docked beside the map (its left edge drags it narrower or wider), tabs on top, folds to an icon strip.
-   Phones and tablets: see the media query below (bottom sheet with the same tabs). */
-.ed-side { position: relative; z-index: 4; width: var(--ed-insp-w, 360px); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; border-left: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-low); container-type: inline-size; }
+/* The inspector (sheet.ts). Wide: Split Studio (Layers stack on top + divider + Properties pane below), folds to icon strip.
+   Phones and tablets: bottom sheet with horizontal tab bar (below). */
+.ed-side { position: relative; z-index: 4; width: var(--ed-insp-w, 360px); display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; border-left: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container-low); container-type: inline-size; }
 /* Its left edge: drag (or arrow keys) to make it narrower or wider. */
 .ed-insp-grip { position: absolute; left: 0; top: 0; bottom: 0; z-index: 5; width: 8px; cursor: col-resize; touch-action: none; }
 .ed-insp-grip:hover, .ed-insp-grip:focus-visible { background: color-mix(in srgb, var(--md-sys-color-primary) 30%, transparent); outline: 0; }
 .ed-side[data-folded="true"] > .ed-insp-grip { display: none; }
-.ed-sheet-head { display: grid; gap: 8px; padding: 8px 8px 0; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.ed-sheet-head { display: grid; gap: 4px; padding: 8px 8px 10px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
 .ed-handle { display: none; }
-/* One header row: the tabs (icon and name) fill it, then Embed code and Fold. */
-.ed-insp-head { display: flex; align-items: center; gap: 2px; min-width: 0; }
-/* Tabs: every one shows its icon and name (Map, Parts, Pins, Routes, Legend); the open one is underlined and bold. */
-.ed-tabs { flex: 1 1 auto; display: flex; gap: 0; min-width: 0; }
-dialog.editor .ed-tab { position: relative; flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 0 4px; border: 0; border-radius: 8px 8px 0 0; background-color: transparent; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
-dialog.editor .ed-tab::before { content: ""; position: absolute; left: 6px; right: 6px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: transparent; }
-.ed-tab .ed-ic { width: 16px; height: 16px; }
-.ed-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-dialog.editor .ed-tab[aria-selected="true"] { color: var(--md-sys-color-primary); font-weight: 700; }
-dialog.editor .ed-tab[aria-selected="true"]::before { background: var(--md-sys-color-primary); }
-/* A narrow inspector (or the phone sheet): the icon over the name, so all five names still fit on one line. */
-@container (max-width: 400px) {
-  dialog.editor .ed-tab { flex-direction: column; gap: 0; min-height: 48px; padding: 2px 0 4px; font-size: 12px; line-height: 16px; }
-  dialog.editor .ed-tab .ed-tab-badge { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
-}
-.ed-tab-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
+/* Desktop Split Studio: Layers header + vertical Layer stack. */
+.ed-insp-head { display: grid; gap: 4px; min-width: 0; }
+.ed-layers-head { display: flex; align-items: center; gap: 6px; padding: 0 4px 2px 6px; }
+.ed-layers-title { flex: 1 1 auto; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+.ed-sec-hint { font-size: 11px; font-weight: 500; color: var(--md-sys-color-on-surface-variant); }
+.ed-layers-head button.ed-ib { width: 28px; min-height: 28px; border-radius: 8px; }
+.ed-tabs { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+dialog.editor .ed-tab { position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 32px; padding: 4px 10px; border: 1px solid transparent; border-radius: 10px; background-color: transparent; color: var(--md-sys-color-on-surface); font-size: 13px; font-weight: 500; white-space: nowrap; text-align: left; }
+dialog.editor .ed-tab:hover { background-color: var(--md-sys-color-surface-container); }
+.ed-tab .ed-ic { width: 16px; height: 16px; flex: none; color: var(--md-sys-color-on-surface-variant); }
+.ed-tab-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+dialog.editor .ed-tab[aria-selected="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+dialog.editor .ed-tab[aria-selected="true"] .ed-ic { color: inherit; }
+.ed-tab-badge { flex: none; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; color: var(--md-sys-color-on-surface-variant); background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
+dialog.editor .ed-tab[aria-selected="true"] .ed-tab-badge { color: inherit; background: color-mix(in srgb, currentColor 14%, transparent); }
 .ed-tab-badge[hidden] { display: none; }
-.ed-side-body { display: grid; grid-auto-rows: max-content; gap: 12px; align-content: start; min-width: 0; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+.ed-props-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px 4px; }
+.ed-props-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
+.ed-props-badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); }
+.ed-side-body { display: grid; grid-auto-rows: max-content; gap: 12px; align-content: start; min-width: 0; min-height: 0; overflow: auto; padding: 8px 14px 16px; }
 .ed-side-body > .ed-msg:empty { display: none; }
 .ed-sec[hidden], .ed-tab[hidden], .ed-ib[hidden] { display: none !important; }
 .ed-sec { display: none; min-width: 0; }
@@ -258,7 +267,7 @@ dialog.editor button.ed-ib[aria-pressed="true"] { background-color: var(--md-sys
 .ed-insp-strip { display: none; }
 /* Folded: just the icon strip, top right. */
 .ed-side[data-folded="true"] { width: auto; grid-template-rows: none; align-content: start; }
-.ed-side[data-folded="true"] > .ed-sheet-head, .ed-side[data-folded="true"] > .ed-side-body, .ed-side[data-folded="true"] > .ed-sec-heads, .ed-side[data-folded="true"] > .ed-sec-foots { display: none; }
+.ed-side[data-folded="true"] > .ed-sheet-head, .ed-side[data-folded="true"] > .ed-props-head, .ed-side[data-folded="true"] > .ed-side-body, .ed-side[data-folded="true"] > .ed-sec-heads, .ed-side[data-folded="true"] > .ed-sec-foots { display: none; }
 /* A tab's own toolbar above the scrolling body and its docked bar below it: they stay put. */
 .ed-sec-head[hidden], .ed-sec-foot[hidden] { display: none; }
 .ed-sec-head { padding: 8px 16px 0; }
@@ -293,16 +302,17 @@ dialog.editor button.ed-dock-btn { display: inline-flex; align-items: center; ga
 .ed-sec-body > fieldset > legend { padding: 0; }
 .ed-sec-body > .ed-colours > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ed-sec-body > .ed-overlaps > legend, .ed-sec-body > .ed-lgroups > legend, .ed-sec-body > .ed-pins > legend { margin-bottom: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
-/* The minimap: the globe preview as a rounded square over the map's bottom left, so the embed's buttons stay inside it. */
-.ed-mini { position: absolute; left: 12px; bottom: 12px; z-index: 2; width: 148px; height: 148px; }
+/* The minimap: rounded studio card over the map's bottom left with a sleek bottom control bar. */
+.ed-mini { position: absolute; left: 12px; bottom: 12px; z-index: 2; width: 152px; height: 152px; border-radius: 14px; overflow: hidden; border: 1px solid var(--md-sys-color-outline-variant); background: var(--app-map-bg); box-shadow: 0 6px 20px rgba(0, 0, 0, .42); }
 .ed-mini.big { width: min(340px, 60vh); height: min(340px, 60vh); }
-.ed-mini-disc { position: absolute; inset: 0; overflow: hidden; border-radius: 16px; background: var(--app-map-bg); box-shadow: 0 4px 16px rgba(0, 0, 0, .4), 0 0 0 3px var(--md-sys-color-surface-container-high); }
-.ed-globe { position: absolute; left: 50%; top: 50%; width: 400px; height: 400px; border: 0; transform: translate(-50%, -50%) scale(var(--mini-k, .4)); background: var(--app-map-bg); }
-.ed-mini { --mini-k: .4; }
-.ed-mini.big { --mini-k: .9; }
-dialog.editor .ed-mini > .ed-ib { position: absolute; right: -2px; top: -2px; width: 32px; min-height: 32px; background-color: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: var(--app-shadow); }
-/* Centre on region sits beside Bigger globe. */
-dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
+.ed-mini-disc { position: absolute; inset: 0 0 28px 0; overflow: hidden; background: var(--app-map-bg); }
+.ed-globe { position: absolute; left: 50%; top: 50%; width: 400px; height: 400px; border: 0; transform: translate(-50%, -50%) scale(var(--mini-k, .36)); background: var(--app-map-bg); }
+.ed-mini { --mini-k: .36; }
+.ed-mini.big { --mini-k: .85; }
+.ed-mini-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 28px; display: flex; align-items: center; gap: 2px; padding: 0 4px 0 8px; background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 94%, transparent); border-top: 1px solid var(--md-sys-color-outline-variant); }
+.ed-mini-lbl { flex: 1 1 auto; font-size: 11px; font-weight: 600; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+dialog.editor .ed-mini-bar > .ed-ib { width: 24px; min-height: 24px; border-radius: 999px; color: var(--md-sys-color-on-surface); }
+dialog.editor .ed-mini-bar > .ed-ib .ed-ic { width: 15px; height: 15px; }
 /* Top left of the map: the layer bar, Freehand's option and the Simplify / Combine panels, stacked. */
 .ed-map-tl { position: absolute; left: 12px; top: 12px; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: max(240px, calc(100% - var(--ed-view-w, 0px) - 36px)); pointer-events: none; }
 .ed-map-tl > * { pointer-events: auto; }
@@ -314,7 +324,12 @@ dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
      tools in one row that fits the width (nothing scrolls sideways). The tools of the other groups are hidden. */
   /* Positioned and above the handle, whose touch area (::after) hangs 12 px below it: a tap on the top of a group button
      chooses the group, never resizes the sheet. The handle keeps its area above. */
-  .ed-palette { position: relative; z-index: 1; grid-template-rows: auto auto; gap: 6px; padding: 0 8px 6px; background: transparent; }
+  .ed-palette { position: relative; z-index: 1; width: auto; grid-template-rows: auto auto; gap: 6px; padding: 0 8px 6px; border-right: 0; background: transparent; }
+  .ed-rail-switch, .ed-layers-head, .ed-props-head, .ed-canvas-legend, .ed-mini-lbl { display: none; }
+  .ed-insp-head { display: flex; align-items: center; padding: 0 6px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+  .ed-tabs { flex: 1 1 auto; flex-direction: row; gap: 0; }
+  dialog.editor .ed-tab { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 0; min-height: 44px; padding: 2px 0 4px; border: 0; border-radius: 8px 8px 0 0; font-size: 11px; line-height: 14px; text-align: center; }
+  dialog.editor .ed-tab .ed-tab-badge { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 15px; height: 15px; padding: 0 4px; font-size: 10px; line-height: 15px; }
   .ed-gtabs { display: flex; height: 36px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; overflow: hidden; }
   dialog.editor button.ed-gtab { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0 4px; border: 0; border-left: 1px solid var(--md-sys-color-outline); border-radius: 0; background-color: transparent; color: var(--md-sys-color-on-surface); font-size: 14px; line-height: 20px; white-space: nowrap; }
   dialog.editor button.ed-gtab:first-child { border-left: 0; }
@@ -356,12 +371,13 @@ dialog.editor .ed-mini > .ed-ib[data-act="centre"] { right: 36px; }
   .ed-handle::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 48px; transform: translateY(-50%); }
   .ed-handle-bar { width: 32px; height: 4px; border-radius: 2px; background: var(--md-sys-color-on-surface-variant); }
   .ed-handle:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -4px; }
-  .ed-insp-head { padding: 0 8px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
-  .ed-mini { left: 8px; bottom: 8px; width: 72px; height: 72px; --mini-k: .2; }
+  .ed-mini { left: 8px; bottom: 8px; width: 72px; height: 72px; --mini-k: .18; }
+  .ed-mini-disc { inset: 0 0 22px 0; }
+  .ed-mini-bar { height: 22px; justify-content: flex-end; padding: 0 2px; }
   .ed-map-br { right: 8px; bottom: 8px; }
   .ed-hint { bottom: 8px; max-width: calc(100% - 72px - 216px - 32px); }
-  .ed-view-tools { right: 8px; top: 8px; }
-  .ed-mini.big { width: 200px; height: 200px; --mini-k: .54; }
+  .ed-view-tools { right: 8px; top: 8px; border-radius: 14px; }
+  .ed-mini.big { width: 200px; height: 200px; --mini-k: .5; }
   .ed-map-tl { left: 8px; top: 8px; max-width: max(200px, calc(100% - var(--ed-view-w, 0px) - 24px)); }
 }
 @media (max-width: 860px) and (pointer: coarse) { .ed-gtabs { height: 44px; } }
@@ -468,14 +484,18 @@ dialog.help-dlg { width: min(640px, calc(100vw - 32px)); }
 /* Phones: the top bar keeps Back, the name, the chip (short form), Save and ⋮; Undo and Redo sit on the map with the zoom;
    the four view switches fold into one View button; the hint runs along the map's bottom edge. */
 @media (max-width: 600px) {
-  dialog.editor > .ed-top { gap: 4px; padding: 4px 6px 4px 2px; min-height: 52px; }
-  .ed-title h2 { font-size: 16px; }
+  dialog.editor > .ed-top { gap: 3px; padding: 4px 6px 4px 2px; min-height: 52px; overflow: hidden; }
+  dialog.editor > .ed-top > .ed-title { flex: 1 1 0; min-width: 0; }
+  dialog.editor > .ed-top > .ed-top-gap { display: none; }
+  dialog.editor button.ed-back { width: 32px; min-width: 32px; height: 32px; }
+  .ed-title h2 { font-size: 15px; }
   .ed-subtitle { display: none; }
-  .ed-chip { padding: 0 8px; gap: 4px; }
+  .ed-chip { padding: 0 6px; gap: 4px; font-size: 12px; }
   .ed-chip-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ed-chip-short { display: inline; }
   .ed-who .ed-av:not(:first-child) { display: none; }
-  dialog.editor .ed-head-row > .ed-save { padding: 0 14px; }
+  dialog.editor .ed-head-row > .ed-save { padding: 0 11px; font-size: 13px; }
+  dialog.editor .ed-more > button.ed-hb { width: 32px; min-width: 32px; }
   dialog.editor button.ed-preview { display: none; }
   .ed-head-row { gap: 2px; }
   dialog.editor .ed-view-tools .ed-view-fold { display: inline-flex; min-width: 40px; min-height: 40px; }
@@ -507,3 +527,64 @@ dialog.legend-dlg .dlg-foot .grow { flex: 1 1 auto; }
   dialog.legend-dlg { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0; }
 }
 dialog.legend-dlg::backdrop { background: rgba(0, 0, 0, .45); }
+/* Unified Compose | Geometry studio mode switch (top bar), floating canvas overlays, and Compose inspector cards (M3 tokens only). */
+.ed-mode-sw { display: inline-flex; align-items: center; height: 34px; border: 1px solid var(--md-sys-color-outline); border-radius: 999px; overflow: hidden; background: var(--md-sys-color-surface-container-low); }
+dialog.editor button.ed-mode-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 0; height: 100%; padding: 0 14px; border: 0; border-radius: 0; background-color: transparent; color: var(--md-sys-color-on-surface-variant); font-size: 13px; font-weight: 500; }
+dialog.editor button.ed-mode-btn + button.ed-mode-btn { border-left: 1px solid var(--md-sys-color-outline-variant); }
+dialog.editor button.ed-mode-btn[aria-checked="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+.ed-mode-tick { display: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--app-tick) center / 14px no-repeat; mask: var(--app-tick) center / 14px no-repeat; }
+dialog.editor button.ed-mode-btn[aria-checked="true"] .ed-mode-tick { display: inline-block; }
+.ed-palette[hidden] { display: none; }
+/* Floating top-left Paint / Frame bar on the canvas. */
+.ed-float-tl { position: absolute; left: 12px; top: 12px; z-index: 4; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 360px); padding: 5px 10px; border-radius: 12px; border: 1px solid var(--md-sys-color-outline-variant); background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 92%, transparent); backdrop-filter: blur(8px); box-shadow: var(--app-shadow); }
+.ed-float-tl[hidden] { display: none; }
+.ed-float-lbl { font-size: 12px; font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
+dialog.editor button.ed-float-sw { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px 0 6px; border-radius: 999px; border: 1px solid var(--md-sys-color-outline-variant); background-color: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface); font-size: 12px; }
+dialog.editor button.ed-float-act { min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--md-sys-color-outline-variant); background-color: transparent; color: var(--md-sys-color-primary); font-size: 12px; font-weight: 600; }
+/* Live WYSIWYG Unified Legend Card on the editor canvas (dark frosted card matching the live reader embed). */
+.ed-canvas-legend { position: absolute; z-index: 3; min-width: 176px; max-width: 248px; padding: 10px 13px 11px; border-radius: 12px; background: rgba(18, 17, 22, .9); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, .14); color: #fff; box-shadow: 0 6px 22px rgba(0, 0, 0, .48); cursor: pointer; }
+.ed-canvas-legend[hidden] { display: none; }
+.ed-canvas-legend:hover { border-color: var(--md-sys-color-primary); }
+.ed-canvas-legend[data-corner="top-right"] { top: 56px; right: 14px; }
+.ed-canvas-legend[data-corner="top-left"] { top: 62px; left: 14px; }
+.ed-canvas-legend[data-corner="bottom-right"] { bottom: 56px; right: 14px; }
+.ed-canvas-legend[data-corner="bottom-left"] { bottom: 174px; left: 14px; }
+.ed-canvas-legend[data-corner="left"] { top: 50%; left: 14px; transform: translateY(-50%); }
+.ed-canvas-legend h4 { margin: 0 0 7px; font: 700 14px/1.2 Georgia, "Times New Roman", serif; color: #fff; }
+.ed-canvas-legend ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.ed-canvas-legend li { display: flex; align-items: center; gap: 8px; font: 600 12px/1.25 system-ui, sans-serif; color: rgba(255, 255, 255, .92); }
+.ed-leg-sw { width: 20px; height: 13px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .45); flex: none; }
+.ed-leg-div { height: 1px; margin: 7px 0; background: rgba(255, 255, 255, .16); }
+.ed-leg-ic { width: 19px; height: 19px; border-radius: 50%; background: #fff; color: #14120f; border: 1.5px solid #14120f; display: grid; place-items: center; flex: none; }
+.ed-comp-sec { display: grid; gap: 10px; min-width: 0; }
+.ed-comp-card { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface-container); min-width: 0; }
+.ed-comp-card[hidden] { display: none; }
+.ed-comp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ed-comp-card > .ed-sub, .ed-comp-card-head > .ed-sub { margin: 0; }
+.ed-comp-card label:where(:not(.sw-row, .ed-fill)) { display: grid; gap: 3px; font-size: 12.5px; }
+.ed-comp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ed-comp-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+dialog.editor button.ed-comp-sw { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0 10px 0 6px; border-radius: 999px; }
+dialog.editor button.ed-comp-sw > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-comp-sw-chip { flex: none; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--md-sys-color-outline); }
+.ed-comp-ann-list { display: grid; gap: 4px; }
+dialog.editor button.ed-comp-ann-row { display: flex; align-items: center; gap: 6px; width: 100%; justify-content: flex-start; text-align: left; }
+dialog.editor button.ed-comp-ann-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.editor button.ed-comp-ann-row.sel { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: var(--md-sys-color-outline); }
+.ed-stripe-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.ed-stripe-row > label.sw-row { flex: 1 1 auto; min-width: 0; }
+.ed-pin-detail { display: grid; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--md-sys-color-surface-container); }
+.ed-pin-detail > summary { cursor: pointer; font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
+@media (max-width: 1100px) {
+  .ed-canvas-legend { display: none; }
+}
+@media (max-width: 860px) {
+  .ed-compose-palette .ed-crail { flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 2px; padding: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .ed-compose-palette .ed-tgroup, .ed-compose-palette .ed-gtools { flex: 0 0 auto; }
+  dialog.editor .ed-compose-palette .ed-crail button { flex: 0 0 auto; width: 58px; min-width: 58px; max-width: none; }
+}
+@media (max-width: 600px) {
+  .ed-mode-sw { height: 28px; }
+  dialog.editor button.ed-mode-btn { padding: 0 7px; font-size: 11px; gap: 0; }
+  dialog.editor button.ed-mode-btn[aria-checked="true"] .ed-mode-tick { display: none; }
+}

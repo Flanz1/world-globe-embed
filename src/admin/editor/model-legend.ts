@@ -1,15 +1,25 @@
 /** Part colours and the legend in the editor (model.ts): the stored geometry with its per-part fields, legend entries (remove, move, next colour) and the order parts are painted in. */
-import { polygonsOf, toStoredGeometry, type RegionGeometry } from "../../shared/geo.ts";
-import { OWN_COLOUR } from "../../shared/region.ts";
+import { polygonsOf, round, toStoredGeometry, wrapLon, type Position, type RegionGeometry } from "../../shared/geo.ts";
+import { OWN_COLOUR, type PartLabelOverride } from "../../shared/region.ts";
 import { remapContested } from "./model-contested.ts";
 import { cloneState, type EditorState, type Parts } from "./model-state.ts";
 
 /* ── Part colours and the legend ── */
 
+const cleanOffset = (o: PartLabelOverride | null | undefined): PartLabelOverride | null => {
+  if (!o) return null;
+  const out: PartLabelOverride = {};
+  if (o.at) out.at = [round(wrapLon(o.at[0])), round(Math.max(-90, Math.min(90, o.at[1])))] as Position;
+  if (o.anchor) out.anchor = [round(wrapLon(o.anchor[0])), round(Math.max(-90, Math.min(90, o.anchor[1])))] as Position;
+  if (o.leader) out.leader = true;
+  if (o.style) out.style = o.style;
+  if (o.tier) out.tier = o.tier;
+  return Object.keys(out).length ? out : null;
+};
 
 /**
- * Stored geometry plus the matching partLegend, partLabels, partContested and partLocked, dropping any part that
- * doesn't survive storing (too few vertices). Zones of a dropped part become normal parts.
+ * Stored geometry plus the matching partLegend, partLabels, partContested, partLocked and optional partLabelOffsets,
+ * dropping any part that doesn't survive storing (too few vertices). Zones of a dropped part become normal parts.
  */
 export function toStyledGeometry(
   parts: Parts,
@@ -18,13 +28,15 @@ export function toStyledGeometry(
   contested: number[] = [],
   locked: boolean[] = [],
   labelHidden: boolean[] = [],
-): { geometry: RegionGeometry; partLegend: number[]; partLabels: string[]; partLabelHidden: boolean[]; partContested: number[]; partOccupied: boolean[]; partLocked: boolean[] } {
+  labelOffsets?: (PartLabelOverride | null)[],
+): { geometry: RegionGeometry; partLegend: number[]; partLabels: string[]; partLabelHidden: boolean[]; partLabelOffsets?: (PartLabelOverride | null)[]; partContested: number[]; partOccupied: boolean[]; partLocked: boolean[] } {
   const keep: Parts = [];
   const kept: number[] = [];
   const partLegend: number[] = [];
   const partLabels: string[] = [];
   const partLocked: boolean[] = [];
   const partLabelHidden: boolean[] = [];
+  const partLabelOffsets: (PartLabelOverride | null)[] = [];
   parts.forEach((rings, p) => {
     if (polygonsOf(toStoredGeometry([rings])).length) {
       keep.push(rings);
@@ -33,10 +45,20 @@ export function toStyledGeometry(
       partLabels.push(labels[p] ?? "");
       partLocked.push(locked[p] !== false);
       partLabelHidden.push(labelHidden[p] === true);
+      partLabelOffsets.push(cleanOffset(labelOffsets?.[p]));
     }
   });
   const partContested = remapContested(contested, kept).contested;
-  return { geometry: toStoredGeometry(keep), partLegend, partLabels, partLabelHidden, partContested, partOccupied: partContested.map((k) => k !== -1), partLocked };
+  return {
+    geometry: toStoredGeometry(keep),
+    partLegend,
+    partLabels,
+    partLabelHidden,
+    ...(partLabelOffsets.some(Boolean) ? { partLabelOffsets } : {}),
+    partContested,
+    partOccupied: partContested.map((k) => k !== -1),
+    partLocked,
+  };
 }
 
 /** Removes legend entry `k`: its parts go back to the region's colour, later indices shift down. */
@@ -81,6 +103,7 @@ export function reorderPart(s: EditorState, p: number, to: number): EditorState 
   next.styles = order.map((i) => s.styles[i] ?? OWN_COLOUR);
   next.labels = order.map((i) => s.labels[i] ?? "");
   next.labelHidden = order.map((i) => s.labelHidden?.[i] === true);
+  if (s.labelOffsets) next.labelOffsets = order.map((i) => s.labelOffsets![i] ?? null);
   next.contested = order.map((i) => ((s.contested[i] ?? -1) >= 0 ? inv[s.contested[i]] : (s.contested[i] ?? -1)));
   next.locked = order.map((i) => s.locked[i] ?? true);
   if (s.owners) next.owners = order.map((i) => s.owners![i] ?? "");

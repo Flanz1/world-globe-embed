@@ -6,7 +6,7 @@
  * editor's state objects; the only state it keeps is its own caches and the frame it has scheduled.
  */
 import type { Position } from "../../shared/geo.ts";
-import { paintSpec, traceOutline, traceRingOutline } from "../../shared/raster.ts";
+import { basemapFilter, paintSpec, traceOutline, traceRingOutline } from "../../shared/raster.ts";
 import { fillUnderLayers } from "../../shared/region-paint.ts";
 import { createRenderBackdrop } from "./render-backdrop.ts";
 import { createRenderBadges } from "./render-badges.ts";
@@ -144,8 +144,10 @@ export function createRender(c: EditorCtx): Render {
     // Everything under the region (map, tiles, grid, coast, neighbour outlines) only changes with the view, so it's
     // painted once into an offscreen layer and copied each frame: dragging a vertex repaints just the region.
     const shownNb = neighbours.filter((_, i) => overlays.visible(i));
+    const s = hist.state.props;
+    const bmFilter = basemapFilter(s.basemapStyle, s.basemapBrightness, s.fillBlend);
     const viewKey = `${canvas.width}x${canvas.height}|${cam.view.cx},${cam.view.cy},${cam.view.k}`;
-    const bgKey = `${viewKey}|${baseMap.tileVersion}|${baseMap.imgW}|${prefs.gridOn}|${coastActive()}|${neighbours.map((_, i) => (overlays.visible(i) ? 1 : 0)).join("")}`;
+    const bgKey = `${viewKey}|${baseMap.tileVersion}|${baseMap.imgW}|${prefs.gridOn}|${coastActive()}|${bmFilter}|${neighbours.map((_, i) => (overlays.visible(i) ? 1 : 0)).join("")}`;
     if (!bg || bg.key !== bgKey || bg.img !== baseMap.img) {
       const layer = bg?.canvas ?? document.createElement("canvas");
       if (layer.width !== canvas.width || layer.height !== canvas.height) {
@@ -158,9 +160,11 @@ export function createRender(c: EditorCtx): Render {
       g.fillRect(0, 0, w, hh);
       if (baseMap.img) {
         g.imageSmoothingQuality = "high";
+        if (bmFilter !== "none") g.filter = bmFilter;
         for (const off of offs) g.drawImage(baseMap.img!, sx(-180 + off), sy(90), 360 * cam.view.k, 180 * cam.view.k * ky);
         c.tiles.update(cam.view, ky, size);
         c.tiles.draw(g, sx, w, hh, offs, 360 * cam.view.k, sy(90), 180 * cam.view.k * ky);
+        if (bmFilter !== "none") g.filter = "none";
       }
       if (prefs.gridOn) drawGrid(g, offs);
       if (coastActive())
@@ -183,7 +187,6 @@ export function createRender(c: EditorCtx): Render {
       bgPaints++;
     }
     const p = simp.preview ?? parts();
-    const s = hist.state.props;
     const cs = clashState();
     syncClashList(cs);
     const blit = (from: HTMLCanvasElement) => {
@@ -200,7 +203,16 @@ export function createRender(c: EditorCtx): Render {
       // The layers are shown under the region (as in the embed): it keeps its borders, its fill follows fillUnderLayers.
       // The underlays only change with the view (not with tiles loading or the grid): their layer is keyed on it alone.
       const fillNow = fillUnderLayers(s.fillOpacity, s.layerFill, drawUnder(p, offs, viewKey), s.underClip === false);
-      if (p.length) paintSpec(g, cs.spec, sx, sy, offs, { fillOpacity: (fillNow ?? s.fillOpacity) * (simp.preview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null }, { w, h: hh });
+      if (p.length)
+        paintSpec(
+          g,
+          cs.spec,
+          sx,
+          sy,
+          offs,
+          { fillOpacity: (fillNow ?? s.fillOpacity) * (simp.preview ? 0.4 : 1), lineWidth: 2, noFill: fillNow === null, fillBlend: s.fillBlend },
+          { w, h: hh },
+        );
       // (Not while a drag changes the parts at every frame: nothing would be copied from it.)
       if (!hist.dragging) scene.set(sceneKey, canvas, (l) => l.drawImage(canvas, 0, 0));
     }
@@ -282,14 +294,25 @@ export function createRender(c: EditorCtx): Render {
         g.restore();
       }
     }
-    pinsLayer.draw(g, offs);
+    const isComp = c.compose?.mode === "compose";
     c.routeTool.draw(g);
+    if (isComp) {
+      // Strict 3-pass WYSIWYG z-order: frame + leader lines & anchor dots → pin icons → label/callout pills & pin captions.
+      c.composeRender?.drawFrame(g);
+      c.composeRender?.drawLeaders(g, offs);
+      pinsLayer.draw(g, offs, s.pinStyle);
+      c.composeRender?.drawLabels(g, offs);
+    } else {
+      pinsLayer.drawLeaders?.(g, offs, s.pinStyle);
+      pinsLayer.draw(g, offs, s.pinStyle);
+      pinsLayer.drawCaptions?.(g, offs, s.pinStyle);
+    }
     if (spot && spotBar?.shown()) drawSpotRing(g, spot, sx, sy, offs, cam.view.k, ky);
     c.pinTool.reposition();
     c.routeTool.reposition();
     c.commentTool.reposition();
     if (c.combineTool.state) c.combineTool.draw(g, offs);
-    if (tsel.tool === "select" && !simp.preview && !c.combineTool.state) {
+    if (!isComp && tsel.tool === "select" && !simp.preview && !c.combineTool.state) {
       if (hist.dragging) drawHandles(g, offs);
       else {
         const key = [viewKey, parts(), c.glue().glued, selectedNow()];
@@ -301,7 +324,7 @@ export function createRender(c: EditorCtx): Render {
       }
       drawLineHandles(offs);
     }
-    if ((parts().length > 1 || hist.state.locked.some((l) => l !== false)) && !simp.preview) drawBadges(offs);
+    if (!isComp && (parts().length > 1 || hist.state.locked.some((l) => l !== false)) && !simp.preview) drawBadges(offs);
     else clearBadges();
     // What the next click would add: from the last point to the pointer, along a border where it would trace one.
     const tail = c.pendingTail();

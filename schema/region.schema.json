@@ -58,6 +58,11 @@
           "maxLength": 60,
           "description": "Legend label for `color` (plain text). The embed's legend lists the region's own colour first, once it has a label. Leave it out for none."
         },
+        "colorStripe": {
+          "type": "string",
+          "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+          "description": "Optional second colour for the region's own colour swatch (dual-colour diagonal stripes)."
+        },
         "fillOpacity": {
           "type": "number",
           "minimum": 0,
@@ -106,6 +111,11 @@
                 "type": "string",
                 "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
                 "description": "#rgb or #rrggbb."
+              },
+              "stripeColor": {
+                "type": "string",
+                "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+                "description": "Optional second colour for a dual-colour diagonal stripe swatch (#rgb or #rrggbb)."
               }
             }
           }
@@ -236,6 +246,74 @@
         "nationalBorders": {
           "type": "boolean",
           "description": "Draw national borders: where two parts of the region share a line exactly (drawn with snapping or tracing), the embed draws a thick dark line on a light casing between parts of different legend colours, and leaves the line off between parts of the same colour. Off unless true: parts that touch just touch. Leave it out for off."
+        },
+        "internalBorders": {
+          "type": "boolean",
+          "description": "Draw thin solid ink borders between parts of the same legend colour that share an edge (paired with nationalBorders)."
+        },
+        "basemapStyle": {
+          "enum": ["default", "muted", "grayscale"],
+          "description": "Flat view basemap treatment (default: full colour)."
+        },
+        "basemapBrightness": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 1.6,
+          "description": "Flat view basemap brightness multiplier (default: 1)."
+        },
+        "fillBlend": {
+          "enum": ["wash", "tint", "multiply"],
+          "description": "How territory fills blend with the basemap in flat views (default: wash)."
+        },
+        "frame": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            { "type": "number", "minimum": -180, "maximum": 180 },
+            { "type": "number", "minimum": -90, "maximum": 90 },
+            { "type": "number", "minimum": -180, "maximum": 360 },
+            { "type": "number", "minimum": -90, "maximum": 90 }
+          ],
+          "items": false,
+          "description": "Custom flat view crop bounds [west, south, east, north] in map-image frame."
+        },
+        "legendPosition": {
+          "enum": ["left", "top-left", "top-right", "bottom-left", "bottom-right"],
+          "description": "Where the embed places the legend card (default: left)."
+        },
+        "legendUnified": {
+          "type": "boolean",
+          "description": "Show colour swatches and active pin symbol kinds in one unified legend card."
+        },
+        "partLabelOffsets": {
+          "type": "array",
+          "maxItems": 1000,
+          "description": "Optional per-part manual label placement, style, tier, and leader line (null for automatic placement).",
+          "items": {
+            "anyOf": [
+              { "type": "null" },
+              { "$ref": "#/$defs/labelStyle" }
+            ]
+          }
+        },
+        "annotations": {
+          "type": "array",
+          "maxItems": 120,
+          "description": "Standalone labels and callouts (with optional leader line anchor) drawn on the map.",
+          "items": { "$ref": "#/$defs/annotation" }
+        },
+        "pinStyle": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Detail map pin presentation defaults (badge theme, dynamic anti-overlap sizing, always-visible captions, clustering).",
+          "properties": {
+            "badge": { "enum": ["classic", "contrast"] },
+            "dynamic": { "type": "boolean" },
+            "scale": { "type": "number", "minimum": 0.5, "maximum": 2 },
+            "showLabels": { "type": "boolean" },
+            "cluster": { "type": "boolean" }
+          }
         },
         "layerGroups": {
           "type": "array",
@@ -388,10 +466,36 @@
           "properties": {
             "city": { "type": "string", "minLength": 1, "maxLength": 40 }, "town": { "type": "string", "minLength": 1, "maxLength": 40 }, "fortress": { "type": "string", "minLength": 1, "maxLength": 40 },
             "port": { "type": "string", "minLength": 1, "maxLength": 40 }, "temple": { "type": "string", "minLength": 1, "maxLength": 40 }, "ruin": { "type": "string", "minLength": 1, "maxLength": 40 },
-            "battle": { "type": "string", "minLength": 1, "maxLength": 40 }, "landmark": { "type": "string", "minLength": 1, "maxLength": 40 }, "mountain": { "type": "string", "minLength": 1, "maxLength": 40 },
+            "battle": { "type": "string", "minLength": 1, "maxLength": 40 }, "siege": { "type": "string", "minLength": 1, "maxLength": 40 }, "raid": { "type": "string", "minLength": 1, "maxLength": 40 },
+            "army": { "type": "string", "minLength": 1, "maxLength": 40 }, "landmark": { "type": "string", "minLength": 1, "maxLength": 40 }, "mountain": { "type": "string", "minLength": 1, "maxLength": 40 },
             "other": { "type": "string", "minLength": 1, "maxLength": 40 }
           }
         }
+      }
+    },
+    "labelStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "at": { "$ref": "#/$defs/position" },
+        "anchor": { "$ref": "#/$defs/position" },
+        "leader": { "type": "boolean" },
+        "style": { "enum": ["dark", "light", "plain"] },
+        "tier": { "enum": ["major", "medium", "minor"] }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "required": ["id", "text", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "at": { "$ref": "#/$defs/position" },
+        "anchor": { "$ref": "#/$defs/position" },
+        "leader": { "type": "boolean" },
+        "style": { "enum": ["dark", "light", "plain"] },
+        "tier": { "enum": ["major", "medium", "minor"] }
       }
     },
     "polygon": {

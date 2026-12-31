@@ -2,10 +2,14 @@
  * The region embed's legend, shared by the globe and flat viewers: colour rows and layer switches in the left-edge
  * stack, folded into a chip that opens as a panel on a small embed. Split out of region-ui.ts, which re-exports it.
  */
-import type { LegendEntry } from "../shared/region.ts";
+import type { LegendEntry, LegendPosition } from "../shared/region.ts";
 import { COMPACT_QUERY } from "../shared/compact.ts";
 import { dismissable, watchQuery } from "./compact.ts";
-import { leftStack } from "./stack.ts";
+import { leftStack, setStackPosition } from "./stack.ts";
+
+/** Swatch CSS background: solid colour, or crisp 135° dual-colour diagonal stripes when `stripeColor` is set. */
+const swatchBg = (e: Pick<LegendEntry, "color" | "stripeColor">): string =>
+  e.stripeColor ? `repeating-linear-gradient(135deg, ${e.color} 0 4px, ${e.stripeColor} 4px 8px)` : e.color;
 
 /** One section of the legend's layer switches: the regions it switches (ids), its name and the colours it lists. */
 export interface LegendSection {
@@ -46,6 +50,10 @@ function styleLegend(): void {
  */
 export function makeLegend(stage: HTMLElement): {
   set(entries: readonly LegendEntry[], title: string, contested?: boolean): void;
+  /** Places the legend card in the requested corner (default: "left"). */
+  setPosition(pos?: LegendPosition): void;
+  /** Enables/disables unified legend mode (pin symbol filters docked inside the legend card). */
+  setUnified(on: boolean): void;
   /**
    * Layer sections (set again to rebuild): a switch per section to show or hide its regions, with its colour keys
    * underneath (folded away while it is off).
@@ -78,10 +86,14 @@ export function makeLegend(stage: HTMLElement): {
   const layerBox = document.createElement("div");
   layerBox.className = "rlayers";
   layerBox.hidden = true;
-  body.append(list, layerBox);
+  const pinsSlot = document.createElement("div");
+  pinsSlot.className = "rkey-pins";
+  pinsSlot.hidden = true;
+  body.append(list, pinsSlot, layerBox);
   box.append(head, body);
   leftStack(stage).append(box);
   let count = 0;
+  let unifiedOn = false;
   const compact = watchQuery(COMPACT_QUERY, (c) => {
     // The embed was resized across the threshold: start over the way a fresh page would.
     open = !c;
@@ -89,17 +101,28 @@ export function makeLegend(stage: HTMLElement): {
   });
   // Small embeds (the 360x240 Obsidian size, a phone) start folded so the legend doesn't cover the map.
   let open = !compact.matches;
+  const syncBoxVisible = () => {
+    const hasPins = unifiedOn && pinsSlot.childElementCount > 0;
+    pinsSlot.hidden = !open || !hasPins;
+    box.hidden = !count && !layerBox.childElementCount && !hasPins;
+  };
   const apply = () => {
     head.setAttribute("aria-expanded", String(open));
     head.title = open ? "Hide legend" : "Show legend";
     body.hidden = !open;
     list.hidden = !open;
     layerBox.hidden = !open || !layerBox.childElementCount;
+    syncBoxVisible();
   };
-  /** The chip's row count: colour rows, layer switches and their colour rows. */
+  /** The chip's row count: colour rows, docked pin rows, layer switches and their colour rows. */
   const refreshCount = () => {
-    head.dataset.n = String(list.childElementCount + layerBox.querySelectorAll(".rgroup-head, .rgroup-keys li").length);
+    const pinRows = unifiedOn ? pinsSlot.querySelectorAll(".wpl-chip").length : 0;
+    head.dataset.n = String(list.childElementCount + pinRows + layerBox.querySelectorAll(".rgroup-head, .rgroup-keys li").length);
   };
+  new MutationObserver(() => {
+    refreshCount();
+    syncBoxVisible();
+  }).observe(pinsSlot, { childList: true });
   head.addEventListener("click", () => {
     open = !open;
     apply();
@@ -118,6 +141,14 @@ export function makeLegend(stage: HTMLElement): {
   for (const t of ["pointerdown", "wheel"] as const) box.addEventListener(t, (e) => e.stopPropagation());
   apply();
   return {
+    setPosition(pos) {
+      setStackPosition(stage, pos);
+    },
+    setUnified(on) {
+      unifiedOn = on;
+      apply();
+      refreshCount();
+    },
     onLayout(cb) {
       layoutWatchers.push(cb);
       seen ??= new ResizeObserver(() => layoutWatchers.forEach((f) => f()));
@@ -140,7 +171,7 @@ export function makeLegend(stage: HTMLElement): {
         const keys = mergeRows(sec.rows).map((e) => {
           const li = document.createElement("li");
           const sw = document.createElement("i");
-          sw.style.background = e.color;
+          sw.style.background = swatchBg(e);
           const k = document.createElement("span");
           k.textContent = e.label;
           li.append(sw, k);
@@ -160,14 +191,14 @@ export function makeLegend(stage: HTMLElement): {
       layerBox.replaceChildren(...blocks);
       apply();
       refreshCount();
-      box.hidden = !count && !blocks.length;
+      syncBoxVisible();
     },
     set(entries, title, contested = false) {
       titleEl.textContent = title || "Legend";
       const rows = entries.map((e) => {
         const li = document.createElement("li");
         const sw = document.createElement("i");
-        sw.style.background = e.color;
+        sw.style.background = swatchBg(e);
         const t = document.createElement("span");
         t.textContent = e.label;
         li.append(sw, t);
@@ -187,7 +218,7 @@ export function makeLegend(stage: HTMLElement): {
       list.replaceChildren(...rows);
       count = rows.length;
       refreshCount();
-      box.hidden = !count && !layerBox.childElementCount;
+      syncBoxVisible();
     },
   };
 }

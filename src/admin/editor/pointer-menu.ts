@@ -27,6 +27,7 @@ export function attachPointerMenu(c: EditorCtx): PointerMenu {
   }
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault(); // the browser menu never opens on the map
+    if (c.composeTools?.onContextMenu(e)) return;
     if (gest.drawing) {
       hideMenu();
       return undoDrawPoint();

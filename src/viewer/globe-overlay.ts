@@ -329,9 +329,12 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
       specFor = vis;
     }
     requestPaint();
+    const top = vis.members ? vis.members[vis.members.length - 1] : vis;
     const pts = (R?.label ?? vis.label) ? kit.regionLabelPoints(vis, R?.label === true) : [];
     labelAt = pts;
-    labels?.set(pts.map((p) => p.text));
+    labels?.set(pts);
+    regionKey?.setPosition?.(top.legendPosition);
+    regionKey?.setUnified?.(!!top.legendUnified);
     regionKey?.set(R?.key ? kit.mainLegendRows(vis, visible) : [], vis.legendTitle, !!R?.key && kit.hasContestedLayers(spec!));
   }
   /*

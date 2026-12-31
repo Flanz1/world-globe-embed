@@ -2,7 +2,32 @@
 import { holeShift, openRing, polygonsOf, toStoredGeometry, unwrapRing, type Position, type RegionGeometry, type Ring } from "../../shared/geo.ts";
 import { migrateGroups, type LayerGroup } from "../../shared/groups.ts";
 import { cleanLegend, type PinLegend } from "../../shared/pins.ts";
-import { DEFAULT_FILL_OPACITY, LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, NAME_MAX, REGION_COLOR, migrateZoneColours, normalizePartLabelHidden, normalizePartLabels, normalizePartLegend, normalizePartLocked, normalizePartOccupied, type LegendEntry, type RegionFeature } from "../../shared/region.ts";
+import {
+  DEFAULT_FILL_OPACITY,
+  LEGEND_LABEL_MAX,
+  LEGEND_MAX,
+  LEGEND_TITLE_MAX,
+  NAME_MAX,
+  REGION_COLOR,
+  migrateZoneColours,
+  normalizePartLabelHidden,
+  normalizePartLabels,
+  normalizePartLegend,
+  normalizePartLocked,
+  normalizePartOccupied,
+  parseAnnotations,
+  parseFrame,
+  parsePartLabelOffsets,
+  parsePinStyle,
+  type BasemapStyle,
+  type FillBlend,
+  type LegendEntry,
+  type LegendPosition,
+  type MapAnnotation,
+  type PartLabelOverride,
+  type PinStyleDefaults,
+  type RegionFeature,
+} from "../../shared/region.ts";
 import { isYear } from "../../shared/timeline.ts";
 
 /** parts[p][0] is part p's outer ring, parts[p][1..] its holes. */
@@ -25,6 +50,8 @@ export interface RegionProps {
   color: string;
   /** Legend label of the region's own colour ("" until it's given one: then it isn't in the legend). */
   colorLabel: string;
+  /** Optional second colour for the region's own dual-colour striped swatch. */
+  colorStripe?: string;
   fillOpacity: number;
   label: boolean;
   description: string;
@@ -32,6 +59,21 @@ export interface RegionProps {
   legend: EditorLegendEntry[];
   /** Draw national borders where parts share a line (off unless asked). */
   nationalBorders?: boolean;
+  /** Draw thin solid ink borders between same-colour parts that share an edge. */
+  internalBorders?: boolean;
+  /** Flat view basemap style, brightness, and fill blend mode. */
+  basemapStyle?: BasemapStyle;
+  basemapBrightness?: number;
+  fillBlend?: FillBlend;
+  /** Custom flat view crop bounds [west, south, east, north]. */
+  frame?: [number, number, number, number];
+  /** Legend card placement and unified swatch+pin layout. */
+  legendPosition?: LegendPosition;
+  legendUnified?: boolean;
+  /** Standalone labels and callouts placed on the map. */
+  annotations?: MapAnnotation[];
+  /** Detail map pin presentation defaults. */
+  pinStyle?: PinStyleDefaults;
   /** Groups of regions shown under this one in its embed (see RegionProperties.layerGroups), bottom first. */
   layerGroups?: LayerGroup[];
   /** The words the embed's pin legend uses for this map's own pins (RegionProperties.pinLegend). */
@@ -64,6 +106,8 @@ export interface EditorState {
   contested: number[];
   /** Per part: true when its label is switched off in the embed (the text is kept). Missing entries: shown. */
   labelHidden: boolean[];
+  /** Per part: optional manual label placement, leader anchor, style, and tier. */
+  labelOffsets?: (PartLabelOverride | null)[];
   /** Per part: true when it's locked (can't be moved as a whole; its vertices still edit). */
   locked: boolean[];
   /** Province borders: open lines drawn inside the region (unwrapped, like the rings). Not tied to any part. */
@@ -109,11 +153,18 @@ export const cloneStateOf = (s: EditorState, share?: Pick<EditorState, "parts" |
   styles: [...s.styles],
   labels: [...s.labels],
   labelHidden: [...(s.labelHidden ?? [])],
+  ...(s.labelOffsets ? { labelOffsets: s.labelOffsets.map((o) => (o ? { ...o, ...(o.at ? { at: [o.at[0], o.at[1]] as Position } : {}), ...(o.anchor ? { anchor: [o.anchor[0], o.anchor[1]] as Position } : {}) } : null)) } : {}),
   contested: [...(s.contested ?? [])],
   locked: [...(s.locked ?? [])],
   ...(s.owners ? { owners: [...s.owners] } : {}),
   lines: share ? (share.lines ?? []) : (s.lines ?? []).map((l) => l.map(([x, y]) => [x, y] as Position)),
-  props: { ...s.props, legend: s.props.legend.map((e) => ({ ...e })) },
+  props: {
+    ...s.props,
+    legend: s.props.legend.map((e) => ({ ...e })),
+    ...(s.props.frame ? { frame: [...s.props.frame] as [number, number, number, number] } : {}),
+    ...(s.props.annotations ? { annotations: s.props.annotations.map((a) => ({ ...a, at: [a.at[0], a.at[1]] as Position, ...(a.anchor ? { anchor: [a.anchor[0], a.anchor[1]] as Position } : {}) })) } : {}),
+    ...(s.props.pinStyle ? { pinStyle: { ...s.props.pinStyle } } : {}),
+  },
 });
 
 export const cloneState = (s: EditorState): EditorState => cloneStateOf(s);
@@ -127,14 +178,23 @@ export function stateOf(f: RegionFeature | undefined, fallbackColour = "#c0392b"
   const pinLegend = cleanLegend(fp?.pinLegend);
   const legend = (fp?.legend ?? [])
     .slice(0, LEGEND_MAX)
-    .map((e) => ({ label: String(e.label ?? "").slice(0, LEGEND_LABEL_MAX), color: REGION_COLOR.test(e.color) ? expandHex(e.color) : "#7f8c8d" }));
+    .map((e) => ({
+      label: String(e.label ?? "").slice(0, LEGEND_LABEL_MAX),
+      color: REGION_COLOR.test(e.color) ? expandHex(e.color) : "#7f8c8d",
+      ...(e.stripeColor && REGION_COLOR.test(e.stripeColor) ? { stripeColor: expandHex(e.stripeColor) } : {}),
+    }));
   const parts = f ? partsFromGeometry(f.geometry) : [];
+  const labelOffsets = parsePartLabelOffsets(fp?.partLabelOffsets, parts.length);
+  const frame = parseFrame(fp?.frame);
+  const annotations = parseAnnotations(fp?.annotations);
+  const pinStyle = parsePinStyle(fp?.pinStyle);
   return {
     parts,
     // Contested zones (older regions) are plain parts now: a zone without its own colour keeps its parent's.
     styles: migrateZoneColours(normalizePartLegend(fp?.partLegend, parts.length, legend.length), fp?.partContested),
     labels: normalizePartLabels(fp?.partLabels, parts.length),
     labelHidden: normalizePartLabelHidden(fp?.partLabelHidden, parts.length),
+    ...(labelOffsets ? { labelOffsets } : {}),
     // Contested zones (older regions) count as occupied areas.
     contested: normalizePartOccupied(fp?.partOccupied, fp?.partContested, parts.length).map((o) => (o ? OCCUPIED : -1)),
     locked: normalizePartLocked(fp?.partLocked, parts.length),
@@ -143,12 +203,22 @@ export function stateOf(f: RegionFeature | undefined, fallbackColour = "#c0392b"
       name: String(fp?.name ?? "").slice(0, NAME_MAX),
       color: fp && REGION_COLOR.test(fp.color) ? expandHex(fp.color) : fallbackColour,
       colorLabel: String(fp?.colorLabel ?? "").slice(0, LEGEND_LABEL_MAX),
+      ...(fp?.colorStripe && REGION_COLOR.test(fp.colorStripe) ? { colorStripe: expandHex(fp.colorStripe) } : {}),
       fillOpacity: fp?.fillOpacity ?? DEFAULT_FILL_OPACITY,
       label: fp?.label ?? true,
       description: fp?.description ?? "",
       legendTitle: (fp?.legendTitle ?? "").slice(0, LEGEND_TITLE_MAX),
       legend,
       nationalBorders: fp?.nationalBorders === true,
+      ...(fp?.internalBorders === true ? { internalBorders: true } : {}),
+      ...(fp?.basemapStyle && fp.basemapStyle !== "default" ? { basemapStyle: fp.basemapStyle } : {}),
+      ...(typeof fp?.basemapBrightness === "number" && Number.isFinite(fp.basemapBrightness) && fp.basemapBrightness !== 1 ? { basemapBrightness: Math.min(1.6, Math.max(0.4, fp.basemapBrightness)) } : {}),
+      ...(fp?.fillBlend && fp.fillBlend !== "wash" ? { fillBlend: fp.fillBlend } : {}),
+      ...(frame ? { frame } : {}),
+      ...(fp?.legendPosition && fp.legendPosition !== "left" ? { legendPosition: fp.legendPosition } : {}),
+      ...(fp?.legendUnified === true ? { legendUnified: true } : {}),
+      ...(annotations?.length ? { annotations } : {}),
+      ...(pinStyle ? { pinStyle } : {}),
       ...(isYear(fp?.from) ? { from: fp!.from } : {}),
       ...(isYear(fp?.to) ? { to: fp!.to } : {}),
       ...(fp?.eraOf ? { eraOf: fp.eraOf } : {}),

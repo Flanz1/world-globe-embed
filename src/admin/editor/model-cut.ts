@@ -85,6 +85,7 @@ export function cutParts(s: EditorState, cutters: Ring[], opts: { onlySplit?: bo
   const styles: number[] = [];
   const labels: string[] = [];
   const labelHidden: boolean[] = [];
+  const labelOffsets: (NonNullable<EditorState["labelOffsets"]>[number])[] = [];
   const locked: boolean[] = [];
   const owners: string[] = [];
   const parentOld: number[] = [];
@@ -106,6 +107,7 @@ export function cutParts(s: EditorState, cutters: Ring[], opts: { onlySplit?: bo
     styles.push(style);
     labels.push(s.labels[p] ?? "");
     labelHidden.push(hide);
+    labelOffsets.push(s.labelOffsets?.[p] ?? null);
     locked.push(lock);
     owners.push(owner);
     parentOld.push(parent);
@@ -116,6 +118,7 @@ export function cutParts(s: EditorState, cutters: Ring[], opts: { onlySplit?: bo
     styles.push(e.style);
     labels.push("");
     labelHidden.push(e.hide);
+    labelOffsets.push(null);
     locked.push(e.lock);
     owners.push(e.owner);
     parentOld.push(e.parent);
@@ -132,6 +135,7 @@ export function cutParts(s: EditorState, cutters: Ring[], opts: { onlySplit?: bo
   next.styles = styles;
   next.labels = labels;
   next.labelHidden = labelHidden;
+  if (s.labelOffsets) next.labelOffsets = labelOffsets.some(Boolean) ? labelOffsets : undefined;
   next.contested = contested;
   next.locked = locked;
   if (s.owners) next.owners = owners;

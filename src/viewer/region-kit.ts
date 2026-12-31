@@ -10,7 +10,7 @@ import { aliveKey, setupLayers, type makeLegend, type makeVisibility } from "./r
 import { currentYear, onYear, register } from "./timeline.ts";
 
 export { regionFit, regionLabelPoints } from "../shared/region.ts";
-export { paintLayerStack } from "../shared/raster.ts";
+export { basemapFilter, paintLayerStack } from "../shared/raster.ts";
 export { paintedBox, paintOverlay, patchArea, patchAround, pictureWidth } from "./overlay-patch.ts";
 export { hasContestedLayers, regionPaintLayers } from "../shared/region-paint.ts";
 export { labelOnScreen, mainLegendRows, makeLabels, makeLegend, makeVisibility, regionNote, setupLock, type Lock } from "./region-ui.ts";

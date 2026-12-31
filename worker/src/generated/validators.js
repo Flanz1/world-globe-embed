@@ -23,23 +23,760 @@ const deepEqual = (a, b) => {
   return ka.length === Object.keys(b).length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]));
 };
 export const validateRegion = validate20;
-const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/region.schema.json","title":"Region","description":"One region (a country, province, kingdom…) drawn on a map: a GeoJSON Feature (RFC 7946) stored as content/regions/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME: lon = x / width * 360 - 180 and lat = 90 - y / height * 180, where x/y are pixels in the image as uploaded. They are NOT adjusted for the slot's prime meridian shift or pole padding; the globe applies the same padding and shift to the region as to the texture, so the region stays on the land when those settings change. That's why the numbers can differ from the globe's grid labels on a padded or shifted globe. Longitudes are within [-180, 180] and every edge takes the shorter way round (so [179, 0] → [-179, 0] crosses the antimeridian and is 2° long). A ring may span at most 180° of longitude, except a polar cap: an outer ring that runs once round the globe and closes over a pole, going down one meridian to latitude 90 or -90, back along that pole in steps under 180°, and up the same meridian (that seam and the pole edge aren't drawn as border). Holes may not contain a pole. Rings are closed, have at least 4 positions, outer rings are counter-clockwise and holes clockwise, and they don't cross themselves. At most 70000 vertices in total. The id is permanent (embeds point at it): each part's label is in properties.partLabels. Parts (the polygons of a MultiPolygon) are layers, drawn in order: where parts overlap, a later part covers an earlier one. A map that holds only pins (its own pins are the pins whose properties.region is this id) has no parts: its geometry is {\"type\":\"MultiPolygon\",\"coordinates\":[]}.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name. Embeds use it: v/<slot>/?region=<id>."},"properties":{"type":"object","required":["slot","map","color"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":80,"description":"The region's display name (plain text, capitals kept). The id is generated from it once and is permanent; renaming changes only this. A combined map's legend uses it for the region's colour; the embed shows it as one label when there are no partLabels."},"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose globe shows this region."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the region was drawn on."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Fill and border colour, #rgb or #rrggbb: the colour of parts whose partLegend entry is -1 (the editor's \"Default colour\")."},"colorLabel":{"type":"string","maxLength":60,"description":"Legend label for `color` (plain text). The embed's legend lists the region's own colour first, once it has a label. Leave it out for none."},"fillOpacity":{"type":"number","minimum":0,"maximum":1,"default":0.35},"layerFill":{"type":"number","minimum":0,"maximum":1,"description":"With layerGroups: the fill opacity of this map's own parts while at least one of its layers is shown (0 for no fill). Leave it out for automatic: the fill is hidden under a layer that has parts, and kept (at fillOpacity) under layers that only have pins or routes or that are not cut to the map (underClip false)."},"label":{"type":"boolean","default":true,"description":"Show the part labels (or, for a region without partLabels, its name) in the embed."},"description":{"type":"string","maxLength":500,"description":"Optional short plain-text description."},"legendTitle":{"type":"string","maxLength":40,"description":"Heading of the embed's legend (plain text). Defaults to \"Legend\"."},"legend":{"type":"array","maxItems":96,"description":"Extra colours for the region's parts, each with a plain-text label. The embed lists every colour with a non-empty label as a legend (key=0 hides it).","items":{"type":"object","required":["label","color"],"additionalProperties":false,"properties":{"label":{"type":"string","maxLength":60,"description":"Legend text (plain text)."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"#rgb or #rrggbb."}}}},"partLegend":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry (a Polygon is one part), in order: the index of the legend entry whose colour that part is drawn in, or -1 for the region's own colour. Leave it out to draw every part in the region's colour.","items":{"type":"integer","minimum":-1,"maximum":95}},"partLabels":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: the label the embed shows on that part (plain text), or \"\" for none. Must have one entry per part when present.","items":{"type":"string","maxLength":80}},"partLabelHidden":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true to hide that part's label in the embed and the editor's preview while keeping its text in partLabels, false (or a missing entry) to show it. Leave it out when no label is hidden. Must have one entry per part when present.","items":{"type":"boolean"}},"partContested":{"type":"array","maxItems":1000,"description":"LEGACY, no longer written (see partOccupied). One entry per polygon: -1, or k to mark the part as a \"contested zone\" of part k. When a region with this field loads, a zone whose partLegend entry is -1 takes part k's colour and counts as an occupied part (partOccupied); the editor writes partOccupied instead at the next save.","items":{"type":"integer","minimum":-1,"maximum":999}},"partOccupied":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a contested (occupied) area. Like any overlap of different colours it's drawn as equal stripes of every colour there, with its own border dashed in those colours, but the borders of the parts under it stay solid, as they were. Leave it out when no part is one.","items":{"type":"boolean"}},"linked":{"type":"array","minItems":1,"maxItems":23,"uniqueItems":true,"description":"A linked combined region: the ids of the regions it is made of, in order (the first one's colour leads). The site build and the admin page rebuild the region from those regions as they are now, so editing one of them changes this region too; editing this region in the admin page edits them. The geometry and the rest of the properties stored here are a snapshot from the last save, used only when none of the linked regions exist.","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"linkedNames":{"type":"object","additionalProperties":false,"description":"Only with linked: this region's own names for its legend, so they can differ from the linked regions' (which stay as they are). legendTitle and colorLabel replace the ones taken from the linked regions (an empty text removes them); legend renames the colours: each entry names the colour and the label it has in the linked regions, and the label to show here.","properties":{"legendTitle":{"type":"string","maxLength":40},"colorLabel":{"type":"string","maxLength":60},"legend":{"type":"array","maxItems":192,"items":{"type":"object","required":["color","from","label"],"additionalProperties":false,"properties":{"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},"from":{"type":"string","maxLength":60},"label":{"type":"string","maxLength":60}}}}}},"partLocked":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a part locked in the admin editor, so it can't be dragged or nudged as a whole (its vertices and midpoints still edit). Editor-only; the embed ignores it. Leave it out when no part is locked.","items":{"type":"boolean"}},"from":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date the region starts at (inclusive): a year (negative years are fine), alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412, in the slot's calendar). Leave it out for always. Embeds of a slot with a timeline (or with ?year=) only show it from this date on. Must be before \"to\" (npm run validate checks). A map made at several dates (eraOf) is tied to this date and shows until the group's next map starts."},"to":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The first date the region no longer exists (exclusive; a number as \"from\"). Leave it out for never ending. Not needed between the maps of a group: each ends when the next one starts."},"eraOf":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Only on a map that is another map at a different date: the id of the group's first region (on the same slot, itself without eraOf). An embed of any region of the group shows the one of the chosen date: the latest whose \"from\" has come. Made by the editor's Add this map at another date…."},"nationalBorders":{"type":"boolean","description":"Draw national borders: where two parts of the region share a line exactly (drawn with snapping or tracing), the embed draws a thick dark line on a light casing between parts of different legend colours, and leaves the line off between parts of the same colour. Off unless true: parts that touch just touch. Leave it out for off."},"layerGroups":{"type":"array","maxItems":8,"description":"Hand-picked groups of regions of the same slot shown under this one in its embed (a Religion group holding several religion maps). Each group is one section of the legend with one switch, its members' colours merged, duplicate names shown once. Replaces under + underTitle (which still load: one underlay becomes a group named after the old heading). Regions that don't exist on the slot are ignored. The pins of the regions in a group show with it and hide with its switch.","items":{"type":"object","required":["name","regions"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":40,"description":"The group's heading and switch name in the legend."},"regions":{"type":"array","maxItems":16,"description":"Its regions, bottom first. At most 16 regions in all of a region's groups together.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity for this region alone, overriding the group's."}}}},"on":{"type":"boolean","description":"Whether the group starts shown. Missing: the first group does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity every region of the group is painted with, so it can look more pronounced. Leave it out to use each region's own fill."}}}},"under":{"type":"array","maxItems":8,"description":"Older form of layerGroups (still loads). Regions of the same slot shown under this one in its embed (a religion map, culture, trade goods…), bottom first. Each gets a toggle in the embed's legend. Regions that don't exist on the slot are ignored.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60,"description":"Name of its toggle in the legend (plain text). Defaults to the region's name, else its id."},"on":{"type":"boolean","description":"Whether it starts shown. Missing: the first underlay does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity this underlay is painted with, overriding its own, so it can look more pronounced. Leave it out to use the underlay region's own fill."}}}},"pinLegend":{"$ref":"#/$defs/pinLegend","description":"The words the pin legend uses for this region's own pins (pins whose region is this region) instead of the defaults. Only labels change: kinds keep their icon, colour and id in ?pins=."},"underClip":{"type":"boolean","description":"With layerGroups: false to show the underlays outside this region's outline too. Leave it out to cut them to the outline."},"underTitle":{"type":"string","maxLength":40,"description":"Older form (still loads): heading of the toggle list; layerGroups name their groups instead."},"ownToggle":{"type":"boolean","description":"With layerGroups: true to give this region a toggle of its own in the legend, so readers can switch it off too. Leave it out for no toggle: the region is always shown."},"layerLabel":{"type":"string","maxLength":60,"description":"With ownToggle: this region's toggle name in the legend. Defaults to its name, else its id."},"provinceBorders":{"type":"array","maxItems":500,"description":"Province borders drawn inside the region with the editor's Province border tool: open lines of [lon, lat] positions (at least 2 each, in the map image's frame like the geometry; each step takes the shorter way round). The embed draws them as fine dotted dark lines, only where they lie inside the region's (non-contested) parts. They don't change the parts. At most 5000 positions in all. Leave it out when there are none.","items":{"type":"array","minItems":2,"maxItems":5000,"items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}]}}},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$","description":"When the region was first saved."},"createdBy":{"$ref":"#/$defs/account","description":"Who created the region: they (and anyone allowed to edit others' regions) can change it. Set by the admin page and checked by the admin API. Missing on regions from before owners existed, which belong to the repository owner."},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"enum":["Polygon","MultiPolygon"]},"coordinates":{"type":"array"}},"if":{"properties":{"type":{"const":"Polygon"}}},"then":{"properties":{"coordinates":{"$ref":"#/$defs/polygon"}}},"else":{"properties":{"coordinates":{"type":"array","items":{"$ref":"#/$defs/polygon"}}}}}},"$defs":{"pinLegend":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}},"polygon":{"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}},"ring":{"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}},"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
-const schema32 = {"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}};
-const schema33 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
+const schema31 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/region.schema.json","title":"Region","description":"One region (a country, province, kingdom…) drawn on a map: a GeoJSON Feature (RFC 7946) stored as content/regions/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME: lon = x / width * 360 - 180 and lat = 90 - y / height * 180, where x/y are pixels in the image as uploaded. They are NOT adjusted for the slot's prime meridian shift or pole padding; the globe applies the same padding and shift to the region as to the texture, so the region stays on the land when those settings change. That's why the numbers can differ from the globe's grid labels on a padded or shifted globe. Longitudes are within [-180, 180] and every edge takes the shorter way round (so [179, 0] → [-179, 0] crosses the antimeridian and is 2° long). A ring may span at most 180° of longitude, except a polar cap: an outer ring that runs once round the globe and closes over a pole, going down one meridian to latitude 90 or -90, back along that pole in steps under 180°, and up the same meridian (that seam and the pole edge aren't drawn as border). Holes may not contain a pole. Rings are closed, have at least 4 positions, outer rings are counter-clockwise and holes clockwise, and they don't cross themselves. At most 70000 vertices in total. The id is permanent (embeds point at it): each part's label is in properties.partLabels. Parts (the polygons of a MultiPolygon) are layers, drawn in order: where parts overlap, a later part covers an earlier one. A map that holds only pins (its own pins are the pins whose properties.region is this id) has no parts: its geometry is {\"type\":\"MultiPolygon\",\"coordinates\":[]}.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name. Embeds use it: v/<slot>/?region=<id>."},"properties":{"type":"object","required":["slot","map","color"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":80,"description":"The region's display name (plain text, capitals kept). The id is generated from it once and is permanent; renaming changes only this. A combined map's legend uses it for the region's colour; the embed shows it as one label when there are no partLabels."},"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose globe shows this region."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the region was drawn on."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Fill and border colour, #rgb or #rrggbb: the colour of parts whose partLegend entry is -1 (the editor's \"Default colour\")."},"colorLabel":{"type":"string","maxLength":60,"description":"Legend label for `color` (plain text). The embed's legend lists the region's own colour first, once it has a label. Leave it out for none."},"colorStripe":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional second colour for the region's own colour swatch (dual-colour diagonal stripes)."},"fillOpacity":{"type":"number","minimum":0,"maximum":1,"default":0.35},"layerFill":{"type":"number","minimum":0,"maximum":1,"description":"With layerGroups: the fill opacity of this map's own parts while at least one of its layers is shown (0 for no fill). Leave it out for automatic: the fill is hidden under a layer that has parts, and kept (at fillOpacity) under layers that only have pins or routes or that are not cut to the map (underClip false)."},"label":{"type":"boolean","default":true,"description":"Show the part labels (or, for a region without partLabels, its name) in the embed."},"description":{"type":"string","maxLength":500,"description":"Optional short plain-text description."},"legendTitle":{"type":"string","maxLength":40,"description":"Heading of the embed's legend (plain text). Defaults to \"Legend\"."},"legend":{"type":"array","maxItems":96,"description":"Extra colours for the region's parts, each with a plain-text label. The embed lists every colour with a non-empty label as a legend (key=0 hides it).","items":{"type":"object","required":["label","color"],"additionalProperties":false,"properties":{"label":{"type":"string","maxLength":60,"description":"Legend text (plain text)."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"#rgb or #rrggbb."},"stripeColor":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional second colour for a dual-colour diagonal stripe swatch (#rgb or #rrggbb)."}}}},"partLegend":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry (a Polygon is one part), in order: the index of the legend entry whose colour that part is drawn in, or -1 for the region's own colour. Leave it out to draw every part in the region's colour.","items":{"type":"integer","minimum":-1,"maximum":95}},"partLabels":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: the label the embed shows on that part (plain text), or \"\" for none. Must have one entry per part when present.","items":{"type":"string","maxLength":80}},"partLabelHidden":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true to hide that part's label in the embed and the editor's preview while keeping its text in partLabels, false (or a missing entry) to show it. Leave it out when no label is hidden. Must have one entry per part when present.","items":{"type":"boolean"}},"partContested":{"type":"array","maxItems":1000,"description":"LEGACY, no longer written (see partOccupied). One entry per polygon: -1, or k to mark the part as a \"contested zone\" of part k. When a region with this field loads, a zone whose partLegend entry is -1 takes part k's colour and counts as an occupied part (partOccupied); the editor writes partOccupied instead at the next save.","items":{"type":"integer","minimum":-1,"maximum":999}},"partOccupied":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a contested (occupied) area. Like any overlap of different colours it's drawn as equal stripes of every colour there, with its own border dashed in those colours, but the borders of the parts under it stay solid, as they were. Leave it out when no part is one.","items":{"type":"boolean"}},"linked":{"type":"array","minItems":1,"maxItems":23,"uniqueItems":true,"description":"A linked combined region: the ids of the regions it is made of, in order (the first one's colour leads). The site build and the admin page rebuild the region from those regions as they are now, so editing one of them changes this region too; editing this region in the admin page edits them. The geometry and the rest of the properties stored here are a snapshot from the last save, used only when none of the linked regions exist.","items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"}},"linkedNames":{"type":"object","additionalProperties":false,"description":"Only with linked: this region's own names for its legend, so they can differ from the linked regions' (which stay as they are). legendTitle and colorLabel replace the ones taken from the linked regions (an empty text removes them); legend renames the colours: each entry names the colour and the label it has in the linked regions, and the label to show here.","properties":{"legendTitle":{"type":"string","maxLength":40},"colorLabel":{"type":"string","maxLength":60},"legend":{"type":"array","maxItems":192,"items":{"type":"object","required":["color","from","label"],"additionalProperties":false,"properties":{"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},"from":{"type":"string","maxLength":60},"label":{"type":"string","maxLength":60}}}}}},"partLocked":{"type":"array","maxItems":1000,"description":"One entry per polygon of the geometry, in order: true for a part locked in the admin editor, so it can't be dragged or nudged as a whole (its vertices and midpoints still edit). Editor-only; the embed ignores it. Leave it out when no part is locked.","items":{"type":"boolean"}},"from":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date the region starts at (inclusive): a year (negative years are fine), alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412, in the slot's calendar). Leave it out for always. Embeds of a slot with a timeline (or with ?year=) only show it from this date on. Must be before \"to\" (npm run validate checks). A map made at several dates (eraOf) is tied to this date and shows until the group's next map starts."},"to":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The first date the region no longer exists (exclusive; a number as \"from\"). Leave it out for never ending. Not needed between the maps of a group: each ends when the next one starts."},"eraOf":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Only on a map that is another map at a different date: the id of the group's first region (on the same slot, itself without eraOf). An embed of any region of the group shows the one of the chosen date: the latest whose \"from\" has come. Made by the editor's Add this map at another date…."},"nationalBorders":{"type":"boolean","description":"Draw national borders: where two parts of the region share a line exactly (drawn with snapping or tracing), the embed draws a thick dark line on a light casing between parts of different legend colours, and leaves the line off between parts of the same colour. Off unless true: parts that touch just touch. Leave it out for off."},"internalBorders":{"type":"boolean","description":"Draw thin solid ink borders between parts of the same legend colour that share an edge (paired with nationalBorders)."},"basemapStyle":{"enum":["default","muted","grayscale"],"description":"Flat view basemap treatment (default: full colour)."},"basemapBrightness":{"type":"number","minimum":0.4,"maximum":1.6,"description":"Flat view basemap brightness multiplier (default: 1)."},"fillBlend":{"enum":["wash","tint","multiply"],"description":"How territory fills blend with the basemap in flat views (default: wash)."},"frame":{"type":"array","minItems":4,"maxItems":4,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90},{"type":"number","minimum":-180,"maximum":360},{"type":"number","minimum":-90,"maximum":90}],"items":false,"description":"Custom flat view crop bounds [west, south, east, north] in map-image frame."},"legendPosition":{"enum":["left","top-left","top-right","bottom-left","bottom-right"],"description":"Where the embed places the legend card (default: left)."},"legendUnified":{"type":"boolean","description":"Show colour swatches and active pin symbol kinds in one unified legend card."},"partLabelOffsets":{"type":"array","maxItems":1000,"description":"Optional per-part manual label placement, style, tier, and leader line (null for automatic placement).","items":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/labelStyle"}]}},"annotations":{"type":"array","maxItems":120,"description":"Standalone labels and callouts (with optional leader line anchor) drawn on the map.","items":{"$ref":"#/$defs/annotation"}},"pinStyle":{"type":"object","additionalProperties":false,"description":"Detail map pin presentation defaults (badge theme, dynamic anti-overlap sizing, always-visible captions, clustering).","properties":{"badge":{"enum":["classic","contrast"]},"dynamic":{"type":"boolean"},"scale":{"type":"number","minimum":0.5,"maximum":2},"showLabels":{"type":"boolean"},"cluster":{"type":"boolean"}}},"layerGroups":{"type":"array","maxItems":8,"description":"Hand-picked groups of regions of the same slot shown under this one in its embed (a Religion group holding several religion maps). Each group is one section of the legend with one switch, its members' colours merged, duplicate names shown once. Replaces under + underTitle (which still load: one underlay becomes a group named after the old heading). Regions that don't exist on the slot are ignored. The pins of the regions in a group show with it and hide with its switch.","items":{"type":"object","required":["name","regions"],"additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":40,"description":"The group's heading and switch name in the legend."},"regions":{"type":"array","maxItems":16,"description":"Its regions, bottom first. At most 16 regions in all of a region's groups together.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity for this region alone, overriding the group's."}}}},"on":{"type":"boolean","description":"Whether the group starts shown. Missing: the first group does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity every region of the group is painted with, so it can look more pronounced. Leave it out to use each region's own fill."}}}},"under":{"type":"array","maxItems":8,"description":"Older form of layerGroups (still loads). Regions of the same slot shown under this one in its embed (a religion map, culture, trade goods…), bottom first. Each gets a toggle in the embed's legend. Regions that don't exist on the slot are ignored.","items":{"type":"object","required":["id"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"label":{"type":"string","maxLength":60,"description":"Name of its toggle in the legend (plain text). Defaults to the region's name, else its id."},"on":{"type":"boolean","description":"Whether it starts shown. Missing: the first underlay does, the others don't."},"fill":{"type":"number","minimum":0.1,"maximum":1,"description":"Fill opacity this underlay is painted with, overriding its own, so it can look more pronounced. Leave it out to use the underlay region's own fill."}}}},"pinLegend":{"$ref":"#/$defs/pinLegend","description":"The words the pin legend uses for this region's own pins (pins whose region is this region) instead of the defaults. Only labels change: kinds keep their icon, colour and id in ?pins=."},"underClip":{"type":"boolean","description":"With layerGroups: false to show the underlays outside this region's outline too. Leave it out to cut them to the outline."},"underTitle":{"type":"string","maxLength":40,"description":"Older form (still loads): heading of the toggle list; layerGroups name their groups instead."},"ownToggle":{"type":"boolean","description":"With layerGroups: true to give this region a toggle of its own in the legend, so readers can switch it off too. Leave it out for no toggle: the region is always shown."},"layerLabel":{"type":"string","maxLength":60,"description":"With ownToggle: this region's toggle name in the legend. Defaults to its name, else its id."},"provinceBorders":{"type":"array","maxItems":500,"description":"Province borders drawn inside the region with the editor's Province border tool: open lines of [lon, lat] positions (at least 2 each, in the map image's frame like the geometry; each step takes the shorter way round). The embed draws them as fine dotted dark lines, only where they lie inside the region's (non-contested) parts. They don't change the parts. At most 5000 positions in all. Leave it out when there are none.","items":{"type":"array","minItems":2,"maxItems":5000,"items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}]}}},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$","description":"When the region was first saved."},"createdBy":{"$ref":"#/$defs/account","description":"Who created the region: they (and anyone allowed to edit others' regions) can change it. Set by the admin page and checked by the admin API. Missing on regions from before owners existed, which belong to the repository owner."},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"enum":["Polygon","MultiPolygon"]},"coordinates":{"type":"array"}},"if":{"properties":{"type":{"const":"Polygon"}}},"then":{"properties":{"coordinates":{"$ref":"#/$defs/polygon"}}},"else":{"properties":{"coordinates":{"type":"array","items":{"$ref":"#/$defs/polygon"}}}}}},"$defs":{"pinLegend":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"siege":{"type":"string","minLength":1,"maxLength":40},"raid":{"type":"string","minLength":1,"maxLength":40},"army":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}},"labelStyle":{"type":"object","additionalProperties":false,"properties":{"at":{"$ref":"#/$defs/position"},"anchor":{"$ref":"#/$defs/position"},"leader":{"type":"boolean"},"style":{"enum":["dark","light","plain"]},"tier":{"enum":["major","medium","minor"]}}},"annotation":{"type":"object","required":["id","text","at"],"additionalProperties":false,"properties":{"id":{"type":"string","minLength":1,"maxLength":64,"pattern":"^[a-zA-Z0-9_-]+$"},"text":{"type":"string","minLength":1,"maxLength":140},"at":{"$ref":"#/$defs/position"},"anchor":{"$ref":"#/$defs/position"},"leader":{"type":"boolean"},"style":{"enum":["dark","light","plain"]},"tier":{"enum":["major","medium","minor"]}}},"polygon":{"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}},"ring":{"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}},"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema38 = {"type":"object","additionalProperties":false,"properties":{"title":{"type":"string","minLength":1,"maxLength":30,"description":"The legend panel's title (default \"Pins\")."},"kinds":{"type":"object","additionalProperties":false,"description":"A label per pin kind id; kinds not listed keep their default label.","properties":{"city":{"type":"string","minLength":1,"maxLength":40},"town":{"type":"string","minLength":1,"maxLength":40},"fortress":{"type":"string","minLength":1,"maxLength":40},"port":{"type":"string","minLength":1,"maxLength":40},"temple":{"type":"string","minLength":1,"maxLength":40},"ruin":{"type":"string","minLength":1,"maxLength":40},"battle":{"type":"string","minLength":1,"maxLength":40},"siege":{"type":"string","minLength":1,"maxLength":40},"raid":{"type":"string","minLength":1,"maxLength":40},"army":{"type":"string","minLength":1,"maxLength":40},"landmark":{"type":"string","minLength":1,"maxLength":40},"mountain":{"type":"string","minLength":1,"maxLength":40},"other":{"type":"string","minLength":1,"maxLength":40}}}}};
+const schema39 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
 const pattern4 = new RegExp("^[a-z0-9][a-z0-9-]{0,63}$", "u");
 const pattern7 = new RegExp("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "u");
-const pattern14 = new RegExp("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$", "u");
-const pattern16 = new RegExp("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", "u");
+const pattern17 = new RegExp("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$", "u");
+const pattern19 = new RegExp("^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", "u");
 const func1 = Object.prototype.hasOwnProperty;
 const func2 = ucs2length;
-const schema35 = {"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}};
-const schema36 = {"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}};
-const schema37 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false};
+const schema32 = {"type":"object","additionalProperties":false,"properties":{"at":{"$ref":"#/$defs/position"},"anchor":{"$ref":"#/$defs/position"},"leader":{"type":"boolean"},"style":{"enum":["dark","light","plain"]},"tier":{"enum":["major","medium","minor"]}}};
+const schema33 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false};
 
-function validate22(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate21(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate22.evaluated;
+const evaluated0 = validate21.evaluated;
+if(evaluated0.dynamicProps){
+evaluated0.props = undefined;
+}
+if(evaluated0.dynamicItems){
+evaluated0.items = undefined;
+}
+if(data && typeof data == "object" && !Array.isArray(data)){
+for(const key0 in data){
+if(!(((((key0 === "at") || (key0 === "anchor")) || (key0 === "leader")) || (key0 === "style")) || (key0 === "tier"))){
+const err0 = {instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err0];
+}
+else {
+vErrors.push(err0);
+}
+errors++;
+}
+}
+if(data.at !== undefined){
+let data0 = data.at;
+if(Array.isArray(data0)){
+if(data0.length > 2){
+const err1 = {instancePath:instancePath+"/at",schemaPath:"#/$defs/position/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err1];
+}
+else {
+vErrors.push(err1);
+}
+errors++;
+}
+if(data0.length < 2){
+const err2 = {instancePath:instancePath+"/at",schemaPath:"#/$defs/position/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(vErrors === null){
+vErrors = [err2];
+}
+else {
+vErrors.push(err2);
+}
+errors++;
+}
+const len0 = data0.length;
+if(len0 > 0){
+let data1 = data0[0];
+if((typeof data1 == "number") && (isFinite(data1))){
+if(data1 > 180 || isNaN(data1)){
+const err3 = {instancePath:instancePath+"/at/0",schemaPath:"#/$defs/position/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
+if(vErrors === null){
+vErrors = [err3];
+}
+else {
+vErrors.push(err3);
+}
+errors++;
+}
+if(data1 < -180 || isNaN(data1)){
+const err4 = {instancePath:instancePath+"/at/0",schemaPath:"#/$defs/position/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
+if(vErrors === null){
+vErrors = [err4];
+}
+else {
+vErrors.push(err4);
+}
+errors++;
+}
+}
+else {
+const err5 = {instancePath:instancePath+"/at/0",schemaPath:"#/$defs/position/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err5];
+}
+else {
+vErrors.push(err5);
+}
+errors++;
+}
+}
+if(len0 > 1){
+let data2 = data0[1];
+if((typeof data2 == "number") && (isFinite(data2))){
+if(data2 > 90 || isNaN(data2)){
+const err6 = {instancePath:instancePath+"/at/1",schemaPath:"#/$defs/position/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
+if(vErrors === null){
+vErrors = [err6];
+}
+else {
+vErrors.push(err6);
+}
+errors++;
+}
+if(data2 < -90 || isNaN(data2)){
+const err7 = {instancePath:instancePath+"/at/1",schemaPath:"#/$defs/position/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
+if(vErrors === null){
+vErrors = [err7];
+}
+else {
+vErrors.push(err7);
+}
+errors++;
+}
+}
+else {
+const err8 = {instancePath:instancePath+"/at/1",schemaPath:"#/$defs/position/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err8];
+}
+else {
+vErrors.push(err8);
+}
+errors++;
+}
+}
+const len1 = data0.length;
+if(!(len1 <= 2)){
+const err9 = {instancePath:instancePath+"/at",schemaPath:"#/$defs/position/items",keyword:"items",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err9];
+}
+else {
+vErrors.push(err9);
+}
+errors++;
+}
+}
+else {
+const err10 = {instancePath:instancePath+"/at",schemaPath:"#/$defs/position/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err10];
+}
+else {
+vErrors.push(err10);
+}
+errors++;
+}
+}
+if(data.anchor !== undefined){
+let data3 = data.anchor;
+if(Array.isArray(data3)){
+if(data3.length > 2){
+const err11 = {instancePath:instancePath+"/anchor",schemaPath:"#/$defs/position/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err11];
+}
+else {
+vErrors.push(err11);
+}
+errors++;
+}
+if(data3.length < 2){
+const err12 = {instancePath:instancePath+"/anchor",schemaPath:"#/$defs/position/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(vErrors === null){
+vErrors = [err12];
+}
+else {
+vErrors.push(err12);
+}
+errors++;
+}
+const len2 = data3.length;
+if(len2 > 0){
+let data4 = data3[0];
+if((typeof data4 == "number") && (isFinite(data4))){
+if(data4 > 180 || isNaN(data4)){
+const err13 = {instancePath:instancePath+"/anchor/0",schemaPath:"#/$defs/position/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
+if(vErrors === null){
+vErrors = [err13];
+}
+else {
+vErrors.push(err13);
+}
+errors++;
+}
+if(data4 < -180 || isNaN(data4)){
+const err14 = {instancePath:instancePath+"/anchor/0",schemaPath:"#/$defs/position/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
+if(vErrors === null){
+vErrors = [err14];
+}
+else {
+vErrors.push(err14);
+}
+errors++;
+}
+}
+else {
+const err15 = {instancePath:instancePath+"/anchor/0",schemaPath:"#/$defs/position/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err15];
+}
+else {
+vErrors.push(err15);
+}
+errors++;
+}
+}
+if(len2 > 1){
+let data5 = data3[1];
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 > 90 || isNaN(data5)){
+const err16 = {instancePath:instancePath+"/anchor/1",schemaPath:"#/$defs/position/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
+if(vErrors === null){
+vErrors = [err16];
+}
+else {
+vErrors.push(err16);
+}
+errors++;
+}
+if(data5 < -90 || isNaN(data5)){
+const err17 = {instancePath:instancePath+"/anchor/1",schemaPath:"#/$defs/position/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
+if(vErrors === null){
+vErrors = [err17];
+}
+else {
+vErrors.push(err17);
+}
+errors++;
+}
+}
+else {
+const err18 = {instancePath:instancePath+"/anchor/1",schemaPath:"#/$defs/position/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err18];
+}
+else {
+vErrors.push(err18);
+}
+errors++;
+}
+}
+const len3 = data3.length;
+if(!(len3 <= 2)){
+const err19 = {instancePath:instancePath+"/anchor",schemaPath:"#/$defs/position/items",keyword:"items",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err19];
+}
+else {
+vErrors.push(err19);
+}
+errors++;
+}
+}
+else {
+const err20 = {instancePath:instancePath+"/anchor",schemaPath:"#/$defs/position/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err20];
+}
+else {
+vErrors.push(err20);
+}
+errors++;
+}
+}
+if(data.leader !== undefined){
+if(typeof data.leader !== "boolean"){
+const err21 = {instancePath:instancePath+"/leader",schemaPath:"#/properties/leader/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if(vErrors === null){
+vErrors = [err21];
+}
+else {
+vErrors.push(err21);
+}
+errors++;
+}
+}
+if(data.style !== undefined){
+let data7 = data.style;
+if(!(((data7 === "dark") || (data7 === "light")) || (data7 === "plain"))){
+const err22 = {instancePath:instancePath+"/style",schemaPath:"#/properties/style/enum",keyword:"enum",params:{allowedValues: schema32.properties.style.enum},message:"must be equal to one of the allowed values"};
+if(vErrors === null){
+vErrors = [err22];
+}
+else {
+vErrors.push(err22);
+}
+errors++;
+}
+}
+if(data.tier !== undefined){
+let data8 = data.tier;
+if(!(((data8 === "major") || (data8 === "medium")) || (data8 === "minor"))){
+const err23 = {instancePath:instancePath+"/tier",schemaPath:"#/properties/tier/enum",keyword:"enum",params:{allowedValues: schema32.properties.tier.enum},message:"must be equal to one of the allowed values"};
+if(vErrors === null){
+vErrors = [err23];
+}
+else {
+vErrors.push(err23);
+}
+errors++;
+}
+}
+}
+else {
+const err24 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err24];
+}
+else {
+vErrors.push(err24);
+}
+errors++;
+}
+validate21.errors = vErrors;
+return errors === 0;
+}
+validate21.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+
+const schema35 = {"type":"object","required":["id","text","at"],"additionalProperties":false,"properties":{"id":{"type":"string","minLength":1,"maxLength":64,"pattern":"^[a-zA-Z0-9_-]+$"},"text":{"type":"string","minLength":1,"maxLength":140},"at":{"$ref":"#/$defs/position"},"anchor":{"$ref":"#/$defs/position"},"leader":{"type":"boolean"},"style":{"enum":["dark","light","plain"]},"tier":{"enum":["major","medium","minor"]}}};
+const pattern14 = new RegExp("^[a-zA-Z0-9_-]+$", "u");
+
+function validate23(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+const evaluated0 = validate23.evaluated;
+if(evaluated0.dynamicProps){
+evaluated0.props = undefined;
+}
+if(evaluated0.dynamicItems){
+evaluated0.items = undefined;
+}
+if(data && typeof data == "object" && !Array.isArray(data)){
+if(data.id === undefined){
+const err0 = {instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+if(vErrors === null){
+vErrors = [err0];
+}
+else {
+vErrors.push(err0);
+}
+errors++;
+}
+if(data.text === undefined){
+const err1 = {instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: "text"},message:"must have required property '"+"text"+"'"};
+if(vErrors === null){
+vErrors = [err1];
+}
+else {
+vErrors.push(err1);
+}
+errors++;
+}
+if(data.at === undefined){
+const err2 = {instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: "at"},message:"must have required property '"+"at"+"'"};
+if(vErrors === null){
+vErrors = [err2];
+}
+else {
+vErrors.push(err2);
+}
+errors++;
+}
+for(const key0 in data){
+if(!(((((((key0 === "id") || (key0 === "text")) || (key0 === "at")) || (key0 === "anchor")) || (key0 === "leader")) || (key0 === "style")) || (key0 === "tier"))){
+const err3 = {instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err3];
+}
+else {
+vErrors.push(err3);
+}
+errors++;
+}
+}
+if(data.id !== undefined){
+let data0 = data.id;
+if(typeof data0 === "string"){
+if(func2(data0) > 64){
+const err4 = {instancePath:instancePath+"/id",schemaPath:"#/properties/id/maxLength",keyword:"maxLength",params:{limit: 64},message:"must NOT have more than 64 characters"};
+if(vErrors === null){
+vErrors = [err4];
+}
+else {
+vErrors.push(err4);
+}
+errors++;
+}
+if(func2(data0) < 1){
+const err5 = {instancePath:instancePath+"/id",schemaPath:"#/properties/id/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+if(vErrors === null){
+vErrors = [err5];
+}
+else {
+vErrors.push(err5);
+}
+errors++;
+}
+if(!pattern14.test(data0)){
+const err6 = {instancePath:instancePath+"/id",schemaPath:"#/properties/id/pattern",keyword:"pattern",params:{pattern: "^[a-zA-Z0-9_-]+$"},message:"must match pattern \""+"^[a-zA-Z0-9_-]+$"+"\""};
+if(vErrors === null){
+vErrors = [err6];
+}
+else {
+vErrors.push(err6);
+}
+errors++;
+}
+}
+else {
+const err7 = {instancePath:instancePath+"/id",schemaPath:"#/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err7];
+}
+else {
+vErrors.push(err7);
+}
+errors++;
+}
+}
+if(data.text !== undefined){
+let data1 = data.text;
+if(typeof data1 === "string"){
+if(func2(data1) > 140){
+const err8 = {instancePath:instancePath+"/text",schemaPath:"#/properties/text/maxLength",keyword:"maxLength",params:{limit: 140},message:"must NOT have more than 140 characters"};
+if(vErrors === null){
+vErrors = [err8];
+}
+else {
+vErrors.push(err8);
+}
+errors++;
+}
+if(func2(data1) < 1){
+const err9 = {instancePath:instancePath+"/text",schemaPath:"#/properties/text/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+if(vErrors === null){
+vErrors = [err9];
+}
+else {
+vErrors.push(err9);
+}
+errors++;
+}
+}
+else {
+const err10 = {instancePath:instancePath+"/text",schemaPath:"#/properties/text/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err10];
+}
+else {
+vErrors.push(err10);
+}
+errors++;
+}
+}
+if(data.at !== undefined){
+let data2 = data.at;
+if(Array.isArray(data2)){
+if(data2.length > 2){
+const err11 = {instancePath:instancePath+"/at",schemaPath:"#/$defs/position/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err11];
+}
+else {
+vErrors.push(err11);
+}
+errors++;
+}
+if(data2.length < 2){
+const err12 = {instancePath:instancePath+"/at",schemaPath:"#/$defs/position/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(vErrors === null){
+vErrors = [err12];
+}
+else {
+vErrors.push(err12);
+}
+errors++;
+}
+const len0 = data2.length;
+if(len0 > 0){
+let data3 = data2[0];
+if((typeof data3 == "number") && (isFinite(data3))){
+if(data3 > 180 || isNaN(data3)){
+const err13 = {instancePath:instancePath+"/at/0",schemaPath:"#/$defs/position/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
+if(vErrors === null){
+vErrors = [err13];
+}
+else {
+vErrors.push(err13);
+}
+errors++;
+}
+if(data3 < -180 || isNaN(data3)){
+const err14 = {instancePath:instancePath+"/at/0",schemaPath:"#/$defs/position/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
+if(vErrors === null){
+vErrors = [err14];
+}
+else {
+vErrors.push(err14);
+}
+errors++;
+}
+}
+else {
+const err15 = {instancePath:instancePath+"/at/0",schemaPath:"#/$defs/position/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err15];
+}
+else {
+vErrors.push(err15);
+}
+errors++;
+}
+}
+if(len0 > 1){
+let data4 = data2[1];
+if((typeof data4 == "number") && (isFinite(data4))){
+if(data4 > 90 || isNaN(data4)){
+const err16 = {instancePath:instancePath+"/at/1",schemaPath:"#/$defs/position/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
+if(vErrors === null){
+vErrors = [err16];
+}
+else {
+vErrors.push(err16);
+}
+errors++;
+}
+if(data4 < -90 || isNaN(data4)){
+const err17 = {instancePath:instancePath+"/at/1",schemaPath:"#/$defs/position/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
+if(vErrors === null){
+vErrors = [err17];
+}
+else {
+vErrors.push(err17);
+}
+errors++;
+}
+}
+else {
+const err18 = {instancePath:instancePath+"/at/1",schemaPath:"#/$defs/position/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err18];
+}
+else {
+vErrors.push(err18);
+}
+errors++;
+}
+}
+const len1 = data2.length;
+if(!(len1 <= 2)){
+const err19 = {instancePath:instancePath+"/at",schemaPath:"#/$defs/position/items",keyword:"items",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err19];
+}
+else {
+vErrors.push(err19);
+}
+errors++;
+}
+}
+else {
+const err20 = {instancePath:instancePath+"/at",schemaPath:"#/$defs/position/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err20];
+}
+else {
+vErrors.push(err20);
+}
+errors++;
+}
+}
+if(data.anchor !== undefined){
+let data5 = data.anchor;
+if(Array.isArray(data5)){
+if(data5.length > 2){
+const err21 = {instancePath:instancePath+"/anchor",schemaPath:"#/$defs/position/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err21];
+}
+else {
+vErrors.push(err21);
+}
+errors++;
+}
+if(data5.length < 2){
+const err22 = {instancePath:instancePath+"/anchor",schemaPath:"#/$defs/position/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(vErrors === null){
+vErrors = [err22];
+}
+else {
+vErrors.push(err22);
+}
+errors++;
+}
+const len2 = data5.length;
+if(len2 > 0){
+let data6 = data5[0];
+if((typeof data6 == "number") && (isFinite(data6))){
+if(data6 > 180 || isNaN(data6)){
+const err23 = {instancePath:instancePath+"/anchor/0",schemaPath:"#/$defs/position/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
+if(vErrors === null){
+vErrors = [err23];
+}
+else {
+vErrors.push(err23);
+}
+errors++;
+}
+if(data6 < -180 || isNaN(data6)){
+const err24 = {instancePath:instancePath+"/anchor/0",schemaPath:"#/$defs/position/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
+if(vErrors === null){
+vErrors = [err24];
+}
+else {
+vErrors.push(err24);
+}
+errors++;
+}
+}
+else {
+const err25 = {instancePath:instancePath+"/anchor/0",schemaPath:"#/$defs/position/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err25];
+}
+else {
+vErrors.push(err25);
+}
+errors++;
+}
+}
+if(len2 > 1){
+let data7 = data5[1];
+if((typeof data7 == "number") && (isFinite(data7))){
+if(data7 > 90 || isNaN(data7)){
+const err26 = {instancePath:instancePath+"/anchor/1",schemaPath:"#/$defs/position/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
+if(vErrors === null){
+vErrors = [err26];
+}
+else {
+vErrors.push(err26);
+}
+errors++;
+}
+if(data7 < -90 || isNaN(data7)){
+const err27 = {instancePath:instancePath+"/anchor/1",schemaPath:"#/$defs/position/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
+if(vErrors === null){
+vErrors = [err27];
+}
+else {
+vErrors.push(err27);
+}
+errors++;
+}
+}
+else {
+const err28 = {instancePath:instancePath+"/anchor/1",schemaPath:"#/$defs/position/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err28];
+}
+else {
+vErrors.push(err28);
+}
+errors++;
+}
+}
+const len3 = data5.length;
+if(!(len3 <= 2)){
+const err29 = {instancePath:instancePath+"/anchor",schemaPath:"#/$defs/position/items",keyword:"items",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err29];
+}
+else {
+vErrors.push(err29);
+}
+errors++;
+}
+}
+else {
+const err30 = {instancePath:instancePath+"/anchor",schemaPath:"#/$defs/position/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err30];
+}
+else {
+vErrors.push(err30);
+}
+errors++;
+}
+}
+if(data.leader !== undefined){
+if(typeof data.leader !== "boolean"){
+const err31 = {instancePath:instancePath+"/leader",schemaPath:"#/properties/leader/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if(vErrors === null){
+vErrors = [err31];
+}
+else {
+vErrors.push(err31);
+}
+errors++;
+}
+}
+if(data.style !== undefined){
+let data9 = data.style;
+if(!(((data9 === "dark") || (data9 === "light")) || (data9 === "plain"))){
+const err32 = {instancePath:instancePath+"/style",schemaPath:"#/properties/style/enum",keyword:"enum",params:{allowedValues: schema35.properties.style.enum},message:"must be equal to one of the allowed values"};
+if(vErrors === null){
+vErrors = [err32];
+}
+else {
+vErrors.push(err32);
+}
+errors++;
+}
+}
+if(data.tier !== undefined){
+let data10 = data.tier;
+if(!(((data10 === "major") || (data10 === "medium")) || (data10 === "minor"))){
+const err33 = {instancePath:instancePath+"/tier",schemaPath:"#/properties/tier/enum",keyword:"enum",params:{allowedValues: schema35.properties.tier.enum},message:"must be equal to one of the allowed values"};
+if(vErrors === null){
+vErrors = [err33];
+}
+else {
+vErrors.push(err33);
+}
+errors++;
+}
+}
+}
+else {
+const err34 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err34];
+}
+else {
+vErrors.push(err34);
+}
+errors++;
+}
+validate23.errors = vErrors;
+return errors === 0;
+}
+validate23.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+
+const schema41 = {"type":"array","minItems":1,"description":"Outer ring first, then holes.","items":{"$ref":"#/$defs/ring"}};
+const schema42 = {"type":"array","minItems":4,"items":{"$ref":"#/$defs/position"}};
+
+function validate26(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+const evaluated0 = validate26.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -186,16 +923,16 @@ vErrors.push(err11);
 }
 errors++;
 }
-validate22.errors = vErrors;
+validate26.errors = vErrors;
 return errors === 0;
 }
-validate22.evaluated = {"items":true,"dynamicProps":false,"dynamicItems":false};
+validate26.evaluated = {"items":true,"dynamicProps":false,"dynamicItems":false};
 
 
-function validate21(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate25(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate21.evaluated;
+const evaluated0 = validate25.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -215,8 +952,8 @@ errors++;
 }
 const len0 = data.length;
 for(let i0=0; i0<len0; i0++){
-if(!(validate22(data[i0], {instancePath:instancePath+"/" + i0,parentData:data,parentDataProperty:i0,rootData,dynamicAnchors}))){
-vErrors = appendErrors(vErrors, validate22.errors);
+if(!(validate26(data[i0], {instancePath:instancePath+"/" + i0,parentData:data,parentDataProperty:i0,rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate26.errors);
 errors = vErrors.length;
 }
 }
@@ -231,10 +968,10 @@ vErrors.push(err1);
 }
 errors++;
 }
-validate21.errors = vErrors;
+validate25.errors = vErrors;
 return errors === 0;
 }
-validate21.evaluated = {"items":true,"dynamicProps":false,"dynamicItems":false};
+validate25.evaluated = {"items":true,"dynamicProps":false,"dynamicItems":false};
 
 
 function validate20(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
@@ -530,11 +1267,11 @@ vErrors.push(err23);
 errors++;
 }
 }
-if(data3.fillOpacity !== undefined){
-let data9 = data3.fillOpacity;
-if((typeof data9 == "number") && (isFinite(data9))){
-if(data9 > 1 || isNaN(data9)){
-const err24 = {instancePath:instancePath+"/properties/fillOpacity",schemaPath:"#/properties/properties/properties/fillOpacity/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
+if(data3.colorStripe !== undefined){
+let data9 = data3.colorStripe;
+if(typeof data9 === "string"){
+if(!pattern7.test(data9)){
+const err24 = {instancePath:instancePath+"/properties/colorStripe",schemaPath:"#/properties/properties/properties/colorStripe/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"+"\""};
 if(vErrors === null){
 vErrors = [err24];
 }
@@ -543,8 +1280,9 @@ vErrors.push(err24);
 }
 errors++;
 }
-if(data9 < 0 || isNaN(data9)){
-const err25 = {instancePath:instancePath+"/properties/fillOpacity",schemaPath:"#/properties/properties/properties/fillOpacity/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
+}
+else {
+const err25 = {instancePath:instancePath+"/properties/colorStripe",schemaPath:"#/properties/properties/properties/colorStripe/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err25];
 }
@@ -554,8 +1292,11 @@ vErrors.push(err25);
 errors++;
 }
 }
-else {
-const err26 = {instancePath:instancePath+"/properties/fillOpacity",schemaPath:"#/properties/properties/properties/fillOpacity/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(data3.fillOpacity !== undefined){
+let data10 = data3.fillOpacity;
+if((typeof data10 == "number") && (isFinite(data10))){
+if(data10 > 1 || isNaN(data10)){
+const err26 = {instancePath:instancePath+"/properties/fillOpacity",schemaPath:"#/properties/properties/properties/fillOpacity/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
 if(vErrors === null){
 vErrors = [err26];
 }
@@ -564,12 +1305,8 @@ vErrors.push(err26);
 }
 errors++;
 }
-}
-if(data3.layerFill !== undefined){
-let data10 = data3.layerFill;
-if((typeof data10 == "number") && (isFinite(data10))){
-if(data10 > 1 || isNaN(data10)){
-const err27 = {instancePath:instancePath+"/properties/layerFill",schemaPath:"#/properties/properties/properties/layerFill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
+if(data10 < 0 || isNaN(data10)){
+const err27 = {instancePath:instancePath+"/properties/fillOpacity",schemaPath:"#/properties/properties/properties/fillOpacity/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
 if(vErrors === null){
 vErrors = [err27];
 }
@@ -578,8 +1315,9 @@ vErrors.push(err27);
 }
 errors++;
 }
-if(data10 < 0 || isNaN(data10)){
-const err28 = {instancePath:instancePath+"/properties/layerFill",schemaPath:"#/properties/properties/properties/layerFill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
+}
+else {
+const err28 = {instancePath:instancePath+"/properties/fillOpacity",schemaPath:"#/properties/properties/properties/fillOpacity/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err28];
 }
@@ -589,8 +1327,11 @@ vErrors.push(err28);
 errors++;
 }
 }
-else {
-const err29 = {instancePath:instancePath+"/properties/layerFill",schemaPath:"#/properties/properties/properties/layerFill/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(data3.layerFill !== undefined){
+let data11 = data3.layerFill;
+if((typeof data11 == "number") && (isFinite(data11))){
+if(data11 > 1 || isNaN(data11)){
+const err29 = {instancePath:instancePath+"/properties/layerFill",schemaPath:"#/properties/properties/properties/layerFill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
 if(vErrors === null){
 vErrors = [err29];
 }
@@ -599,10 +1340,8 @@ vErrors.push(err29);
 }
 errors++;
 }
-}
-if(data3.label !== undefined){
-if(typeof data3.label !== "boolean"){
-const err30 = {instancePath:instancePath+"/properties/label",schemaPath:"#/properties/properties/properties/label/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if(data11 < 0 || isNaN(data11)){
+const err30 = {instancePath:instancePath+"/properties/layerFill",schemaPath:"#/properties/properties/properties/layerFill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"};
 if(vErrors === null){
 vErrors = [err30];
 }
@@ -612,11 +1351,8 @@ vErrors.push(err30);
 errors++;
 }
 }
-if(data3.description !== undefined){
-let data12 = data3.description;
-if(typeof data12 === "string"){
-if(func2(data12) > 500){
-const err31 = {instancePath:instancePath+"/properties/description",schemaPath:"#/properties/properties/properties/description/maxLength",keyword:"maxLength",params:{limit: 500},message:"must NOT have more than 500 characters"};
+else {
+const err31 = {instancePath:instancePath+"/properties/layerFill",schemaPath:"#/properties/properties/properties/layerFill/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err31];
 }
@@ -626,8 +1362,9 @@ vErrors.push(err31);
 errors++;
 }
 }
-else {
-const err32 = {instancePath:instancePath+"/properties/description",schemaPath:"#/properties/properties/properties/description/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data3.label !== undefined){
+if(typeof data3.label !== "boolean"){
+const err32 = {instancePath:instancePath+"/properties/label",schemaPath:"#/properties/properties/properties/label/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err32];
 }
@@ -637,11 +1374,11 @@ vErrors.push(err32);
 errors++;
 }
 }
-if(data3.legendTitle !== undefined){
-let data13 = data3.legendTitle;
+if(data3.description !== undefined){
+let data13 = data3.description;
 if(typeof data13 === "string"){
-if(func2(data13) > 40){
-const err33 = {instancePath:instancePath+"/properties/legendTitle",schemaPath:"#/properties/properties/properties/legendTitle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(func2(data13) > 500){
+const err33 = {instancePath:instancePath+"/properties/description",schemaPath:"#/properties/properties/properties/description/maxLength",keyword:"maxLength",params:{limit: 500},message:"must NOT have more than 500 characters"};
 if(vErrors === null){
 vErrors = [err33];
 }
@@ -652,7 +1389,7 @@ errors++;
 }
 }
 else {
-const err34 = {instancePath:instancePath+"/properties/legendTitle",schemaPath:"#/properties/properties/properties/legendTitle/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err34 = {instancePath:instancePath+"/properties/description",schemaPath:"#/properties/properties/properties/description/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err34];
 }
@@ -662,11 +1399,11 @@ vErrors.push(err34);
 errors++;
 }
 }
-if(data3.legend !== undefined){
-let data14 = data3.legend;
-if(Array.isArray(data14)){
-if(data14.length > 96){
-const err35 = {instancePath:instancePath+"/properties/legend",schemaPath:"#/properties/properties/properties/legend/maxItems",keyword:"maxItems",params:{limit: 96},message:"must NOT have more than 96 items"};
+if(data3.legendTitle !== undefined){
+let data14 = data3.legendTitle;
+if(typeof data14 === "string"){
+if(func2(data14) > 40){
+const err35 = {instancePath:instancePath+"/properties/legendTitle",schemaPath:"#/properties/properties/properties/legendTitle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err35];
 }
@@ -675,12 +1412,9 @@ vErrors.push(err35);
 }
 errors++;
 }
-const len0 = data14.length;
-for(let i0=0; i0<len0; i0++){
-let data15 = data14[i0];
-if(data15 && typeof data15 == "object" && !Array.isArray(data15)){
-if(data15.label === undefined){
-const err36 = {instancePath:instancePath+"/properties/legend/" + i0,schemaPath:"#/properties/properties/properties/legend/items/required",keyword:"required",params:{missingProperty: "label"},message:"must have required property '"+"label"+"'"};
+}
+else {
+const err36 = {instancePath:instancePath+"/properties/legendTitle",schemaPath:"#/properties/properties/properties/legendTitle/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err36];
 }
@@ -689,8 +1423,12 @@ vErrors.push(err36);
 }
 errors++;
 }
-if(data15.color === undefined){
-const err37 = {instancePath:instancePath+"/properties/legend/" + i0,schemaPath:"#/properties/properties/properties/legend/items/required",keyword:"required",params:{missingProperty: "color"},message:"must have required property '"+"color"+"'"};
+}
+if(data3.legend !== undefined){
+let data15 = data3.legend;
+if(Array.isArray(data15)){
+if(data15.length > 96){
+const err37 = {instancePath:instancePath+"/properties/legend",schemaPath:"#/properties/properties/properties/legend/maxItems",keyword:"maxItems",params:{limit: 96},message:"must NOT have more than 96 items"};
 if(vErrors === null){
 vErrors = [err37];
 }
@@ -699,9 +1437,12 @@ vErrors.push(err37);
 }
 errors++;
 }
-for(const key2 in data15){
-if(!((key2 === "label") || (key2 === "color"))){
-const err38 = {instancePath:instancePath+"/properties/legend/" + i0,schemaPath:"#/properties/properties/properties/legend/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"};
+const len0 = data15.length;
+for(let i0=0; i0<len0; i0++){
+let data16 = data15[i0];
+if(data16 && typeof data16 == "object" && !Array.isArray(data16)){
+if(data16.label === undefined){
+const err38 = {instancePath:instancePath+"/properties/legend/" + i0,schemaPath:"#/properties/properties/properties/legend/items/required",keyword:"required",params:{missingProperty: "label"},message:"must have required property '"+"label"+"'"};
 if(vErrors === null){
 vErrors = [err38];
 }
@@ -710,12 +1451,8 @@ vErrors.push(err38);
 }
 errors++;
 }
-}
-if(data15.label !== undefined){
-let data16 = data15.label;
-if(typeof data16 === "string"){
-if(func2(data16) > 60){
-const err39 = {instancePath:instancePath+"/properties/legend/" + i0+"/label",schemaPath:"#/properties/properties/properties/legend/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
+if(data16.color === undefined){
+const err39 = {instancePath:instancePath+"/properties/legend/" + i0,schemaPath:"#/properties/properties/properties/legend/items/required",keyword:"required",params:{missingProperty: "color"},message:"must have required property '"+"color"+"'"};
 if(vErrors === null){
 vErrors = [err39];
 }
@@ -724,9 +1461,9 @@ vErrors.push(err39);
 }
 errors++;
 }
-}
-else {
-const err40 = {instancePath:instancePath+"/properties/legend/" + i0+"/label",schemaPath:"#/properties/properties/properties/legend/items/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"};
+for(const key2 in data16){
+if(!(((key2 === "label") || (key2 === "color")) || (key2 === "stripeColor"))){
+const err40 = {instancePath:instancePath+"/properties/legend/" + i0,schemaPath:"#/properties/properties/properties/legend/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err40];
 }
@@ -736,11 +1473,11 @@ vErrors.push(err40);
 errors++;
 }
 }
-if(data15.color !== undefined){
-let data17 = data15.color;
+if(data16.label !== undefined){
+let data17 = data16.label;
 if(typeof data17 === "string"){
-if(!pattern7.test(data17)){
-const err41 = {instancePath:instancePath+"/properties/legend/" + i0+"/color",schemaPath:"#/properties/properties/properties/legend/items/properties/color/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"+"\""};
+if(func2(data17) > 60){
+const err41 = {instancePath:instancePath+"/properties/legend/" + i0+"/label",schemaPath:"#/properties/properties/properties/legend/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
 if(vErrors === null){
 vErrors = [err41];
 }
@@ -751,7 +1488,7 @@ errors++;
 }
 }
 else {
-const err42 = {instancePath:instancePath+"/properties/legend/" + i0+"/color",schemaPath:"#/properties/properties/properties/legend/items/properties/color/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err42 = {instancePath:instancePath+"/properties/legend/" + i0+"/label",schemaPath:"#/properties/properties/properties/legend/items/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err42];
 }
@@ -761,9 +1498,11 @@ vErrors.push(err42);
 errors++;
 }
 }
-}
-else {
-const err43 = {instancePath:instancePath+"/properties/legend/" + i0,schemaPath:"#/properties/properties/properties/legend/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data16.color !== undefined){
+let data18 = data16.color;
+if(typeof data18 === "string"){
+if(!pattern7.test(data18)){
+const err43 = {instancePath:instancePath+"/properties/legend/" + i0+"/color",schemaPath:"#/properties/properties/properties/legend/items/properties/color/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"+"\""};
 if(vErrors === null){
 vErrors = [err43];
 }
@@ -773,9 +1512,8 @@ vErrors.push(err43);
 errors++;
 }
 }
-}
 else {
-const err44 = {instancePath:instancePath+"/properties/legend",schemaPath:"#/properties/properties/properties/legend/type",keyword:"type",params:{type: "array"},message:"must be array"};
+const err44 = {instancePath:instancePath+"/properties/legend/" + i0+"/color",schemaPath:"#/properties/properties/properties/legend/items/properties/color/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err44];
 }
@@ -785,11 +1523,11 @@ vErrors.push(err44);
 errors++;
 }
 }
-if(data3.partLegend !== undefined){
-let data18 = data3.partLegend;
-if(Array.isArray(data18)){
-if(data18.length > 1000){
-const err45 = {instancePath:instancePath+"/properties/partLegend",schemaPath:"#/properties/properties/properties/partLegend/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
+if(data16.stripeColor !== undefined){
+let data19 = data16.stripeColor;
+if(typeof data19 === "string"){
+if(!pattern7.test(data19)){
+const err45 = {instancePath:instancePath+"/properties/legend/" + i0+"/stripeColor",schemaPath:"#/properties/properties/properties/legend/items/properties/stripeColor/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"+"\""};
 if(vErrors === null){
 vErrors = [err45];
 }
@@ -798,11 +1536,9 @@ vErrors.push(err45);
 }
 errors++;
 }
-const len1 = data18.length;
-for(let i1=0; i1<len1; i1++){
-let data19 = data18[i1];
-if(!(((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19))) && (isFinite(data19)))){
-const err46 = {instancePath:instancePath+"/properties/partLegend/" + i1,schemaPath:"#/properties/properties/properties/partLegend/items/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+}
+else {
+const err46 = {instancePath:instancePath+"/properties/legend/" + i0+"/stripeColor",schemaPath:"#/properties/properties/properties/legend/items/properties/stripeColor/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err46];
 }
@@ -811,9 +1547,10 @@ vErrors.push(err46);
 }
 errors++;
 }
-if((typeof data19 == "number") && (isFinite(data19))){
-if(data19 > 95 || isNaN(data19)){
-const err47 = {instancePath:instancePath+"/properties/partLegend/" + i1,schemaPath:"#/properties/properties/properties/partLegend/items/maximum",keyword:"maximum",params:{comparison: "<=", limit: 95},message:"must be <= 95"};
+}
+}
+else {
+const err47 = {instancePath:instancePath+"/properties/legend/" + i0,schemaPath:"#/properties/properties/properties/legend/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err47];
 }
@@ -822,8 +1559,10 @@ vErrors.push(err47);
 }
 errors++;
 }
-if(data19 < -1 || isNaN(data19)){
-const err48 = {instancePath:instancePath+"/properties/partLegend/" + i1,schemaPath:"#/properties/properties/properties/partLegend/items/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1},message:"must be >= -1"};
+}
+}
+else {
+const err48 = {instancePath:instancePath+"/properties/legend",schemaPath:"#/properties/properties/properties/legend/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err48];
 }
@@ -833,10 +1572,11 @@ vErrors.push(err48);
 errors++;
 }
 }
-}
-}
-else {
-const err49 = {instancePath:instancePath+"/properties/partLegend",schemaPath:"#/properties/properties/properties/partLegend/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(data3.partLegend !== undefined){
+let data20 = data3.partLegend;
+if(Array.isArray(data20)){
+if(data20.length > 1000){
+const err49 = {instancePath:instancePath+"/properties/partLegend",schemaPath:"#/properties/properties/properties/partLegend/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
 if(vErrors === null){
 vErrors = [err49];
 }
@@ -845,12 +1585,11 @@ vErrors.push(err49);
 }
 errors++;
 }
-}
-if(data3.partLabels !== undefined){
-let data20 = data3.partLabels;
-if(Array.isArray(data20)){
-if(data20.length > 1000){
-const err50 = {instancePath:instancePath+"/properties/partLabels",schemaPath:"#/properties/properties/properties/partLabels/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
+const len1 = data20.length;
+for(let i1=0; i1<len1; i1++){
+let data21 = data20[i1];
+if(!(((typeof data21 == "number") && (!(data21 % 1) && !isNaN(data21))) && (isFinite(data21)))){
+const err50 = {instancePath:instancePath+"/properties/partLegend/" + i1,schemaPath:"#/properties/properties/properties/partLegend/items/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
 if(vErrors === null){
 vErrors = [err50];
 }
@@ -859,12 +1598,9 @@ vErrors.push(err50);
 }
 errors++;
 }
-const len2 = data20.length;
-for(let i2=0; i2<len2; i2++){
-let data21 = data20[i2];
-if(typeof data21 === "string"){
-if(func2(data21) > 80){
-const err51 = {instancePath:instancePath+"/properties/partLabels/" + i2,schemaPath:"#/properties/properties/properties/partLabels/items/maxLength",keyword:"maxLength",params:{limit: 80},message:"must NOT have more than 80 characters"};
+if((typeof data21 == "number") && (isFinite(data21))){
+if(data21 > 95 || isNaN(data21)){
+const err51 = {instancePath:instancePath+"/properties/partLegend/" + i1,schemaPath:"#/properties/properties/properties/partLegend/items/maximum",keyword:"maximum",params:{comparison: "<=", limit: 95},message:"must be <= 95"};
 if(vErrors === null){
 vErrors = [err51];
 }
@@ -873,9 +1609,8 @@ vErrors.push(err51);
 }
 errors++;
 }
-}
-else {
-const err52 = {instancePath:instancePath+"/properties/partLabels/" + i2,schemaPath:"#/properties/properties/properties/partLabels/items/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data21 < -1 || isNaN(data21)){
+const err52 = {instancePath:instancePath+"/properties/partLegend/" + i1,schemaPath:"#/properties/properties/properties/partLegend/items/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1},message:"must be >= -1"};
 if(vErrors === null){
 vErrors = [err52];
 }
@@ -886,8 +1621,9 @@ errors++;
 }
 }
 }
+}
 else {
-const err53 = {instancePath:instancePath+"/properties/partLabels",schemaPath:"#/properties/properties/properties/partLabels/type",keyword:"type",params:{type: "array"},message:"must be array"};
+const err53 = {instancePath:instancePath+"/properties/partLegend",schemaPath:"#/properties/properties/properties/partLegend/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err53];
 }
@@ -897,11 +1633,11 @@ vErrors.push(err53);
 errors++;
 }
 }
-if(data3.partLabelHidden !== undefined){
-let data22 = data3.partLabelHidden;
+if(data3.partLabels !== undefined){
+let data22 = data3.partLabels;
 if(Array.isArray(data22)){
 if(data22.length > 1000){
-const err54 = {instancePath:instancePath+"/properties/partLabelHidden",schemaPath:"#/properties/properties/properties/partLabelHidden/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
+const err54 = {instancePath:instancePath+"/properties/partLabels",schemaPath:"#/properties/properties/properties/partLabels/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
 if(vErrors === null){
 vErrors = [err54];
 }
@@ -910,10 +1646,12 @@ vErrors.push(err54);
 }
 errors++;
 }
-const len3 = data22.length;
-for(let i3=0; i3<len3; i3++){
-if(typeof data22[i3] !== "boolean"){
-const err55 = {instancePath:instancePath+"/properties/partLabelHidden/" + i3,schemaPath:"#/properties/properties/properties/partLabelHidden/items/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+const len2 = data22.length;
+for(let i2=0; i2<len2; i2++){
+let data23 = data22[i2];
+if(typeof data23 === "string"){
+if(func2(data23) > 80){
+const err55 = {instancePath:instancePath+"/properties/partLabels/" + i2,schemaPath:"#/properties/properties/properties/partLabels/items/maxLength",keyword:"maxLength",params:{limit: 80},message:"must NOT have more than 80 characters"};
 if(vErrors === null){
 vErrors = [err55];
 }
@@ -923,9 +1661,8 @@ vErrors.push(err55);
 errors++;
 }
 }
-}
 else {
-const err56 = {instancePath:instancePath+"/properties/partLabelHidden",schemaPath:"#/properties/properties/properties/partLabelHidden/type",keyword:"type",params:{type: "array"},message:"must be array"};
+const err56 = {instancePath:instancePath+"/properties/partLabels/" + i2,schemaPath:"#/properties/properties/properties/partLabels/items/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err56];
 }
@@ -935,11 +1672,9 @@ vErrors.push(err56);
 errors++;
 }
 }
-if(data3.partContested !== undefined){
-let data24 = data3.partContested;
-if(Array.isArray(data24)){
-if(data24.length > 1000){
-const err57 = {instancePath:instancePath+"/properties/partContested",schemaPath:"#/properties/properties/properties/partContested/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
+}
+else {
+const err57 = {instancePath:instancePath+"/properties/partLabels",schemaPath:"#/properties/properties/properties/partLabels/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err57];
 }
@@ -948,11 +1683,12 @@ vErrors.push(err57);
 }
 errors++;
 }
-const len4 = data24.length;
-for(let i4=0; i4<len4; i4++){
-let data25 = data24[i4];
-if(!(((typeof data25 == "number") && (!(data25 % 1) && !isNaN(data25))) && (isFinite(data25)))){
-const err58 = {instancePath:instancePath+"/properties/partContested/" + i4,schemaPath:"#/properties/properties/properties/partContested/items/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+}
+if(data3.partLabelHidden !== undefined){
+let data24 = data3.partLabelHidden;
+if(Array.isArray(data24)){
+if(data24.length > 1000){
+const err58 = {instancePath:instancePath+"/properties/partLabelHidden",schemaPath:"#/properties/properties/properties/partLabelHidden/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
 if(vErrors === null){
 vErrors = [err58];
 }
@@ -961,9 +1697,10 @@ vErrors.push(err58);
 }
 errors++;
 }
-if((typeof data25 == "number") && (isFinite(data25))){
-if(data25 > 999 || isNaN(data25)){
-const err59 = {instancePath:instancePath+"/properties/partContested/" + i4,schemaPath:"#/properties/properties/properties/partContested/items/maximum",keyword:"maximum",params:{comparison: "<=", limit: 999},message:"must be <= 999"};
+const len3 = data24.length;
+for(let i3=0; i3<len3; i3++){
+if(typeof data24[i3] !== "boolean"){
+const err59 = {instancePath:instancePath+"/properties/partLabelHidden/" + i3,schemaPath:"#/properties/properties/properties/partLabelHidden/items/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err59];
 }
@@ -972,8 +1709,10 @@ vErrors.push(err59);
 }
 errors++;
 }
-if(data25 < -1 || isNaN(data25)){
-const err60 = {instancePath:instancePath+"/properties/partContested/" + i4,schemaPath:"#/properties/properties/properties/partContested/items/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1},message:"must be >= -1"};
+}
+}
+else {
+const err60 = {instancePath:instancePath+"/properties/partLabelHidden",schemaPath:"#/properties/properties/properties/partLabelHidden/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err60];
 }
@@ -983,10 +1722,11 @@ vErrors.push(err60);
 errors++;
 }
 }
-}
-}
-else {
-const err61 = {instancePath:instancePath+"/properties/partContested",schemaPath:"#/properties/properties/properties/partContested/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(data3.partContested !== undefined){
+let data26 = data3.partContested;
+if(Array.isArray(data26)){
+if(data26.length > 1000){
+const err61 = {instancePath:instancePath+"/properties/partContested",schemaPath:"#/properties/properties/properties/partContested/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
 if(vErrors === null){
 vErrors = [err61];
 }
@@ -995,12 +1735,11 @@ vErrors.push(err61);
 }
 errors++;
 }
-}
-if(data3.partOccupied !== undefined){
-let data26 = data3.partOccupied;
-if(Array.isArray(data26)){
-if(data26.length > 1000){
-const err62 = {instancePath:instancePath+"/properties/partOccupied",schemaPath:"#/properties/properties/properties/partOccupied/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
+const len4 = data26.length;
+for(let i4=0; i4<len4; i4++){
+let data27 = data26[i4];
+if(!(((typeof data27 == "number") && (!(data27 % 1) && !isNaN(data27))) && (isFinite(data27)))){
+const err62 = {instancePath:instancePath+"/properties/partContested/" + i4,schemaPath:"#/properties/properties/properties/partContested/items/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
 if(vErrors === null){
 vErrors = [err62];
 }
@@ -1009,10 +1748,9 @@ vErrors.push(err62);
 }
 errors++;
 }
-const len5 = data26.length;
-for(let i5=0; i5<len5; i5++){
-if(typeof data26[i5] !== "boolean"){
-const err63 = {instancePath:instancePath+"/properties/partOccupied/" + i5,schemaPath:"#/properties/properties/properties/partOccupied/items/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if((typeof data27 == "number") && (isFinite(data27))){
+if(data27 > 999 || isNaN(data27)){
+const err63 = {instancePath:instancePath+"/properties/partContested/" + i4,schemaPath:"#/properties/properties/properties/partContested/items/maximum",keyword:"maximum",params:{comparison: "<=", limit: 999},message:"must be <= 999"};
 if(vErrors === null){
 vErrors = [err63];
 }
@@ -1021,10 +1759,8 @@ vErrors.push(err63);
 }
 errors++;
 }
-}
-}
-else {
-const err64 = {instancePath:instancePath+"/properties/partOccupied",schemaPath:"#/properties/properties/properties/partOccupied/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(data27 < -1 || isNaN(data27)){
+const err64 = {instancePath:instancePath+"/properties/partContested/" + i4,schemaPath:"#/properties/properties/properties/partContested/items/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1},message:"must be >= -1"};
 if(vErrors === null){
 vErrors = [err64];
 }
@@ -1034,11 +1770,10 @@ vErrors.push(err64);
 errors++;
 }
 }
-if(data3.linked !== undefined){
-let data28 = data3.linked;
-if(Array.isArray(data28)){
-if(data28.length > 23){
-const err65 = {instancePath:instancePath+"/properties/linked",schemaPath:"#/properties/properties/properties/linked/maxItems",keyword:"maxItems",params:{limit: 23},message:"must NOT have more than 23 items"};
+}
+}
+else {
+const err65 = {instancePath:instancePath+"/properties/partContested",schemaPath:"#/properties/properties/properties/partContested/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err65];
 }
@@ -1047,8 +1782,12 @@ vErrors.push(err65);
 }
 errors++;
 }
-if(data28.length < 1){
-const err66 = {instancePath:instancePath+"/properties/linked",schemaPath:"#/properties/properties/properties/linked/minItems",keyword:"minItems",params:{limit: 1},message:"must NOT have fewer than 1 items"};
+}
+if(data3.partOccupied !== undefined){
+let data28 = data3.partOccupied;
+if(Array.isArray(data28)){
+if(data28.length > 1000){
+const err66 = {instancePath:instancePath+"/properties/partOccupied",schemaPath:"#/properties/properties/properties/partOccupied/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
 if(vErrors === null){
 vErrors = [err66];
 }
@@ -1057,12 +1796,10 @@ vErrors.push(err66);
 }
 errors++;
 }
-const len6 = data28.length;
-for(let i6=0; i6<len6; i6++){
-let data29 = data28[i6];
-if(typeof data29 === "string"){
-if(!pattern4.test(data29)){
-const err67 = {instancePath:instancePath+"/properties/linked/" + i6,schemaPath:"#/properties/properties/properties/linked/items/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""};
+const len5 = data28.length;
+for(let i5=0; i5<len5; i5++){
+if(typeof data28[i5] !== "boolean"){
+const err67 = {instancePath:instancePath+"/properties/partOccupied/" + i5,schemaPath:"#/properties/properties/properties/partOccupied/items/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err67];
 }
@@ -1072,8 +1809,9 @@ vErrors.push(err67);
 errors++;
 }
 }
+}
 else {
-const err68 = {instancePath:instancePath+"/properties/linked/" + i6,schemaPath:"#/properties/properties/properties/linked/items/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err68 = {instancePath:instancePath+"/properties/partOccupied",schemaPath:"#/properties/properties/properties/partOccupied/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err68];
 }
@@ -1083,18 +1821,11 @@ vErrors.push(err68);
 errors++;
 }
 }
-let i7 = data28.length;
-let j0;
-if(i7 > 1){
-const indices0 = {};
-for(;i7--;){
-let item0 = data28[i7];
-if(typeof item0 !== "string"){
-continue;
-}
-if(typeof indices0[item0] == "number"){
-j0 = indices0[item0];
-const err69 = {instancePath:instancePath+"/properties/linked",schemaPath:"#/properties/properties/properties/linked/uniqueItems",keyword:"uniqueItems",params:{i: i7, j: j0},message:"must NOT have duplicate items (items ## "+j0+" and "+i7+" are identical)"};
+if(data3.linked !== undefined){
+let data30 = data3.linked;
+if(Array.isArray(data30)){
+if(data30.length > 23){
+const err69 = {instancePath:instancePath+"/properties/linked",schemaPath:"#/properties/properties/properties/linked/maxItems",keyword:"maxItems",params:{limit: 23},message:"must NOT have more than 23 items"};
 if(vErrors === null){
 vErrors = [err69];
 }
@@ -1102,14 +1833,9 @@ else {
 vErrors.push(err69);
 }
 errors++;
-break;
 }
-indices0[item0] = i7;
-}
-}
-}
-else {
-const err70 = {instancePath:instancePath+"/properties/linked",schemaPath:"#/properties/properties/properties/linked/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(data30.length < 1){
+const err70 = {instancePath:instancePath+"/properties/linked",schemaPath:"#/properties/properties/properties/linked/minItems",keyword:"minItems",params:{limit: 1},message:"must NOT have fewer than 1 items"};
 if(vErrors === null){
 vErrors = [err70];
 }
@@ -1118,13 +1844,12 @@ vErrors.push(err70);
 }
 errors++;
 }
-}
-if(data3.linkedNames !== undefined){
-let data30 = data3.linkedNames;
-if(data30 && typeof data30 == "object" && !Array.isArray(data30)){
-for(const key3 in data30){
-if(!(((key3 === "legendTitle") || (key3 === "colorLabel")) || (key3 === "legend"))){
-const err71 = {instancePath:instancePath+"/properties/linkedNames",schemaPath:"#/properties/properties/properties/linkedNames/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"};
+const len6 = data30.length;
+for(let i6=0; i6<len6; i6++){
+let data31 = data30[i6];
+if(typeof data31 === "string"){
+if(!pattern4.test(data31)){
+const err71 = {instancePath:instancePath+"/properties/linked/" + i6,schemaPath:"#/properties/properties/properties/linked/items/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""};
 if(vErrors === null){
 vErrors = [err71];
 }
@@ -1134,11 +1859,8 @@ vErrors.push(err71);
 errors++;
 }
 }
-if(data30.legendTitle !== undefined){
-let data31 = data30.legendTitle;
-if(typeof data31 === "string"){
-if(func2(data31) > 40){
-const err72 = {instancePath:instancePath+"/properties/linkedNames/legendTitle",schemaPath:"#/properties/properties/properties/linkedNames/properties/legendTitle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+else {
+const err72 = {instancePath:instancePath+"/properties/linked/" + i6,schemaPath:"#/properties/properties/properties/linked/items/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err72];
 }
@@ -1148,8 +1870,18 @@ vErrors.push(err72);
 errors++;
 }
 }
-else {
-const err73 = {instancePath:instancePath+"/properties/linkedNames/legendTitle",schemaPath:"#/properties/properties/properties/linkedNames/properties/legendTitle/type",keyword:"type",params:{type: "string"},message:"must be string"};
+let i7 = data30.length;
+let j0;
+if(i7 > 1){
+const indices0 = {};
+for(;i7--;){
+let item0 = data30[i7];
+if(typeof item0 !== "string"){
+continue;
+}
+if(typeof indices0[item0] == "number"){
+j0 = indices0[item0];
+const err73 = {instancePath:instancePath+"/properties/linked",schemaPath:"#/properties/properties/properties/linked/uniqueItems",keyword:"uniqueItems",params:{i: i7, j: j0},message:"must NOT have duplicate items (items ## "+j0+" and "+i7+" are identical)"};
 if(vErrors === null){
 vErrors = [err73];
 }
@@ -1157,13 +1889,14 @@ else {
 vErrors.push(err73);
 }
 errors++;
+break;
+}
+indices0[item0] = i7;
 }
 }
-if(data30.colorLabel !== undefined){
-let data32 = data30.colorLabel;
-if(typeof data32 === "string"){
-if(func2(data32) > 60){
-const err74 = {instancePath:instancePath+"/properties/linkedNames/colorLabel",schemaPath:"#/properties/properties/properties/linkedNames/properties/colorLabel/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
+}
+else {
+const err74 = {instancePath:instancePath+"/properties/linked",schemaPath:"#/properties/properties/properties/linked/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err74];
 }
@@ -1173,8 +1906,12 @@ vErrors.push(err74);
 errors++;
 }
 }
-else {
-const err75 = {instancePath:instancePath+"/properties/linkedNames/colorLabel",schemaPath:"#/properties/properties/properties/linkedNames/properties/colorLabel/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data3.linkedNames !== undefined){
+let data32 = data3.linkedNames;
+if(data32 && typeof data32 == "object" && !Array.isArray(data32)){
+for(const key3 in data32){
+if(!(((key3 === "legendTitle") || (key3 === "colorLabel")) || (key3 === "legend"))){
+const err75 = {instancePath:instancePath+"/properties/linkedNames",schemaPath:"#/properties/properties/properties/linkedNames/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err75];
 }
@@ -1184,11 +1921,11 @@ vErrors.push(err75);
 errors++;
 }
 }
-if(data30.legend !== undefined){
-let data33 = data30.legend;
-if(Array.isArray(data33)){
-if(data33.length > 192){
-const err76 = {instancePath:instancePath+"/properties/linkedNames/legend",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/maxItems",keyword:"maxItems",params:{limit: 192},message:"must NOT have more than 192 items"};
+if(data32.legendTitle !== undefined){
+let data33 = data32.legendTitle;
+if(typeof data33 === "string"){
+if(func2(data33) > 40){
+const err76 = {instancePath:instancePath+"/properties/linkedNames/legendTitle",schemaPath:"#/properties/properties/properties/linkedNames/properties/legendTitle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err76];
 }
@@ -1197,12 +1934,9 @@ vErrors.push(err76);
 }
 errors++;
 }
-const len7 = data33.length;
-for(let i8=0; i8<len7; i8++){
-let data34 = data33[i8];
-if(data34 && typeof data34 == "object" && !Array.isArray(data34)){
-if(data34.color === undefined){
-const err77 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/required",keyword:"required",params:{missingProperty: "color"},message:"must have required property '"+"color"+"'"};
+}
+else {
+const err77 = {instancePath:instancePath+"/properties/linkedNames/legendTitle",schemaPath:"#/properties/properties/properties/linkedNames/properties/legendTitle/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err77];
 }
@@ -1211,8 +1945,12 @@ vErrors.push(err77);
 }
 errors++;
 }
-if(data34.from === undefined){
-const err78 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/required",keyword:"required",params:{missingProperty: "from"},message:"must have required property '"+"from"+"'"};
+}
+if(data32.colorLabel !== undefined){
+let data34 = data32.colorLabel;
+if(typeof data34 === "string"){
+if(func2(data34) > 60){
+const err78 = {instancePath:instancePath+"/properties/linkedNames/colorLabel",schemaPath:"#/properties/properties/properties/linkedNames/properties/colorLabel/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
 if(vErrors === null){
 vErrors = [err78];
 }
@@ -1221,8 +1959,9 @@ vErrors.push(err78);
 }
 errors++;
 }
-if(data34.label === undefined){
-const err79 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/required",keyword:"required",params:{missingProperty: "label"},message:"must have required property '"+"label"+"'"};
+}
+else {
+const err79 = {instancePath:instancePath+"/properties/linkedNames/colorLabel",schemaPath:"#/properties/properties/properties/linkedNames/properties/colorLabel/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err79];
 }
@@ -1231,9 +1970,12 @@ vErrors.push(err79);
 }
 errors++;
 }
-for(const key4 in data34){
-if(!(((key4 === "color") || (key4 === "from")) || (key4 === "label"))){
-const err80 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"};
+}
+if(data32.legend !== undefined){
+let data35 = data32.legend;
+if(Array.isArray(data35)){
+if(data35.length > 192){
+const err80 = {instancePath:instancePath+"/properties/linkedNames/legend",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/maxItems",keyword:"maxItems",params:{limit: 192},message:"must NOT have more than 192 items"};
 if(vErrors === null){
 vErrors = [err80];
 }
@@ -1242,12 +1984,12 @@ vErrors.push(err80);
 }
 errors++;
 }
-}
-if(data34.color !== undefined){
-let data35 = data34.color;
-if(typeof data35 === "string"){
-if(!pattern7.test(data35)){
-const err81 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/color",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/color/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"+"\""};
+const len7 = data35.length;
+for(let i8=0; i8<len7; i8++){
+let data36 = data35[i8];
+if(data36 && typeof data36 == "object" && !Array.isArray(data36)){
+if(data36.color === undefined){
+const err81 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/required",keyword:"required",params:{missingProperty: "color"},message:"must have required property '"+"color"+"'"};
 if(vErrors === null){
 vErrors = [err81];
 }
@@ -1256,9 +1998,8 @@ vErrors.push(err81);
 }
 errors++;
 }
-}
-else {
-const err82 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/color",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/color/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data36.from === undefined){
+const err82 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/required",keyword:"required",params:{missingProperty: "from"},message:"must have required property '"+"from"+"'"};
 if(vErrors === null){
 vErrors = [err82];
 }
@@ -1267,12 +2008,8 @@ vErrors.push(err82);
 }
 errors++;
 }
-}
-if(data34.from !== undefined){
-let data36 = data34.from;
-if(typeof data36 === "string"){
-if(func2(data36) > 60){
-const err83 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/from",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/from/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
+if(data36.label === undefined){
+const err83 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/required",keyword:"required",params:{missingProperty: "label"},message:"must have required property '"+"label"+"'"};
 if(vErrors === null){
 vErrors = [err83];
 }
@@ -1281,9 +2018,9 @@ vErrors.push(err83);
 }
 errors++;
 }
-}
-else {
-const err84 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/from",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/from/type",keyword:"type",params:{type: "string"},message:"must be string"};
+for(const key4 in data36){
+if(!(((key4 === "color") || (key4 === "from")) || (key4 === "label"))){
+const err84 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err84];
 }
@@ -1293,11 +2030,11 @@ vErrors.push(err84);
 errors++;
 }
 }
-if(data34.label !== undefined){
-let data37 = data34.label;
+if(data36.color !== undefined){
+let data37 = data36.color;
 if(typeof data37 === "string"){
-if(func2(data37) > 60){
-const err85 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/label",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
+if(!pattern7.test(data37)){
+const err85 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/color",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/color/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"+"\""};
 if(vErrors === null){
 vErrors = [err85];
 }
@@ -1308,7 +2045,7 @@ errors++;
 }
 }
 else {
-const err86 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/label",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err86 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/color",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/color/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err86];
 }
@@ -1318,9 +2055,11 @@ vErrors.push(err86);
 errors++;
 }
 }
-}
-else {
-const err87 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data36.from !== undefined){
+let data38 = data36.from;
+if(typeof data38 === "string"){
+if(func2(data38) > 60){
+const err87 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/from",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/from/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
 if(vErrors === null){
 vErrors = [err87];
 }
@@ -1330,9 +2069,8 @@ vErrors.push(err87);
 errors++;
 }
 }
-}
 else {
-const err88 = {instancePath:instancePath+"/properties/linkedNames/legend",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/type",keyword:"type",params:{type: "array"},message:"must be array"};
+const err88 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/from",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/from/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err88];
 }
@@ -1342,9 +2080,11 @@ vErrors.push(err88);
 errors++;
 }
 }
-}
-else {
-const err89 = {instancePath:instancePath+"/properties/linkedNames",schemaPath:"#/properties/properties/properties/linkedNames/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data36.label !== undefined){
+let data39 = data36.label;
+if(typeof data39 === "string"){
+if(func2(data39) > 60){
+const err89 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/label",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
 if(vErrors === null){
 vErrors = [err89];
 }
@@ -1354,11 +2094,8 @@ vErrors.push(err89);
 errors++;
 }
 }
-if(data3.partLocked !== undefined){
-let data38 = data3.partLocked;
-if(Array.isArray(data38)){
-if(data38.length > 1000){
-const err90 = {instancePath:instancePath+"/properties/partLocked",schemaPath:"#/properties/properties/properties/partLocked/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
+else {
+const err90 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8+"/label",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err90];
 }
@@ -1367,10 +2104,10 @@ vErrors.push(err90);
 }
 errors++;
 }
-const len8 = data38.length;
-for(let i9=0; i9<len8; i9++){
-if(typeof data38[i9] !== "boolean"){
-const err91 = {instancePath:instancePath+"/properties/partLocked/" + i9,schemaPath:"#/properties/properties/properties/partLocked/items/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+}
+}
+else {
+const err91 = {instancePath:instancePath+"/properties/linkedNames/legend/" + i8,schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err91];
 }
@@ -1382,7 +2119,7 @@ errors++;
 }
 }
 else {
-const err92 = {instancePath:instancePath+"/properties/partLocked",schemaPath:"#/properties/properties/properties/partLocked/type",keyword:"type",params:{type: "array"},message:"must be array"};
+const err92 = {instancePath:instancePath+"/properties/linkedNames/legend",schemaPath:"#/properties/properties/properties/linkedNames/properties/legend/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err92];
 }
@@ -1392,11 +2129,9 @@ vErrors.push(err92);
 errors++;
 }
 }
-if(data3.from !== undefined){
-let data40 = data3.from;
-if((typeof data40 == "number") && (isFinite(data40))){
-if(data40 < -1000000 || isNaN(data40)){
-const err93 = {instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"};
+}
+else {
+const err93 = {instancePath:instancePath+"/properties/linkedNames",schemaPath:"#/properties/properties/properties/linkedNames/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err93];
 }
@@ -1405,8 +2140,12 @@ vErrors.push(err93);
 }
 errors++;
 }
-if(data40 >= 1000001 || isNaN(data40)){
-const err94 = {instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/exclusiveMaximum",keyword:"exclusiveMaximum",params:{comparison: "<", limit: 1000001},message:"must be < 1000001"};
+}
+if(data3.partLocked !== undefined){
+let data40 = data3.partLocked;
+if(Array.isArray(data40)){
+if(data40.length > 1000){
+const err94 = {instancePath:instancePath+"/properties/partLocked",schemaPath:"#/properties/properties/properties/partLocked/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
 if(vErrors === null){
 vErrors = [err94];
 }
@@ -1415,9 +2154,10 @@ vErrors.push(err94);
 }
 errors++;
 }
-}
-else {
-const err95 = {instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/type",keyword:"type",params:{type: "number"},message:"must be number"};
+const len8 = data40.length;
+for(let i9=0; i9<len8; i9++){
+if(typeof data40[i9] !== "boolean"){
+const err95 = {instancePath:instancePath+"/properties/partLocked/" + i9,schemaPath:"#/properties/properties/properties/partLocked/items/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err95];
 }
@@ -1427,11 +2167,9 @@ vErrors.push(err95);
 errors++;
 }
 }
-if(data3.to !== undefined){
-let data41 = data3.to;
-if((typeof data41 == "number") && (isFinite(data41))){
-if(data41 < -1000000 || isNaN(data41)){
-const err96 = {instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"};
+}
+else {
+const err96 = {instancePath:instancePath+"/properties/partLocked",schemaPath:"#/properties/properties/properties/partLocked/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err96];
 }
@@ -1440,8 +2178,12 @@ vErrors.push(err96);
 }
 errors++;
 }
-if(data41 >= 1000001 || isNaN(data41)){
-const err97 = {instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/exclusiveMaximum",keyword:"exclusiveMaximum",params:{comparison: "<", limit: 1000001},message:"must be < 1000001"};
+}
+if(data3.from !== undefined){
+let data42 = data3.from;
+if((typeof data42 == "number") && (isFinite(data42))){
+if(data42 < -1000000 || isNaN(data42)){
+const err97 = {instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"};
 if(vErrors === null){
 vErrors = [err97];
 }
@@ -1450,9 +2192,8 @@ vErrors.push(err97);
 }
 errors++;
 }
-}
-else {
-const err98 = {instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(data42 >= 1000001 || isNaN(data42)){
+const err98 = {instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/exclusiveMaximum",keyword:"exclusiveMaximum",params:{comparison: "<", limit: 1000001},message:"must be < 1000001"};
 if(vErrors === null){
 vErrors = [err98];
 }
@@ -1462,11 +2203,8 @@ vErrors.push(err98);
 errors++;
 }
 }
-if(data3.eraOf !== undefined){
-let data42 = data3.eraOf;
-if(typeof data42 === "string"){
-if(!pattern4.test(data42)){
-const err99 = {instancePath:instancePath+"/properties/eraOf",schemaPath:"#/properties/properties/properties/eraOf/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""};
+else {
+const err99 = {instancePath:instancePath+"/properties/from",schemaPath:"#/properties/properties/properties/from/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err99];
 }
@@ -1476,8 +2214,11 @@ vErrors.push(err99);
 errors++;
 }
 }
-else {
-const err100 = {instancePath:instancePath+"/properties/eraOf",schemaPath:"#/properties/properties/properties/eraOf/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data3.to !== undefined){
+let data43 = data3.to;
+if((typeof data43 == "number") && (isFinite(data43))){
+if(data43 < -1000000 || isNaN(data43)){
+const err100 = {instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/minimum",keyword:"minimum",params:{comparison: ">=", limit: -1000000},message:"must be >= -1000000"};
 if(vErrors === null){
 vErrors = [err100];
 }
@@ -1486,10 +2227,8 @@ vErrors.push(err100);
 }
 errors++;
 }
-}
-if(data3.nationalBorders !== undefined){
-if(typeof data3.nationalBorders !== "boolean"){
-const err101 = {instancePath:instancePath+"/properties/nationalBorders",schemaPath:"#/properties/properties/properties/nationalBorders/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if(data43 >= 1000001 || isNaN(data43)){
+const err101 = {instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/exclusiveMaximum",keyword:"exclusiveMaximum",params:{comparison: "<", limit: 1000001},message:"must be < 1000001"};
 if(vErrors === null){
 vErrors = [err101];
 }
@@ -1499,11 +2238,8 @@ vErrors.push(err101);
 errors++;
 }
 }
-if(data3.layerGroups !== undefined){
-let data44 = data3.layerGroups;
-if(Array.isArray(data44)){
-if(data44.length > 8){
-const err102 = {instancePath:instancePath+"/properties/layerGroups",schemaPath:"#/properties/properties/properties/layerGroups/maxItems",keyword:"maxItems",params:{limit: 8},message:"must NOT have more than 8 items"};
+else {
+const err102 = {instancePath:instancePath+"/properties/to",schemaPath:"#/properties/properties/properties/to/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err102];
 }
@@ -1512,12 +2248,12 @@ vErrors.push(err102);
 }
 errors++;
 }
-const len9 = data44.length;
-for(let i10=0; i10<len9; i10++){
-let data45 = data44[i10];
-if(data45 && typeof data45 == "object" && !Array.isArray(data45)){
-if(data45.name === undefined){
-const err103 = {instancePath:instancePath+"/properties/layerGroups/" + i10,schemaPath:"#/properties/properties/properties/layerGroups/items/required",keyword:"required",params:{missingProperty: "name"},message:"must have required property '"+"name"+"'"};
+}
+if(data3.eraOf !== undefined){
+let data44 = data3.eraOf;
+if(typeof data44 === "string"){
+if(!pattern4.test(data44)){
+const err103 = {instancePath:instancePath+"/properties/eraOf",schemaPath:"#/properties/properties/properties/eraOf/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""};
 if(vErrors === null){
 vErrors = [err103];
 }
@@ -1526,8 +2262,9 @@ vErrors.push(err103);
 }
 errors++;
 }
-if(data45.regions === undefined){
-const err104 = {instancePath:instancePath+"/properties/layerGroups/" + i10,schemaPath:"#/properties/properties/properties/layerGroups/items/required",keyword:"required",params:{missingProperty: "regions"},message:"must have required property '"+"regions"+"'"};
+}
+else {
+const err104 = {instancePath:instancePath+"/properties/eraOf",schemaPath:"#/properties/properties/properties/eraOf/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err104];
 }
@@ -1536,9 +2273,10 @@ vErrors.push(err104);
 }
 errors++;
 }
-for(const key5 in data45){
-if(!((((key5 === "name") || (key5 === "regions")) || (key5 === "on")) || (key5 === "fill"))){
-const err105 = {instancePath:instancePath+"/properties/layerGroups/" + i10,schemaPath:"#/properties/properties/properties/layerGroups/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key5},message:"must NOT have additional properties"};
+}
+if(data3.nationalBorders !== undefined){
+if(typeof data3.nationalBorders !== "boolean"){
+const err105 = {instancePath:instancePath+"/properties/nationalBorders",schemaPath:"#/properties/properties/properties/nationalBorders/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err105];
 }
@@ -1548,11 +2286,9 @@ vErrors.push(err105);
 errors++;
 }
 }
-if(data45.name !== undefined){
-let data46 = data45.name;
-if(typeof data46 === "string"){
-if(func2(data46) > 40){
-const err106 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/name",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/name/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data3.internalBorders !== undefined){
+if(typeof data3.internalBorders !== "boolean"){
+const err106 = {instancePath:instancePath+"/properties/internalBorders",schemaPath:"#/properties/properties/properties/internalBorders/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err106];
 }
@@ -1561,8 +2297,11 @@ vErrors.push(err106);
 }
 errors++;
 }
-if(func2(data46) < 1){
-const err107 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/name",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/name/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+if(data3.basemapStyle !== undefined){
+let data47 = data3.basemapStyle;
+if(!(((data47 === "default") || (data47 === "muted")) || (data47 === "grayscale"))){
+const err107 = {instancePath:instancePath+"/properties/basemapStyle",schemaPath:"#/properties/properties/properties/basemapStyle/enum",keyword:"enum",params:{allowedValues: schema31.properties.properties.properties.basemapStyle.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err107];
 }
@@ -1572,8 +2311,11 @@ vErrors.push(err107);
 errors++;
 }
 }
-else {
-const err108 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/name",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/name/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data3.basemapBrightness !== undefined){
+let data48 = data3.basemapBrightness;
+if((typeof data48 == "number") && (isFinite(data48))){
+if(data48 > 1.6 || isNaN(data48)){
+const err108 = {instancePath:instancePath+"/properties/basemapBrightness",schemaPath:"#/properties/properties/properties/basemapBrightness/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1.6},message:"must be <= 1.6"};
 if(vErrors === null){
 vErrors = [err108];
 }
@@ -1582,12 +2324,8 @@ vErrors.push(err108);
 }
 errors++;
 }
-}
-if(data45.regions !== undefined){
-let data47 = data45.regions;
-if(Array.isArray(data47)){
-if(data47.length > 16){
-const err109 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/maxItems",keyword:"maxItems",params:{limit: 16},message:"must NOT have more than 16 items"};
+if(data48 < 0.4 || isNaN(data48)){
+const err109 = {instancePath:instancePath+"/properties/basemapBrightness",schemaPath:"#/properties/properties/properties/basemapBrightness/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.4},message:"must be >= 0.4"};
 if(vErrors === null){
 vErrors = [err109];
 }
@@ -1596,12 +2334,9 @@ vErrors.push(err109);
 }
 errors++;
 }
-const len10 = data47.length;
-for(let i11=0; i11<len10; i11++){
-let data48 = data47[i11];
-if(data48 && typeof data48 == "object" && !Array.isArray(data48)){
-if(data48.id === undefined){
-const err110 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11,schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+}
+else {
+const err110 = {instancePath:instancePath+"/properties/basemapBrightness",schemaPath:"#/properties/properties/properties/basemapBrightness/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err110];
 }
@@ -1610,9 +2345,11 @@ vErrors.push(err110);
 }
 errors++;
 }
-for(const key6 in data48){
-if(!(((key6 === "id") || (key6 === "label")) || (key6 === "fill"))){
-const err111 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11,schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key6},message:"must NOT have additional properties"};
+}
+if(data3.fillBlend !== undefined){
+let data49 = data3.fillBlend;
+if(!(((data49 === "wash") || (data49 === "tint")) || (data49 === "multiply"))){
+const err111 = {instancePath:instancePath+"/properties/fillBlend",schemaPath:"#/properties/properties/properties/fillBlend/enum",keyword:"enum",params:{allowedValues: schema31.properties.properties.properties.fillBlend.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err111];
 }
@@ -1622,11 +2359,11 @@ vErrors.push(err111);
 errors++;
 }
 }
-if(data48.id !== undefined){
-let data49 = data48.id;
-if(typeof data49 === "string"){
-if(!pattern4.test(data49)){
-const err112 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/id",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/id/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""};
+if(data3.frame !== undefined){
+let data50 = data3.frame;
+if(Array.isArray(data50)){
+if(data50.length > 4){
+const err112 = {instancePath:instancePath+"/properties/frame",schemaPath:"#/properties/properties/properties/frame/maxItems",keyword:"maxItems",params:{limit: 4},message:"must NOT have more than 4 items"};
 if(vErrors === null){
 vErrors = [err112];
 }
@@ -1635,9 +2372,8 @@ vErrors.push(err112);
 }
 errors++;
 }
-}
-else {
-const err113 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/id",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data50.length < 4){
+const err113 = {instancePath:instancePath+"/properties/frame",schemaPath:"#/properties/properties/properties/frame/minItems",keyword:"minItems",params:{limit: 4},message:"must NOT have fewer than 4 items"};
 if(vErrors === null){
 vErrors = [err113];
 }
@@ -1646,12 +2382,12 @@ vErrors.push(err113);
 }
 errors++;
 }
-}
-if(data48.label !== undefined){
-let data50 = data48.label;
-if(typeof data50 === "string"){
-if(func2(data50) > 60){
-const err114 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/label",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
+const len9 = data50.length;
+if(len9 > 0){
+let data51 = data50[0];
+if((typeof data51 == "number") && (isFinite(data51))){
+if(data51 > 180 || isNaN(data51)){
+const err114 = {instancePath:instancePath+"/properties/frame/0",schemaPath:"#/properties/properties/properties/frame/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
 if(vErrors === null){
 vErrors = [err114];
 }
@@ -1660,9 +2396,8 @@ vErrors.push(err114);
 }
 errors++;
 }
-}
-else {
-const err115 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/label",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data51 < -180 || isNaN(data51)){
+const err115 = {instancePath:instancePath+"/properties/frame/0",schemaPath:"#/properties/properties/properties/frame/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
 if(vErrors === null){
 vErrors = [err115];
 }
@@ -1672,11 +2407,8 @@ vErrors.push(err115);
 errors++;
 }
 }
-if(data48.fill !== undefined){
-let data51 = data48.fill;
-if((typeof data51 == "number") && (isFinite(data51))){
-if(data51 > 1 || isNaN(data51)){
-const err116 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
+else {
+const err116 = {instancePath:instancePath+"/properties/frame/0",schemaPath:"#/properties/properties/properties/frame/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err116];
 }
@@ -1685,8 +2417,12 @@ vErrors.push(err116);
 }
 errors++;
 }
-if(data51 < 0.1 || isNaN(data51)){
-const err117 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"};
+}
+if(len9 > 1){
+let data52 = data50[1];
+if((typeof data52 == "number") && (isFinite(data52))){
+if(data52 > 90 || isNaN(data52)){
+const err117 = {instancePath:instancePath+"/properties/frame/1",schemaPath:"#/properties/properties/properties/frame/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
 if(vErrors === null){
 vErrors = [err117];
 }
@@ -1695,9 +2431,8 @@ vErrors.push(err117);
 }
 errors++;
 }
-}
-else {
-const err118 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/fill/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(data52 < -90 || isNaN(data52)){
+const err118 = {instancePath:instancePath+"/properties/frame/1",schemaPath:"#/properties/properties/properties/frame/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
 if(vErrors === null){
 vErrors = [err118];
 }
@@ -1707,9 +2442,8 @@ vErrors.push(err118);
 errors++;
 }
 }
-}
 else {
-const err119 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions/" + i11,schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
+const err119 = {instancePath:instancePath+"/properties/frame/1",schemaPath:"#/properties/properties/properties/frame/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err119];
 }
@@ -1719,9 +2453,11 @@ vErrors.push(err119);
 errors++;
 }
 }
-}
-else {
-const err120 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/regions",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(len9 > 2){
+let data53 = data50[2];
+if((typeof data53 == "number") && (isFinite(data53))){
+if(data53 > 360 || isNaN(data53)){
+const err120 = {instancePath:instancePath+"/properties/frame/2",schemaPath:"#/properties/properties/properties/frame/prefixItems/2/maximum",keyword:"maximum",params:{comparison: "<=", limit: 360},message:"must be <= 360"};
 if(vErrors === null){
 vErrors = [err120];
 }
@@ -1730,10 +2466,8 @@ vErrors.push(err120);
 }
 errors++;
 }
-}
-if(data45.on !== undefined){
-if(typeof data45.on !== "boolean"){
-const err121 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/on",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/on/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if(data53 < -180 || isNaN(data53)){
+const err121 = {instancePath:instancePath+"/properties/frame/2",schemaPath:"#/properties/properties/properties/frame/prefixItems/2/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
 if(vErrors === null){
 vErrors = [err121];
 }
@@ -1743,11 +2477,8 @@ vErrors.push(err121);
 errors++;
 }
 }
-if(data45.fill !== undefined){
-let data53 = data45.fill;
-if((typeof data53 == "number") && (isFinite(data53))){
-if(data53 > 1 || isNaN(data53)){
-const err122 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
+else {
+const err122 = {instancePath:instancePath+"/properties/frame/2",schemaPath:"#/properties/properties/properties/frame/prefixItems/2/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err122];
 }
@@ -1756,8 +2487,12 @@ vErrors.push(err122);
 }
 errors++;
 }
-if(data53 < 0.1 || isNaN(data53)){
-const err123 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"};
+}
+if(len9 > 3){
+let data54 = data50[3];
+if((typeof data54 == "number") && (isFinite(data54))){
+if(data54 > 90 || isNaN(data54)){
+const err123 = {instancePath:instancePath+"/properties/frame/3",schemaPath:"#/properties/properties/properties/frame/prefixItems/3/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
 if(vErrors === null){
 vErrors = [err123];
 }
@@ -1766,9 +2501,8 @@ vErrors.push(err123);
 }
 errors++;
 }
-}
-else {
-const err124 = {instancePath:instancePath+"/properties/layerGroups/" + i10+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/fill/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(data54 < -90 || isNaN(data54)){
+const err124 = {instancePath:instancePath+"/properties/frame/3",schemaPath:"#/properties/properties/properties/frame/prefixItems/3/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
 if(vErrors === null){
 vErrors = [err124];
 }
@@ -1778,9 +2512,8 @@ vErrors.push(err124);
 errors++;
 }
 }
-}
 else {
-const err125 = {instancePath:instancePath+"/properties/layerGroups/" + i10,schemaPath:"#/properties/properties/properties/layerGroups/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
+const err125 = {instancePath:instancePath+"/properties/frame/3",schemaPath:"#/properties/properties/properties/frame/prefixItems/3/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err125];
 }
@@ -1790,9 +2523,9 @@ vErrors.push(err125);
 errors++;
 }
 }
-}
-else {
-const err126 = {instancePath:instancePath+"/properties/layerGroups",schemaPath:"#/properties/properties/properties/layerGroups/type",keyword:"type",params:{type: "array"},message:"must be array"};
+const len10 = data50.length;
+if(!(len10 <= 4)){
+const err126 = {instancePath:instancePath+"/properties/frame",schemaPath:"#/properties/properties/properties/frame/items",keyword:"items",params:{limit: 4},message:"must NOT have more than 4 items"};
 if(vErrors === null){
 vErrors = [err126];
 }
@@ -1802,11 +2535,8 @@ vErrors.push(err126);
 errors++;
 }
 }
-if(data3.under !== undefined){
-let data54 = data3.under;
-if(Array.isArray(data54)){
-if(data54.length > 8){
-const err127 = {instancePath:instancePath+"/properties/under",schemaPath:"#/properties/properties/properties/under/maxItems",keyword:"maxItems",params:{limit: 8},message:"must NOT have more than 8 items"};
+else {
+const err127 = {instancePath:instancePath+"/properties/frame",schemaPath:"#/properties/properties/properties/frame/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err127];
 }
@@ -1815,12 +2545,11 @@ vErrors.push(err127);
 }
 errors++;
 }
-const len11 = data54.length;
-for(let i12=0; i12<len11; i12++){
-let data55 = data54[i12];
-if(data55 && typeof data55 == "object" && !Array.isArray(data55)){
-if(data55.id === undefined){
-const err128 = {instancePath:instancePath+"/properties/under/" + i12,schemaPath:"#/properties/properties/properties/under/items/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+}
+if(data3.legendPosition !== undefined){
+let data55 = data3.legendPosition;
+if(!(((((data55 === "left") || (data55 === "top-left")) || (data55 === "top-right")) || (data55 === "bottom-left")) || (data55 === "bottom-right"))){
+const err128 = {instancePath:instancePath+"/properties/legendPosition",schemaPath:"#/properties/properties/properties/legendPosition/enum",keyword:"enum",params:{allowedValues: schema31.properties.properties.properties.legendPosition.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err128];
 }
@@ -1829,9 +2558,10 @@ vErrors.push(err128);
 }
 errors++;
 }
-for(const key7 in data55){
-if(!((((key7 === "id") || (key7 === "label")) || (key7 === "on")) || (key7 === "fill"))){
-const err129 = {instancePath:instancePath+"/properties/under/" + i12,schemaPath:"#/properties/properties/properties/under/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key7},message:"must NOT have additional properties"};
+}
+if(data3.legendUnified !== undefined){
+if(typeof data3.legendUnified !== "boolean"){
+const err129 = {instancePath:instancePath+"/properties/legendUnified",schemaPath:"#/properties/properties/properties/legendUnified/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err129];
 }
@@ -1841,11 +2571,11 @@ vErrors.push(err129);
 errors++;
 }
 }
-if(data55.id !== undefined){
-let data56 = data55.id;
-if(typeof data56 === "string"){
-if(!pattern4.test(data56)){
-const err130 = {instancePath:instancePath+"/properties/under/" + i12+"/id",schemaPath:"#/properties/properties/properties/under/items/properties/id/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""};
+if(data3.partLabelOffsets !== undefined){
+let data57 = data3.partLabelOffsets;
+if(Array.isArray(data57)){
+if(data57.length > 1000){
+const err130 = {instancePath:instancePath+"/properties/partLabelOffsets",schemaPath:"#/properties/properties/properties/partLabelOffsets/maxItems",keyword:"maxItems",params:{limit: 1000},message:"must NOT have more than 1000 items"};
 if(vErrors === null){
 vErrors = [err130];
 }
@@ -1854,9 +2584,14 @@ vErrors.push(err130);
 }
 errors++;
 }
-}
-else {
-const err131 = {instancePath:instancePath+"/properties/under/" + i12+"/id",schemaPath:"#/properties/properties/properties/under/items/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const len11 = data57.length;
+for(let i10=0; i10<len11; i10++){
+let data58 = data57[i10];
+const _errs119 = errors;
+let valid27 = false;
+const _errs120 = errors;
+if(data58 !== null){
+const err131 = {instancePath:instancePath+"/properties/partLabelOffsets/" + i10,schemaPath:"#/properties/properties/properties/partLabelOffsets/items/anyOf/0/type",keyword:"type",params:{type: "null"},message:"must be null"};
 if(vErrors === null){
 vErrors = [err131];
 }
@@ -1865,12 +2600,17 @@ vErrors.push(err131);
 }
 errors++;
 }
+var _valid0 = _errs120 === errors;
+valid27 = valid27 || _valid0;
+const _errs122 = errors;
+if(!(validate21(data58, {instancePath:instancePath+"/properties/partLabelOffsets/" + i10,parentData:data57,parentDataProperty:i10,rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate21.errors);
+errors = vErrors.length;
 }
-if(data55.label !== undefined){
-let data57 = data55.label;
-if(typeof data57 === "string"){
-if(func2(data57) > 60){
-const err132 = {instancePath:instancePath+"/properties/under/" + i12+"/label",schemaPath:"#/properties/properties/properties/under/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
+var _valid0 = _errs122 === errors;
+valid27 = valid27 || _valid0;
+if(!valid27){
+const err132 = {instancePath:instancePath+"/properties/partLabelOffsets/" + i10,schemaPath:"#/properties/properties/properties/partLabelOffsets/items/anyOf",keyword:"anyOf",params:{},message:"must match a schema in anyOf"};
 if(vErrors === null){
 vErrors = [err132];
 }
@@ -1879,9 +2619,21 @@ vErrors.push(err132);
 }
 errors++;
 }
+else {
+errors = _errs119;
+if(vErrors !== null){
+if(_errs119){
+vErrors.length = _errs119;
 }
 else {
-const err133 = {instancePath:instancePath+"/properties/under/" + i12+"/label",schemaPath:"#/properties/properties/properties/under/items/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"};
+vErrors = null;
+}
+}
+}
+}
+}
+else {
+const err133 = {instancePath:instancePath+"/properties/partLabelOffsets",schemaPath:"#/properties/properties/properties/partLabelOffsets/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err133];
 }
@@ -1891,9 +2643,11 @@ vErrors.push(err133);
 errors++;
 }
 }
-if(data55.on !== undefined){
-if(typeof data55.on !== "boolean"){
-const err134 = {instancePath:instancePath+"/properties/under/" + i12+"/on",schemaPath:"#/properties/properties/properties/under/items/properties/on/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if(data3.annotations !== undefined){
+let data59 = data3.annotations;
+if(Array.isArray(data59)){
+if(data59.length > 120){
+const err134 = {instancePath:instancePath+"/properties/annotations",schemaPath:"#/properties/properties/properties/annotations/maxItems",keyword:"maxItems",params:{limit: 120},message:"must NOT have more than 120 items"};
 if(vErrors === null){
 vErrors = [err134];
 }
@@ -1902,12 +2656,16 @@ vErrors.push(err134);
 }
 errors++;
 }
+const len12 = data59.length;
+for(let i11=0; i11<len12; i11++){
+if(!(validate23(data59[i11], {instancePath:instancePath+"/properties/annotations/" + i11,parentData:data59,parentDataProperty:i11,rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate23.errors);
+errors = vErrors.length;
 }
-if(data55.fill !== undefined){
-let data59 = data55.fill;
-if((typeof data59 == "number") && (isFinite(data59))){
-if(data59 > 1 || isNaN(data59)){
-const err135 = {instancePath:instancePath+"/properties/under/" + i12+"/fill",schemaPath:"#/properties/properties/properties/under/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
+}
+}
+else {
+const err135 = {instancePath:instancePath+"/properties/annotations",schemaPath:"#/properties/properties/properties/annotations/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err135];
 }
@@ -1916,8 +2674,13 @@ vErrors.push(err135);
 }
 errors++;
 }
-if(data59 < 0.1 || isNaN(data59)){
-const err136 = {instancePath:instancePath+"/properties/under/" + i12+"/fill",schemaPath:"#/properties/properties/properties/under/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"};
+}
+if(data3.pinStyle !== undefined){
+let data61 = data3.pinStyle;
+if(data61 && typeof data61 == "object" && !Array.isArray(data61)){
+for(const key5 in data61){
+if(!(((((key5 === "badge") || (key5 === "dynamic")) || (key5 === "scale")) || (key5 === "showLabels")) || (key5 === "cluster"))){
+const err136 = {instancePath:instancePath+"/properties/pinStyle",schemaPath:"#/properties/properties/properties/pinStyle/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key5},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err136];
 }
@@ -1927,8 +2690,10 @@ vErrors.push(err136);
 errors++;
 }
 }
-else {
-const err137 = {instancePath:instancePath+"/properties/under/" + i12+"/fill",schemaPath:"#/properties/properties/properties/under/items/properties/fill/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(data61.badge !== undefined){
+let data62 = data61.badge;
+if(!((data62 === "classic") || (data62 === "contrast"))){
+const err137 = {instancePath:instancePath+"/properties/pinStyle/badge",schemaPath:"#/properties/properties/properties/pinStyle/properties/badge/enum",keyword:"enum",params:{allowedValues: schema31.properties.properties.properties.pinStyle.properties.badge.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err137];
 }
@@ -1938,9 +2703,9 @@ vErrors.push(err137);
 errors++;
 }
 }
-}
-else {
-const err138 = {instancePath:instancePath+"/properties/under/" + i12,schemaPath:"#/properties/properties/properties/under/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data61.dynamic !== undefined){
+if(typeof data61.dynamic !== "boolean"){
+const err138 = {instancePath:instancePath+"/properties/pinStyle/dynamic",schemaPath:"#/properties/properties/properties/pinStyle/properties/dynamic/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err138];
 }
@@ -1950,9 +2715,11 @@ vErrors.push(err138);
 errors++;
 }
 }
-}
-else {
-const err139 = {instancePath:instancePath+"/properties/under",schemaPath:"#/properties/properties/properties/under/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(data61.scale !== undefined){
+let data64 = data61.scale;
+if((typeof data64 == "number") && (isFinite(data64))){
+if(data64 > 2 || isNaN(data64)){
+const err139 = {instancePath:instancePath+"/properties/pinStyle/scale",schemaPath:"#/properties/properties/properties/pinStyle/properties/scale/maximum",keyword:"maximum",params:{comparison: "<=", limit: 2},message:"must be <= 2"};
 if(vErrors === null){
 vErrors = [err139];
 }
@@ -1961,13 +2728,8 @@ vErrors.push(err139);
 }
 errors++;
 }
-}
-if(data3.pinLegend !== undefined){
-let data60 = data3.pinLegend;
-if(data60 && typeof data60 == "object" && !Array.isArray(data60)){
-for(const key8 in data60){
-if(!((key8 === "title") || (key8 === "kinds"))){
-const err140 = {instancePath:instancePath+"/properties/pinLegend",schemaPath:"#/$defs/pinLegend/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key8},message:"must NOT have additional properties"};
+if(data64 < 0.5 || isNaN(data64)){
+const err140 = {instancePath:instancePath+"/properties/pinStyle/scale",schemaPath:"#/properties/properties/properties/pinStyle/properties/scale/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.5},message:"must be >= 0.5"};
 if(vErrors === null){
 vErrors = [err140];
 }
@@ -1977,11 +2739,8 @@ vErrors.push(err140);
 errors++;
 }
 }
-if(data60.title !== undefined){
-let data61 = data60.title;
-if(typeof data61 === "string"){
-if(func2(data61) > 30){
-const err141 = {instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/maxLength",keyword:"maxLength",params:{limit: 30},message:"must NOT have more than 30 characters"};
+else {
+const err141 = {instancePath:instancePath+"/properties/pinStyle/scale",schemaPath:"#/properties/properties/properties/pinStyle/properties/scale/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err141];
 }
@@ -1990,8 +2749,10 @@ vErrors.push(err141);
 }
 errors++;
 }
-if(func2(data61) < 1){
-const err142 = {instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+if(data61.showLabels !== undefined){
+if(typeof data61.showLabels !== "boolean"){
+const err142 = {instancePath:instancePath+"/properties/pinStyle/showLabels",schemaPath:"#/properties/properties/properties/pinStyle/properties/showLabels/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err142];
 }
@@ -2001,8 +2762,9 @@ vErrors.push(err142);
 errors++;
 }
 }
-else {
-const err143 = {instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data61.cluster !== undefined){
+if(typeof data61.cluster !== "boolean"){
+const err143 = {instancePath:instancePath+"/properties/pinStyle/cluster",schemaPath:"#/properties/properties/properties/pinStyle/properties/cluster/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err143];
 }
@@ -2012,12 +2774,9 @@ vErrors.push(err143);
 errors++;
 }
 }
-if(data60.kinds !== undefined){
-let data62 = data60.kinds;
-if(data62 && typeof data62 == "object" && !Array.isArray(data62)){
-for(const key9 in data62){
-if(!(func1.call(schema32.properties.kinds.properties, key9))){
-const err144 = {instancePath:instancePath+"/properties/pinLegend/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key9},message:"must NOT have additional properties"};
+}
+else {
+const err144 = {instancePath:instancePath+"/properties/pinStyle",schemaPath:"#/properties/properties/properties/pinStyle/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err144];
 }
@@ -2027,11 +2786,11 @@ vErrors.push(err144);
 errors++;
 }
 }
-if(data62.city !== undefined){
-let data63 = data62.city;
-if(typeof data63 === "string"){
-if(func2(data63) > 40){
-const err145 = {instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data3.layerGroups !== undefined){
+let data67 = data3.layerGroups;
+if(Array.isArray(data67)){
+if(data67.length > 8){
+const err145 = {instancePath:instancePath+"/properties/layerGroups",schemaPath:"#/properties/properties/properties/layerGroups/maxItems",keyword:"maxItems",params:{limit: 8},message:"must NOT have more than 8 items"};
 if(vErrors === null){
 vErrors = [err145];
 }
@@ -2040,8 +2799,12 @@ vErrors.push(err145);
 }
 errors++;
 }
-if(func2(data63) < 1){
-const err146 = {instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+const len13 = data67.length;
+for(let i12=0; i12<len13; i12++){
+let data68 = data67[i12];
+if(data68 && typeof data68 == "object" && !Array.isArray(data68)){
+if(data68.name === undefined){
+const err146 = {instancePath:instancePath+"/properties/layerGroups/" + i12,schemaPath:"#/properties/properties/properties/layerGroups/items/required",keyword:"required",params:{missingProperty: "name"},message:"must have required property '"+"name"+"'"};
 if(vErrors === null){
 vErrors = [err146];
 }
@@ -2050,9 +2813,8 @@ vErrors.push(err146);
 }
 errors++;
 }
-}
-else {
-const err147 = {instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data68.regions === undefined){
+const err147 = {instancePath:instancePath+"/properties/layerGroups/" + i12,schemaPath:"#/properties/properties/properties/layerGroups/items/required",keyword:"required",params:{missingProperty: "regions"},message:"must have required property '"+"regions"+"'"};
 if(vErrors === null){
 vErrors = [err147];
 }
@@ -2061,12 +2823,9 @@ vErrors.push(err147);
 }
 errors++;
 }
-}
-if(data62.town !== undefined){
-let data64 = data62.town;
-if(typeof data64 === "string"){
-if(func2(data64) > 40){
-const err148 = {instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+for(const key6 in data68){
+if(!((((key6 === "name") || (key6 === "regions")) || (key6 === "on")) || (key6 === "fill"))){
+const err148 = {instancePath:instancePath+"/properties/layerGroups/" + i12,schemaPath:"#/properties/properties/properties/layerGroups/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key6},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err148];
 }
@@ -2075,8 +2834,12 @@ vErrors.push(err148);
 }
 errors++;
 }
-if(func2(data64) < 1){
-const err149 = {instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+if(data68.name !== undefined){
+let data69 = data68.name;
+if(typeof data69 === "string"){
+if(func2(data69) > 40){
+const err149 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/name",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/name/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err149];
 }
@@ -2085,9 +2848,8 @@ vErrors.push(err149);
 }
 errors++;
 }
-}
-else {
-const err150 = {instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(func2(data69) < 1){
+const err150 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/name",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/name/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err150];
 }
@@ -2097,11 +2859,8 @@ vErrors.push(err150);
 errors++;
 }
 }
-if(data62.fortress !== undefined){
-let data65 = data62.fortress;
-if(typeof data65 === "string"){
-if(func2(data65) > 40){
-const err151 = {instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+else {
+const err151 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/name",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/name/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err151];
 }
@@ -2110,8 +2869,12 @@ vErrors.push(err151);
 }
 errors++;
 }
-if(func2(data65) < 1){
-const err152 = {instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+if(data68.regions !== undefined){
+let data70 = data68.regions;
+if(Array.isArray(data70)){
+if(data70.length > 16){
+const err152 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/maxItems",keyword:"maxItems",params:{limit: 16},message:"must NOT have more than 16 items"};
 if(vErrors === null){
 vErrors = [err152];
 }
@@ -2120,9 +2883,12 @@ vErrors.push(err152);
 }
 errors++;
 }
-}
-else {
-const err153 = {instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const len14 = data70.length;
+for(let i13=0; i13<len14; i13++){
+let data71 = data70[i13];
+if(data71 && typeof data71 == "object" && !Array.isArray(data71)){
+if(data71.id === undefined){
+const err153 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13,schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
 if(vErrors === null){
 vErrors = [err153];
 }
@@ -2131,12 +2897,9 @@ vErrors.push(err153);
 }
 errors++;
 }
-}
-if(data62.port !== undefined){
-let data66 = data62.port;
-if(typeof data66 === "string"){
-if(func2(data66) > 40){
-const err154 = {instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+for(const key7 in data71){
+if(!(((key7 === "id") || (key7 === "label")) || (key7 === "fill"))){
+const err154 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13,schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key7},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err154];
 }
@@ -2145,8 +2908,12 @@ vErrors.push(err154);
 }
 errors++;
 }
-if(func2(data66) < 1){
-const err155 = {instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+if(data71.id !== undefined){
+let data72 = data71.id;
+if(typeof data72 === "string"){
+if(!pattern4.test(data72)){
+const err155 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13+"/id",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/id/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""};
 if(vErrors === null){
 vErrors = [err155];
 }
@@ -2157,7 +2924,7 @@ errors++;
 }
 }
 else {
-const err156 = {instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err156 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13+"/id",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err156];
 }
@@ -2167,11 +2934,11 @@ vErrors.push(err156);
 errors++;
 }
 }
-if(data62.temple !== undefined){
-let data67 = data62.temple;
-if(typeof data67 === "string"){
-if(func2(data67) > 40){
-const err157 = {instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data71.label !== undefined){
+let data73 = data71.label;
+if(typeof data73 === "string"){
+if(func2(data73) > 60){
+const err157 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13+"/label",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
 if(vErrors === null){
 vErrors = [err157];
 }
@@ -2180,8 +2947,9 @@ vErrors.push(err157);
 }
 errors++;
 }
-if(func2(data67) < 1){
-const err158 = {instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+else {
+const err158 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13+"/label",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err158];
 }
@@ -2191,8 +2959,11 @@ vErrors.push(err158);
 errors++;
 }
 }
-else {
-const err159 = {instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data71.fill !== undefined){
+let data74 = data71.fill;
+if((typeof data74 == "number") && (isFinite(data74))){
+if(data74 > 1 || isNaN(data74)){
+const err159 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
 if(vErrors === null){
 vErrors = [err159];
 }
@@ -2201,12 +2972,8 @@ vErrors.push(err159);
 }
 errors++;
 }
-}
-if(data62.ruin !== undefined){
-let data68 = data62.ruin;
-if(typeof data68 === "string"){
-if(func2(data68) > 40){
-const err160 = {instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data74 < 0.1 || isNaN(data74)){
+const err160 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"};
 if(vErrors === null){
 vErrors = [err160];
 }
@@ -2215,8 +2982,9 @@ vErrors.push(err160);
 }
 errors++;
 }
-if(func2(data68) < 1){
-const err161 = {instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+else {
+const err161 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/properties/fill/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err161];
 }
@@ -2226,8 +2994,9 @@ vErrors.push(err161);
 errors++;
 }
 }
+}
 else {
-const err162 = {instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err162 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions/" + i13,schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err162];
 }
@@ -2237,11 +3006,9 @@ vErrors.push(err162);
 errors++;
 }
 }
-if(data62.battle !== undefined){
-let data69 = data62.battle;
-if(typeof data69 === "string"){
-if(func2(data69) > 40){
-const err163 = {instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+}
+else {
+const err163 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/regions",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/regions/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err163];
 }
@@ -2250,8 +3017,10 @@ vErrors.push(err163);
 }
 errors++;
 }
-if(func2(data69) < 1){
-const err164 = {instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+if(data68.on !== undefined){
+if(typeof data68.on !== "boolean"){
+const err164 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/on",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/on/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err164];
 }
@@ -2261,8 +3030,11 @@ vErrors.push(err164);
 errors++;
 }
 }
-else {
-const err165 = {instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data68.fill !== undefined){
+let data76 = data68.fill;
+if((typeof data76 == "number") && (isFinite(data76))){
+if(data76 > 1 || isNaN(data76)){
+const err165 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
 if(vErrors === null){
 vErrors = [err165];
 }
@@ -2271,12 +3043,8 @@ vErrors.push(err165);
 }
 errors++;
 }
-}
-if(data62.landmark !== undefined){
-let data70 = data62.landmark;
-if(typeof data70 === "string"){
-if(func2(data70) > 40){
-const err166 = {instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data76 < 0.1 || isNaN(data76)){
+const err166 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"};
 if(vErrors === null){
 vErrors = [err166];
 }
@@ -2285,8 +3053,9 @@ vErrors.push(err166);
 }
 errors++;
 }
-if(func2(data70) < 1){
-const err167 = {instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+else {
+const err167 = {instancePath:instancePath+"/properties/layerGroups/" + i12+"/fill",schemaPath:"#/properties/properties/properties/layerGroups/items/properties/fill/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err167];
 }
@@ -2296,8 +3065,9 @@ vErrors.push(err167);
 errors++;
 }
 }
+}
 else {
-const err168 = {instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err168 = {instancePath:instancePath+"/properties/layerGroups/" + i12,schemaPath:"#/properties/properties/properties/layerGroups/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err168];
 }
@@ -2307,11 +3077,9 @@ vErrors.push(err168);
 errors++;
 }
 }
-if(data62.mountain !== undefined){
-let data71 = data62.mountain;
-if(typeof data71 === "string"){
-if(func2(data71) > 40){
-const err169 = {instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+}
+else {
+const err169 = {instancePath:instancePath+"/properties/layerGroups",schemaPath:"#/properties/properties/properties/layerGroups/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err169];
 }
@@ -2320,8 +3088,12 @@ vErrors.push(err169);
 }
 errors++;
 }
-if(func2(data71) < 1){
-const err170 = {instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+if(data3.under !== undefined){
+let data77 = data3.under;
+if(Array.isArray(data77)){
+if(data77.length > 8){
+const err170 = {instancePath:instancePath+"/properties/under",schemaPath:"#/properties/properties/properties/under/maxItems",keyword:"maxItems",params:{limit: 8},message:"must NOT have more than 8 items"};
 if(vErrors === null){
 vErrors = [err170];
 }
@@ -2330,9 +3102,12 @@ vErrors.push(err170);
 }
 errors++;
 }
-}
-else {
-const err171 = {instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const len15 = data77.length;
+for(let i14=0; i14<len15; i14++){
+let data78 = data77[i14];
+if(data78 && typeof data78 == "object" && !Array.isArray(data78)){
+if(data78.id === undefined){
+const err171 = {instancePath:instancePath+"/properties/under/" + i14,schemaPath:"#/properties/properties/properties/under/items/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
 if(vErrors === null){
 vErrors = [err171];
 }
@@ -2341,12 +3116,9 @@ vErrors.push(err171);
 }
 errors++;
 }
-}
-if(data62.other !== undefined){
-let data72 = data62.other;
-if(typeof data72 === "string"){
-if(func2(data72) > 40){
-const err172 = {instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+for(const key8 in data78){
+if(!((((key8 === "id") || (key8 === "label")) || (key8 === "on")) || (key8 === "fill"))){
+const err172 = {instancePath:instancePath+"/properties/under/" + i14,schemaPath:"#/properties/properties/properties/under/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key8},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err172];
 }
@@ -2355,8 +3127,12 @@ vErrors.push(err172);
 }
 errors++;
 }
-if(func2(data72) < 1){
-const err173 = {instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+if(data78.id !== undefined){
+let data79 = data78.id;
+if(typeof data79 === "string"){
+if(!pattern4.test(data79)){
+const err173 = {instancePath:instancePath+"/properties/under/" + i14+"/id",schemaPath:"#/properties/properties/properties/under/items/properties/id/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^[a-z0-9][a-z0-9-]{0,63}$"+"\""};
 if(vErrors === null){
 vErrors = [err173];
 }
@@ -2367,7 +3143,7 @@ errors++;
 }
 }
 else {
-const err174 = {instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err174 = {instancePath:instancePath+"/properties/under/" + i14+"/id",schemaPath:"#/properties/properties/properties/under/items/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err174];
 }
@@ -2377,9 +3153,11 @@ vErrors.push(err174);
 errors++;
 }
 }
-}
-else {
-const err175 = {instancePath:instancePath+"/properties/pinLegend/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data78.label !== undefined){
+let data80 = data78.label;
+if(typeof data80 === "string"){
+if(func2(data80) > 60){
+const err175 = {instancePath:instancePath+"/properties/under/" + i14+"/label",schemaPath:"#/properties/properties/properties/under/items/properties/label/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
 if(vErrors === null){
 vErrors = [err175];
 }
@@ -2389,9 +3167,8 @@ vErrors.push(err175);
 errors++;
 }
 }
-}
 else {
-const err176 = {instancePath:instancePath+"/properties/pinLegend",schemaPath:"#/$defs/pinLegend/type",keyword:"type",params:{type: "object"},message:"must be object"};
+const err176 = {instancePath:instancePath+"/properties/under/" + i14+"/label",schemaPath:"#/properties/properties/properties/under/items/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err176];
 }
@@ -2401,9 +3178,9 @@ vErrors.push(err176);
 errors++;
 }
 }
-if(data3.underClip !== undefined){
-if(typeof data3.underClip !== "boolean"){
-const err177 = {instancePath:instancePath+"/properties/underClip",schemaPath:"#/properties/properties/properties/underClip/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if(data78.on !== undefined){
+if(typeof data78.on !== "boolean"){
+const err177 = {instancePath:instancePath+"/properties/under/" + i14+"/on",schemaPath:"#/properties/properties/properties/under/items/properties/on/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err177];
 }
@@ -2413,11 +3190,11 @@ vErrors.push(err177);
 errors++;
 }
 }
-if(data3.underTitle !== undefined){
-let data74 = data3.underTitle;
-if(typeof data74 === "string"){
-if(func2(data74) > 40){
-const err178 = {instancePath:instancePath+"/properties/underTitle",schemaPath:"#/properties/properties/properties/underTitle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data78.fill !== undefined){
+let data82 = data78.fill;
+if((typeof data82 == "number") && (isFinite(data82))){
+if(data82 > 1 || isNaN(data82)){
+const err178 = {instancePath:instancePath+"/properties/under/" + i14+"/fill",schemaPath:"#/properties/properties/properties/under/items/properties/fill/maximum",keyword:"maximum",params:{comparison: "<=", limit: 1},message:"must be <= 1"};
 if(vErrors === null){
 vErrors = [err178];
 }
@@ -2426,9 +3203,8 @@ vErrors.push(err178);
 }
 errors++;
 }
-}
-else {
-const err179 = {instancePath:instancePath+"/properties/underTitle",schemaPath:"#/properties/properties/properties/underTitle/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data82 < 0.1 || isNaN(data82)){
+const err179 = {instancePath:instancePath+"/properties/under/" + i14+"/fill",schemaPath:"#/properties/properties/properties/under/items/properties/fill/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.1},message:"must be >= 0.1"};
 if(vErrors === null){
 vErrors = [err179];
 }
@@ -2438,9 +3214,8 @@ vErrors.push(err179);
 errors++;
 }
 }
-if(data3.ownToggle !== undefined){
-if(typeof data3.ownToggle !== "boolean"){
-const err180 = {instancePath:instancePath+"/properties/ownToggle",schemaPath:"#/properties/properties/properties/ownToggle/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+else {
+const err180 = {instancePath:instancePath+"/properties/under/" + i14+"/fill",schemaPath:"#/properties/properties/properties/under/items/properties/fill/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err180];
 }
@@ -2450,11 +3225,9 @@ vErrors.push(err180);
 errors++;
 }
 }
-if(data3.layerLabel !== undefined){
-let data76 = data3.layerLabel;
-if(typeof data76 === "string"){
-if(func2(data76) > 60){
-const err181 = {instancePath:instancePath+"/properties/layerLabel",schemaPath:"#/properties/properties/properties/layerLabel/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
+}
+else {
+const err181 = {instancePath:instancePath+"/properties/under/" + i14,schemaPath:"#/properties/properties/properties/under/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err181];
 }
@@ -2464,8 +3237,9 @@ vErrors.push(err181);
 errors++;
 }
 }
+}
 else {
-const err182 = {instancePath:instancePath+"/properties/layerLabel",schemaPath:"#/properties/properties/properties/layerLabel/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err182 = {instancePath:instancePath+"/properties/under",schemaPath:"#/properties/properties/properties/under/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err182];
 }
@@ -2475,11 +3249,12 @@ vErrors.push(err182);
 errors++;
 }
 }
-if(data3.provinceBorders !== undefined){
-let data77 = data3.provinceBorders;
-if(Array.isArray(data77)){
-if(data77.length > 500){
-const err183 = {instancePath:instancePath+"/properties/provinceBorders",schemaPath:"#/properties/properties/properties/provinceBorders/maxItems",keyword:"maxItems",params:{limit: 500},message:"must NOT have more than 500 items"};
+if(data3.pinLegend !== undefined){
+let data83 = data3.pinLegend;
+if(data83 && typeof data83 == "object" && !Array.isArray(data83)){
+for(const key9 in data83){
+if(!((key9 === "title") || (key9 === "kinds"))){
+const err183 = {instancePath:instancePath+"/properties/pinLegend",schemaPath:"#/$defs/pinLegend/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key9},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err183];
 }
@@ -2488,12 +3263,12 @@ vErrors.push(err183);
 }
 errors++;
 }
-const len12 = data77.length;
-for(let i13=0; i13<len12; i13++){
-let data78 = data77[i13];
-if(Array.isArray(data78)){
-if(data78.length > 5000){
-const err184 = {instancePath:instancePath+"/properties/provinceBorders/" + i13,schemaPath:"#/properties/properties/properties/provinceBorders/items/maxItems",keyword:"maxItems",params:{limit: 5000},message:"must NOT have more than 5000 items"};
+}
+if(data83.title !== undefined){
+let data84 = data83.title;
+if(typeof data84 === "string"){
+if(func2(data84) > 30){
+const err184 = {instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/maxLength",keyword:"maxLength",params:{limit: 30},message:"must NOT have more than 30 characters"};
 if(vErrors === null){
 vErrors = [err184];
 }
@@ -2502,8 +3277,8 @@ vErrors.push(err184);
 }
 errors++;
 }
-if(data78.length < 2){
-const err185 = {instancePath:instancePath+"/properties/provinceBorders/" + i13,schemaPath:"#/properties/properties/properties/provinceBorders/items/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(func2(data84) < 1){
+const err185 = {instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err185];
 }
@@ -2512,12 +3287,9 @@ vErrors.push(err185);
 }
 errors++;
 }
-const len13 = data78.length;
-for(let i14=0; i14<len13; i14++){
-let data79 = data78[i14];
-if(Array.isArray(data79)){
-if(data79.length > 2){
-const err186 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
+}
+else {
+const err186 = {instancePath:instancePath+"/properties/pinLegend/title",schemaPath:"#/$defs/pinLegend/properties/title/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err186];
 }
@@ -2526,8 +3298,13 @@ vErrors.push(err186);
 }
 errors++;
 }
-if(data79.length < 2){
-const err187 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+}
+if(data83.kinds !== undefined){
+let data85 = data83.kinds;
+if(data85 && typeof data85 == "object" && !Array.isArray(data85)){
+for(const key10 in data85){
+if(!(func1.call(schema38.properties.kinds.properties, key10))){
+const err187 = {instancePath:instancePath+"/properties/pinLegend/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key10},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err187];
 }
@@ -2536,12 +3313,12 @@ vErrors.push(err187);
 }
 errors++;
 }
-const len14 = data79.length;
-if(len14 > 0){
-let data80 = data79[0];
-if((typeof data80 == "number") && (isFinite(data80))){
-if(data80 > 180 || isNaN(data80)){
-const err188 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
+}
+if(data85.city !== undefined){
+let data86 = data85.city;
+if(typeof data86 === "string"){
+if(func2(data86) > 40){
+const err188 = {instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err188];
 }
@@ -2550,8 +3327,8 @@ vErrors.push(err188);
 }
 errors++;
 }
-if(data80 < -180 || isNaN(data80)){
-const err189 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
+if(func2(data86) < 1){
+const err189 = {instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err189];
 }
@@ -2562,7 +3339,7 @@ errors++;
 }
 }
 else {
-const err190 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
+const err190 = {instancePath:instancePath+"/properties/pinLegend/kinds/city",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/city/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err190];
 }
@@ -2572,11 +3349,11 @@ vErrors.push(err190);
 errors++;
 }
 }
-if(len14 > 1){
-let data81 = data79[1];
-if((typeof data81 == "number") && (isFinite(data81))){
-if(data81 > 90 || isNaN(data81)){
-const err191 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
+if(data85.town !== undefined){
+let data87 = data85.town;
+if(typeof data87 === "string"){
+if(func2(data87) > 40){
+const err191 = {instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err191];
 }
@@ -2585,8 +3362,8 @@ vErrors.push(err191);
 }
 errors++;
 }
-if(data81 < -90 || isNaN(data81)){
-const err192 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
+if(func2(data87) < 1){
+const err192 = {instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err192];
 }
@@ -2597,7 +3374,7 @@ errors++;
 }
 }
 else {
-const err193 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
+const err193 = {instancePath:instancePath+"/properties/pinLegend/kinds/town",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/town/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err193];
 }
@@ -2607,9 +3384,11 @@ vErrors.push(err193);
 errors++;
 }
 }
-}
-else {
-const err194 = {instancePath:instancePath+"/properties/provinceBorders/" + i13+"/" + i14,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(data85.fortress !== undefined){
+let data88 = data85.fortress;
+if(typeof data88 === "string"){
+if(func2(data88) > 40){
+const err194 = {instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err194];
 }
@@ -2618,10 +3397,8 @@ vErrors.push(err194);
 }
 errors++;
 }
-}
-}
-else {
-const err195 = {instancePath:instancePath+"/properties/provinceBorders/" + i13,schemaPath:"#/properties/properties/properties/provinceBorders/items/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(func2(data88) < 1){
+const err195 = {instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err195];
 }
@@ -2631,9 +3408,8 @@ vErrors.push(err195);
 errors++;
 }
 }
-}
 else {
-const err196 = {instancePath:instancePath+"/properties/provinceBorders",schemaPath:"#/properties/properties/properties/provinceBorders/type",keyword:"type",params:{type: "array"},message:"must be array"};
+const err196 = {instancePath:instancePath+"/properties/pinLegend/kinds/fortress",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/fortress/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err196];
 }
@@ -2643,11 +3419,11 @@ vErrors.push(err196);
 errors++;
 }
 }
-if(data3.updated !== undefined){
-let data82 = data3.updated;
-if(typeof data82 === "string"){
-if(func2(data82) > 40){
-const err197 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data85.port !== undefined){
+let data89 = data85.port;
+if(typeof data89 === "string"){
+if(func2(data89) > 40){
+const err197 = {instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err197];
 }
@@ -2656,8 +3432,8 @@ vErrors.push(err197);
 }
 errors++;
 }
-if(!pattern14.test(data82)){
-const err198 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
+if(func2(data89) < 1){
+const err198 = {instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err198];
 }
@@ -2668,7 +3444,7 @@ errors++;
 }
 }
 else {
-const err199 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err199 = {instancePath:instancePath+"/properties/pinLegend/kinds/port",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/port/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err199];
 }
@@ -2678,11 +3454,11 @@ vErrors.push(err199);
 errors++;
 }
 }
-if(data3.created !== undefined){
-let data83 = data3.created;
-if(typeof data83 === "string"){
-if(func2(data83) > 40){
-const err200 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data85.temple !== undefined){
+let data90 = data85.temple;
+if(typeof data90 === "string"){
+if(func2(data90) > 40){
+const err200 = {instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err200];
 }
@@ -2691,8 +3467,8 @@ vErrors.push(err200);
 }
 errors++;
 }
-if(!pattern14.test(data83)){
-const err201 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
+if(func2(data90) < 1){
+const err201 = {instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err201];
 }
@@ -2703,7 +3479,7 @@ errors++;
 }
 }
 else {
-const err202 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err202 = {instancePath:instancePath+"/properties/pinLegend/kinds/temple",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/temple/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err202];
 }
@@ -2713,11 +3489,11 @@ vErrors.push(err202);
 errors++;
 }
 }
-if(data3.createdBy !== undefined){
-let data84 = data3.createdBy;
-if(data84 && typeof data84 == "object" && !Array.isArray(data84)){
-if(data84.id === undefined){
-const err203 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+if(data85.ruin !== undefined){
+let data91 = data85.ruin;
+if(typeof data91 === "string"){
+if(func2(data91) > 40){
+const err203 = {instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err203];
 }
@@ -2726,8 +3502,8 @@ vErrors.push(err203);
 }
 errors++;
 }
-if(data84.login === undefined){
-const err204 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "login"},message:"must have required property '"+"login"+"'"};
+if(func2(data91) < 1){
+const err204 = {instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err204];
 }
@@ -2736,9 +3512,9 @@ vErrors.push(err204);
 }
 errors++;
 }
-for(const key10 in data84){
-if(!((key10 === "id") || (key10 === "login"))){
-const err205 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key10},message:"must NOT have additional properties"};
+}
+else {
+const err205 = {instancePath:instancePath+"/properties/pinLegend/kinds/ruin",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/ruin/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err205];
 }
@@ -2748,10 +3524,11 @@ vErrors.push(err205);
 errors++;
 }
 }
-if(data84.id !== undefined){
-let data85 = data84.id;
-if(!(((typeof data85 == "number") && (!(data85 % 1) && !isNaN(data85))) && (isFinite(data85)))){
-const err206 = {instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+if(data85.battle !== undefined){
+let data92 = data85.battle;
+if(typeof data92 === "string"){
+if(func2(data92) > 40){
+const err206 = {instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err206];
 }
@@ -2760,9 +3537,8 @@ vErrors.push(err206);
 }
 errors++;
 }
-if((typeof data85 == "number") && (isFinite(data85))){
-if(data85 < 1 || isNaN(data85)){
-const err207 = {instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
+if(func2(data92) < 1){
+const err207 = {instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err207];
 }
@@ -2772,12 +3548,8 @@ vErrors.push(err207);
 errors++;
 }
 }
-}
-if(data84.login !== undefined){
-let data86 = data84.login;
-if(typeof data86 === "string"){
-if(!pattern16.test(data86)){
-const err208 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
+else {
+const err208 = {instancePath:instancePath+"/properties/pinLegend/kinds/battle",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/battle/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err208];
 }
@@ -2787,8 +3559,11 @@ vErrors.push(err208);
 errors++;
 }
 }
-else {
-const err209 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data85.siege !== undefined){
+let data93 = data85.siege;
+if(typeof data93 === "string"){
+if(func2(data93) > 40){
+const err209 = {instancePath:instancePath+"/properties/pinLegend/kinds/siege",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/siege/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err209];
 }
@@ -2797,10 +3572,8 @@ vErrors.push(err209);
 }
 errors++;
 }
-}
-}
-else {
-const err210 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(func2(data93) < 1){
+const err210 = {instancePath:instancePath+"/properties/pinLegend/kinds/siege",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/siege/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err210];
 }
@@ -2810,11 +3583,8 @@ vErrors.push(err210);
 errors++;
 }
 }
-if(data3.updatedBy !== undefined){
-let data87 = data3.updatedBy;
-if(data87 && typeof data87 == "object" && !Array.isArray(data87)){
-if(data87.id === undefined){
-const err211 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+else {
+const err211 = {instancePath:instancePath+"/properties/pinLegend/kinds/siege",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/siege/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err211];
 }
@@ -2823,8 +3593,12 @@ vErrors.push(err211);
 }
 errors++;
 }
-if(data87.login === undefined){
-const err212 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "login"},message:"must have required property '"+"login"+"'"};
+}
+if(data85.raid !== undefined){
+let data94 = data85.raid;
+if(typeof data94 === "string"){
+if(func2(data94) > 40){
+const err212 = {instancePath:instancePath+"/properties/pinLegend/kinds/raid",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/raid/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err212];
 }
@@ -2833,9 +3607,8 @@ vErrors.push(err212);
 }
 errors++;
 }
-for(const key11 in data87){
-if(!((key11 === "id") || (key11 === "login"))){
-const err213 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key11},message:"must NOT have additional properties"};
+if(func2(data94) < 1){
+const err213 = {instancePath:instancePath+"/properties/pinLegend/kinds/raid",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/raid/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err213];
 }
@@ -2845,10 +3618,8 @@ vErrors.push(err213);
 errors++;
 }
 }
-if(data87.id !== undefined){
-let data88 = data87.id;
-if(!(((typeof data88 == "number") && (!(data88 % 1) && !isNaN(data88))) && (isFinite(data88)))){
-const err214 = {instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+else {
+const err214 = {instancePath:instancePath+"/properties/pinLegend/kinds/raid",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/raid/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err214];
 }
@@ -2857,9 +3628,12 @@ vErrors.push(err214);
 }
 errors++;
 }
-if((typeof data88 == "number") && (isFinite(data88))){
-if(data88 < 1 || isNaN(data88)){
-const err215 = {instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
+}
+if(data85.army !== undefined){
+let data95 = data85.army;
+if(typeof data95 === "string"){
+if(func2(data95) > 40){
+const err215 = {instancePath:instancePath+"/properties/pinLegend/kinds/army",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/army/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err215];
 }
@@ -2868,13 +3642,8 @@ vErrors.push(err215);
 }
 errors++;
 }
-}
-}
-if(data87.login !== undefined){
-let data89 = data87.login;
-if(typeof data89 === "string"){
-if(!pattern16.test(data89)){
-const err216 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
+if(func2(data95) < 1){
+const err216 = {instancePath:instancePath+"/properties/pinLegend/kinds/army",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/army/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err216];
 }
@@ -2885,7 +3654,7 @@ errors++;
 }
 }
 else {
-const err217 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err217 = {instancePath:instancePath+"/properties/pinLegend/kinds/army",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/army/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err217];
 }
@@ -2895,9 +3664,11 @@ vErrors.push(err217);
 errors++;
 }
 }
-}
-else {
-const err218 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data85.landmark !== undefined){
+let data96 = data85.landmark;
+if(typeof data96 === "string"){
+if(func2(data96) > 40){
+const err218 = {instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err218];
 }
@@ -2906,10 +3677,8 @@ vErrors.push(err218);
 }
 errors++;
 }
-}
-}
-else {
-const err219 = {instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(func2(data96) < 1){
+const err219 = {instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err219];
 }
@@ -2919,15 +3688,8 @@ vErrors.push(err219);
 errors++;
 }
 }
-if(data.geometry !== undefined){
-let data90 = data.geometry;
-const _errs197 = errors;
-let valid45 = true;
-const _errs198 = errors;
-if(data90 && typeof data90 == "object" && !Array.isArray(data90)){
-if(data90.type !== undefined){
-if("Polygon" !== data90.type){
-const err220 = {};
+else {
+const err220 = {instancePath:instancePath+"/properties/pinLegend/kinds/landmark",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/landmark/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err220];
 }
@@ -2937,53 +3699,11 @@ vErrors.push(err220);
 errors++;
 }
 }
-}
-var _valid0 = _errs198 === errors;
-errors = _errs197;
-if(vErrors !== null){
-if(_errs197){
-vErrors.length = _errs197;
-}
-else {
-vErrors = null;
-}
-}
-let ifClause0;
-if(_valid0){
-const _errs200 = errors;
-if(data90 && typeof data90 == "object" && !Array.isArray(data90)){
-if(data90.coordinates !== undefined){
-if(!(validate21(data90.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data90,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
-vErrors = appendErrors(vErrors, validate21.errors);
-errors = vErrors.length;
-}
-}
-}
-var _valid0 = _errs200 === errors;
-valid45 = _valid0;
-if(valid45){
-var props0 = {};
-props0.coordinates = true;
-props0.type = true;
-}
-ifClause0 = "then";
-}
-else {
-const _errs202 = errors;
-if(data90 && typeof data90 == "object" && !Array.isArray(data90)){
-if(data90.coordinates !== undefined){
-let data93 = data90.coordinates;
-if(Array.isArray(data93)){
-const len15 = data93.length;
-for(let i15=0; i15<len15; i15++){
-if(!(validate21(data93[i15], {instancePath:instancePath+"/geometry/coordinates/" + i15,parentData:data93,parentDataProperty:i15,rootData,dynamicAnchors}))){
-vErrors = appendErrors(vErrors, validate21.errors);
-errors = vErrors.length;
-}
-}
-}
-else {
-const err221 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/else/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(data85.mountain !== undefined){
+let data97 = data85.mountain;
+if(typeof data97 === "string"){
+if(func2(data97) > 40){
+const err221 = {instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err221];
 }
@@ -2992,20 +3712,8 @@ vErrors.push(err221);
 }
 errors++;
 }
-}
-}
-var _valid0 = _errs202 === errors;
-valid45 = _valid0;
-if(valid45){
-if(props0 !== true){
-props0 = props0 || {};
-props0.coordinates = true;
-}
-}
-ifClause0 = "else";
-}
-if(!valid45){
-const err222 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/if",keyword:"if",params:{failingKeyword: ifClause0},message:"must match \""+ifClause0+"\" schema"};
+if(func2(data97) < 1){
+const err222 = {instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err222];
 }
@@ -3014,9 +3722,9 @@ vErrors.push(err222);
 }
 errors++;
 }
-if(data90 && typeof data90 == "object" && !Array.isArray(data90)){
-if(data90.type === undefined){
-const err223 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: "type"},message:"must have required property '"+"type"+"'"};
+}
+else {
+const err223 = {instancePath:instancePath+"/properties/pinLegend/kinds/mountain",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/mountain/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err223];
 }
@@ -3025,8 +3733,12 @@ vErrors.push(err223);
 }
 errors++;
 }
-if(data90.coordinates === undefined){
-const err224 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: "coordinates"},message:"must have required property '"+"coordinates"+"'"};
+}
+if(data85.other !== undefined){
+let data98 = data85.other;
+if(typeof data98 === "string"){
+if(func2(data98) > 40){
+const err224 = {instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err224];
 }
@@ -3035,9 +3747,8 @@ vErrors.push(err224);
 }
 errors++;
 }
-for(const key12 in data90){
-if(!((key12 === "type") || (key12 === "coordinates"))){
-const err225 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key12},message:"must NOT have additional properties"};
+if(func2(data98) < 1){
+const err225 = {instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err225];
 }
@@ -3047,10 +3758,8 @@ vErrors.push(err225);
 errors++;
 }
 }
-if(data90.type !== undefined){
-let data95 = data90.type;
-if(!((data95 === "Polygon") || (data95 === "MultiPolygon"))){
-const err226 = {instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/properties/type/enum",keyword:"enum",params:{allowedValues: schema31.properties.geometry.properties.type.enum},message:"must be equal to one of the allowed values"};
+else {
+const err226 = {instancePath:instancePath+"/properties/pinLegend/kinds/other",schemaPath:"#/$defs/pinLegend/properties/kinds/properties/other/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err226];
 }
@@ -3060,9 +3769,9 @@ vErrors.push(err226);
 errors++;
 }
 }
-if(data90.coordinates !== undefined){
-if(!(Array.isArray(data90.coordinates))){
-const err227 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"};
+}
+else {
+const err227 = {instancePath:instancePath+"/properties/pinLegend/kinds",schemaPath:"#/$defs/pinLegend/properties/kinds/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err227];
 }
@@ -3074,7 +3783,7 @@ errors++;
 }
 }
 else {
-const err228 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/type",keyword:"type",params:{type: "object"},message:"must be object"};
+const err228 = {instancePath:instancePath+"/properties/pinLegend",schemaPath:"#/$defs/pinLegend/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err228];
 }
@@ -3084,9 +3793,9 @@ vErrors.push(err228);
 errors++;
 }
 }
-}
-else {
-const err229 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data3.underClip !== undefined){
+if(typeof data3.underClip !== "boolean"){
+const err229 = {instancePath:instancePath+"/properties/underClip",schemaPath:"#/properties/properties/properties/underClip/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err229];
 }
@@ -3095,20 +3804,703 @@ vErrors.push(err229);
 }
 errors++;
 }
+}
+if(data3.underTitle !== undefined){
+let data100 = data3.underTitle;
+if(typeof data100 === "string"){
+if(func2(data100) > 40){
+const err230 = {instancePath:instancePath+"/properties/underTitle",schemaPath:"#/properties/properties/properties/underTitle/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(vErrors === null){
+vErrors = [err230];
+}
+else {
+vErrors.push(err230);
+}
+errors++;
+}
+}
+else {
+const err231 = {instancePath:instancePath+"/properties/underTitle",schemaPath:"#/properties/properties/properties/underTitle/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err231];
+}
+else {
+vErrors.push(err231);
+}
+errors++;
+}
+}
+if(data3.ownToggle !== undefined){
+if(typeof data3.ownToggle !== "boolean"){
+const err232 = {instancePath:instancePath+"/properties/ownToggle",schemaPath:"#/properties/properties/properties/ownToggle/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
+if(vErrors === null){
+vErrors = [err232];
+}
+else {
+vErrors.push(err232);
+}
+errors++;
+}
+}
+if(data3.layerLabel !== undefined){
+let data102 = data3.layerLabel;
+if(typeof data102 === "string"){
+if(func2(data102) > 60){
+const err233 = {instancePath:instancePath+"/properties/layerLabel",schemaPath:"#/properties/properties/properties/layerLabel/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
+if(vErrors === null){
+vErrors = [err233];
+}
+else {
+vErrors.push(err233);
+}
+errors++;
+}
+}
+else {
+const err234 = {instancePath:instancePath+"/properties/layerLabel",schemaPath:"#/properties/properties/properties/layerLabel/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err234];
+}
+else {
+vErrors.push(err234);
+}
+errors++;
+}
+}
+if(data3.provinceBorders !== undefined){
+let data103 = data3.provinceBorders;
+if(Array.isArray(data103)){
+if(data103.length > 500){
+const err235 = {instancePath:instancePath+"/properties/provinceBorders",schemaPath:"#/properties/properties/properties/provinceBorders/maxItems",keyword:"maxItems",params:{limit: 500},message:"must NOT have more than 500 items"};
+if(vErrors === null){
+vErrors = [err235];
+}
+else {
+vErrors.push(err235);
+}
+errors++;
+}
+const len16 = data103.length;
+for(let i15=0; i15<len16; i15++){
+let data104 = data103[i15];
+if(Array.isArray(data104)){
+if(data104.length > 5000){
+const err236 = {instancePath:instancePath+"/properties/provinceBorders/" + i15,schemaPath:"#/properties/properties/properties/provinceBorders/items/maxItems",keyword:"maxItems",params:{limit: 5000},message:"must NOT have more than 5000 items"};
+if(vErrors === null){
+vErrors = [err236];
+}
+else {
+vErrors.push(err236);
+}
+errors++;
+}
+if(data104.length < 2){
+const err237 = {instancePath:instancePath+"/properties/provinceBorders/" + i15,schemaPath:"#/properties/properties/properties/provinceBorders/items/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(vErrors === null){
+vErrors = [err237];
+}
+else {
+vErrors.push(err237);
+}
+errors++;
+}
+const len17 = data104.length;
+for(let i16=0; i16<len17; i16++){
+let data105 = data104[i16];
+if(Array.isArray(data105)){
+if(data105.length > 2){
+const err238 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err238];
+}
+else {
+vErrors.push(err238);
+}
+errors++;
+}
+if(data105.length < 2){
+const err239 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(vErrors === null){
+vErrors = [err239];
+}
+else {
+vErrors.push(err239);
+}
+errors++;
+}
+const len18 = data105.length;
+if(len18 > 0){
+let data106 = data105[0];
+if((typeof data106 == "number") && (isFinite(data106))){
+if(data106 > 180 || isNaN(data106)){
+const err240 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
+if(vErrors === null){
+vErrors = [err240];
+}
+else {
+vErrors.push(err240);
+}
+errors++;
+}
+if(data106 < -180 || isNaN(data106)){
+const err241 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
+if(vErrors === null){
+vErrors = [err241];
+}
+else {
+vErrors.push(err241);
+}
+errors++;
+}
+}
+else {
+const err242 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16+"/0",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err242];
+}
+else {
+vErrors.push(err242);
+}
+errors++;
+}
+}
+if(len18 > 1){
+let data107 = data105[1];
+if((typeof data107 == "number") && (isFinite(data107))){
+if(data107 > 90 || isNaN(data107)){
+const err243 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
+if(vErrors === null){
+vErrors = [err243];
+}
+else {
+vErrors.push(err243);
+}
+errors++;
+}
+if(data107 < -90 || isNaN(data107)){
+const err244 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
+if(vErrors === null){
+vErrors = [err244];
+}
+else {
+vErrors.push(err244);
+}
+errors++;
+}
+}
+else {
+const err245 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16+"/1",schemaPath:"#/properties/properties/properties/provinceBorders/items/items/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err245];
+}
+else {
+vErrors.push(err245);
+}
+errors++;
+}
+}
+}
+else {
+const err246 = {instancePath:instancePath+"/properties/provinceBorders/" + i15+"/" + i16,schemaPath:"#/properties/properties/properties/provinceBorders/items/items/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err246];
+}
+else {
+vErrors.push(err246);
+}
+errors++;
+}
+}
+}
+else {
+const err247 = {instancePath:instancePath+"/properties/provinceBorders/" + i15,schemaPath:"#/properties/properties/properties/provinceBorders/items/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err247];
+}
+else {
+vErrors.push(err247);
+}
+errors++;
+}
+}
+}
+else {
+const err248 = {instancePath:instancePath+"/properties/provinceBorders",schemaPath:"#/properties/properties/properties/provinceBorders/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err248];
+}
+else {
+vErrors.push(err248);
+}
+errors++;
+}
+}
+if(data3.updated !== undefined){
+let data108 = data3.updated;
+if(typeof data108 === "string"){
+if(func2(data108) > 40){
+const err249 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(vErrors === null){
+vErrors = [err249];
+}
+else {
+vErrors.push(err249);
+}
+errors++;
+}
+if(!pattern17.test(data108)){
+const err250 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
+if(vErrors === null){
+vErrors = [err250];
+}
+else {
+vErrors.push(err250);
+}
+errors++;
+}
+}
+else {
+const err251 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err251];
+}
+else {
+vErrors.push(err251);
+}
+errors++;
+}
+}
+if(data3.created !== undefined){
+let data109 = data3.created;
+if(typeof data109 === "string"){
+if(func2(data109) > 40){
+const err252 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(vErrors === null){
+vErrors = [err252];
+}
+else {
+vErrors.push(err252);
+}
+errors++;
+}
+if(!pattern17.test(data109)){
+const err253 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
+if(vErrors === null){
+vErrors = [err253];
+}
+else {
+vErrors.push(err253);
+}
+errors++;
+}
+}
+else {
+const err254 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err254];
+}
+else {
+vErrors.push(err254);
+}
+errors++;
+}
+}
+if(data3.createdBy !== undefined){
+let data110 = data3.createdBy;
+if(data110 && typeof data110 == "object" && !Array.isArray(data110)){
+if(data110.id === undefined){
+const err255 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+if(vErrors === null){
+vErrors = [err255];
+}
+else {
+vErrors.push(err255);
+}
+errors++;
+}
+if(data110.login === undefined){
+const err256 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "login"},message:"must have required property '"+"login"+"'"};
+if(vErrors === null){
+vErrors = [err256];
+}
+else {
+vErrors.push(err256);
+}
+errors++;
+}
+for(const key11 in data110){
+if(!((key11 === "id") || (key11 === "login"))){
+const err257 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key11},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err257];
+}
+else {
+vErrors.push(err257);
+}
+errors++;
+}
+}
+if(data110.id !== undefined){
+let data111 = data110.id;
+if(!(((typeof data111 == "number") && (!(data111 % 1) && !isNaN(data111))) && (isFinite(data111)))){
+const err258 = {instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+if(vErrors === null){
+vErrors = [err258];
+}
+else {
+vErrors.push(err258);
+}
+errors++;
+}
+if((typeof data111 == "number") && (isFinite(data111))){
+if(data111 < 1 || isNaN(data111)){
+const err259 = {instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
+if(vErrors === null){
+vErrors = [err259];
+}
+else {
+vErrors.push(err259);
+}
+errors++;
+}
+}
+}
+if(data110.login !== undefined){
+let data112 = data110.login;
+if(typeof data112 === "string"){
+if(!pattern19.test(data112)){
+const err260 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
+if(vErrors === null){
+vErrors = [err260];
+}
+else {
+vErrors.push(err260);
+}
+errors++;
+}
+}
+else {
+const err261 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err261];
+}
+else {
+vErrors.push(err261);
+}
+errors++;
+}
+}
+}
+else {
+const err262 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err262];
+}
+else {
+vErrors.push(err262);
+}
+errors++;
+}
+}
+if(data3.updatedBy !== undefined){
+let data113 = data3.updatedBy;
+if(data113 && typeof data113 == "object" && !Array.isArray(data113)){
+if(data113.id === undefined){
+const err263 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+if(vErrors === null){
+vErrors = [err263];
+}
+else {
+vErrors.push(err263);
+}
+errors++;
+}
+if(data113.login === undefined){
+const err264 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "login"},message:"must have required property '"+"login"+"'"};
+if(vErrors === null){
+vErrors = [err264];
+}
+else {
+vErrors.push(err264);
+}
+errors++;
+}
+for(const key12 in data113){
+if(!((key12 === "id") || (key12 === "login"))){
+const err265 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key12},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err265];
+}
+else {
+vErrors.push(err265);
+}
+errors++;
+}
+}
+if(data113.id !== undefined){
+let data114 = data113.id;
+if(!(((typeof data114 == "number") && (!(data114 % 1) && !isNaN(data114))) && (isFinite(data114)))){
+const err266 = {instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+if(vErrors === null){
+vErrors = [err266];
+}
+else {
+vErrors.push(err266);
+}
+errors++;
+}
+if((typeof data114 == "number") && (isFinite(data114))){
+if(data114 < 1 || isNaN(data114)){
+const err267 = {instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
+if(vErrors === null){
+vErrors = [err267];
+}
+else {
+vErrors.push(err267);
+}
+errors++;
+}
+}
+}
+if(data113.login !== undefined){
+let data115 = data113.login;
+if(typeof data115 === "string"){
+if(!pattern19.test(data115)){
+const err268 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
+if(vErrors === null){
+vErrors = [err268];
+}
+else {
+vErrors.push(err268);
+}
+errors++;
+}
+}
+else {
+const err269 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err269];
+}
+else {
+vErrors.push(err269);
+}
+errors++;
+}
+}
+}
+else {
+const err270 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err270];
+}
+else {
+vErrors.push(err270);
+}
+errors++;
+}
+}
+}
+else {
+const err271 = {instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err271];
+}
+else {
+vErrors.push(err271);
+}
+errors++;
+}
+}
+if(data.geometry !== undefined){
+let data116 = data.geometry;
+const _errs248 = errors;
+let valid52 = true;
+const _errs249 = errors;
+if(data116 && typeof data116 == "object" && !Array.isArray(data116)){
+if(data116.type !== undefined){
+if("Polygon" !== data116.type){
+const err272 = {};
+if(vErrors === null){
+vErrors = [err272];
+}
+else {
+vErrors.push(err272);
+}
+errors++;
+}
+}
+}
+var _valid1 = _errs249 === errors;
+errors = _errs248;
+if(vErrors !== null){
+if(_errs248){
+vErrors.length = _errs248;
+}
+else {
+vErrors = null;
+}
+}
+let ifClause0;
+if(_valid1){
+const _errs251 = errors;
+if(data116 && typeof data116 == "object" && !Array.isArray(data116)){
+if(data116.coordinates !== undefined){
+if(!(validate25(data116.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data116,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate25.errors);
+errors = vErrors.length;
+}
+}
+}
+var _valid1 = _errs251 === errors;
+valid52 = _valid1;
+if(valid52){
+var props1 = {};
+props1.coordinates = true;
+props1.type = true;
+}
+ifClause0 = "then";
+}
+else {
+const _errs253 = errors;
+if(data116 && typeof data116 == "object" && !Array.isArray(data116)){
+if(data116.coordinates !== undefined){
+let data119 = data116.coordinates;
+if(Array.isArray(data119)){
+const len19 = data119.length;
+for(let i17=0; i17<len19; i17++){
+if(!(validate25(data119[i17], {instancePath:instancePath+"/geometry/coordinates/" + i17,parentData:data119,parentDataProperty:i17,rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate25.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err273 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/else/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err273];
+}
+else {
+vErrors.push(err273);
+}
+errors++;
+}
+}
+}
+var _valid1 = _errs253 === errors;
+valid52 = _valid1;
+if(valid52){
+if(props1 !== true){
+props1 = props1 || {};
+props1.coordinates = true;
+}
+}
+ifClause0 = "else";
+}
+if(!valid52){
+const err274 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/if",keyword:"if",params:{failingKeyword: ifClause0},message:"must match \""+ifClause0+"\" schema"};
+if(vErrors === null){
+vErrors = [err274];
+}
+else {
+vErrors.push(err274);
+}
+errors++;
+}
+if(data116 && typeof data116 == "object" && !Array.isArray(data116)){
+if(data116.type === undefined){
+const err275 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: "type"},message:"must have required property '"+"type"+"'"};
+if(vErrors === null){
+vErrors = [err275];
+}
+else {
+vErrors.push(err275);
+}
+errors++;
+}
+if(data116.coordinates === undefined){
+const err276 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: "coordinates"},message:"must have required property '"+"coordinates"+"'"};
+if(vErrors === null){
+vErrors = [err276];
+}
+else {
+vErrors.push(err276);
+}
+errors++;
+}
+for(const key13 in data116){
+if(!((key13 === "type") || (key13 === "coordinates"))){
+const err277 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key13},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err277];
+}
+else {
+vErrors.push(err277);
+}
+errors++;
+}
+}
+if(data116.type !== undefined){
+let data121 = data116.type;
+if(!((data121 === "Polygon") || (data121 === "MultiPolygon"))){
+const err278 = {instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/properties/type/enum",keyword:"enum",params:{allowedValues: schema31.properties.geometry.properties.type.enum},message:"must be equal to one of the allowed values"};
+if(vErrors === null){
+vErrors = [err278];
+}
+else {
+vErrors.push(err278);
+}
+errors++;
+}
+}
+if(data116.coordinates !== undefined){
+if(!(Array.isArray(data116.coordinates))){
+const err279 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err279];
+}
+else {
+vErrors.push(err279);
+}
+errors++;
+}
+}
+}
+else {
+const err280 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err280];
+}
+else {
+vErrors.push(err280);
+}
+errors++;
+}
+}
+}
+else {
+const err281 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err281];
+}
+else {
+vErrors.push(err281);
+}
+errors++;
+}
 validate20.errors = vErrors;
 return errors === 0;
 }
 validate20.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validateAccess = validate26;
-const schema38 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/access.schema.json","title":"Admin access","description":"Who can sign in to the admin page and what each person may do. Edited from the admin page's Users tab; the admin API checks every change against it. The repository owner always has every permission, whether or not they are listed. Each person is identified by their GitHub account id, which survives a username change.","type":"object","required":["users"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"users":{"type":"array","maxItems":500,"items":{"type":"object","required":["id","login","permissions"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when added (informational; the id is what counts)."},"permissions":{"type":"array","uniqueItems":true,"items":{"enum":["maps","regions","editOthers","deleteOthers","renameIds","users"]},"description":"maps: the Maps & slots tab. regions: create regions and change your own. editOthers / deleteOthers: change / delete other people's regions. renameIds: change a region's id. users: the Users tab."},"added":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"addedBy":{"type":"string","maxLength":39}}}}}};
+export const validateAccess = validate30;
+const schema44 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/access.schema.json","title":"Admin access","description":"Who can sign in to the admin page and what each person may do. Edited from the admin page's Users tab; the admin API checks every change against it. The repository owner always has every permission, whether or not they are listed. Each person is identified by their GitHub account id, which survives a username change.","type":"object","required":["users"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"users":{"type":"array","maxItems":500,"items":{"type":"object","required":["id","login","permissions"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when added (informational; the id is what counts)."},"permissions":{"type":"array","uniqueItems":true,"items":{"enum":["maps","regions","editOthers","deleteOthers","renameIds","users"]},"description":"maps: the Maps & slots tab. regions: create regions and change your own. editOthers / deleteOthers: change / delete other people's regions. renameIds: change a region's id. users: the Users tab."},"added":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"addedBy":{"type":"string","maxLength":39}}}}}};
 const func0 = deepEqual;
 
-function validate26(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate30(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/access.schema.json" */;
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate26.evaluated;
+const evaluated0 = validate30.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -3237,7 +4629,7 @@ errors++;
 if(data2.login !== undefined){
 let data4 = data2.login;
 if(typeof data4 === "string"){
-if(!pattern16.test(data4)){
+if(!pattern19.test(data4)){
 const err10 = {instancePath:instancePath+"/users/" + i0+"/login",schemaPath:"#/properties/users/items/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
 if(vErrors === null){
 vErrors = [err10];
@@ -3266,7 +4658,7 @@ const len1 = data5.length;
 for(let i1=0; i1<len1; i1++){
 let data6 = data5[i1];
 if(!((((((data6 === "maps") || (data6 === "regions")) || (data6 === "editOthers")) || (data6 === "deleteOthers")) || (data6 === "renameIds")) || (data6 === "users"))){
-const err12 = {instancePath:instancePath+"/users/" + i0+"/permissions/" + i1,schemaPath:"#/properties/users/items/properties/permissions/items/enum",keyword:"enum",params:{allowedValues: schema38.properties.users.items.properties.permissions.items.enum},message:"must be equal to one of the allowed values"};
+const err12 = {instancePath:instancePath+"/users/" + i0+"/permissions/" + i1,schemaPath:"#/properties/users/items/properties/permissions/items/enum",keyword:"enum",params:{allowedValues: schema44.properties.users.items.properties.permissions.items.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err12];
 }
@@ -3321,7 +4713,7 @@ vErrors.push(err15);
 }
 errors++;
 }
-if(!pattern14.test(data7)){
+if(!pattern17.test(data7)){
 const err16 = {instancePath:instancePath+"/users/" + i0+"/added",schemaPath:"#/properties/users/items/properties/added/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
 if(vErrors === null){
 vErrors = [err16];
@@ -3403,19 +4795,19 @@ vErrors.push(err22);
 }
 errors++;
 }
-validate26.errors = vErrors;
+validate30.errors = vErrors;
 return errors === 0;
 }
-validate26.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate30.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validateCategories = validate27;
-const schema39 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/categories.schema.json","title":"Region categories","description":"Folders the admin page's Regions tab sorts regions into. A category lists the ids of its regions; a region is in at most one category, and regions in none show under \"Uncategorized\". The order of this list is the order of the folders. Edited from the admin page; the public embed doesn't use it.","type":"object","required":["categories"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"categories":{"type":"array","maxItems":200,"items":{"type":"object","required":["id","name","regions"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent identifier (a slug made from the name when the category was created)."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"What the folder is called; can be renamed."},"parent":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The id of the folder this one sits in. Absent at the top level."},"createdBy":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"login":{"type":"string","maxLength":39}},"description":"Who created the category. Without it, the category belongs to the repository owner."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"pinned":{"type":"array","maxItems":5000,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Regions of this category pinned to the top of the folder, in order. Each must also be listed in regions."},"regions":{"type":"array","maxItems":5000,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Ids of the regions in this category (file names in content/regions/ without .json)."}}}}}};
+export const validateCategories = validate31;
+const schema45 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/categories.schema.json","title":"Region categories","description":"Folders the admin page's Regions tab sorts regions into. A category lists the ids of its regions; a region is in at most one category, and regions in none show under \"Uncategorized\". The order of this list is the order of the folders. Edited from the admin page; the public embed doesn't use it.","type":"object","required":["categories"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"categories":{"type":"array","maxItems":200,"items":{"type":"object","required":["id","name","regions"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent identifier (a slug made from the name when the category was created)."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"What the folder is called; can be renamed."},"parent":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The id of the folder this one sits in. Absent at the top level."},"createdBy":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1},"login":{"type":"string","maxLength":39}},"description":"Who created the category. Without it, the category belongs to the repository owner."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"pinned":{"type":"array","maxItems":5000,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Regions of this category pinned to the top of the folder, in order. Each must also be listed in regions."},"regions":{"type":"array","maxItems":5000,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"description":"Ids of the regions in this category (file names in content/regions/ without .json)."}}}}}};
 
-function validate27(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate31(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/categories.schema.json" */;
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate27.evaluated;
+const evaluated0 = validate31.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -3711,7 +5103,7 @@ vErrors.push(err23);
 }
 errors++;
 }
-if(!pattern14.test(data9)){
+if(!pattern17.test(data9)){
 const err24 = {instancePath:instancePath+"/categories/" + i0+"/created",schemaPath:"#/properties/categories/items/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
 if(vErrors === null){
 vErrors = [err24];
@@ -3918,22 +5310,22 @@ vErrors.push(err38);
 }
 errors++;
 }
-validate27.errors = vErrors;
+validate31.errors = vErrors;
 return errors === 0;
 }
-validate27.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate31.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validateSlots = validate28;
-const schema40 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/slots.schema.json","title":"Globe embed slots","description":"Which map each embed (slot) shows, plus its view defaults.","type":"object","required":["slots"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"slots":{"type":"object","propertyNames":{"pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"additionalProperties":{"$ref":"#/$defs/slot"}}},"$defs":{"slot":{"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"timeline":{"type":"object","additionalProperties":false,"required":["year"],"description":"The timeline readers scroll through in this slot's embeds, and the world's calendar. Regions, pins and routes with from/to show only at the dates they exist; a map made at several dates shows the one of the date chosen. Without a timeline, dates are ignored unless an embed has ?year=. A date is one number: the year, plus the month as hundredths and the day as ten-thousandths (412.0314 is day 14 of month 3 of the year 412; 412 alone is the start of that year). npm run validate checks that each is a real date.","properties":{"year":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date embeds open at."},"label":{"type":"string","minLength":1,"maxLength":12,"description":"Shown after every year (\"1200 AR\"), unless formats say otherwise. Plain text."},"months":{"type":"array","maxItems":60,"description":"The calendar's months, in order (a date's month is its position here, from 1). Leave it out for a calendar of years, or of numbered months.","items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","minLength":1,"maxLength":24},"days":{"type":"integer","minimum":1,"maximum":99,"description":"How many days the month has. Left out: any day from 1 to 99 is accepted."}}}},"formats":{"type":"object","additionalProperties":false,"description":"How dates are written, by how exact the date is. {d} is the day, {m} the month's number, {month} its name, {y} the year; anything else is kept as typed. Left out: \"14 Frostmoon 412 AR\", \"Frostmoon 412 AR\", \"412 AR\".","properties":{"day":{"type":"string","minLength":1,"maxLength":60},"month":{"type":"string","minLength":1,"maxLength":60},"year":{"type":"string","minLength":1,"maxLength":60}}},"dates":{"type":"array","maxItems":200,"description":"The timeline's dates: each is a stop of the embed's scrubber (with every date where something shown changes). No date twice.","items":{"type":"object","additionalProperties":false,"required":["at"],"properties":{"at":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date, as a number."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"Shown instead of the written date (\"The Sundering\"). Plain text."}}}},"start":{"type":"number","description":"From when the timeline was a year slider with bounds. Still accepted; no longer used."},"end":{"type":"number","description":"From when the timeline was a year slider with bounds. Still accepted; no longer used."}}},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}}}};
-const schema41 = {"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"timeline":{"type":"object","additionalProperties":false,"required":["year"],"description":"The timeline readers scroll through in this slot's embeds, and the world's calendar. Regions, pins and routes with from/to show only at the dates they exist; a map made at several dates shows the one of the date chosen. Without a timeline, dates are ignored unless an embed has ?year=. A date is one number: the year, plus the month as hundredths and the day as ten-thousandths (412.0314 is day 14 of month 3 of the year 412; 412 alone is the start of that year). npm run validate checks that each is a real date.","properties":{"year":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date embeds open at."},"label":{"type":"string","minLength":1,"maxLength":12,"description":"Shown after every year (\"1200 AR\"), unless formats say otherwise. Plain text."},"months":{"type":"array","maxItems":60,"description":"The calendar's months, in order (a date's month is its position here, from 1). Leave it out for a calendar of years, or of numbered months.","items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","minLength":1,"maxLength":24},"days":{"type":"integer","minimum":1,"maximum":99,"description":"How many days the month has. Left out: any day from 1 to 99 is accepted."}}}},"formats":{"type":"object","additionalProperties":false,"description":"How dates are written, by how exact the date is. {d} is the day, {m} the month's number, {month} its name, {y} the year; anything else is kept as typed. Left out: \"14 Frostmoon 412 AR\", \"Frostmoon 412 AR\", \"412 AR\".","properties":{"day":{"type":"string","minLength":1,"maxLength":60},"month":{"type":"string","minLength":1,"maxLength":60},"year":{"type":"string","minLength":1,"maxLength":60}}},"dates":{"type":"array","maxItems":200,"description":"The timeline's dates: each is a stop of the embed's scrubber (with every date where something shown changes). No date twice.","items":{"type":"object","additionalProperties":false,"required":["at"],"properties":{"at":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date, as a number."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"Shown instead of the written date (\"The Sundering\"). Plain text."}}}},"start":{"type":"number","description":"From when the timeline was a year slider with bounds. Still accepted; no longer used."},"end":{"type":"number","description":"From when the timeline was a year slider with bounds. Still accepted; no longer used."}}},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}};
-const pattern27 = new RegExp("^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$", "u");
-const pattern28 = new RegExp("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "u");
+export const validateSlots = validate32;
+const schema46 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/slots.schema.json","title":"Globe embed slots","description":"Which map each embed (slot) shows, plus its view defaults.","type":"object","required":["slots"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"slots":{"type":"object","propertyNames":{"pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"additionalProperties":{"$ref":"#/$defs/slot"}}},"$defs":{"slot":{"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"timeline":{"type":"object","additionalProperties":false,"required":["year"],"description":"The timeline readers scroll through in this slot's embeds, and the world's calendar. Regions, pins and routes with from/to show only at the dates they exist; a map made at several dates shows the one of the date chosen. Without a timeline, dates are ignored unless an embed has ?year=. A date is one number: the year, plus the month as hundredths and the day as ten-thousandths (412.0314 is day 14 of month 3 of the year 412; 412 alone is the start of that year). npm run validate checks that each is a real date.","properties":{"year":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date embeds open at."},"label":{"type":"string","minLength":1,"maxLength":12,"description":"Shown after every year (\"1200 AR\"), unless formats say otherwise. Plain text."},"months":{"type":"array","maxItems":60,"description":"The calendar's months, in order (a date's month is its position here, from 1). Leave it out for a calendar of years, or of numbered months.","items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","minLength":1,"maxLength":24},"days":{"type":"integer","minimum":1,"maximum":99,"description":"How many days the month has. Left out: any day from 1 to 99 is accepted."}}}},"formats":{"type":"object","additionalProperties":false,"description":"How dates are written, by how exact the date is. {d} is the day, {m} the month's number, {month} its name, {y} the year; anything else is kept as typed. Left out: \"14 Frostmoon 412 AR\", \"Frostmoon 412 AR\", \"412 AR\".","properties":{"day":{"type":"string","minLength":1,"maxLength":60},"month":{"type":"string","minLength":1,"maxLength":60},"year":{"type":"string","minLength":1,"maxLength":60}}},"dates":{"type":"array","maxItems":200,"description":"The timeline's dates: each is a stop of the embed's scrubber (with every date where something shown changes). No date twice.","items":{"type":"object","additionalProperties":false,"required":["at"],"properties":{"at":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date, as a number."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"Shown instead of the written date (\"The Sundering\"). Plain text."}}}},"start":{"type":"number","description":"From when the timeline was a year slider with bounds. Still accepted; no longer used."},"end":{"type":"number","description":"From when the timeline was a year slider with bounds. Still accepted; no longer used."}}},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}}}};
+const schema47 = {"type":"object","required":["map"],"additionalProperties":false,"properties":{"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id (file stem in content/maps/)."},"title":{"type":"string","maxLength":120},"view":{"enum":["globe","flat"],"description":"Which view the embed opens in (default globe). ?view= overrides it."},"grid":{"type":"boolean"},"rotate":{"type":"boolean"},"legend":{"type":"boolean"},"controls":{"type":"boolean"},"bg":{"type":"string","pattern":"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"zoom":{"type":"number","minimum":0.4,"maximum":2.2},"north":{"type":"number","minimum":0,"maximum":49,"description":"Percent of the globe's height left unmapped at the north pole."},"south":{"type":"number","minimum":0,"maximum":49,"description":"Percent left unmapped at the south pole."},"pole":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$","description":"Fill colour for the padded polar areas."},"shift":{"type":"number","minimum":-180,"maximum":180,"description":"Prime meridian: moves the map east (+) or west (-) by this many degrees so its prime meridian lines up with the grid's."},"radius":{"type":"number","minimum":100,"maximum":1000000,"description":"The world's radius in km. When set, every embed of the slot gets a ruler (distance and area in real units)."},"timeline":{"type":"object","additionalProperties":false,"required":["year"],"description":"The timeline readers scroll through in this slot's embeds, and the world's calendar. Regions, pins and routes with from/to show only at the dates they exist; a map made at several dates shows the one of the date chosen. Without a timeline, dates are ignored unless an embed has ?year=. A date is one number: the year, plus the month as hundredths and the day as ten-thousandths (412.0314 is day 14 of month 3 of the year 412; 412 alone is the start of that year). npm run validate checks that each is a real date.","properties":{"year":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date embeds open at."},"label":{"type":"string","minLength":1,"maxLength":12,"description":"Shown after every year (\"1200 AR\"), unless formats say otherwise. Plain text."},"months":{"type":"array","maxItems":60,"description":"The calendar's months, in order (a date's month is its position here, from 1). Leave it out for a calendar of years, or of numbered months.","items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","minLength":1,"maxLength":24},"days":{"type":"integer","minimum":1,"maximum":99,"description":"How many days the month has. Left out: any day from 1 to 99 is accepted."}}}},"formats":{"type":"object","additionalProperties":false,"description":"How dates are written, by how exact the date is. {d} is the day, {m} the month's number, {month} its name, {y} the year; anything else is kept as typed. Left out: \"14 Frostmoon 412 AR\", \"Frostmoon 412 AR\", \"412 AR\".","properties":{"day":{"type":"string","minLength":1,"maxLength":60},"month":{"type":"string","minLength":1,"maxLength":60},"year":{"type":"string","minLength":1,"maxLength":60}}},"dates":{"type":"array","maxItems":200,"description":"The timeline's dates: each is a stop of the embed's scrubber (with every date where something shown changes). No date twice.","items":{"type":"object","additionalProperties":false,"required":["at"],"properties":{"at":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date, as a number."},"name":{"type":"string","minLength":1,"maxLength":60,"description":"Shown instead of the written date (\"The Sundering\"). Plain text."}}}},"start":{"type":"number","description":"From when the timeline was a year slider with bounds. Still accepted; no longer used."},"end":{"type":"number","description":"From when the timeline was a year slider with bounds. Still accepted; no longer used."}}},"travel":{"type":"array","maxItems":6,"description":"Travel speeds for the ruler (needs a radius): readers pick one and see how long the measured distance takes.","items":{"type":"object","additionalProperties":false,"required":["label","kmPerDay"],"properties":{"label":{"type":"string","minLength":1,"maxLength":24},"kmPerDay":{"type":"number","minimum":0.1,"maximum":100000}}}}}};
+const pattern30 = new RegExp("^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$", "u");
+const pattern31 = new RegExp("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "u");
 
-function validate28(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate32(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/slots.schema.json" */;
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate28.evaluated;
+const evaluated0 = validate32.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -4018,7 +5410,7 @@ vErrors.push(err5);
 errors++;
 }
 for(const key3 in data2){
-if(!(func1.call(schema41.properties, key3))){
+if(!(func1.call(schema47.properties, key3))){
 const err6 = {instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1"),schemaPath:"#/$defs/slot/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err6];
@@ -4082,7 +5474,7 @@ errors++;
 if(data2.view !== undefined){
 let data5 = data2.view;
 if(!((data5 === "globe") || (data5 === "flat"))){
-const err11 = {instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/view",schemaPath:"#/$defs/slot/properties/view/enum",keyword:"enum",params:{allowedValues: schema41.properties.view.enum},message:"must be equal to one of the allowed values"};
+const err11 = {instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/view",schemaPath:"#/$defs/slot/properties/view/enum",keyword:"enum",params:{allowedValues: schema47.properties.view.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err11];
 }
@@ -4143,7 +5535,7 @@ errors++;
 if(data2.bg !== undefined){
 let data10 = data2.bg;
 if(typeof data10 === "string"){
-if(!pattern27.test(data10)){
+if(!pattern30.test(data10)){
 const err16 = {instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/bg",schemaPath:"#/$defs/slot/properties/bg/pattern",keyword:"pattern",params:{pattern: "^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"},message:"must match pattern \""+"^(transparent|#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8}))$"+"\""};
 if(vErrors === null){
 vErrors = [err16];
@@ -4343,7 +5735,7 @@ errors++;
 if(data2.pole !== undefined){
 let data16 = data2.pole;
 if(typeof data16 === "string"){
-if(!pattern28.test(data16)){
+if(!pattern31.test(data16)){
 const err33 = {instancePath:instancePath+"/slots/" + key2.replace(/~/g, "~0").replace(/\//g, "~1")+"/pole",schemaPath:"#/$defs/slot/properties/pole/pattern",keyword:"pattern",params:{pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"},message:"must match pattern \""+"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"+"\""};
 if(vErrors === null){
 vErrors = [err33];
@@ -5144,30 +6536,30 @@ vErrors.push(err99);
 }
 errors++;
 }
-validate28.errors = vErrors;
+validate32.errors = vErrors;
 return errors === 0;
 }
-validate28.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate32.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validateMap = validate29;
-const schema42 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/map.schema.json","title":"Processed map metadata","description":"Written by process-maps.yml. Edit only 'name' by hand. 'alignments' is process-maps' record of the re-uploads that moved this map's regions, pins and routes onto a new image (newest first); leave it as it is.","type":"object","required":["id","name","uploadedBy","date","aspect","width","height","hash","sizes","lqip"],"additionalProperties":false,"properties":{"$schema":{"type":"string","maxLength":200},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":120},"uploadedBy":{"type":"string","maxLength":100},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"aspect":{"type":"number","minimum":1,"maximum":4},"width":{"type":"integer","minimum":1024},"height":{"type":"integer","minimum":256},"hash":{"type":"string","pattern":"^[0-9a-f]{12}$"},"sizes":{"type":"object","required":["1024"],"additionalProperties":false,"properties":{"1024":{"$ref":"#/$defs/path"},"2048":{"$ref":"#/$defs/path"},"4096":{"$ref":"#/$defs/path"},"8192":{"$ref":"#/$defs/path"}}},"tiles":{"type":"object","additionalProperties":false,"properties":{"16384":{"$ref":"#/$defs/tiles"},"32768":{"$ref":"#/$defs/tiles"}}},"coast":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},"vector":{"description":"Vector base maps (uploaded as SVG): the vector map the viewers draw instead of the textures (src/shared/vector.ts). The textures are rendered from it.","type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$"},"lqip":{"type":"string","pattern":"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$","maxLength":2800},"alignments":{"description":"Re-uploads of this map id that moved its content, newest first (at most ALIGNMENT_HISTORY, src/shared/types.ts).","type":"array","maxItems":10,"items":{"$ref":"#/$defs/alignment"}}},"$defs":{"path":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},"tiles":{"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}},"alignment":{"description":"One realignment of the map's content after a re-upload (MapAlignment in src/shared/types.ts).","type":"object","required":["from","to","date","by","placement","source","score","moved","flagged"],"additionalProperties":false,"properties":{"from":{"type":"string","pattern":"^[0-9a-f]{12}$"},"to":{"type":"string","pattern":"^[0-9a-f]{12}$"},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"by":{"type":"string","maxLength":100},"placement":{"$ref":"#/$defs/placement"},"source":{"enum":["confirmed","auto","manual"]},"score":{"type":"number","minimum":0,"maximum":1},"moved":{"type":"object","required":["regions","pins","routes","slots"],"additionalProperties":false,"properties":{"regions":{"type":"integer","minimum":0},"pins":{"type":"integer","minimum":0},"routes":{"type":"integer","minimum":0},"slots":{"type":"integer","minimum":0}}},"flagged":{"type":"array","maxItems":200,"items":{"type":"object","required":["item","why"],"additionalProperties":false,"properties":{"item":{"type":"string","pattern":"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},"why":{"enum":["seam","drift"]}}}},"reference":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"}}},"placement":{"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in align.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}}}};
-const schema43 = {"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"};
-const schema47 = {"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}};
-const pattern31 = new RegExp("^[0-9a-f]{12}$", "u");
-const pattern32 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$", "u");
-const pattern36 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$", "u");
-const pattern38 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$", "u");
-const pattern39 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$", "u");
-const pattern40 = new RegExp("^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$", "u");
-const schema49 = {"description":"One realignment of the map's content after a re-upload (MapAlignment in src/shared/types.ts).","type":"object","required":["from","to","date","by","placement","source","score","moved","flagged"],"additionalProperties":false,"properties":{"from":{"type":"string","pattern":"^[0-9a-f]{12}$"},"to":{"type":"string","pattern":"^[0-9a-f]{12}$"},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"by":{"type":"string","maxLength":100},"placement":{"$ref":"#/$defs/placement"},"source":{"enum":["confirmed","auto","manual"]},"score":{"type":"number","minimum":0,"maximum":1},"moved":{"type":"object","required":["regions","pins","routes","slots"],"additionalProperties":false,"properties":{"regions":{"type":"integer","minimum":0},"pins":{"type":"integer","minimum":0},"routes":{"type":"integer","minimum":0},"slots":{"type":"integer","minimum":0}}},"flagged":{"type":"array","maxItems":200,"items":{"type":"object","required":["item","why"],"additionalProperties":false,"properties":{"item":{"type":"string","pattern":"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},"why":{"enum":["seam","drift"]}}}},"reference":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"}}};
-const schema50 = {"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in align.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}};
-const pattern44 = new RegExp("^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$", "u");
-const pattern45 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$", "u");
+export const validateMap = validate33;
+const schema48 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/map.schema.json","title":"Processed map metadata","description":"Written by process-maps.yml. Edit only 'name' by hand. 'alignments' is process-maps' record of the re-uploads that moved this map's regions, pins and routes onto a new image (newest first); leave it as it is.","type":"object","required":["id","name","uploadedBy","date","aspect","width","height","hash","sizes","lqip"],"additionalProperties":false,"properties":{"$schema":{"type":"string","maxLength":200},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"name":{"type":"string","minLength":1,"maxLength":120},"uploadedBy":{"type":"string","maxLength":100},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"aspect":{"type":"number","minimum":1,"maximum":4},"width":{"type":"integer","minimum":1024},"height":{"type":"integer","minimum":256},"hash":{"type":"string","pattern":"^[0-9a-f]{12}$"},"sizes":{"type":"object","required":["1024"],"additionalProperties":false,"properties":{"1024":{"$ref":"#/$defs/path"},"2048":{"$ref":"#/$defs/path"},"4096":{"$ref":"#/$defs/path"},"8192":{"$ref":"#/$defs/path"}}},"tiles":{"type":"object","additionalProperties":false,"properties":{"16384":{"$ref":"#/$defs/tiles"},"32768":{"$ref":"#/$defs/tiles"}}},"coast":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},"vector":{"description":"Vector base maps (uploaded as SVG): the vector map the viewers draw instead of the textures (src/shared/vector.ts). The textures are rendered from it.","type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$"},"lqip":{"type":"string","pattern":"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$","maxLength":2800},"alignments":{"description":"Re-uploads of this map id that moved its content, newest first (at most ALIGNMENT_HISTORY, src/shared/types.ts).","type":"array","maxItems":10,"items":{"$ref":"#/$defs/alignment"}}},"$defs":{"path":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},"tiles":{"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}},"alignment":{"description":"One realignment of the map's content after a re-upload (MapAlignment in src/shared/types.ts).","type":"object","required":["from","to","date","by","placement","source","score","moved","flagged"],"additionalProperties":false,"properties":{"from":{"type":"string","pattern":"^[0-9a-f]{12}$"},"to":{"type":"string","pattern":"^[0-9a-f]{12}$"},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"by":{"type":"string","maxLength":100},"placement":{"$ref":"#/$defs/placement"},"source":{"enum":["confirmed","auto","manual"]},"score":{"type":"number","minimum":0,"maximum":1},"moved":{"type":"object","required":["regions","pins","routes","slots"],"additionalProperties":false,"properties":{"regions":{"type":"integer","minimum":0},"pins":{"type":"integer","minimum":0},"routes":{"type":"integer","minimum":0},"slots":{"type":"integer","minimum":0}}},"flagged":{"type":"array","maxItems":200,"items":{"type":"object","required":["item","why"],"additionalProperties":false,"properties":{"item":{"type":"string","pattern":"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},"why":{"enum":["seam","drift"]}}}},"reference":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"}}},"placement":{"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in align.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}}}};
+const schema49 = {"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"};
+const schema53 = {"type":"object","required":["w","h","size","cols","rows","url"],"additionalProperties":false,"properties":{"w":{"enum":[16384,32768]},"h":{"type":"integer","minimum":1},"size":{"const":2048},"cols":{"type":"integer","minimum":1,"maximum":16},"rows":{"type":"integer","minimum":1,"maximum":16},"url":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"}}};
+const pattern34 = new RegExp("^[0-9a-f]{12}$", "u");
+const pattern35 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$", "u");
+const pattern39 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$", "u");
+const pattern41 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$", "u");
+const pattern42 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$", "u");
+const pattern43 = new RegExp("^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$", "u");
+const schema55 = {"description":"One realignment of the map's content after a re-upload (MapAlignment in src/shared/types.ts).","type":"object","required":["from","to","date","by","placement","source","score","moved","flagged"],"additionalProperties":false,"properties":{"from":{"type":"string","pattern":"^[0-9a-f]{12}$"},"to":{"type":"string","pattern":"^[0-9a-f]{12}$"},"date":{"type":"string","format":"date-time","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"by":{"type":"string","maxLength":100},"placement":{"$ref":"#/$defs/placement"},"source":{"enum":["confirmed","auto","manual"]},"score":{"type":"number","minimum":0,"maximum":1},"moved":{"type":"object","required":["regions","pins","routes","slots"],"additionalProperties":false,"properties":{"regions":{"type":"integer","minimum":0},"pins":{"type":"integer","minimum":0},"routes":{"type":"integer","minimum":0},"slots":{"type":"integer","minimum":0}}},"flagged":{"type":"array","maxItems":200,"items":{"type":"object","required":["item","why"],"additionalProperties":false,"properties":{"item":{"type":"string","pattern":"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},"why":{"enum":["seam","drift"]}}}},"reference":{"type":"string","pattern":"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"}}};
+const schema56 = {"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in align.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}};
+const pattern47 = new RegExp("^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$", "u");
+const pattern48 = new RegExp("^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$", "u");
 
-function validate30(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate34(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate30.evaluated;
+const evaluated0 = validate34.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -5266,7 +6658,7 @@ vErrors.push(err8);
 errors++;
 }
 for(const key0 in data){
-if(!(func1.call(schema49.properties, key0))){
+if(!(func1.call(schema55.properties, key0))){
 const err9 = {instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err9];
@@ -5280,7 +6672,7 @@ errors++;
 if(data.from !== undefined){
 let data0 = data.from;
 if(typeof data0 === "string"){
-if(!pattern31.test(data0)){
+if(!pattern34.test(data0)){
 const err10 = {instancePath:instancePath+"/from",schemaPath:"#/properties/from/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{12}$"+"\""};
 if(vErrors === null){
 vErrors = [err10];
@@ -5305,7 +6697,7 @@ errors++;
 if(data.to !== undefined){
 let data1 = data.to;
 if(typeof data1 === "string"){
-if(!pattern31.test(data1)){
+if(!pattern34.test(data1)){
 const err12 = {instancePath:instancePath+"/to",schemaPath:"#/properties/to/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{12}$"+"\""};
 if(vErrors === null){
 vErrors = [err12];
@@ -5340,7 +6732,7 @@ vErrors.push(err14);
 }
 errors++;
 }
-if(!pattern14.test(data2)){
+if(!pattern17.test(data2)){
 const err15 = {instancePath:instancePath+"/date",schemaPath:"#/properties/date/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
 if(vErrors === null){
 vErrors = [err15];
@@ -5597,7 +6989,7 @@ errors++;
 if(data.source !== undefined){
 let data9 = data.source;
 if(!(((data9 === "confirmed") || (data9 === "auto")) || (data9 === "manual"))){
-const err37 = {instancePath:instancePath+"/source",schemaPath:"#/properties/source/enum",keyword:"enum",params:{allowedValues: schema49.properties.source.enum},message:"must be equal to one of the allowed values"};
+const err37 = {instancePath:instancePath+"/source",schemaPath:"#/properties/source/enum",keyword:"enum",params:{allowedValues: schema55.properties.source.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err37];
 }
@@ -5861,7 +7253,7 @@ errors++;
 if(data17.item !== undefined){
 let data18 = data17.item;
 if(typeof data18 === "string"){
-if(!pattern44.test(data18)){
+if(!pattern47.test(data18)){
 const err59 = {instancePath:instancePath+"/flagged/" + i0+"/item",schemaPath:"#/properties/flagged/items/properties/item/pattern",keyword:"pattern",params:{pattern: "^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"},message:"must match pattern \""+"^(region|pin|route):[a-z0-9][a-z0-9-]{0,63}$"+"\""};
 if(vErrors === null){
 vErrors = [err59];
@@ -5886,7 +7278,7 @@ errors++;
 if(data17.why !== undefined){
 let data19 = data17.why;
 if(!((data19 === "seam") || (data19 === "drift"))){
-const err61 = {instancePath:instancePath+"/flagged/" + i0+"/why",schemaPath:"#/properties/flagged/items/properties/why/enum",keyword:"enum",params:{allowedValues: schema49.properties.flagged.items.properties.why.enum},message:"must be equal to one of the allowed values"};
+const err61 = {instancePath:instancePath+"/flagged/" + i0+"/why",schemaPath:"#/properties/flagged/items/properties/why/enum",keyword:"enum",params:{allowedValues: schema55.properties.flagged.items.properties.why.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err61];
 }
@@ -5923,7 +7315,7 @@ errors++;
 if(data.reference !== undefined){
 let data20 = data.reference;
 if(typeof data20 === "string"){
-if(!pattern45.test(data20)){
+if(!pattern48.test(data20)){
 const err64 = {instancePath:instancePath+"/reference",schemaPath:"#/properties/reference/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-ref\\.webp$"+"\""};
 if(vErrors === null){
 vErrors = [err64];
@@ -5956,17 +7348,17 @@ vErrors.push(err66);
 }
 errors++;
 }
-validate30.errors = vErrors;
+validate34.errors = vErrors;
 return errors === 0;
 }
-validate30.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate34.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
 
-function validate29(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate33(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/map.schema.json" */;
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate29.evaluated;
+const evaluated0 = validate33.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -6075,7 +7467,7 @@ vErrors.push(err9);
 errors++;
 }
 for(const key0 in data){
-if(!(func1.call(schema42.properties, key0))){
+if(!(func1.call(schema48.properties, key0))){
 const err10 = {instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err10];
@@ -6209,7 +7601,7 @@ vErrors.push(err20);
 }
 errors++;
 }
-if(!pattern14.test(data4)){
+if(!pattern17.test(data4)){
 const err21 = {instancePath:instancePath+"/date",schemaPath:"#/properties/date/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
 if(vErrors === null){
 vErrors = [err21];
@@ -6319,7 +7711,7 @@ errors++;
 if(data.hash !== undefined){
 let data8 = data.hash;
 if(typeof data8 === "string"){
-if(!pattern31.test(data8)){
+if(!pattern34.test(data8)){
 const err30 = {instancePath:instancePath+"/hash",schemaPath:"#/properties/hash/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{12}$"+"\""};
 if(vErrors === null){
 vErrors = [err30];
@@ -6369,7 +7761,7 @@ errors++;
 if(data9["1024"] !== undefined){
 let data10 = data9["1024"];
 if(typeof data10 === "string"){
-if(!pattern32.test(data10)){
+if(!pattern35.test(data10)){
 const err34 = {instancePath:instancePath+"/sizes/1024",schemaPath:"#/$defs/path/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"+"\""};
 if(vErrors === null){
 vErrors = [err34];
@@ -6394,7 +7786,7 @@ errors++;
 if(data9["2048"] !== undefined){
 let data11 = data9["2048"];
 if(typeof data11 === "string"){
-if(!pattern32.test(data11)){
+if(!pattern35.test(data11)){
 const err36 = {instancePath:instancePath+"/sizes/2048",schemaPath:"#/$defs/path/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"+"\""};
 if(vErrors === null){
 vErrors = [err36];
@@ -6419,7 +7811,7 @@ errors++;
 if(data9["4096"] !== undefined){
 let data12 = data9["4096"];
 if(typeof data12 === "string"){
-if(!pattern32.test(data12)){
+if(!pattern35.test(data12)){
 const err38 = {instancePath:instancePath+"/sizes/4096",schemaPath:"#/$defs/path/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"+"\""};
 if(vErrors === null){
 vErrors = [err38];
@@ -6444,7 +7836,7 @@ errors++;
 if(data9["8192"] !== undefined){
 let data13 = data9["8192"];
 if(typeof data13 === "string"){
-if(!pattern32.test(data13)){
+if(!pattern35.test(data13)){
 const err40 = {instancePath:instancePath+"/sizes/8192",schemaPath:"#/$defs/path/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(1024|2048|4096|8192)\\.webp$"+"\""};
 if(vErrors === null){
 vErrors = [err40];
@@ -6571,7 +7963,7 @@ errors++;
 if(data15.w !== undefined){
 let data16 = data15.w;
 if(!((data16 === 16384) || (data16 === 32768))){
-const err51 = {instancePath:instancePath+"/tiles/16384/w",schemaPath:"#/$defs/tiles/properties/w/enum",keyword:"enum",params:{allowedValues: schema47.properties.w.enum},message:"must be equal to one of the allowed values"};
+const err51 = {instancePath:instancePath+"/tiles/16384/w",schemaPath:"#/$defs/tiles/properties/w/enum",keyword:"enum",params:{allowedValues: schema53.properties.w.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err51];
 }
@@ -6691,7 +8083,7 @@ errors++;
 if(data15.url !== undefined){
 let data21 = data15.url;
 if(typeof data21 === "string"){
-if(!pattern36.test(data21)){
+if(!pattern39.test(data21)){
 const err61 = {instancePath:instancePath+"/tiles/16384/url",schemaPath:"#/$defs/tiles/properties/url/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"+"\""};
 if(vErrors === null){
 vErrors = [err61];
@@ -6803,7 +8195,7 @@ errors++;
 if(data22.w !== undefined){
 let data23 = data22.w;
 if(!((data23 === 16384) || (data23 === 32768))){
-const err71 = {instancePath:instancePath+"/tiles/32768/w",schemaPath:"#/$defs/tiles/properties/w/enum",keyword:"enum",params:{allowedValues: schema47.properties.w.enum},message:"must be equal to one of the allowed values"};
+const err71 = {instancePath:instancePath+"/tiles/32768/w",schemaPath:"#/$defs/tiles/properties/w/enum",keyword:"enum",params:{allowedValues: schema53.properties.w.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err71];
 }
@@ -6923,7 +8315,7 @@ errors++;
 if(data22.url !== undefined){
 let data28 = data22.url;
 if(typeof data28 === "string"){
-if(!pattern36.test(data28)){
+if(!pattern39.test(data28)){
 const err81 = {instancePath:instancePath+"/tiles/32768/url",schemaPath:"#/$defs/tiles/properties/url/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-(16384|32768)$"+"\""};
 if(vErrors === null){
 vErrors = [err81];
@@ -6972,7 +8364,7 @@ errors++;
 if(data.coast !== undefined){
 let data29 = data.coast;
 if(typeof data29 === "string"){
-if(!pattern38.test(data29)){
+if(!pattern41.test(data29)){
 const err85 = {instancePath:instancePath+"/coast",schemaPath:"#/properties/coast/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-coast\\.bin$"+"\""};
 if(vErrors === null){
 vErrors = [err85];
@@ -6997,7 +8389,7 @@ errors++;
 if(data.vector !== undefined){
 let data30 = data.vector;
 if(typeof data30 === "string"){
-if(!pattern39.test(data30)){
+if(!pattern42.test(data30)){
 const err87 = {instancePath:instancePath+"/vector",schemaPath:"#/properties/vector/pattern",keyword:"pattern",params:{pattern: "^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$"},message:"must match pattern \""+"^maps/[a-z0-9-]+/[0-9a-f]{12}-vector\\.json$"+"\""};
 if(vErrors === null){
 vErrors = [err87];
@@ -7032,7 +8424,7 @@ vErrors.push(err89);
 }
 errors++;
 }
-if(!pattern40.test(data31)){
+if(!pattern43.test(data31)){
 const err90 = {instancePath:instancePath+"/lqip",schemaPath:"#/properties/lqip/pattern",keyword:"pattern",params:{pattern: "^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$"},message:"must match pattern \""+"^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$"+"\""};
 if(vErrors === null){
 vErrors = [err90];
@@ -7069,8 +8461,8 @@ errors++;
 }
 const len0 = data32.length;
 for(let i0=0; i0<len0; i0++){
-if(!(validate30(data32[i0], {instancePath:instancePath+"/alignments/" + i0,parentData:data32,parentDataProperty:i0,rootData,dynamicAnchors}))){
-vErrors = appendErrors(vErrors, validate30.errors);
+if(!(validate34(data32[i0], {instancePath:instancePath+"/alignments/" + i0,parentData:data32,parentDataProperty:i0,rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate34.errors);
 errors = vErrors.length;
 }
 }
@@ -7097,21 +8489,21 @@ vErrors.push(err94);
 }
 errors++;
 }
-validate29.errors = vErrors;
+validate33.errors = vErrors;
 return errors === 0;
 }
-validate29.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate33.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validatePin = validate32;
-const schema51 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pin.schema.json","title":"Map pin","description":"One place (a city, ruin, battle site…) marked on a map: a GeoJSON Point Feature (RFC 7946) stored as content/pins/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The id is permanent (embeds can point at it). Embeds draw pins on top of regions when asked with ?pins=1 (all pins of the slot) or ?pins=holy-sites (only the pins of the map with that id). A map's embed shows its own pins (`region`) by default.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind","region"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this pin."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the pin was placed on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["city","town","fortress","port","temple","ruin","battle","landmark","mountain","other"],"description":"What sort of place it is; decides the icon."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Id of the map (a region file, content/regions/<id>.json, on the same slot) this pin belongs to: every pin belongs to exactly one. That map's embed shows it by default, and ?pins=<id> selects it."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional marker colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown when the marker is opened."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the place's note in the Obsidian vault. Opens in a new tab."},"from":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date the place starts at (inclusive): a year, alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412). Leave it out for always. Must be before \"to\"."},"to":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The first date the place no longer exists (exclusive; a number as \"from\"). Leave it out for never ending."},"createdBy":{"$ref":"#/$defs/account","description":"Who placed the pin: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"Point"},"coordinates":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
-const schema52 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
-const pattern51 = new RegExp("^https://[^\\s\"'<>]+$", "u");
+export const validatePin = validate36;
+const schema57 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/pin.schema.json","title":"Map pin","description":"One place (a city, ruin, battle site…) marked on a map: a GeoJSON Point Feature (RFC 7946) stored as content/pins/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a pin stays on the same spot of the land when the slot's pole padding or prime meridian shift change. The id is permanent (embeds can point at it). Embeds draw pins on top of regions when asked with ?pins=1 (all pins of the slot) or ?pins=holy-sites (only the pins of the map with that id). A map's embed shows its own pins (`region`) by default.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind","region"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this pin."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the pin was placed on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["city","town","fortress","port","temple","ruin","battle","siege","raid","army","landmark","mountain","other"],"description":"What sort of place it is; decides the icon."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Id of the map (a region file, content/regions/<id>.json, on the same slot) this pin belongs to: every pin belongs to exactly one. That map's embed shows it by default, and ?pins=<id> selects it."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional marker colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown when the marker is opened."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the place's note in the Obsidian vault. Opens in a new tab."},"from":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date the place starts at (inclusive): a year, alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412). Leave it out for always. Must be before \"to\"."},"to":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The first date the place no longer exists (exclusive; a number as \"from\"). Leave it out for never ending."},"labelAlways":{"type":"boolean","description":"Show this pin's caption permanently (not only on hover)."},"labelAt":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"items":false,"description":"Optional [lon, lat] position for a dragged pin caption (draws a leader line back to the pin)."},"labelStyle":{"enum":["dark","light","plain"],"description":"Caption pill theme."},"dateLabel":{"type":"string","maxLength":60,"description":"Optional short date/subtitle shown alongside the pin caption."},"badge":{"enum":["classic","contrast"],"description":"Marker badge theme."},"scale":{"type":"number","minimum":0.5,"maximum":2,"description":"Optional icon size scale factor (default 1)."},"dynamic":{"type":"boolean","description":"Scale this marker dynamically with zoom and anti-overlap crowding."},"createdBy":{"$ref":"#/$defs/account","description":"Who placed the pin: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"Point"},"coordinates":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."}}}},"$defs":{"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema58 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
+const pattern54 = new RegExp("^https://[^\\s\"'<>]+$", "u");
 
-function validate32(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate36(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/pin.schema.json" */;
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate32.evaluated;
+const evaluated0 = validate36.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -7274,7 +8666,7 @@ vErrors.push(err13);
 errors++;
 }
 for(const key1 in data3){
-if(!(func1.call(schema51.properties.properties.properties, key1))){
+if(!(func1.call(schema57.properties.properties.properties, key1))){
 const err14 = {instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err14];
@@ -7372,8 +8764,8 @@ errors++;
 }
 if(data3.kind !== undefined){
 let data7 = data3.kind;
-if(!((((((((((data7 === "city") || (data7 === "town")) || (data7 === "fortress")) || (data7 === "port")) || (data7 === "temple")) || (data7 === "ruin")) || (data7 === "battle")) || (data7 === "landmark")) || (data7 === "mountain")) || (data7 === "other"))){
-const err22 = {instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema51.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"};
+if(!(((((((((((((data7 === "city") || (data7 === "town")) || (data7 === "fortress")) || (data7 === "port")) || (data7 === "temple")) || (data7 === "ruin")) || (data7 === "battle")) || (data7 === "siege")) || (data7 === "raid")) || (data7 === "army")) || (data7 === "landmark")) || (data7 === "mountain")) || (data7 === "other"))){
+const err22 = {instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema57.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err22];
 }
@@ -7471,7 +8863,7 @@ vErrors.push(err29);
 }
 errors++;
 }
-if(!pattern51.test(data11)){
+if(!pattern54.test(data11)){
 const err30 = {instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/pattern",keyword:"pattern",params:{pattern: "^https://[^\\s\"'<>]+$"},message:"must match pattern \""+"^https://[^\\s\"'<>]+$"+"\""};
 if(vErrors === null){
 vErrors = [err30];
@@ -7563,11 +8955,9 @@ vErrors.push(err37);
 errors++;
 }
 }
-if(data3.createdBy !== undefined){
-let data14 = data3.createdBy;
-if(data14 && typeof data14 == "object" && !Array.isArray(data14)){
-if(data14.id === undefined){
-const err38 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+if(data3.labelAlways !== undefined){
+if(typeof data3.labelAlways !== "boolean"){
+const err38 = {instancePath:instancePath+"/properties/labelAlways",schemaPath:"#/properties/properties/properties/labelAlways/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err38];
 }
@@ -7576,8 +8966,12 @@ vErrors.push(err38);
 }
 errors++;
 }
-if(data14.login === undefined){
-const err39 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "login"},message:"must have required property '"+"login"+"'"};
+}
+if(data3.labelAt !== undefined){
+let data15 = data3.labelAt;
+if(Array.isArray(data15)){
+if(data15.length > 2){
+const err39 = {instancePath:instancePath+"/properties/labelAt",schemaPath:"#/properties/properties/properties/labelAt/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
 if(vErrors === null){
 vErrors = [err39];
 }
@@ -7586,9 +8980,8 @@ vErrors.push(err39);
 }
 errors++;
 }
-for(const key2 in data14){
-if(!((key2 === "id") || (key2 === "login"))){
-const err40 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"};
+if(data15.length < 2){
+const err40 = {instancePath:instancePath+"/properties/labelAt",schemaPath:"#/properties/properties/properties/labelAt/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
 if(vErrors === null){
 vErrors = [err40];
 }
@@ -7597,11 +8990,12 @@ vErrors.push(err40);
 }
 errors++;
 }
-}
-if(data14.id !== undefined){
-let data15 = data14.id;
-if(!(((typeof data15 == "number") && (!(data15 % 1) && !isNaN(data15))) && (isFinite(data15)))){
-const err41 = {instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+const len0 = data15.length;
+if(len0 > 0){
+let data16 = data15[0];
+if((typeof data16 == "number") && (isFinite(data16))){
+if(data16 > 180 || isNaN(data16)){
+const err41 = {instancePath:instancePath+"/properties/labelAt/0",schemaPath:"#/properties/properties/properties/labelAt/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
 if(vErrors === null){
 vErrors = [err41];
 }
@@ -7610,9 +9004,8 @@ vErrors.push(err41);
 }
 errors++;
 }
-if((typeof data15 == "number") && (isFinite(data15))){
-if(data15 < 1 || isNaN(data15)){
-const err42 = {instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
+if(data16 < -180 || isNaN(data16)){
+const err42 = {instancePath:instancePath+"/properties/labelAt/0",schemaPath:"#/properties/properties/properties/labelAt/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
 if(vErrors === null){
 vErrors = [err42];
 }
@@ -7622,12 +9015,8 @@ vErrors.push(err42);
 errors++;
 }
 }
-}
-if(data14.login !== undefined){
-let data16 = data14.login;
-if(typeof data16 === "string"){
-if(!pattern16.test(data16)){
-const err43 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
+else {
+const err43 = {instancePath:instancePath+"/properties/labelAt/0",schemaPath:"#/properties/properties/properties/labelAt/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err43];
 }
@@ -7637,8 +9026,11 @@ vErrors.push(err43);
 errors++;
 }
 }
-else {
-const err44 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(len0 > 1){
+let data17 = data15[1];
+if((typeof data17 == "number") && (isFinite(data17))){
+if(data17 > 90 || isNaN(data17)){
+const err44 = {instancePath:instancePath+"/properties/labelAt/1",schemaPath:"#/properties/properties/properties/labelAt/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
 if(vErrors === null){
 vErrors = [err44];
 }
@@ -7647,10 +9039,8 @@ vErrors.push(err44);
 }
 errors++;
 }
-}
-}
-else {
-const err45 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data17 < -90 || isNaN(data17)){
+const err45 = {instancePath:instancePath+"/properties/labelAt/1",schemaPath:"#/properties/properties/properties/labelAt/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
 if(vErrors === null){
 vErrors = [err45];
 }
@@ -7660,11 +9050,8 @@ vErrors.push(err45);
 errors++;
 }
 }
-if(data3.created !== undefined){
-let data17 = data3.created;
-if(typeof data17 === "string"){
-if(func2(data17) > 40){
-const err46 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+else {
+const err46 = {instancePath:instancePath+"/properties/labelAt/1",schemaPath:"#/properties/properties/properties/labelAt/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err46];
 }
@@ -7673,8 +9060,10 @@ vErrors.push(err46);
 }
 errors++;
 }
-if(!pattern14.test(data17)){
-const err47 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
+}
+const len1 = data15.length;
+if(!(len1 <= 2)){
+const err47 = {instancePath:instancePath+"/properties/labelAt",schemaPath:"#/properties/properties/properties/labelAt/items",keyword:"items",params:{limit: 2},message:"must NOT have more than 2 items"};
 if(vErrors === null){
 vErrors = [err47];
 }
@@ -7685,7 +9074,7 @@ errors++;
 }
 }
 else {
-const err48 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err48 = {instancePath:instancePath+"/properties/labelAt",schemaPath:"#/properties/properties/properties/labelAt/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err48];
 }
@@ -7695,11 +9084,10 @@ vErrors.push(err48);
 errors++;
 }
 }
-if(data3.updatedBy !== undefined){
-let data18 = data3.updatedBy;
-if(data18 && typeof data18 == "object" && !Array.isArray(data18)){
-if(data18.id === undefined){
-const err49 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
+if(data3.labelStyle !== undefined){
+let data18 = data3.labelStyle;
+if(!(((data18 === "dark") || (data18 === "light")) || (data18 === "plain"))){
+const err49 = {instancePath:instancePath+"/properties/labelStyle",schemaPath:"#/properties/properties/properties/labelStyle/enum",keyword:"enum",params:{allowedValues: schema57.properties.properties.properties.labelStyle.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err49];
 }
@@ -7708,8 +9096,12 @@ vErrors.push(err49);
 }
 errors++;
 }
-if(data18.login === undefined){
-const err50 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "login"},message:"must have required property '"+"login"+"'"};
+}
+if(data3.dateLabel !== undefined){
+let data19 = data3.dateLabel;
+if(typeof data19 === "string"){
+if(func2(data19) > 60){
+const err50 = {instancePath:instancePath+"/properties/dateLabel",schemaPath:"#/properties/properties/properties/dateLabel/maxLength",keyword:"maxLength",params:{limit: 60},message:"must NOT have more than 60 characters"};
 if(vErrors === null){
 vErrors = [err50];
 }
@@ -7718,9 +9110,9 @@ vErrors.push(err50);
 }
 errors++;
 }
-for(const key3 in data18){
-if(!((key3 === "id") || (key3 === "login"))){
-const err51 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"};
+}
+else {
+const err51 = {instancePath:instancePath+"/properties/dateLabel",schemaPath:"#/properties/properties/properties/dateLabel/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err51];
 }
@@ -7730,10 +9122,10 @@ vErrors.push(err51);
 errors++;
 }
 }
-if(data18.id !== undefined){
-let data19 = data18.id;
-if(!(((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19))) && (isFinite(data19)))){
-const err52 = {instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+if(data3.badge !== undefined){
+let data20 = data3.badge;
+if(!((data20 === "classic") || (data20 === "contrast"))){
+const err52 = {instancePath:instancePath+"/properties/badge",schemaPath:"#/properties/properties/properties/badge/enum",keyword:"enum",params:{allowedValues: schema57.properties.properties.properties.badge.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err52];
 }
@@ -7742,9 +9134,12 @@ vErrors.push(err52);
 }
 errors++;
 }
-if((typeof data19 == "number") && (isFinite(data19))){
-if(data19 < 1 || isNaN(data19)){
-const err53 = {instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
+}
+if(data3.scale !== undefined){
+let data21 = data3.scale;
+if((typeof data21 == "number") && (isFinite(data21))){
+if(data21 > 2 || isNaN(data21)){
+const err53 = {instancePath:instancePath+"/properties/scale",schemaPath:"#/properties/properties/properties/scale/maximum",keyword:"maximum",params:{comparison: "<=", limit: 2},message:"must be <= 2"};
 if(vErrors === null){
 vErrors = [err53];
 }
@@ -7753,13 +9148,8 @@ vErrors.push(err53);
 }
 errors++;
 }
-}
-}
-if(data18.login !== undefined){
-let data20 = data18.login;
-if(typeof data20 === "string"){
-if(!pattern16.test(data20)){
-const err54 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
+if(data21 < 0.5 || isNaN(data21)){
+const err54 = {instancePath:instancePath+"/properties/scale",schemaPath:"#/properties/properties/properties/scale/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0.5},message:"must be >= 0.5"};
 if(vErrors === null){
 vErrors = [err54];
 }
@@ -7770,7 +9160,7 @@ errors++;
 }
 }
 else {
-const err55 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err55 = {instancePath:instancePath+"/properties/scale",schemaPath:"#/properties/properties/properties/scale/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err55];
 }
@@ -7780,9 +9170,9 @@ vErrors.push(err55);
 errors++;
 }
 }
-}
-else {
-const err56 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data3.dynamic !== undefined){
+if(typeof data3.dynamic !== "boolean"){
+const err56 = {instancePath:instancePath+"/properties/dynamic",schemaPath:"#/properties/properties/properties/dynamic/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"};
 if(vErrors === null){
 vErrors = [err56];
 }
@@ -7792,11 +9182,11 @@ vErrors.push(err56);
 errors++;
 }
 }
-if(data3.updated !== undefined){
-let data21 = data3.updated;
-if(typeof data21 === "string"){
-if(func2(data21) > 40){
-const err57 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(data3.createdBy !== undefined){
+let data23 = data3.createdBy;
+if(data23 && typeof data23 == "object" && !Array.isArray(data23)){
+if(data23.id === undefined){
+const err57 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
 if(vErrors === null){
 vErrors = [err57];
 }
@@ -7805,8 +9195,8 @@ vErrors.push(err57);
 }
 errors++;
 }
-if(!pattern14.test(data21)){
-const err58 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
+if(data23.login === undefined){
+const err58 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "login"},message:"must have required property '"+"login"+"'"};
 if(vErrors === null){
 vErrors = [err58];
 }
@@ -7815,9 +9205,9 @@ vErrors.push(err58);
 }
 errors++;
 }
-}
-else {
-const err59 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/type",keyword:"type",params:{type: "string"},message:"must be string"};
+for(const key2 in data23){
+if(!((key2 === "id") || (key2 === "login"))){
+const err59 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key2},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err59];
 }
@@ -7827,9 +9217,10 @@ vErrors.push(err59);
 errors++;
 }
 }
-}
-else {
-const err60 = {instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data23.id !== undefined){
+let data24 = data23.id;
+if(!(((typeof data24 == "number") && (!(data24 % 1) && !isNaN(data24))) && (isFinite(data24)))){
+const err60 = {instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
 if(vErrors === null){
 vErrors = [err60];
 }
@@ -7838,12 +9229,9 @@ vErrors.push(err60);
 }
 errors++;
 }
-}
-if(data.geometry !== undefined){
-let data22 = data.geometry;
-if(data22 && typeof data22 == "object" && !Array.isArray(data22)){
-if(data22.type === undefined){
-const err61 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: "type"},message:"must have required property '"+"type"+"'"};
+if((typeof data24 == "number") && (isFinite(data24))){
+if(data24 < 1 || isNaN(data24)){
+const err61 = {instancePath:instancePath+"/properties/createdBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
 if(vErrors === null){
 vErrors = [err61];
 }
@@ -7852,8 +9240,13 @@ vErrors.push(err61);
 }
 errors++;
 }
-if(data22.coordinates === undefined){
-const err62 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: "coordinates"},message:"must have required property '"+"coordinates"+"'"};
+}
+}
+if(data23.login !== undefined){
+let data25 = data23.login;
+if(typeof data25 === "string"){
+if(!pattern19.test(data25)){
+const err62 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
 if(vErrors === null){
 vErrors = [err62];
 }
@@ -7862,9 +9255,9 @@ vErrors.push(err62);
 }
 errors++;
 }
-for(const key4 in data22){
-if(!((key4 === "type") || (key4 === "coordinates"))){
-const err63 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"};
+}
+else {
+const err63 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err63];
 }
@@ -7874,9 +9267,9 @@ vErrors.push(err63);
 errors++;
 }
 }
-if(data22.type !== undefined){
-if("Point" !== data22.type){
-const err64 = {instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/properties/type/const",keyword:"const",params:{allowedValue: "Point"},message:"must be equal to constant"};
+}
+else {
+const err64 = {instancePath:instancePath+"/properties/createdBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err64];
 }
@@ -7886,11 +9279,11 @@ vErrors.push(err64);
 errors++;
 }
 }
-if(data22.coordinates !== undefined){
-let data24 = data22.coordinates;
-if(Array.isArray(data24)){
-if(data24.length > 2){
-const err65 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(data3.created !== undefined){
+let data26 = data3.created;
+if(typeof data26 === "string"){
+if(func2(data26) > 40){
+const err65 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
 if(vErrors === null){
 vErrors = [err65];
 }
@@ -7899,8 +9292,8 @@ vErrors.push(err65);
 }
 errors++;
 }
-if(data24.length < 2){
-const err66 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(!pattern17.test(data26)){
+const err66 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
 if(vErrors === null){
 vErrors = [err66];
 }
@@ -7909,12 +9302,9 @@ vErrors.push(err66);
 }
 errors++;
 }
-const len0 = data24.length;
-if(len0 > 0){
-let data25 = data24[0];
-if((typeof data25 == "number") && (isFinite(data25))){
-if(data25 > 180 || isNaN(data25)){
-const err67 = {instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
+}
+else {
+const err67 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err67];
 }
@@ -7923,8 +9313,12 @@ vErrors.push(err67);
 }
 errors++;
 }
-if(data25 < -180 || isNaN(data25)){
-const err68 = {instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
+}
+if(data3.updatedBy !== undefined){
+let data27 = data3.updatedBy;
+if(data27 && typeof data27 == "object" && !Array.isArray(data27)){
+if(data27.id === undefined){
+const err68 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "id"},message:"must have required property '"+"id"+"'"};
 if(vErrors === null){
 vErrors = [err68];
 }
@@ -7933,9 +9327,8 @@ vErrors.push(err68);
 }
 errors++;
 }
-}
-else {
-const err69 = {instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(data27.login === undefined){
+const err69 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/required",keyword:"required",params:{missingProperty: "login"},message:"must have required property '"+"login"+"'"};
 if(vErrors === null){
 vErrors = [err69];
 }
@@ -7944,12 +9337,9 @@ vErrors.push(err69);
 }
 errors++;
 }
-}
-if(len0 > 1){
-let data26 = data24[1];
-if((typeof data26 == "number") && (isFinite(data26))){
-if(data26 > 90 || isNaN(data26)){
-const err70 = {instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
+for(const key3 in data27){
+if(!((key3 === "id") || (key3 === "login"))){
+const err70 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key3},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err70];
 }
@@ -7958,8 +9348,11 @@ vErrors.push(err70);
 }
 errors++;
 }
-if(data26 < -90 || isNaN(data26)){
-const err71 = {instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
+}
+if(data27.id !== undefined){
+let data28 = data27.id;
+if(!(((typeof data28 == "number") && (!(data28 % 1) && !isNaN(data28))) && (isFinite(data28)))){
+const err71 = {instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
 if(vErrors === null){
 vErrors = [err71];
 }
@@ -7968,9 +9361,9 @@ vErrors.push(err71);
 }
 errors++;
 }
-}
-else {
-const err72 = {instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if((typeof data28 == "number") && (isFinite(data28))){
+if(data28 < 1 || isNaN(data28)){
+const err72 = {instancePath:instancePath+"/properties/updatedBy/id",schemaPath:"#/$defs/account/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
 if(vErrors === null){
 vErrors = [err72];
 }
@@ -7981,8 +9374,11 @@ errors++;
 }
 }
 }
-else {
-const err73 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(data27.login !== undefined){
+let data29 = data27.login;
+if(typeof data29 === "string"){
+if(!pattern19.test(data29)){
+const err73 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
 if(vErrors === null){
 vErrors = [err73];
 }
@@ -7992,9 +9388,8 @@ vErrors.push(err73);
 errors++;
 }
 }
-}
 else {
-const err74 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/type",keyword:"type",params:{type: "object"},message:"must be object"};
+const err74 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err74];
 }
@@ -8006,7 +9401,7 @@ errors++;
 }
 }
 else {
-const err75 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+const err75 = {instancePath:instancePath+"/properties/updatedBy",schemaPath:"#/$defs/account/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err75];
 }
@@ -8015,21 +9410,245 @@ vErrors.push(err75);
 }
 errors++;
 }
-validate32.errors = vErrors;
+}
+if(data3.updated !== undefined){
+let data30 = data3.updated;
+if(typeof data30 === "string"){
+if(func2(data30) > 40){
+const err76 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"};
+if(vErrors === null){
+vErrors = [err76];
+}
+else {
+vErrors.push(err76);
+}
+errors++;
+}
+if(!pattern17.test(data30)){
+const err77 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
+if(vErrors === null){
+vErrors = [err77];
+}
+else {
+vErrors.push(err77);
+}
+errors++;
+}
+}
+else {
+const err78 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err78];
+}
+else {
+vErrors.push(err78);
+}
+errors++;
+}
+}
+}
+else {
+const err79 = {instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err79];
+}
+else {
+vErrors.push(err79);
+}
+errors++;
+}
+}
+if(data.geometry !== undefined){
+let data31 = data.geometry;
+if(data31 && typeof data31 == "object" && !Array.isArray(data31)){
+if(data31.type === undefined){
+const err80 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: "type"},message:"must have required property '"+"type"+"'"};
+if(vErrors === null){
+vErrors = [err80];
+}
+else {
+vErrors.push(err80);
+}
+errors++;
+}
+if(data31.coordinates === undefined){
+const err81 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/required",keyword:"required",params:{missingProperty: "coordinates"},message:"must have required property '"+"coordinates"+"'"};
+if(vErrors === null){
+vErrors = [err81];
+}
+else {
+vErrors.push(err81);
+}
+errors++;
+}
+for(const key4 in data31){
+if(!((key4 === "type") || (key4 === "coordinates"))){
+const err82 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key4},message:"must NOT have additional properties"};
+if(vErrors === null){
+vErrors = [err82];
+}
+else {
+vErrors.push(err82);
+}
+errors++;
+}
+}
+if(data31.type !== undefined){
+if("Point" !== data31.type){
+const err83 = {instancePath:instancePath+"/geometry/type",schemaPath:"#/properties/geometry/properties/type/const",keyword:"const",params:{allowedValue: "Point"},message:"must be equal to constant"};
+if(vErrors === null){
+vErrors = [err83];
+}
+else {
+vErrors.push(err83);
+}
+errors++;
+}
+}
+if(data31.coordinates !== undefined){
+let data33 = data31.coordinates;
+if(Array.isArray(data33)){
+if(data33.length > 2){
+const err84 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/maxItems",keyword:"maxItems",params:{limit: 2},message:"must NOT have more than 2 items"};
+if(vErrors === null){
+vErrors = [err84];
+}
+else {
+vErrors.push(err84);
+}
+errors++;
+}
+if(data33.length < 2){
+const err85 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/minItems",keyword:"minItems",params:{limit: 2},message:"must NOT have fewer than 2 items"};
+if(vErrors === null){
+vErrors = [err85];
+}
+else {
+vErrors.push(err85);
+}
+errors++;
+}
+const len2 = data33.length;
+if(len2 > 0){
+let data34 = data33[0];
+if((typeof data34 == "number") && (isFinite(data34))){
+if(data34 > 180 || isNaN(data34)){
+const err86 = {instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/maximum",keyword:"maximum",params:{comparison: "<=", limit: 180},message:"must be <= 180"};
+if(vErrors === null){
+vErrors = [err86];
+}
+else {
+vErrors.push(err86);
+}
+errors++;
+}
+if(data34 < -180 || isNaN(data34)){
+const err87 = {instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/minimum",keyword:"minimum",params:{comparison: ">=", limit: -180},message:"must be >= -180"};
+if(vErrors === null){
+vErrors = [err87];
+}
+else {
+vErrors.push(err87);
+}
+errors++;
+}
+}
+else {
+const err88 = {instancePath:instancePath+"/geometry/coordinates/0",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/0/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err88];
+}
+else {
+vErrors.push(err88);
+}
+errors++;
+}
+}
+if(len2 > 1){
+let data35 = data33[1];
+if((typeof data35 == "number") && (isFinite(data35))){
+if(data35 > 90 || isNaN(data35)){
+const err89 = {instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/maximum",keyword:"maximum",params:{comparison: "<=", limit: 90},message:"must be <= 90"};
+if(vErrors === null){
+vErrors = [err89];
+}
+else {
+vErrors.push(err89);
+}
+errors++;
+}
+if(data35 < -90 || isNaN(data35)){
+const err90 = {instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/minimum",keyword:"minimum",params:{comparison: ">=", limit: -90},message:"must be >= -90"};
+if(vErrors === null){
+vErrors = [err90];
+}
+else {
+vErrors.push(err90);
+}
+errors++;
+}
+}
+else {
+const err91 = {instancePath:instancePath+"/geometry/coordinates/1",schemaPath:"#/properties/geometry/properties/coordinates/prefixItems/1/type",keyword:"type",params:{type: "number"},message:"must be number"};
+if(vErrors === null){
+vErrors = [err91];
+}
+else {
+vErrors.push(err91);
+}
+errors++;
+}
+}
+}
+else {
+const err92 = {instancePath:instancePath+"/geometry/coordinates",schemaPath:"#/properties/geometry/properties/coordinates/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err92];
+}
+else {
+vErrors.push(err92);
+}
+errors++;
+}
+}
+}
+else {
+const err93 = {instancePath:instancePath+"/geometry",schemaPath:"#/properties/geometry/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err93];
+}
+else {
+vErrors.push(err93);
+}
+errors++;
+}
+}
+}
+else {
+const err94 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err94];
+}
+else {
+vErrors.push(err94);
+}
+errors++;
+}
+validate36.errors = vErrors;
 return errors === 0;
 }
-validate32.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate36.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validateRoute = validate33;
-const schema54 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/route.schema.json","title":"Route","description":"One line drawn on a map (a road, trade route, river, sea lane, army march or pilgrim path): a GeoJSON LineString or MultiLineString Feature (RFC 7946) stored as content/routes/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like pins and regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a route stays on the same land when the slot's pole padding or prime meridian shift change. Each edge takes the shorter way round, so a line may cross the ±180° edge; embeds draw every edge as a great circle on the globe. At most 2,000 positions in all (the admin API and npm run validate both count them). The id is permanent. Every route belongs to one map (a region file, `region`), like a pin: a map's embed draws its own routes and those of the maps in its layer groups, ?pins=<map id> draws that map's routes with its pins, and ?routes=1 (every route) or ?routes=river,road (those kinds) draw more.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind","region"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this route."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the route was drawn on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["road","trade","river","sea","march","pilgrimage","other"],"description":"What sort of line it is; decides how it is drawn (road solid, trade dashed, river blue and thicker, sea dotted, march with arrowheads, pilgrimage dash-dot)."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The map (a region in content/regions/, on the same slot) this route belongs to. Its embed shows the route; ?pins=<id> shows it with that map's pins."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional line colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown in the route's card."},"from":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date the route starts at (inclusive): a year, alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412). Leave it out for always. Must be before \"to\"."},"to":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The first date the route no longer exists (exclusive; a number as \"from\"). Leave it out for never ending."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the route's note in the Obsidian vault. Opens in a new tab."},"createdBy":{"$ref":"#/$defs/account","description":"Who drew the route: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"oneOf":[{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"LineString"},"coordinates":{"$ref":"#/$defs/line"}}},{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"MultiLineString"},"coordinates":{"type":"array","minItems":1,"maxItems":50,"items":{"$ref":"#/$defs/line"},"description":"Separate sections of one route (for example a road broken by a ferry crossing)."}}}]}},"$defs":{"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."},"line":{"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
-const schema55 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
-const schema57 = {"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}};
-const schema58 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."};
+export const validateRoute = validate37;
+const schema60 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/route.schema.json","title":"Route","description":"One line drawn on a map (a road, trade route, river, sea lane, army march or pilgrim path): a GeoJSON LineString or MultiLineString Feature (RFC 7946) stored as content/routes/<id>.json. COORDINATES ARE [lon, lat] IN THE MAP IMAGE'S OWN FRAME, exactly like pins and regions (lon = x / width * 360 - 180, lat = 90 - y / height * 180), so a route stays on the same land when the slot's pole padding or prime meridian shift change. Each edge takes the shorter way round, so a line may cross the ±180° edge; embeds draw every edge as a great circle on the globe. At most 2,000 positions in all (the admin API and npm run validate both count them). The id is permanent. Every route belongs to one map (a region file, `region`), like a pin: a map's embed draws its own routes and those of the maps in its layer groups, ?pins=<map id> draws that map's routes with its pins, and ?routes=1 (every route) or ?routes=river,road (those kinds) draw more.","type":"object","required":["type","id","properties","geometry"],"additionalProperties":false,"properties":{"$schema":{"type":"string"},"type":{"const":"Feature"},"id":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Permanent id; must match the file name."},"properties":{"type":"object","required":["slot","map","name","kind","region"],"additionalProperties":false,"properties":{"slot":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Slot (in content/slots.json) whose embeds show this route."},"map":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"Map id the route was drawn on."},"name":{"type":"string","minLength":1,"maxLength":80,"description":"Display name (plain text)."},"kind":{"enum":["road","trade","river","sea","march","pilgrimage","other"],"description":"What sort of line it is; decides how it is drawn (road solid, trade dashed, river blue and thicker, sea dotted, march with arrowheads, pilgrimage dash-dot)."},"region":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$","description":"The map (a region in content/regions/, on the same slot) this route belongs to. Its embed shows the route; ?pins=<id> shows it with that map's pins."},"color":{"type":"string","pattern":"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$","description":"Optional line colour, #rgb or #rrggbb. Leave it out for the kind's own colour."},"description":{"type":"string","maxLength":300,"description":"Optional short plain-text description, shown in the route's card."},"from":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The date the route starts at (inclusive): a year, alone or with a month and day in its decimals (412.0314 is day 14 of month 3 of 412). Leave it out for always. Must be before \"to\"."},"to":{"type":"number","minimum":-1000000,"exclusiveMaximum":1000001,"description":"The first date the route no longer exists (exclusive; a number as \"from\"). Leave it out for never ending."},"link":{"type":"string","maxLength":400,"pattern":"^https://[^\\s\"'<>]+$","description":"Optional https link, normally the route's note in the Obsidian vault. Opens in a new tab."},"createdBy":{"$ref":"#/$defs/account","description":"Who drew the route: they (and anyone allowed to edit others' regions) can change it."},"created":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},"updatedBy":{"$ref":"#/$defs/account","description":"Who saved this version."},"updated":{"type":"string","maxLength":40,"pattern":"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"}}},"geometry":{"oneOf":[{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"LineString"},"coordinates":{"$ref":"#/$defs/line"}}},{"type":"object","required":["type","coordinates"],"additionalProperties":false,"properties":{"type":{"const":"MultiLineString"},"coordinates":{"type":"array","minItems":1,"maxItems":50,"items":{"$ref":"#/$defs/line"},"description":"Separate sections of one route (for example a road broken by a ferry crossing)."}}}]}},"$defs":{"position":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."},"line":{"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}},"account":{"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}}}};
+const schema61 = {"type":"object","required":["id","login"],"additionalProperties":false,"properties":{"id":{"type":"integer","minimum":1,"description":"GitHub account id (permanent, survives a rename)."},"login":{"type":"string","pattern":"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$","description":"GitHub username when saved."}}};
+const schema63 = {"type":"array","minItems":2,"maxItems":2000,"items":{"$ref":"#/$defs/position"}};
+const schema64 = {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number","minimum":-180,"maximum":180},{"type":"number","minimum":-90,"maximum":90}],"description":"[lon, lat] in the map image's frame."};
 
-function validate34(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate38(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate34.evaluated;
+const evaluated0 = validate38.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -8175,17 +9794,17 @@ vErrors.push(err11);
 }
 errors++;
 }
-validate34.errors = vErrors;
+validate38.errors = vErrors;
 return errors === 0;
 }
-validate34.evaluated = {"items":true,"dynamicProps":false,"dynamicItems":false};
+validate38.evaluated = {"items":true,"dynamicProps":false,"dynamicItems":false};
 
 
-function validate33(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate37(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/route.schema.json" */;
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate33.evaluated;
+const evaluated0 = validate37.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -8348,7 +9967,7 @@ vErrors.push(err13);
 errors++;
 }
 for(const key1 in data3){
-if(!(func1.call(schema54.properties.properties.properties, key1))){
+if(!(func1.call(schema60.properties.properties.properties, key1))){
 const err14 = {instancePath:instancePath+"/properties",schemaPath:"#/properties/properties/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err14];
@@ -8447,7 +10066,7 @@ errors++;
 if(data3.kind !== undefined){
 let data7 = data3.kind;
 if(!(((((((data7 === "road") || (data7 === "trade")) || (data7 === "river")) || (data7 === "sea")) || (data7 === "march")) || (data7 === "pilgrimage")) || (data7 === "other"))){
-const err22 = {instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema54.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"};
+const err22 = {instancePath:instancePath+"/properties/kind",schemaPath:"#/properties/properties/properties/kind/enum",keyword:"enum",params:{allowedValues: schema60.properties.properties.properties.kind.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err22];
 }
@@ -8615,7 +10234,7 @@ vErrors.push(err35);
 }
 errors++;
 }
-if(!pattern51.test(data13)){
+if(!pattern54.test(data13)){
 const err36 = {instancePath:instancePath+"/properties/link",schemaPath:"#/properties/properties/properties/link/pattern",keyword:"pattern",params:{pattern: "^https://[^\\s\"'<>]+$"},message:"must match pattern \""+"^https://[^\\s\"'<>]+$"+"\""};
 if(vErrors === null){
 vErrors = [err36];
@@ -8700,7 +10319,7 @@ errors++;
 if(data14.login !== undefined){
 let data16 = data14.login;
 if(typeof data16 === "string"){
-if(!pattern16.test(data16)){
+if(!pattern19.test(data16)){
 const err43 = {instancePath:instancePath+"/properties/createdBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
 if(vErrors === null){
 vErrors = [err43];
@@ -8747,7 +10366,7 @@ vErrors.push(err46);
 }
 errors++;
 }
-if(!pattern14.test(data17)){
+if(!pattern17.test(data17)){
 const err47 = {instancePath:instancePath+"/properties/created",schemaPath:"#/properties/properties/properties/created/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
 if(vErrors === null){
 vErrors = [err47];
@@ -8832,7 +10451,7 @@ errors++;
 if(data18.login !== undefined){
 let data20 = data18.login;
 if(typeof data20 === "string"){
-if(!pattern16.test(data20)){
+if(!pattern19.test(data20)){
 const err54 = {instancePath:instancePath+"/properties/updatedBy/login",schemaPath:"#/$defs/account/properties/login/pattern",keyword:"pattern",params:{pattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"},message:"must match pattern \""+"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"+"\""};
 if(vErrors === null){
 vErrors = [err54];
@@ -8879,7 +10498,7 @@ vErrors.push(err57);
 }
 errors++;
 }
-if(!pattern14.test(data21)){
+if(!pattern17.test(data21)){
 const err58 = {instancePath:instancePath+"/properties/updated",schemaPath:"#/properties/properties/properties/updated/pattern",keyword:"pattern",params:{pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},message:"must match pattern \""+"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"+"\""};
 if(vErrors === null){
 vErrors = [err58];
@@ -8965,8 +10584,8 @@ errors++;
 }
 }
 if(data22.coordinates !== undefined){
-if(!(validate34(data22.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data22,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
-vErrors = appendErrors(vErrors, validate34.errors);
+if(!(validate38(data22.coordinates, {instancePath:instancePath+"/geometry/coordinates",parentData:data22,parentDataProperty:"coordinates",rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate38.errors);
 errors = vErrors.length;
 }
 }
@@ -9058,8 +10677,8 @@ errors++;
 }
 const len0 = data26.length;
 for(let i0=0; i0<len0; i0++){
-if(!(validate34(data26[i0], {instancePath:instancePath+"/geometry/coordinates/" + i0,parentData:data26,parentDataProperty:i0,rootData,dynamicAnchors}))){
-vErrors = appendErrors(vErrors, validate34.errors);
+if(!(validate38(data26[i0], {instancePath:instancePath+"/geometry/coordinates/" + i0,parentData:data26,parentDataProperty:i0,rootData,dynamicAnchors}))){
+vErrors = appendErrors(vErrors, validate38.errors);
 errors = vErrors.length;
 }
 }
@@ -9133,20 +10752,20 @@ vErrors.push(err75);
 }
 errors++;
 }
-validate33.errors = vErrors;
+validate37.errors = vErrors;
 return errors === 0;
 }
-validate33.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate37.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validatePrefs = validate37;
-const schema59 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json","title":"Admin page preferences","description":"One account's colour theme for the admin page: the accent colour's seed and light, dark or the system's setting. Kept by the admin API, not in the repository.","type":"object","required":["seed","mode"],"additionalProperties":false,"properties":{"seed":{"type":"string","pattern":"^#[0-9a-f]{6}$"},"mode":{"enum":["light","dark","system"]}}};
-const pattern66 = new RegExp("^#[0-9a-f]{6}$", "u");
+export const validatePrefs = validate41;
+const schema65 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json","title":"Admin page preferences","description":"One account's colour theme for the admin page: the accent colour's seed and light, dark or the system's setting. Kept by the admin API, not in the repository.","type":"object","required":["seed","mode"],"additionalProperties":false,"properties":{"seed":{"type":"string","pattern":"^#[0-9a-f]{6}$"},"mode":{"enum":["light","dark","system"]}}};
+const pattern69 = new RegExp("^#[0-9a-f]{6}$", "u");
 
-function validate37(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate41(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/prefs.schema.json" */;
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate37.evaluated;
+const evaluated0 = validate41.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -9189,7 +10808,7 @@ errors++;
 if(data.seed !== undefined){
 let data0 = data.seed;
 if(typeof data0 === "string"){
-if(!pattern66.test(data0)){
+if(!pattern69.test(data0)){
 const err3 = {instancePath:instancePath+"/seed",schemaPath:"#/properties/seed/pattern",keyword:"pattern",params:{pattern: "^#[0-9a-f]{6}$"},message:"must match pattern \""+"^#[0-9a-f]{6}$"+"\""};
 if(vErrors === null){
 vErrors = [err3];
@@ -9214,7 +10833,7 @@ errors++;
 if(data.mode !== undefined){
 let data1 = data.mode;
 if(!(((data1 === "light") || (data1 === "dark")) || (data1 === "system"))){
-const err5 = {instancePath:instancePath+"/mode",schemaPath:"#/properties/mode/enum",keyword:"enum",params:{allowedValues: schema59.properties.mode.enum},message:"must be equal to one of the allowed values"};
+const err5 = {instancePath:instancePath+"/mode",schemaPath:"#/properties/mode/enum",keyword:"enum",params:{allowedValues: schema65.properties.mode.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err5];
 }
@@ -9235,20 +10854,20 @@ vErrors.push(err6);
 }
 errors++;
 }
-validate37.errors = vErrors;
+validate41.errors = vErrors;
 return errors === 0;
 }
-validate37.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate41.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 
-export const validateAlign = validate38;
-const schema60 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/align.schema.json","title":"Map re-upload alignment request","description":"content/incoming/<image file name>.align.json (e.g. globe-map.png.align.json), sent by the upload dialog in the same commit as a replacement image and removed by process-maps.yml once it is used. Exactly one of 'placement' (where the old image sits in the new one, as the uploader confirmed it) or 'keep': true (leave every region, pin and route where it is). AlignRequest in src/shared/types.ts.","type":"object","additionalProperties":false,"properties":{"placement":{"$ref":"#/$defs/placement"},"keep":{"const":true}},"oneOf":[{"properties":{"placement":true},"required":["placement"]},{"properties":{"keep":true},"required":["keep"]}],"$defs":{"placement":{"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in map.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}}}};
-const schema61 = {"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in map.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}};
+export const validateAlign = validate42;
+const schema66 = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://flanz1.github.io/world-globe-embed/schema/align.schema.json","title":"Map re-upload alignment request","description":"content/incoming/<image file name>.align.json (e.g. globe-map.png.align.json), sent by the upload dialog in the same commit as a replacement image and removed by process-maps.yml once it is used. Exactly one of 'placement' (where the old image sits in the new one, as the uploader confirmed it) or 'keep': true (leave every region, pin and route where it is). AlignRequest in src/shared/types.ts.","type":"object","additionalProperties":false,"properties":{"placement":{"$ref":"#/$defs/placement"},"keep":{"const":true}},"oneOf":[{"properties":{"placement":true},"required":["placement"]},{"properties":{"keep":true},"required":["keep"]}],"$defs":{"placement":{"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in map.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}}}};
+const schema67 = {"description":"Where the previous image sits inside the new one, in normalised image coordinates: new u = u0 + su * old u (mod 1), new v = v0 + sv * old v; identity is { u0: 0, su: 1, v0: 0, sv: 1 } (Placement in src/shared/types.ts). Kept the same as $defs/placement in map.schema.json.","type":"object","required":["u0","su","v0","sv"],"additionalProperties":false,"properties":{"u0":{"type":"number","minimum":-1,"maximum":2},"su":{"type":"number","exclusiveMinimum":0,"maximum":100},"v0":{"type":"number","minimum":-10,"maximum":10},"sv":{"type":"number","exclusiveMinimum":0,"maximum":100}}};
 
-function validate38(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate42(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 /*# sourceURL="https://flanz1.github.io/world-globe-embed/schema/align.schema.json" */;
 let vErrors = null;
 let errors = 0;
-const evaluated0 = validate38.evaluated;
+const evaluated0 = validate42.evaluated;
 if(evaluated0.dynamicProps){
 evaluated0.props = undefined;
 }
@@ -9570,8 +11189,8 @@ vErrors.push(err23);
 }
 errors++;
 }
-validate38.errors = vErrors;
+validate42.errors = vErrors;
 return errors === 0;
 }
-validate38.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
+validate42.evaluated = {"props":true,"dynamicProps":false,"dynamicItems":false};
 

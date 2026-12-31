@@ -4,7 +4,8 @@
  * the page's layout read once per frame. Split out of region-ui.ts, which re-exports it.
  */
 import type { Position } from "../shared/geo.ts";
-import type { LabelPoint } from "../shared/region.ts";
+import type { LabelPoint, LabelStyleVariant, LabelTier } from "../shared/region.ts";
+import { leaderSvg } from "./stack.ts";
 
 /** How a label fits its part on screen: text direction (radians counter-clockwise from east), and the room along and across it, in px. */
 export interface LabelFit {
@@ -12,11 +13,20 @@ export interface LabelFit {
   len: number;
   wid: number;
 }
+/** Optional zoom-fade context passed by flat.ts when unlocked. */
+export interface SettleOptions {
+  unlocked?: boolean;
+  /** Current zoom divided by home zoom (< 1 means zoomed out past the authored frame). */
+  zoomRatio?: number;
+}
 /** Label text size bounds, px: scaled to the part's size between these. */
 const LABEL_MIN = 12;
 const LABEL_MIN_TILT = 12;
 const LABEL_MAX = 26;
 const LABEL_BASE = 12;
+const TIER_PX: Record<LabelTier, number> = { major: 15, medium: 12, minor: 11 };
+const TIER_RANK: Record<LabelTier, number> = { major: 1_000_000, medium: 100_000, minor: 10_000 };
+const SVG_NS = "http://www.w3.org/2000/svg";
 /** Farthest a label slides to clear the legend, buttons or a pin, px; past this it fades instead. */
 const MAX_SLIDE = 110;
 const TILT_MAX = (70 * Math.PI) / 180;
@@ -49,13 +59,34 @@ export function stageMetrics(stage: HTMLElement): StageMetrics {
  * goes; `flush` writes that to the page (and only what changed), so a frame can place every label, read the page's
  * layout once, and then write: no layout forced per label.
  */
-export function makeLabel(stage: HTMLElement): { setText(t: string): void; place(x: number, y: number, visible: boolean, fit?: LabelFit, m?: StageMetrics): void; el: HTMLDivElement; box: Box | null; rank: number; shove(dx: number, dy: number): void; shrink(): boolean; fade(out: boolean): void; flush(): void } {
+export function makeLabel(stage: HTMLElement): {
+  setText(t: string): void;
+  setMeta(meta?: { style?: LabelStyleVariant; tier?: LabelTier; manual?: boolean }): void;
+  setLeader(anchor?: { x: number; y: number } | null): void;
+  place(x: number, y: number, visible: boolean, fit?: LabelFit, m?: StageMetrics): void;
+  el: HTMLDivElement;
+  box: Box | null;
+  rank: number;
+  tier: LabelTier | undefined;
+  manual: boolean;
+  shove(dx: number, dy: number): void;
+  shrink(): boolean;
+  fade(out: boolean, alpha?: number): void;
+  flush(): void;
+} {
   const el = document.createElement("div");
   el.className = "rlabel";
   el.hidden = true;
   el.setAttribute("aria-hidden", "true");
   stage.append(el);
+  let leaderG: SVGGElement | null = null;
+  let leaderLine: SVGLineElement | null = null;
+  let leaderDot: SVGCircleElement | null = null;
+  let anchorPt: { x: number; y: number } | null = null;
   let text = "";
+  let styleVar: LabelStyleVariant = "dark";
+  let tierVal: LabelTier | undefined;
+  let manualVal = false;
   let natural: { w: number; h: number } | null = null;
   let size = 0;
   let last: { cx: number; cy: number; w: number; h: number; a: number; min: number; box: Box } | null = null;
@@ -84,11 +115,34 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
     }
     return d;
   };
+  const ensureLeader = () => {
+    if (leaderG) return;
+    const svg = leaderSvg(stage);
+    leaderG = document.createElementNS(SVG_NS, "g");
+    leaderG.setAttribute("class", "rleader-g");
+    leaderLine = document.createElementNS(SVG_NS, "line");
+    leaderLine.setAttribute("stroke", "rgba(25,20,16,0.85)");
+    leaderLine.setAttribute("stroke-width", "1.4");
+    leaderLine.setAttribute("stroke-linecap", "round");
+    leaderDot = document.createElementNS(SVG_NS, "circle");
+    leaderDot.setAttribute("r", "3");
+    leaderDot.setAttribute("fill", "rgba(250,245,235,0.95)");
+    leaderDot.setAttribute("stroke", "rgba(25,20,16,0.85)");
+    leaderDot.setAttribute("stroke-width", "1.3");
+    leaderG.append(leaderLine, leaderDot);
+    svg.append(leaderG);
+  };
   const transformOf = (cx: number, cy: number, w: number, h: number, a: number) => `translate(${Math.round(cx - w / 2)}px,${Math.round(cy - h / 2)}px) rotate(${(-a).toFixed(4)}rad)`;
   const self = {
     el,
     box: null as Box | null,
     rank: 0,
+    get tier() {
+      return tierVal;
+    },
+    get manual() {
+      return manualVal;
+    },
     /** Moves the placed label by (dx, dy) px from where place() put it. */
     shove(dx: number, dy: number) {
       if (!self.box || !last) return;
@@ -110,9 +164,31 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
       last = { cx, cy, w, h, a, min: last.min, box: self.box };
       return true;
     },
-    /** Faded out (nowhere clear to go) or shown. */
-    fade(out: boolean) {
-      want.opacity = out ? "0" : "";
+    /** Faded out (nowhere clear to go) or partially faded by zoom ratio. */
+    fade(out: boolean, alpha?: number) {
+      if (out) want.opacity = "0";
+      else if (alpha !== undefined && alpha < 0.99) want.opacity = alpha <= 0.01 ? "0" : alpha.toFixed(2);
+      else want.opacity = "";
+    },
+    setMeta(meta?: { style?: LabelStyleVariant; tier?: LabelTier; manual?: boolean }) {
+      const nextStyle = meta?.style ?? "dark";
+      const nextTier = meta?.tier;
+      manualVal = !!meta?.manual;
+      if (nextStyle !== styleVar) {
+        el.classList.toggle("light", nextStyle === "light");
+        el.classList.toggle("plain", nextStyle === "plain");
+        styleVar = nextStyle;
+        dims.clear();
+      }
+      if (nextTier !== tierVal) {
+        tierVal = nextTier;
+        if (nextTier) el.dataset.tier = nextTier;
+        else delete el.dataset.tier;
+        dims.clear();
+      }
+    },
+    setLeader(anchor?: { x: number; y: number } | null) {
+      anchorPt = anchor ?? null;
     },
     setText(t: string) {
       text = t;
@@ -126,40 +202,44 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
       want.hidden = !visible || !text;
       self.box = null;
       if (want.hidden) return;
-      // Size: the largest text that fits the part (with a margin), kept between the bounds. Measured once at the base size.
-      let px = LABEL_BASE;
-      if (fit && fit.len > 0 && fit.wid > 0) {
+      // Size: manual/tiered labels use their authored tier size; auto labels fit the part between the bounds.
+      let px = tierVal ? TIER_PX[tierVal] : LABEL_BASE;
+      if (!manualVal && fit && fit.len > 0 && fit.wid > 0) {
         if (!natural) {
           size = LABEL_BASE;
           natural = measure(LABEL_BASE);
         }
         const k = Math.min((fit.len * 0.85) / Math.max(1, natural.w), (fit.wid * 0.7) / Math.max(1, natural.h));
         const tilt = Math.abs(fit.angle) > 0.01;
-        // Even-pixel steps: the same view always gives the same size (no history), and a one-pixel wobble while zooming doesn't change it.
         const min = tilt ? LABEL_MIN_TILT : LABEL_MIN;
         px = Math.min(LABEL_MAX, Math.max(min, Math.round((LABEL_BASE * k) / 2) * 2));
         self.rank = fit.len * fit.wid;
+      } else {
+        self.rank = tierVal ? TIER_RANK[tierVal] : manualVal ? 500_000 : 0;
       }
       size = px;
       const { w, h } = measure(px);
       const { W, H, ui } = m ?? stageMetrics(stage);
-      const a = fit?.angle ?? 0;
+      const a = manualVal ? 0 : (fit?.angle ?? 0);
       // Half the label's box once turned: what has to stay inside the stage.
       const hw = (Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a))) / 2;
       const hh = (Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a))) / 2;
-      const cx = Math.min(Math.max(4 + hw, x), Math.max(4 + hw, W - hw - 4));
-      let cy = Math.min(Math.max(4 + hh, y), Math.max(4 + hh, H - hh - 4));
-      // Overlapping the button cluster: move just above it.
-      if (ui && cx + hw > ui.x && cy + hh > ui.y) cy = ui.y - hh;
+      const cx = manualVal ? x : Math.min(Math.max(4 + hw, x), Math.max(4 + hw, W - hw - 4));
+      let cy = manualVal ? y : Math.min(Math.max(4 + hh, y), Math.max(4 + hh, H - hh - 4));
+      // Overlapping the button cluster: move just above it (auto labels only).
+      if (!manualVal && ui && cx + hw > ui.x && cy + hh > ui.y) cy = ui.y - hh;
       want.transform = transformOf(cx, cy, w, h, a);
       self.box = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
       last = { cx, cy, w, h, a, min: fit && fit.len > 0 && fit.wid > 0 && Math.abs(a) > 0.01 ? LABEL_MIN_TILT : LABEL_MIN, box: self.box };
       want.opacity = "";
     },
-    /** Writes where the label goes (and its size and fade) to the page: only what changed since the last flush. */
+    /** Writes where the label goes (and its size, fade, and leader line) to the page: only what changed since the last flush. */
     flush() {
       if (el.hidden !== want.hidden) el.hidden = want.hidden;
-      if (want.hidden) return;
+      if (want.hidden) {
+        if (leaderG) leaderG.style.display = "none";
+        return;
+      }
       if (wrote.size !== size) {
         el.style.fontSize = `${size}px`;
         wrote.size = size;
@@ -171,6 +251,25 @@ export function makeLabel(stage: HTMLElement): { setText(t: string): void; place
       if (wrote.opacity !== want.opacity) {
         el.style.opacity = want.opacity;
         wrote.opacity = want.opacity;
+      }
+      if (anchorPt && self.box) {
+        const lx = (self.box.x0 + self.box.x1) / 2;
+        const ly = (self.box.y0 + self.box.y1) / 2;
+        if (Math.hypot(lx - anchorPt.x, ly - anchorPt.y) > 8) {
+          ensureLeader();
+          leaderG!.style.display = "";
+          leaderG!.style.opacity = want.opacity;
+          leaderLine!.setAttribute("x1", String(Math.round(lx)));
+          leaderLine!.setAttribute("y1", String(Math.round(ly)));
+          leaderLine!.setAttribute("x2", String(Math.round(anchorPt.x)));
+          leaderLine!.setAttribute("y2", String(Math.round(anchorPt.y)));
+          leaderDot!.setAttribute("cx", String(Math.round(anchorPt.x)));
+          leaderDot!.setAttribute("cy", String(Math.round(anchorPt.y)));
+        } else if (leaderG) {
+          leaderG.style.display = "none";
+        }
+      } else if (leaderG) {
+        leaderG.style.display = "none";
       }
     },
   };
@@ -201,34 +300,57 @@ export function labelOnScreen<P extends { x: number; y: number }>(pt: LabelPoint
   return { ...p0, fit: { angle, len: pt.length * Math.hypot(pu.x - p0.x, pu.y - p0.y), wid: pt.width * Math.hypot(pv.x - p0.x, pv.y - p0.y) } };
 }
 
-/** Several labels (one per labelled part), each placed like makeLabel's. */
-export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; place(i: number, x: number, y: number, visible: boolean, fit?: LabelFit): void; settle(stage: HTMLElement): void } {
+/** Several labels (one per labelled part or annotation), each placed like makeLabel's. */
+export function makeLabels(stage: HTMLElement): {
+  set(items: (string | LabelPoint)[]): void;
+  place(i: number, x: number, y: number, visible: boolean, fit?: LabelFit, anchor?: { x: number; y: number } | null): void;
+  settle(stage: HTMLElement, opts?: SettleOptions): void;
+} {
   const pool: ReturnType<typeof makeLabel>[] = [];
   /** The stage's size and the buttons' place, read at the first label placed in a frame and kept until settle(). */
   let metrics: StageMetrics | null = null;
+  const smoothZoomAlpha = (tier: LabelTier | undefined, ratio: number): number => {
+    // Minor fades out first (0.80 -> 0.55), medium next (0.55 -> 0.32), major last (0.32 -> 0.16).
+    const [hi, lo] = tier === "minor" ? [0.8, 0.55] : tier === "major" ? [0.32, 0.16] : [0.55, 0.32];
+    if (ratio >= hi) return 1;
+    if (ratio <= lo) return 0;
+    return (ratio - lo) / (hi - lo);
+  };
   return {
-    set(texts) {
-      while (pool.length < texts.length) pool.push(makeLabel(stage));
+    set(items) {
+      while (pool.length < items.length) pool.push(makeLabel(stage));
       pool.forEach((l, i) => {
-        l.setText(texts[i] ?? "");
-        if (i >= texts.length) {
+        const it = items[i];
+        if (typeof it === "string") {
+          l.setMeta(undefined);
+          l.setText(it);
+        } else if (it) {
+          l.setMeta({ style: it.style, tier: it.tier, manual: it.manual });
+          l.setText(it.text);
+        } else {
+          l.setMeta(undefined);
+          l.setText("");
+        }
+        l.setLeader(null);
+        if (i >= items.length) {
           l.place(0, 0, false);
           l.flush();
         }
       });
     },
-    place(i, x, y, visible, fit) {
+    place(i, x, y, visible, fit, anchor) {
       const l = pool[i];
       if (!l) return;
       if (visible) metrics ??= stageMetrics(stage);
+      l.setLeader(anchor ?? null);
       l.place(x, y, visible, fit, metrics ?? undefined);
     },
     /**
      * After placing every label: a label under the legend, the corner buttons or a pin marker slides to the nearest
      * clear spot beside it, and fades only when there is none. Where two pills overlap, the one on the larger
-     * part stays and the other slides or fades. Everything it reads from the page is read before any label is written.
+     * part stays and the other slides or fades. When unlocked and zoomed out, tiers fade smoothly instead of popping.
      */
-    settle(root) {
+    settle(root, opts) {
       const m = metrics;
       metrics = null;
       const shown = pool.filter((l) => l.box);
@@ -237,6 +359,8 @@ export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; pl
         for (const l of pool) l.flush();
         return;
       }
+      const unlocked = !!opts?.unlocked;
+      const zoomRatio = opts?.zoomRatio ?? 1;
       const s = root.getBoundingClientRect();
       const fixed: Box[] = [];
       const add = (e: Element | null | undefined) => {
@@ -257,6 +381,24 @@ export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; pl
       const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
       const placed: Box[] = [];
       for (const l of shown.sort((a, b) => b.rank - a.rank)) {
+        // Locked manual labels keep their exact authored spot; unlocked they participate in smooth zoom + clash fading.
+        if (l.manual && !unlocked) {
+          l.fade(false);
+          placed.push(l.box!);
+          continue;
+        }
+        const zAlpha = unlocked ? smoothZoomAlpha(l.tier, zoomRatio) : 1;
+        if (zAlpha <= 0.02) {
+          l.fade(true);
+          continue;
+        }
+        if (l.manual) {
+          const b = l.box!;
+          const clashes = placed.some((k) => hit(b, k));
+          l.fade(clashes, clashes ? 0 : zAlpha);
+          if (!clashes) placed.push(b);
+          continue;
+        }
         const clear = (b: Box) => b.x0 >= 0 && b.y0 >= 0 && b.x1 <= W && b.y1 <= H && ![...fixed, ...placed].some((k) => hit(b, k));
         // At its size, then one step smaller at a time down to the minimum: stay put, else slide clear of the panel/pins, else shrink; fade only when nothing fits.
         let b = l.box!;
@@ -297,7 +439,7 @@ export function makeLabels(stage: HTMLElement): { set(texts: string[]): void; pl
           if (!l.shrink()) break;
           b = l.box!;
         }
-        l.fade(!ok);
+        l.fade(!ok, ok ? zAlpha : 0);
         if (ok) placed.push(b);
       }
       // Then write: every label's place, size and fade in one go.

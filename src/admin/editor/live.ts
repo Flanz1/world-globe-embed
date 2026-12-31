@@ -9,7 +9,7 @@
  * that ends up using a colour from another region (or a new one) gets that colour added to its own
  * region's legend.
  */
-import { LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, OWN_COLOUR, REGION_COLOR, type LinkedNames } from "../../shared/region.ts";
+import { LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, OWN_COLOUR, REGION_COLOR, type LegendEntry, type LinkedNames, type PartLabelOverride } from "../../shared/region.ts";
 import { hex6, ownLabel } from "../../shared/combine.ts";
 import { cloneState, OCCUPIED, type EditorLegendEntry, type EditorState } from "./model.ts";
 
@@ -34,6 +34,7 @@ export function liveState(sources: readonly LiveSource[]): EditorState {
   if (!sources.length) throw new Error("Nothing to edit.");
   const first = sources[0].state;
   const legend: EditorLegendEntry[] = [];
+  const labelOffsets: (PartLabelOverride | null)[] = [];
   const out: EditorState = {
     parts: [],
     styles: [],
@@ -50,11 +51,12 @@ export function liveState(sources: readonly LiveSource[]): EditorState {
   for (const [si, src] of sources.entries()) {
     const s = src.state;
     const base = legend.length;
-    for (const [j, e] of s.props.legend.entries()) legend.push({ label: e.label, color: e.color, src: src.id, srcIdx: j });
+    for (const [j, e] of s.props.legend.entries())
+      legend.push({ label: e.label, color: e.color, ...(e.stripeColor ? { stripeColor: e.stripeColor } : {}), src: src.id, srcIdx: j });
     let own = OWN_COLOUR;
     if (si > 0) {
       own = legend.length;
-      legend.push({ label: srcLabel(src), color: s.props.color, src: src.id, own: true });
+      legend.push({ label: srcLabel(src), color: s.props.color, ...(s.props.colorStripe ? { stripeColor: s.props.colorStripe } : {}), src: src.id, own: true });
     }
     s.parts.forEach((rings, p) => {
       const k = s.styles[p] ?? OWN_COLOUR;
@@ -62,11 +64,13 @@ export function liveState(sources: readonly LiveSource[]): EditorState {
       out.styles.push(k === OWN_COLOUR ? own : base + k);
       out.labels.push(s.labels[p] ?? "");
       out.labelHidden.push(s.labelHidden?.[p] === true);
+      labelOffsets.push(s.labelOffsets?.[p] ?? null);
       out.contested.push((s.contested?.[p] ?? -1) === -1 ? -1 : OCCUPIED);
       out.locked.push(s.locked?.[p] !== false);
       out.owners!.push(src.id);
     });
   }
+  if (labelOffsets.some(Boolean)) out.labelOffsets = labelOffsets;
   return out;
 }
 
@@ -161,7 +165,7 @@ export interface LiveSplit {
   problem: string | null;
 }
 
-const sameEntry = (a: { label: string; color: string }, b: { label: string; color: string }) => a.label === b.label && a.color === b.color;
+const sameEntry = (a: LegendEntry, b: LegendEntry) => a.label === b.label && a.color === b.color && (a.stripeColor ?? "") === (b.stripeColor ?? "");
 
 /** Splits a live state back into one state per source region, in source order. */
 export function splitLive(s: EditorState, sources: readonly LiveSource[]): LiveSplit[] {
@@ -173,25 +177,29 @@ export function splitLive(s: EditorState, sources: readonly LiveSource[]): LiveS
     if (si === 0) {
       props.color = s.props.color;
       props.colorLabel = s.props.colorLabel;
+      if (s.props.colorStripe) props.colorStripe = s.props.colorStripe;
+      else delete props.colorStripe;
     } else {
       const own = s.props.legend[ownEntry(s, src.id)];
       if (own) {
         props.color = own.color;
+        if (own.stripeColor) props.colorStripe = own.stripeColor;
+        else delete props.colorStripe;
         // The entry's label falls back to the region's name (or id) when the colour had none: keep it unlabelled then.
         props.colorLabel = own.label === srcLabel(src) && !orig.props.colorLabel ? "" : own.label;
       }
     }
     // Its legend: its own entries still in the live legend (in the live order, with any edits), then colours its parts borrowed.
-    const legend: { label: string; color: string }[] = [];
+    const legend: LegendEntry[] = [];
     const map = new Map<number, number>();
     s.props.legend.forEach((e, k) => {
       if (e.src === src.id && e.srcIdx !== undefined) {
         map.set(k, legend.length);
-        legend.push({ label: e.label, color: e.color });
+        legend.push({ label: e.label, color: e.color, ...(e.stripeColor ? { stripeColor: e.stripeColor } : {}) });
       }
     });
-    const borrow = (e: { label: string; color: string }): number => {
-      const entry = { label: e.label.slice(0, LEGEND_LABEL_MAX), color: e.color };
+    const borrow = (e: LegendEntry): number => {
+      const entry: LegendEntry = { label: e.label.slice(0, LEGEND_LABEL_MAX), color: e.color, ...(e.stripeColor ? { stripeColor: e.stripeColor } : {}) };
       const at = legend.findIndex((x) => sameEntry(x, entry));
       if (at >= 0) return at;
       legend.push(entry);
@@ -199,8 +207,8 @@ export function splitLive(s: EditorState, sources: readonly LiveSource[]): LiveS
     };
     const styleOf = (k: number): number => {
       if (k === OWN_COLOUR) {
-        if (si === 0 || s.props.color === props.color) return OWN_COLOUR;
-        return borrow({ label: s.props.colorLabel || (sources[0] ? srcLabel(sources[0]) : firstId), color: s.props.color });
+        if (si === 0 || (s.props.color === props.color && (s.props.colorStripe ?? "") === (props.colorStripe ?? ""))) return OWN_COLOUR;
+        return borrow({ label: s.props.colorLabel || (sources[0] ? srcLabel(sources[0]) : firstId), color: s.props.color, ...(s.props.colorStripe ? { stripeColor: s.props.colorStripe } : {}) });
       }
       const e = s.props.legend[k];
       if (!e) return OWN_COLOUR;
@@ -208,15 +216,17 @@ export function splitLive(s: EditorState, sources: readonly LiveSource[]): LiveS
       const mine = map.get(k);
       if (mine !== undefined) return mine;
       // A colour from another region, or one added while editing together. The same colour as its own: just that.
-      if (e.color === props.color && (e.label === props.colorLabel || !e.label)) return OWN_COLOUR;
+      if (e.color === props.color && (e.stripeColor ?? "") === (props.colorStripe ?? "") && (e.label === props.colorLabel || !e.label)) return OWN_COLOUR;
       return borrow(e);
     };
     const ps = s.parts.flatMap((_, p) => ((s.owners?.[p] ?? firstId) === src.id ? [p] : []));
+    const offsets = ps.map((p) => s.labelOffsets?.[p] ?? null);
     const state: EditorState = {
       parts: ps.map((p) => s.parts[p].map((r) => r.map(([x, y]) => [x, y] as [number, number]))),
       styles: ps.map((p) => styleOf(s.styles[p] ?? OWN_COLOUR)),
       labels: ps.map((p) => s.labels[p] ?? ""),
       labelHidden: ps.map((p) => s.labelHidden?.[p] === true),
+      ...(offsets.some(Boolean) ? { labelOffsets: offsets } : {}),
       contested: ps.map((p) => ((s.contested?.[p] ?? -1) === -1 ? -1 : OCCUPIED)),
       locked: ps.map((p) => s.locked?.[p] !== false),
       lines: (orig.lines ?? []).map((l) => l.map(([x, y]) => [x, y] as [number, number])),
@@ -236,13 +246,13 @@ export function splitLive(s: EditorState, sources: readonly LiveSource[]): LiveS
  * The live legend squeezed to what one region may show (for the globe preview only): identical
  * entries are shared, and past the limit the rest show in the main colour.
  */
-export function previewLegend(s: EditorState): { legend: { label: string; color: string }[]; styles: number[] } {
-  const legend: { label: string; color: string }[] = [];
+export function previewLegend(s: EditorState): { legend: LegendEntry[]; styles: number[] } {
+  const legend: LegendEntry[] = [];
   const map = s.props.legend.map((e) => {
     const at = legend.findIndex((x) => sameEntry(x, e));
     if (at >= 0) return at;
     if (legend.length >= LEGEND_MAX) return OWN_COLOUR;
-    legend.push({ label: e.label.slice(0, LEGEND_LABEL_MAX), color: e.color });
+    legend.push({ label: e.label.slice(0, LEGEND_LABEL_MAX), color: e.color, ...(e.stripeColor ? { stripeColor: e.stripeColor } : {}) });
     return legend.length - 1;
   });
   return { legend, styles: s.styles.map((k) => (k === OWN_COLOUR ? OWN_COLOUR : (map[k] ?? OWN_COLOUR))) };

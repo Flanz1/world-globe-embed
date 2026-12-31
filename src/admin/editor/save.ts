@@ -1,6 +1,6 @@
 /** Saving one map (editor.ts's Save): the file the editor writes, the commit, a suggestion sent or accepted, "Add this map at another date…", and a save that lost to a change on GitHub. Editing several maps together saves through live-save.ts. */
 import { type Era, eraCopy, eraGroup } from "../../shared/eras.ts";
-import { checkGeometry } from "../../shared/geo.ts";
+import { checkGeometry, round, wrapLon, type Position } from "../../shared/geo.ts";
 import { GROUPS_MAX, GROUP_NAME_MAX, type LayerGroup } from "../../shared/groups.ts";
 import { serialize } from "../../shared/json.ts";
 import { cleanLegend, type PinLegend } from "../../shared/pins.ts";
@@ -65,7 +65,15 @@ export function createSave(c: EditorCtx): Save {
       }));
 
   function featureOf(s: EditorState, fid: string): RegionFeature | string {
-    const { geometry, partLegend, partLabels, partLabelHidden, partOccupied, partLocked } = toStyledGeometry(s.parts, s.styles, s.labels, s.contested, s.locked, s.labelHidden);
+    const { geometry, partLegend, partLabels, partLabelHidden, partLabelOffsets, partOccupied, partLocked } = toStyledGeometry(
+      s.parts,
+      s.styles,
+      s.labels,
+      s.contested,
+      s.locked,
+      s.labelHidden,
+      s.labelOffsets,
+    );
     const provinceLines = c.storedLines(s.lines ?? []);
     const errs = [
       ...checkGeometry(geometry),
@@ -74,6 +82,21 @@ export function createSave(c: EditorCtx): Save {
     if (errs.length) return errs[0];
     const props = s.props;
     const keptGroups = cleanLayerGroups(props.layerGroups ?? []);
+    const cleanAnnotations = (props.annotations ?? [])
+      .filter((a) => a.text.trim())
+      .map((a) => ({
+        id: a.id,
+        text: a.text.trim().slice(0, 140),
+        at: [round(wrapLon(a.at[0])), round(Math.max(-90, Math.min(90, a.at[1])))] as Position,
+        ...(a.anchor ? { anchor: [round(wrapLon(a.anchor[0])), round(Math.max(-90, Math.min(90, a.anchor[1])))] as Position } : {}),
+        ...(a.leader && a.anchor ? { leader: true } : {}),
+        ...(a.style ? { style: a.style } : {}),
+        ...(a.tier ? { tier: a.tier } : {}),
+      }));
+    const cleanFrame = props.frame
+      ? ([round(props.frame[0]), round(props.frame[1]), round(props.frame[2]), round(props.frame[3])] as [number, number, number, number])
+      : undefined;
+    const cleanPinStyle = props.pinStyle && Object.keys(props.pinStyle).length ? { ...props.pinStyle } : undefined;
     return {
       $schema: "../../schema/region.schema.json",
       type: "Feature",
@@ -84,19 +107,37 @@ export function createSave(c: EditorCtx): Save {
         map: slot.map,
         color: props.color,
         ...(props.colorLabel.trim() ? { colorLabel: props.colorLabel.trim().slice(0, LEGEND_LABEL_MAX) } : {}),
+        ...(props.colorStripe ? { colorStripe: props.colorStripe } : {}),
         fillOpacity: Math.round(props.fillOpacity * 100) / 100,
         label: props.label,
         ...(props.description.trim() ? { description: props.description.trim().slice(0, 500) } : {}),
         ...((props.legend.length || props.colorLabel.trim()) && props.legendTitle.trim() ? { legendTitle: props.legendTitle.trim().slice(0, LEGEND_TITLE_MAX) } : {}),
         ...(props.legend.length
-          ? { legend: props.legend.map((e) => ({ label: e.label.trim().slice(0, LEGEND_LABEL_MAX), color: e.color })), partLegend }
+          ? {
+              legend: props.legend.map((e) => ({
+                label: e.label.trim().slice(0, LEGEND_LABEL_MAX),
+                color: e.color,
+                ...(e.stripeColor ? { stripeColor: e.stripeColor } : {}),
+              })),
+              partLegend,
+            }
           : {}),
         ...(partLabels.some((t) => t.trim()) ? { partLabels: partLabels.map((t) => t.trim().slice(0, PART_LABEL_MAX)) } : {}),
         ...(partOccupied.some(Boolean) ? { partOccupied } : {}),
         ...(partLabelHidden.some(Boolean) && partLabels.some((t) => t.trim()) ? { partLabelHidden } : {}),
+        ...(partLabelOffsets?.some(Boolean) ? { partLabelOffsets } : {}),
         ...(partLocked.some((l) => !l) ? { partLocked } : {}),
         ...(provinceLines.length ? { provinceBorders: provinceLines } : {}),
         ...(props.nationalBorders ? { nationalBorders: true } : {}),
+        ...(props.internalBorders ? { internalBorders: true } : {}),
+        ...(props.basemapStyle && props.basemapStyle !== "default" ? { basemapStyle: props.basemapStyle } : {}),
+        ...(typeof props.basemapBrightness === "number" && props.basemapBrightness !== 1 ? { basemapBrightness: Math.round(props.basemapBrightness * 100) / 100 } : {}),
+        ...(props.fillBlend && props.fillBlend !== "wash" ? { fillBlend: props.fillBlend } : {}),
+        ...(cleanFrame ? { frame: cleanFrame } : {}),
+        ...(props.legendPosition && props.legendPosition !== "left" ? { legendPosition: props.legendPosition } : {}),
+        ...(props.legendUnified ? { legendUnified: true } : {}),
+        ...(cleanAnnotations.length ? { annotations: cleanAnnotations } : {}),
+        ...(cleanPinStyle ? { pinStyle: cleanPinStyle } : {}),
         ...(isYear(props.from) ? { from: props.from } : {}),
         ...(isYear(props.to) ? { to: props.to } : {}),
         ...(props.eraOf ? { eraOf: props.eraOf } : {}),

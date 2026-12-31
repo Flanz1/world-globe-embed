@@ -86,27 +86,36 @@ export function pinsBounds(pins: readonly Position[]): [number, number, number, 
 /**
  * The inline index entry of a region. A region without parts is framed on `ownPins` ([lon, lat] in the map image's
  * frame: its own pins, and the outlines and pins of its layers when it has some), and with none of those on `whole`
- * (the slot's own view; the whole map when not given).
+ * (the slot's own view; the whole map when not given). When `customFrame` is set, it overrides the flat bounds `b`.
  */
-export function regionIndexEntry(g: RegionGeometry, frame: GlobeFrame, ownPins: readonly Position[] = [], whole?: { lon: number; lat: number; zoom: number }): RegionIndexEntry {
+export function regionIndexEntry(
+  g: RegionGeometry,
+  frame: GlobeFrame,
+  ownPins: readonly Position[] = [],
+  whole?: { lon: number; lat: number; zoom: number },
+  customFrame?: [number, number, number, number],
+): RegionIndexEntry {
+  const frameB = customFrame ? (customFrame.map(r2) as [number, number, number, number]) : undefined;
   if (!polygonsOf(g).length) {
     if (!ownPins.length) {
       const w = whole ?? { lon: 0, lat: 0, zoom: ZOOM_MIN };
-      return { c: [w.lon, w.lat], z: w.zoom, b: [-180, -90, 180, 90] };
+      return { c: [w.lon, w.lat], z: w.zoom, b: frameB ?? [-180, -90, 180, 90] };
     }
     const fit = pinsFit(ownPins, frame);
-    return { c: [fit.lon, fit.lat], z: fit.zoom, b: pinsBounds(ownPins) };
+    return { c: [fit.lon, fit.lat], z: fit.zoom, b: frameB ?? pinsBounds(ownPins) };
   }
   const fit = regionFit(g, frame);
-  const b = geometryBounds(g).map(r2) as [number, number, number, number];
+  const b = frameB ?? (geometryBounds(g).map(r2) as [number, number, number, number]);
   return { c: [fit.lon, fit.lat], z: fit.zoom, b };
 }
 
 /* ── Flat view framing, shared by the boot script's poster and the flat renderer so they line up ── */
 
 export const FLAT_MARGIN = 0.15;
-/** Most screen pixels per degree of longitude in the flat view. */
-export const FLAT_K_MAX = 60;
+/** Most screen pixels per degree of longitude in the flat view (matches the editor's 400 px/deg deep zoom). */
+export const FLAT_K_MAX = 400;
+/** Default auto-fit ceiling for unframed regions; custom `frame` and interactive zoom go up to FLAT_K_MAX. */
+export const FLAT_FIT_K_MAX = 60;
 
 export interface FlatView {
   /** Map-image-frame lon/lat at the centre of the screen (lon may leave ±180; the map repeats). */
@@ -119,11 +128,11 @@ export interface FlatView {
 /** Smallest k that still shows the whole map. */
 export const flatMinK = (aspect: number, vw: number, vh: number): number => Math.min(vw / 360, vh / (180 * (2 / aspect)));
 
-/** Frames the bounds [west, south, east, north] with FLAT_MARGIN on every side. */
-export function flatFit(b: [number, number, number, number], aspect: number, vw: number, vh: number): FlatView {
+/** Frames the bounds [west, south, east, north] with `margin` on every side (defaults to FLAT_MARGIN). */
+export function flatFit(b: [number, number, number, number], aspect: number, vw: number, vh: number, margin = FLAT_MARGIN, maxK = margin === 0 ? FLAT_K_MAX : FLAT_FIT_K_MAX): FlatView {
   const ky = 2 / aspect;
-  const bw = Math.max(0.5, b[2] - b[0]) * (1 + 2 * FLAT_MARGIN);
-  const bh = Math.max(0.5, b[3] - b[1]) * (1 + 2 * FLAT_MARGIN);
-  const k = clamp(Math.min(vw / bw, vh / (bh * ky)), flatMinK(aspect, vw, vh), FLAT_K_MAX);
+  const bw = Math.max(0.5, b[2] - b[0]) * (1 + 2 * margin);
+  const bh = Math.max(0.5, b[3] - b[1]) * (1 + 2 * margin);
+  const k = clamp(Math.min(vw / bw, vh / (bh * ky)), flatMinK(aspect, vw, vh), maxK);
   return { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k };
 }

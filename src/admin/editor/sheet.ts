@@ -58,7 +58,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   };
   const secs = opts.sections.map((s) => {
     const bodyId = `ed-sec-${s.id}`;
-    const badge = h("span", { className: "ed-tab-badge", hidden: true });
+    const badge = h("span", { className: "ed-tab-badge", hidden: true, ariaHidden: "true" });
     const tab = h("button", { type: "button", className: "ed-tab", id: `${bodyId}-tab`, title: s.title }, icon(s.icon), h("span", { className: "ed-tab-name", textContent: s.title }), badge);
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", bodyId);
@@ -90,8 +90,14 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   };
   const foldBtn = iconBtn("panel", "Fold the inspector", "inspector-fold", () => setFolded(true));
   strip.append(h("span", { className: "sep", ariaHidden: "true" }), iconBtn("panel", "Open the inspector", "inspector-open", () => setFolded(false)));
-  /** The one header row: the tabs, then Fold (only on wide screens). */
-  const inspHead = h("div", { className: "ed-insp-head" }, tabs, foldBtn);
+  /** Desktop studio header above the vertical Layer stack: "Layers" eyebrow + live count + Fold. */
+  const layersCount = h("span", { className: "ed-sec-hint" });
+  const layersHead = h("div", { className: "ed-layers-head" }, h("span", { className: "ed-layers-title", textContent: "Layers" }), layersCount, foldBtn);
+  /** The header row: vertical Layer stack on desktop, compact horizontal tab bar on phones/tablets. */
+  const inspHead = h("div", { className: "ed-insp-head" }, layersHead, tabs);
+  /** Desktop Properties section eyebrow right below the Layer stack divider. */
+  const propsBadge = h("span", { className: "ed-props-badge" });
+  const propsHead = h("div", { className: "ed-props-head" }, h("span", { className: "ed-props-title", textContent: "Properties" }), propsBadge);
 
   // The left edge of the docked inspector: drag it (or use the arrow keys on it) to make the inspector narrower or wider.
   const grip = h("div", { className: "ed-insp-grip", tabIndex: 0, title: "Drag or use arrow keys to resize the inspector" });
@@ -146,13 +152,14 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   // Centre on region: turns the globe it sits on, so it lives here (not in the Region tab).
   const centre = opts.centre ? iconBtn("centre", "Centre on map", "centre", opts.centre) : null;
   if (centre) centre.title = "Turn the globe to face the map";
-  const minimap = h("div", { className: "ed-mini" }, h("div", { className: "ed-mini-disc" }, opts.frame), centre, grow);
+  const miniBar = h("div", { className: "ed-mini-bar" }, h("span", { className: "ed-mini-lbl", textContent: "3D Globe" }), centre, grow);
+  const minimap = h("div", { className: "ed-mini" }, h("div", { className: "ed-mini-disc" }, opts.frame), miniBar);
   for (const t of ["pointerdown", "mousedown", "wheel"] as const) minimap.addEventListener(t, (e) => e.stopPropagation());
 
   const scroll = h("div", { className: "ed-side-body" }, ...opts.banners, ...secs.map((x) => x.sec));
   const heads = h("div", { className: "ed-sec-heads" }, ...secs.map((x) => x.head));
   const foots = h("div", { className: "ed-sec-foots" }, ...secs.map((x) => x.foot));
-  el.append(h("div", { className: "ed-sheet-head" }, handle, inspHead), heads, scroll, foots, strip, grip);
+  el.append(h("div", { className: "ed-sheet-head" }, handle, inspHead), propsHead, heads, scroll, foots, strip, grip);
   setFolded(folded, false);
 
   const bodyEl = (): HTMLElement | null => el.parentElement;
@@ -190,17 +197,21 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
       x.pick.setAttribute("aria-pressed", String(on));
       if (x.head) x.head.hidden = !on;
       if (x.foot) x.foot.hidden = !on;
+      if (on) propsBadge.textContent = x.s.title;
     }
   };
   const refresh = (): void => {
+    let shownCount = 0;
     for (const x of secs) {
       const v = visible(x);
+      if (v) shownCount++;
       x.tab.hidden = !v;
       x.pick.hidden = !v;
       x.sec.hidden = !v;
       if (!v && x.head) x.head.hidden = true;
       if (!v && x.foot) x.foot.hidden = true;
     }
+    layersCount.textContent = `${shownCount} layers`;
     const first = secs.find(visible);
     if (first && !secs.some((x) => x.s.id === active && visible(x))) show(first.s.id);
     else show(active);
@@ -233,7 +244,7 @@ export function sidePanel(opts: { frame: HTMLElement; banners: HTMLElement[]; se
   tabs.addEventListener("keydown", (e) => {
     const shown = secs.filter((x) => !x.tab.hidden);
     const i = shown.findIndex((x) => x.tab === document.activeElement);
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!d || i < 0) return;
     e.preventDefault();
     const n = shown[(i + d + shown.length) % shown.length];

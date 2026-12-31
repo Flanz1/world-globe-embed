@@ -79,6 +79,10 @@ import { createDraftKeeper } from "./draft-keeper.ts";
 import { Coast, loadCoast } from "./coast.ts";
 import { createBaseMap } from "./base-map.ts";
 import { createBaseMapState } from "./base-map-state.ts";
+import { createComposePanel } from "./compose-panel.ts";
+import { createComposeRender } from "./compose-render.ts";
+import { createComposeState } from "./compose-state.ts";
+import { createComposeTools } from "./compose-tools.ts";
 import { createSimplifyState, createTidyTools } from "./tidy-tools.ts";
 import { createPanelState } from "./panel-state.ts";
 import { createSnapTargets } from "./snap-targets.ts";
@@ -173,6 +177,7 @@ export function openEditor(o: EditorOptions): void {
   const simp = createSimplifyState();
   const panel = createPanelState();
   const baseMap = createBaseMapState();
+  const compose = createComposeState();
   const pointers = new Map<number, { x: number; y: number }>();
 
   /* ── View: screen pixels ↔ [lon, lat] ── */
@@ -199,6 +204,11 @@ export function openEditor(o: EditorOptions): void {
   };
   function fitView(): void {
     const { vw, h: hh } = size();
+    if (hist.state.props.frame) {
+      const v = flatFit(hist.state.props.frame, aspect, vw, hh, 0);
+      cam.view = { cx: v.cx, cy: v.cy, k: v.k };
+      return;
+    }
     // A map with no parts is framed on its own pins and routes, or shows the whole map when it has none either.
     const own = hist.state.parts.length ? [] : [...c.lists.ownPinsNow().map((f) => f.geometry.coordinates), ...c.lists.ownRoutesNow().flatMap((f) => linesOf(f.geometry).flat())];
     const b: [number, number, number, number] = hist.state.parts.length ? geometryBounds(toGeometry(hist.state.parts)) : own.length ? pinsBounds(own) : [-180, -90, 180, 90];
@@ -677,7 +687,7 @@ export function openEditor(o: EditorOptions): void {
   };
   const base: EditorBase = {
     o, slotName, slot, map, aspect, ky, frame, review, propose, neighbours, spot, live, link, liveSources, liveMax, legendCap, vertexCap,
-    hist, doc, cam, tsel, gest, prefs, simp, panel, baseMap, pointers,
+    hist, doc, cam, tsel, gest, prefs, simp, panel, baseMap, compose, pointers,
     canvas, mainCtx, ui, toolFacts, pinsLayer, overlays, hint, spotBar, btn,
     size, sx, sy, wx, wy, lonLat, toScreen, nearest, local, panBy, zoomAt, fitNow,
     parts, setParts, setProp, moveSet, pickedNow, partLabel, tryMerge, selectPart, togglePick, clearPicks, setHoverPart, dockPart, groupsNow,
@@ -689,15 +699,30 @@ export function openEditor(o: EditorOptions): void {
   };
   const c = base as EditorCtx;
 
-  /* The Combine parts mode (combine-tool.ts), and the Pins and Routes tabs (lists-panel.ts). */
+  /* The Combine parts mode (combine-tool.ts), Lists panel, and Compose studio modules. */
   c.combineTool = createCombineTool(c);
   c.lists = createListsPanel(c);
+  c.composeRender = createComposeRender(c);
+  c.composeTools = createComposeTools(c);
+  c.composePanel = createComposePanel(c);
 
-  /* The inspector: tabbed sections (Map, Parts, Pins, Routes, Legend), docked beside the map (wide) or a bottom sheet (phones, tablets). */
+  /* The inspector: Split Studio (Layers stack on top + Selection/Layer Properties below on desktop; bottom sheet on phones/tablets). */
   const side = sidePanel({
     frame: frameEl,
     banners: [draftBar, editingBanner, msg],
     sections: [
+      { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, ownBox] },
+      { id: "compose", title: "Compose", icon: "compose", children: [c.composePanel.section] },
+      { id: "pins", title: "Pins", icon: "pin", children: [c.lists.pinsBox] },
+      { id: "routes", title: "Routes", icon: "route", children: [c.lists.routesBox] },
+      {
+        id: "parts",
+        title: "Parts",
+        icon: "parts",
+        head: partsHead,
+        foot: partsFoot,
+        children: [h("fieldset", { className: "ed-colours" }, h("legend", { textContent: "Colours and parts" }), folders)],
+      },
       {
         id: "region",
         title: "Map",
@@ -715,18 +740,6 @@ export function openEditor(o: EditorOptions): void {
           live ? null : h("div", { className: "row ed-embed-row" }, btn("Embed code…", "The code to put this map on a page", () => embed(), "inspector-embed")),
         ],
       },
-      {
-        id: "parts",
-        title: "Parts",
-        icon: "parts",
-        head: partsHead,
-        foot: partsFoot,
-        children: [h("fieldset", { className: "ed-colours" }, h("legend", { textContent: "Colours and parts" }), folders)],
-      },
-      { id: "pins", title: "Pins", icon: "pin", children: [c.lists.pinsBox] },
-      { id: "routes", title: "Routes", icon: "route", children: [c.lists.routesBox] },
-      // Everything that changes the embed's legend. ("Layers" keeps one meaning in the editor: the stacking order of parts.)
-      { id: "legend", title: "Legend", icon: "legend", children: [h("label", {}, "Legend title", keyTitleIn), underBox, ownBox] },
     ],
     centre: () => c.sendPreview(true),
     start: o.isNew ? "region" : "parts",
@@ -771,6 +784,7 @@ export function openEditor(o: EditorOptions): void {
     panel.pinsVersion++;
     pinsLayer.refresh();
     c.lists.renderPinsList();
+    c.composePanel.sync();
     c.sendPinsPreview();
   });
   const stopRoutesWatch = onRoutesChange(() => {
@@ -816,8 +830,9 @@ export function openEditor(o: EditorOptions): void {
     },
     refuse: (name, why) => hint.note(name, why),
   });
-  /** The view switches at the map's top right: Snap, Coast, Grid, Other maps (one View button on phones). */
-  const viewSw = viewSwitches([onHead(snapBtn), onHead(coastBtn), onHead(gridBtn), onHead(overlays.button)]);
+  /** The view switches at the map's top right: Snap, Coast, Grid, Other maps, Basemap (one View button on phones). */
+  const viewSw = viewSwitches([onHead(snapBtn), onHead(coastBtn), onHead(gridBtn), onHead(overlays.button), onHead(c.composePanel.basemapBtn)]);
+  palette.el.append(c.composePanel.geoSwitchBtn);
   /** Bottom right of the map: the zoom controls, and Undo and Redo on phones (the top bar moves them here). */
   const zoomCtl = zoomControls({
     zoomIn: () => zoomAt(ZOOM_STEP, size().vw / 2, size().h / 2),
@@ -844,6 +859,7 @@ export function openEditor(o: EditorOptions): void {
     preview: () => preview(),
     save: saveBtn,
     decline: declineBtn,
+    modeSwitch: c.composePanel.modeSwitch,
     undoHome: mapBR,
     menu: [
       ...(live ? [] : [{ text: "Embed code…", action: "embed", onclick: () => embed(), hint: "The code to put this map on a page" }]),
@@ -866,6 +882,8 @@ export function openEditor(o: EditorOptions): void {
     c.commentTool.popover,
     viewSw.el,
     overlays.panel,
+    shield(c.composePanel.floatBar),
+    shield(c.composePanel.canvasLegend),
     h("div", { className: "ed-map-tl" }, spotBar?.el, layerBar.el, optBar, simpPanel, c.combineTool.panel),
     ctxMenu,
     tip,
@@ -873,15 +891,15 @@ export function openEditor(o: EditorOptions): void {
     hint.el,
     mapBR,
   );
-  const dlg = h("dialog", { className: "editor", ariaLabel: "Map editor" }, top.el, h("div", { className: "ed-body" }, palette.el, canvasWrap, side.el));
+  const dlg = h("dialog", { className: "editor", ariaLabel: "Map editor" }, top.el, h("div", { className: "ed-body" }, palette.el, c.composePanel.rail, canvasWrap, side.el));
   Object.assign(c, { palette, viewSw, zoomCtl, top, dlg });
   // Phones and tablets: the group tabs and the tools of one group sit at the top of the bottom sheet, above its tabs; wide screens: the palette on the left.
   const sheetQuery = matchMedia(SHEET_QUERY);
   const placeRail = (): void => {
     // Moving the palette drops the focus from it: the palette puts it back (or on its Tab stop if that tool is hidden now).
     const focused = palette.el.contains(document.activeElement) ? document.activeElement : null;
-    if (sheetQuery.matches) side.el.querySelector(".ed-handle")!.after(palette.el);
-    else canvasWrap.before(palette.el);
+    if (sheetQuery.matches) side.el.querySelector(".ed-handle")!.after(palette.el, c.composePanel.rail);
+    else canvasWrap.before(palette.el, c.composePanel.rail);
     palette.setPhone(sheetQuery.matches, focused);
   };
   placeRail();
@@ -933,7 +951,7 @@ export function openEditor(o: EditorOptions): void {
   function parts(): Parts {
     return hist.state.parts;
   }
-  /** Geometry edits. `styles`, `labels`, `contested` and `locked` must be given whenever parts are removed (added parts start locked). */
+  /** Geometry edits. `styles`, `labels`, `contested`, `locked` and `labelOffsets` must be given whenever parts are removed (added parts start locked). */
   function setParts(
     label: string,
     next: Parts,
@@ -944,7 +962,9 @@ export function openEditor(o: EditorOptions): void {
     locked = hist.state.locked,
     labelHidden = hist.state.labelHidden,
     owners = hist.state.owners,
+    labelOffsets = hist.state.labelOffsets,
   ): void {
+    const nextOffsets = labelOffsets ? Array.from({ length: next.length }, (_, i) => labelOffsets[i] ?? null) : undefined;
     hist.apply(
       label,
       {
@@ -956,6 +976,7 @@ export function openEditor(o: EditorOptions): void {
         contested: Array.from({ length: next.length }, (_, i) => ((contested[i] ?? -1) === -1 ? -1 : OCCUPIED)),
         locked: normalizePartLocked(locked, next.length),
         labelHidden: normalizePartLabelHidden(labelHidden, next.length),
+        labelOffsets: nextOffsets?.some(Boolean) ? nextOffsets : undefined,
       },
       merge,
     );
@@ -1029,6 +1050,10 @@ export function openEditor(o: EditorOptions): void {
     if (document.activeElement !== keyTitleIn) keyTitleIn.value = s.legendTitle;
     if (document.activeElement !== colorLabelIn) colorLabelIn.value = s.colorLabel;
     c.syncColours();
+    c.composePanel.sync();
+    side.badge("parts", parts().length ? String(parts().length) : "");
+    const annN = (s.annotations?.length ?? 0) + (hist.state.labelOffsets?.filter(Boolean).length ?? 0);
+    side.badge("compose", annN ? String(annN) : "");
     if (document.activeElement !== nameIn) nameIn.value = s.name ?? "";
     if (doc.isNew && !o.feature && !live && !link) doc.id = idFor(s.name ?? "");
     renderId();

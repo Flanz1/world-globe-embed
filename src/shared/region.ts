@@ -11,12 +11,52 @@ import {
 } from "./geo.ts";
 import type { Account } from "./access.ts";
 import { isYear } from "./timeline.ts";
-import { DEFAULT_FILL_OPACITY, LEGEND_LABEL_MAX, OWN_COLOUR, PART_LABEL_MAX, PROVINCE_BORDER_MAX, REGION_ID, isFill } from "./region-limits.ts";
-import { parseProvinceBorders } from "./region-parse.ts";
+import { DEFAULT_FILL_OPACITY, LEGEND_LABEL_MAX, OWN_COLOUR, PART_LABEL_MAX, PROVINCE_BORDER_MAX, REGION_COLOR, REGION_ID, isFill } from "./region-limits.ts";
+import { parseAnnotations, parseFrame, parsePartLabelOffsets, parsePinStyle, parseProvinceBorders } from "./region-parse.ts";
 
 /* Ids, colours and the size limits (region-limits.ts), and parsing untrusted data (region-parse.ts). */
-export { DEFAULT_COLOUR_NAME, DEFAULT_FILL_OPACITY, LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, NAME_MAX, OWN_COLOUR, PART_LABEL_MAX, PROVINCE_BORDER_MAX, REGION_COLOR, REGION_ID } from "./region-limits.ts";
-export { parseGeometry, parseProvinceBorders, parseRegionData } from "./region-parse.ts";
+export { ANNOTATION_TEXT_MAX, ANNOTATIONS_MAX, DEFAULT_COLOUR_NAME, DEFAULT_FILL_OPACITY, LEGEND_LABEL_MAX, LEGEND_MAX, LEGEND_TITLE_MAX, NAME_MAX, OWN_COLOUR, PART_LABEL_MAX, PROVINCE_BORDER_MAX, REGION_COLOR, REGION_ID } from "./region-limits.ts";
+export { parseAnnotations, parseFrame, parseGeometry, parsePartLabelOffsets, parsePinStyle, parseProvinceBorders, parseRegionData } from "./region-parse.ts";
+
+/** Flat view basemap styling options. */
+export type BasemapStyle = "default" | "muted" | "grayscale";
+/** Flat view territory fill blend modes. */
+export type FillBlend = "wash" | "tint" | "multiply";
+/** Embed legend card placement. */
+export type LegendPosition = "left" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
+/** Label pill visual variant. */
+export type LabelStyleVariant = "dark" | "light" | "plain";
+/** Label size / zoom-fade importance tier. */
+export type LabelTier = "major" | "medium" | "minor";
+
+/** Optional per-part label placement, leader line, style, and tier. */
+export interface PartLabelOverride {
+  at?: Position;
+  anchor?: Position;
+  leader?: boolean;
+  style?: LabelStyleVariant;
+  tier?: LabelTier;
+}
+
+/** Standalone label or callout placed on the map (with optional leader line anchor). */
+export interface MapAnnotation {
+  id: string;
+  text: string;
+  at: Position;
+  anchor?: Position;
+  leader?: boolean;
+  style?: LabelStyleVariant;
+  tier?: LabelTier;
+}
+
+/** Detail map pin presentation defaults. */
+export interface PinStyleDefaults {
+  badge?: "classic" | "contrast";
+  dynamic?: boolean;
+  scale?: number;
+  showLabels?: boolean;
+  cluster?: boolean;
+}
 
 /** A linked combined region's own legend names: they replace the linked regions' ones in this region only. */
 export interface LinkedNames {
@@ -32,6 +72,8 @@ export interface LinkedNames {
 export interface LegendEntry {
   label: string;
   color: string;
+  /** Optional second colour for a dual-colour diagonal stripe swatch. */
+  stripeColor?: string;
 }
 
 /** A region shown under another one (see RegionProperties.under). */
@@ -68,6 +110,8 @@ export interface RegionProperties {
   color: string;
   /** Legend label of the region's own colour (the "Default colour" folder); listed in the legend when set. */
   colorLabel?: string;
+  /** Optional second colour for the region's own colour swatch (dual-colour diagonal stripes). */
+  colorStripe?: string;
   fillOpacity?: number;
   /**
    * The fill opacity of this map's own parts while one of its layers is shown. Missing: automatic (hidden under a
@@ -141,6 +185,26 @@ export interface RegionProperties {
    * that touch just touch.
    */
   nationalBorders?: boolean;
+  /** Draw thin solid ink borders between parts of the same legend colour that share an edge (paired with nationalBorders). */
+  internalBorders?: boolean;
+  /** Flat view basemap treatment (default: full colour). */
+  basemapStyle?: BasemapStyle;
+  /** Flat view basemap brightness multiplier (0.4..1.6, default 1). */
+  basemapBrightness?: number;
+  /** Flat view territory fill blend mode (default: wash). */
+  fillBlend?: FillBlend;
+  /** Custom flat view crop bounds [west, south, east, north] in map-image frame. */
+  frame?: [number, number, number, number];
+  /** Where the embed places the legend card (default: left). */
+  legendPosition?: LegendPosition;
+  /** Show colour swatches and active pin symbol kinds in one unified legend card. */
+  legendUnified?: boolean;
+  /** Optional per-part manual label placement, style, tier, and leader line. */
+  partLabelOffsets?: (PartLabelOverride | null)[];
+  /** Standalone labels and callouts placed on the map. */
+  annotations?: MapAnnotation[];
+  /** Detail map pin presentation defaults. */
+  pinStyle?: PinStyleDefaults;
   /** The first year the region exists (inclusive). Missing: it always has. See shared/timeline.ts. */
   from?: number;
   /** The first year it no longer exists (exclusive). Missing: it never ends. */
@@ -173,6 +237,8 @@ export interface RegionData {
   color: string;
   /** Legend label of `color` ("" for none: then it isn't listed in the legend). */
   colorLabel: string;
+  /** Optional second colour for the region's own colour swatch (dual-colour diagonal stripes). */
+  colorStripe?: string;
   fillOpacity: number;
   /** RegionProperties.layerFill, when set. */
   layerFill?: number;
@@ -194,6 +260,23 @@ export interface RegionData {
   provinceBorders?: Position[][];
   /** Draw national borders where parts share a line (see RegionProperties.nationalBorders). Missing: no. */
   nationalBorders?: boolean;
+  /** Draw thin solid ink borders between same-colour parts that share an edge. */
+  internalBorders?: boolean;
+  /** Flat view basemap style, brightness, and fill blend mode. */
+  basemapStyle?: BasemapStyle;
+  basemapBrightness?: number;
+  fillBlend?: FillBlend;
+  /** Custom flat view crop bounds [west, south, east, north]. */
+  frame?: [number, number, number, number];
+  /** Legend card placement and unified swatch+pin layout. */
+  legendPosition?: LegendPosition;
+  legendUnified?: boolean;
+  /** Optional per-part manual label offsets and styling. */
+  partLabelOffsets?: (PartLabelOverride | null)[];
+  /** Standalone labels and callouts placed on the map. */
+  annotations?: MapAnnotation[];
+  /** Detail map pin presentation defaults. */
+  pinStyle?: PinStyleDefaults;
   /** The years it exists (RegionProperties.from / to). Missing: always. */
   from?: number;
   to?: number;
@@ -254,17 +337,22 @@ export interface RegionIndexEntry {
 export function regionData(f: RegionFeature): RegionData {
   const p = f.properties;
   const n = polygonsOf(f.geometry).length;
+  const frame = parseFrame(p.frame);
+  const partLabelOffsets = parsePartLabelOffsets(p.partLabelOffsets, n);
+  const annotations = parseAnnotations(p.annotations);
+  const pinStyle = parsePinStyle(p.pinStyle);
   return {
     id: f.id,
     slot: p.slot,
     name: p.name ?? "",
     color: p.color,
     colorLabel: (p.colorLabel ?? "").slice(0, LEGEND_LABEL_MAX),
+    ...(p.colorStripe && REGION_COLOR.test(p.colorStripe) ? { colorStripe: p.colorStripe } : {}),
     fillOpacity: p.fillOpacity ?? DEFAULT_FILL_OPACITY,
     ...(isFill(p.layerFill) ? { layerFill: p.layerFill } : {}),
     label: p.label ?? true,
     legendTitle: p.legendTitle ?? "",
-    legend: (p.legend ?? []).map((e) => ({ label: e.label, color: e.color })),
+    legend: (p.legend ?? []).map((e) => ({ label: e.label, color: e.color, ...(e.stripeColor && REGION_COLOR.test(e.stripeColor) ? { stripeColor: e.stripeColor } : {}) })),
     parts: migrateZoneColours(normalizePartLegend(p.partLegend, n, p.legend?.length ?? 0), p.partContested),
     labels: normalizePartLabels(p.partLabels, n),
     ...(normalizePartOccupied(p.partOccupied, p.partContested, n).some(Boolean) ? { occupied: normalizePartOccupied(p.partOccupied, p.partContested, n) } : {}),
@@ -272,6 +360,16 @@ export function regionData(f: RegionFeature): RegionData {
     geometry: f.geometry,
     ...(p.provinceBorders?.length ? { provinceBorders: p.provinceBorders.map((l) => l.map(([x, y]) => [x, y] as Position)) } : {}),
     ...(p.nationalBorders === true ? { nationalBorders: true } : {}),
+    ...(p.internalBorders === true ? { internalBorders: true } : {}),
+    ...(p.basemapStyle && p.basemapStyle !== "default" ? { basemapStyle: p.basemapStyle } : {}),
+    ...(typeof p.basemapBrightness === "number" && Number.isFinite(p.basemapBrightness) && p.basemapBrightness !== 1 ? { basemapBrightness: Math.min(1.6, Math.max(0.4, p.basemapBrightness)) } : {}),
+    ...(p.fillBlend && p.fillBlend !== "wash" ? { fillBlend: p.fillBlend } : {}),
+    ...(frame ? { frame } : {}),
+    ...(p.legendPosition && p.legendPosition !== "left" ? { legendPosition: p.legendPosition } : {}),
+    ...(p.legendUnified === true ? { legendUnified: true } : {}),
+    ...(partLabelOffsets ? { partLabelOffsets } : {}),
+    ...(annotations?.length ? { annotations } : {}),
+    ...(pinStyle ? { pinStyle } : {}),
     ...(isYear(p.from) ? { from: p.from } : {}),
     ...(isYear(p.to) ? { to: p.to } : {}),
   };
@@ -308,13 +406,14 @@ export function normalizePartOccupied(v: readonly unknown[] | undefined, legacy:
 }
 
 /** The embed's legend rows: every colour with a label (the region's own colour first), in order. */
-export function legendRows(r: Pick<RegionData, "color" | "colorLabel" | "legend"> & { members?: RegionData[] }): LegendEntry[] {
+export function legendRows(r: Pick<RegionData, "color" | "colorLabel" | "legend"> & { colorStripe?: string; members?: RegionData[] }): LegendEntry[] {
   if (r.members) {
     // Stacked regions: every region's rows in turn, a row once if two share colour and label.
     const seen = new Set<string>();
-    return r.members.flatMap(legendRows).filter((e) => !seen.has(`${e.color}\u0000${e.label}`) && !!seen.add(`${e.color}\u0000${e.label}`));
+    return r.members.flatMap(legendRows).filter((e) => !seen.has(`${e.color}\u0000${e.stripeColor ?? ""}\u0000${e.label}`) && !!seen.add(`${e.color}\u0000${e.stripeColor ?? ""}\u0000${e.label}`));
   }
-  return [{ label: r.colorLabel, color: r.color }, ...r.legend].filter((e) => e.label.trim());
+  const own: LegendEntry = { label: r.colorLabel, color: r.color, ...(r.colorStripe ? { stripeColor: r.colorStripe } : {}) };
+  return [own, ...r.legend].filter((e) => e.label.trim());
 }
 
 /** Most regions one embed can stack (?regions=a,b,c). */
@@ -376,6 +475,10 @@ export function checkParts(p: RegionProperties, g: RegionGeometry, where: string
     );
   }
   const n = polygonsOf(g).length;
+  if (p.frame !== undefined && parseFrame(p.frame) === null)
+    errors.push(`${where}: "frame" must be [west, south, east, north] with west < east and south < north`);
+  if (p.partLabelOffsets && p.partLabelOffsets.length !== n)
+    errors.push(`${where}: "partLabelOffsets" has ${p.partLabelOffsets.length} entr${p.partLabelOffsets.length === 1 ? "y" : "ies"} but the geometry has ${n} part${n === 1 ? "" : "s"}; it needs one per part (null for automatic)`);
   const o = p.partOccupied;
   if (o && o.length !== n)
     errors.push(`${where}: "partOccupied" has ${o.length} entr${o.length === 1 ? "y" : "ies"} but the geometry has ${n} part${n === 1 ? "" : "s"}; it needs one per part (false for a normal part)`);
@@ -428,30 +531,81 @@ export function checkLegend(p: RegionProperties, g: RegionGeometry, where: strin
 }
 
 /**
- * Where the embed puts text: one label per part that has one (at a point inside that part), or, for a
- * region without part labels, its name once at the middle of the region. Map-image frame.
+ * Where the embed puts text: one label per part that has one (at a point inside that part, or at its manual offset),
+ * plus any standalone map annotations, or, for a region without part labels, its name once at the middle of the region.
+ * Map-image frame.
  */
 export function regionLabelPoints(
-  r: Pick<RegionData, "name" | "labels" | "geometry"> & { labelHidden?: boolean[]; label?: boolean; members?: RegionData[] },
+  r: Pick<RegionData, "name" | "labels" | "geometry"> & {
+    labelHidden?: boolean[];
+    label?: boolean;
+    members?: RegionData[];
+    partLabelOffsets?: (PartLabelOverride | null)[];
+    annotations?: MapAnnotation[];
+  },
   forced = false,
 ): LabelPoint[] {
   // Stacked regions: each labels itself, unless it has labels switched off (and label=1 wasn't given).
   if (r.members) return r.members.flatMap((m) => (forced || m.label ? regionLabelPoints(m) : []));
+  const out: LabelPoint[] = [];
   // Each part is placed only when it has a label to show: most parts of a big map have none.
-  if (r.labels.some((t) => t.trim()))
-    return r.labels.flatMap((t, i) => {
-      if (!t.trim() || r.labelHidden?.[i] === true) return [];
-      const at = partPlacement(r.geometry, i);
-      return at ? [{ text: t, ...at }] : [];
+  if (r.labels.some((t) => t.trim())) {
+    r.labels.forEach((t, i) => {
+      if (!t.trim() || r.labelHidden?.[i] === true) return;
+      const auto = partPlacement(r.geometry, i);
+      const ov = r.partLabelOffsets?.[i] ?? null;
+      const at = ov?.at ?? auto?.at;
+      if (!at) return;
+      const base = auto ?? { at, angle: 0, length: 0, width: 0, tilted: false };
+      out.push({
+        text: t,
+        at,
+        angle: ov?.at ? 0 : base.angle,
+        length: ov?.at ? 0 : base.length,
+        width: ov?.at ? 0 : base.width,
+        tilted: ov?.at ? false : base.tilted,
+        ...(ov?.anchor ? { anchor: ov.anchor } : ov?.leader && auto ? { anchor: auto.at } : {}),
+        ...(ov?.leader ? { leader: true } : {}),
+        ...(ov?.style ? { style: ov.style } : {}),
+        ...(ov?.tier ? { tier: ov.tier } : {}),
+        ...(ov?.at ? { manual: true } : {}),
+      });
     });
-  if (!r.name.trim() || !polygonsOf(r.geometry).length) return [];
-  // The name goes on the largest part, so it sits where most of the region is.
-  const big = partPlacement(r.geometry, largestPart(r.geometry));
-  return [big ? { text: r.name, ...big } : { text: r.name, at: sphericalCentroid(r.geometry), angle: 0, length: 0, width: 0, tilted: false }];
+  } else if (r.name.trim() && polygonsOf(r.geometry).length) {
+    // The name goes on the largest part, so it sits where most of the region is.
+    const big = partPlacement(r.geometry, largestPart(r.geometry));
+    out.push(big ? { text: r.name, ...big } : { text: r.name, at: sphericalCentroid(r.geometry), angle: 0, length: 0, width: 0, tilted: false });
+  }
+  for (const a of r.annotations ?? []) {
+    if (!a.text.trim()) continue;
+    out.push({
+      text: a.text,
+      at: a.at,
+      angle: 0,
+      length: 0,
+      width: 0,
+      tilted: false,
+      ...(a.anchor ? { anchor: a.anchor } : {}),
+      ...(a.leader && a.anchor ? { leader: true } : {}),
+      ...(a.style ? { style: a.style } : {}),
+      ...(a.tier ? { tier: a.tier } : {}),
+      manual: true,
+      annotationId: a.id,
+    });
+  }
+  return out;
 }
 
 /** A label to draw: its text and where/how it sits (`length`/`width` 0 when unknown: draw at the normal size). */
-export type LabelPoint = { text: string } & LabelPlacement;
+export type LabelPoint = {
+  text: string;
+  anchor?: Position;
+  leader?: boolean;
+  style?: LabelStyleVariant;
+  tier?: LabelTier;
+  manual?: boolean;
+  annotationId?: string;
+} & LabelPlacement;
 
 /** A region as fill layers: its parts grouped by colour, region colour first, then legend order. */
 export function regionLayers(r: Pick<RegionData, "color" | "legend" | "parts" | "geometry">): { color: string; geometry: RegionGeometry }[] {

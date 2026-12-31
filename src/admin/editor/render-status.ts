@@ -23,6 +23,13 @@ export function createRenderStatus(c: EditorCtx): RenderStatus {
     if (c.commentTool.active()) return { tool: "Comment", steps: TOOL_HINTS.comment };
     if (c.pinTool.active()) return { tool: "Pin", steps: TOOL_HINTS.pin };
     if (c.routeTool.active()) return { tool: "Route", steps: TOOL_HINTS.route };
+    if (c.compose?.mode === "compose") {
+      if (c.compose.tool === "paint") return { tool: "Paint", steps: ["click a territory to paint with active swatch", "right-click to reset to default", "enable Other maps to paint existing regions"] };
+      if (c.compose.tool === "frame") return { tool: "Frame", steps: ["drag on the map to set the flat embed crop", "drag any corner handle to resize"] };
+      if (c.compose.tool === "label") return { tool: "Label", steps: ["click anywhere to place a standalone label"] };
+      if (c.compose.tool === "callout") return { tool: "Callout", steps: ["click the map spot to anchor a callout with leader line"] };
+      return { tool: "Compose", steps: ["drag any label, callout, or anchor dot", "click a territory to style its label", "{Delete} removes selected annotation"] };
+    }
     const snapStep = gest.snapHint && prefs.snapOn ? [`snaps to ${c.snapName(gest.snapHint.snap, gest.snapHint.rings)}`] : [];
     if (tsel.tool === "select") {
       if (tsel.selPart < 0) return { tool: "Select", steps: [...TOOL_HINTS.select, ...snapStep] };
