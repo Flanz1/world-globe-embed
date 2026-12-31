@@ -23,7 +23,7 @@ export function createRenderStatus(c: EditorCtx): RenderStatus {
     if (c.commentTool.active()) return { tool: "Comment", steps: TOOL_HINTS.comment };
     if (c.pinTool.active()) return { tool: "Pin", steps: TOOL_HINTS.pin };
     if (c.routeTool.active()) return { tool: "Route", steps: TOOL_HINTS.route };
-    if (c.compose.mode === "compose") {
+    if (c.compose?.mode === "compose") {
       if (c.compose.tool === "paint") return { tool: "Paint", steps: ["click a territory to paint with active swatch", "right-click to reset to default", "enable Other maps to paint existing regions"] };
       if (c.compose.tool === "frame") return { tool: "Frame", steps: ["drag on the map to set the flat embed crop", "drag any corner handle to resize"] };
       if (c.compose.tool === "label") return { tool: "Label", steps: ["click anywhere to place a standalone label"] };

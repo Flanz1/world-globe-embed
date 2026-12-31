@@ -569,7 +569,6 @@ export function regionLabelPoints(
         ...(ov?.style ? { style: ov.style } : {}),
         ...(ov?.tier ? { tier: ov.tier } : {}),
         ...(ov?.at ? { manual: true } : {}),
-        partIndex: i,
       });
     });
   } else if (r.name.trim() && polygonsOf(r.geometry).length) {
@@ -605,7 +604,6 @@ export type LabelPoint = {
   style?: LabelStyleVariant;
   tier?: LabelTier;
   manual?: boolean;
-  partIndex?: number;
   annotationId?: string;
 } & LabelPlacement;
 

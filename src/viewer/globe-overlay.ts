@@ -333,8 +333,8 @@ export function createGlobeOverlay(host: GlobeOverlayOptions): GlobeOverlay {
     const pts = (R?.label ?? vis.label) ? kit.regionLabelPoints(vis, R?.label === true) : [];
     labelAt = pts;
     labels?.set(pts);
-    regionKey?.setPosition(top.legendPosition);
-    regionKey?.setUnified(!!top.legendUnified);
+    regionKey?.setPosition?.(top.legendPosition);
+    regionKey?.setUnified?.(!!top.legendUnified);
     regionKey?.set(R?.key ? kit.mainLegendRows(vis, visible) : [], vis.legendTitle, !!R?.key && kit.hasContestedLayers(spec!));
   }
   /*

@@ -22,7 +22,7 @@ export function attachKeys(c: EditorCtx): void {
       e.preventDefault();
       return e.stopPropagation();
     }
-    if (!mod && !e.altKey && c.composeTools.onKey(e)) {
+    if (!mod && !e.altKey && c.composeTools?.onKey(e)) {
       e.preventDefault();
       return e.stopPropagation();
     }

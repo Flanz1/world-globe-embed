@@ -52,7 +52,8 @@ const CSS = `
 .wpin-cap.light{background:rgba(246,241,231,.94);color:#1f1a15;box-shadow:0 1px 3px rgba(0,0,0,.28),inset 0 0 0 1px rgba(31,26,21,.22)}
 .wpin-cap.plain{background:none;color:var(--wge-on);text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 5px rgba(0,0,0,.65);padding:1px 3px}
 .wpin-cap .date{font-weight:500;opacity:.85;margin-left:4px}
-@media (prefers-reduced-motion:reduce){.wpin::after,.wpin-cap{transition:none}}
+@media (prefers-reduced-motion:reduce){.wpin::after{transition:none}}
+@media (prefers-reduced-motion:reduce){.wpin-cap{transition:none}}
 .wpin:hover,.wpin:focus-visible{z-index:2}
 .wpin-card{position:absolute;left:8px;bottom:8px;z-index:6;box-sizing:border-box;width:min(300px,calc(100% - 16px));max-height:60%;overflow:auto;padding:10px 12px;border-radius:8px;background:var(--wge-solid);color:var(--wge-on);font:13px/1.4 system-ui,sans-serif;pointer-events:auto}
 .wpin-card[hidden]{display:none}

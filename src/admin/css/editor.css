@@ -60,16 +60,16 @@ dialog.editor .ed-view-list button.ed-hb[aria-pressed="true"]::before { content:
    700 px tall; shorter ones scroll the rail. On phones and tablets it becomes four group buttons (a radio group) over one row of tools (below). */
 .ed-palette { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--md-sys-color-surface-container); }
 .ed-gtabs { display: none; }
-.ed-rail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; padding: 8px 6px 12px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.ed-rail, .ed-crail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; padding: 8px 6px 12px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .ed-tgroup { display: grid; flex: none; gap: 2px; }
 .ed-tgroup[hidden] { display: none; }
 .ed-gh { padding: 0 4px; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; color: var(--md-sys-color-on-surface-variant); }
 .ed-gtools { display: grid; grid-template-columns: repeat(2, 58px); gap: 2px; }
-dialog.editor .ed-rail button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; min-height: 48px; padding: 4px 0; border: 0; border-radius: 16px; background: none; color: var(--md-sys-color-on-surface-variant); }
+dialog.editor .ed-rail button, dialog.editor .ed-crail button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 58px; min-height: 48px; padding: 4px 0; border: 0; border-radius: 16px; background: none; color: var(--md-sys-color-on-surface-variant); }
 /* M3 rail, as in the admin rail: the whole tool (icon and name) is one pill; the active tool fills it and its name turns bold, so it isn't colour-only. */
-dialog.editor .ed-rail button:hover:not(:disabled):not([aria-disabled="true"]) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
-dialog.editor .ed-rail button[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
-.ed-rail .ed-lbl { font-size: 11px; line-height: 13px; white-space: nowrap; }
+dialog.editor .ed-rail button:hover:not(:disabled):not([aria-disabled="true"]), dialog.editor .ed-crail button:hover:not(:disabled):not([aria-disabled="true"]) { background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+dialog.editor .ed-rail button[aria-pressed="true"], dialog.editor .ed-crail button[aria-pressed="true"] { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: 700; }
+.ed-rail .ed-lbl, .ed-crail .ed-lbl { font-size: 11px; line-height: 13px; white-space: nowrap; }
 /* A tool that needs something first: dimmed (icon and name; the focus ring stays full), no hover or press layer, and its
    reason is its tooltip and description. Choosing it shows the reason in the hint bar. */
 dialog.editor .ed-rail button[aria-disabled="true"] { cursor: not-allowed; background-image: none; }
@@ -533,9 +533,9 @@ dialog.editor button.ed-comp-ann-row.sel { background-color: var(--md-sys-color-
 .ed-pin-detail { display: grid; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--md-sys-color-surface-container); }
 .ed-pin-detail > summary { cursor: pointer; font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
 @media (max-width: 860px) {
-  .ed-compose-palette .ed-rail { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .ed-compose-palette .ed-crail { flex-direction: row; align-items: stretch; justify-content: flex-start; gap: 2px; padding: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
   .ed-compose-palette .ed-tgroup, .ed-compose-palette .ed-gtools { flex: 0 0 auto; }
-  dialog.editor .ed-compose-palette .ed-rail button { flex: 0 0 auto; width: 58px; min-width: 58px; max-width: none; }
+  dialog.editor .ed-compose-palette .ed-crail button { flex: 0 0 auto; width: 58px; min-width: 58px; max-width: none; }
 }
 @media (max-width: 600px) {
   .ed-mode-sw { height: 28px; }

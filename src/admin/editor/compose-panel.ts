@@ -85,7 +85,7 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
 
   const railInner = h(
     "div",
-    { className: "ed-rail", role: "toolbar", ariaLabel: "Compose tools" },
+    { className: "ed-crail", role: "toolbar", ariaLabel: "Compose tools" },
     mkTool("select", "Select", "select", "Select & drag labels, callout anchors, frame handles, or territories"),
     h(
       "div",

@@ -40,7 +40,7 @@ export function attachPointerMove(c: EditorCtx): void {
       cam.touched = true;
       return c.draw();
     }
-    if (c.composeTools.onMove(e)) return;
+    if (c.composeTools?.onMove(e)) return;
     const free = e.ctrlKey || e.metaKey;
     const hinted = gest.snapHint;
     if (tsel.tool === "polygon" || tsel.tool === "freehand") {

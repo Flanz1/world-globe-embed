@@ -294,18 +294,18 @@ export function createRender(c: EditorCtx): Render {
         g.restore();
       }
     }
-    const isComp = c.compose.mode === "compose";
+    const isComp = c.compose?.mode === "compose";
     c.routeTool.draw(g);
     if (isComp) {
       // Strict 3-pass WYSIWYG z-order: frame + leader lines & anchor dots → pin icons → label/callout pills & pin captions.
-      c.composeRender.drawFrame(g);
-      c.composeRender.drawLeaders(g, offs);
+      c.composeRender?.drawFrame(g);
+      c.composeRender?.drawLeaders(g, offs);
       pinsLayer.draw(g, offs, s.pinStyle);
-      c.composeRender.drawLabels(g, offs);
+      c.composeRender?.drawLabels(g, offs);
     } else {
-      pinsLayer.drawLeaders(g, offs, s.pinStyle);
+      pinsLayer.drawLeaders?.(g, offs, s.pinStyle);
       pinsLayer.draw(g, offs, s.pinStyle);
-      pinsLayer.drawCaptions(g, offs, s.pinStyle);
+      pinsLayer.drawCaptions?.(g, offs, s.pinStyle);
     }
     if (spot && spotBar?.shown()) drawSpotRing(g, spot, sx, sy, offs, cam.view.k, ky);
     c.pinTool.reposition();

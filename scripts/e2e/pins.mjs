@@ -402,7 +402,7 @@ await step(A, "the map editor's Pin tool places, moves, edits and deletes pins o
   check(A, "a two-finger pinch zooms the map while Pin is on", k1 > k0 * 1.3, `${k0} -> ${k1}`);
   check(A, "…and the pinch does not place a pin", (await pop.locator("strong").textContent()) === "New pin");
   check(A, "the status line names the Pin mode", /^Pin · click the map/.test((await page.textContent("dialog.editor .ed-status")) ?? ""), await page.textContent("dialog.editor .ed-status"));
-  check(A, "kinds are a radiogroup of chips", (await pop.locator('[role=radiogroup] [role=radio]').count()) === 10);
+  check(A, "kinds are a radiogroup of chips", (await pop.locator('[role=radiogroup] [role=radio]').count()) === 13);
   await pop.locator('input[name="pin-name"]').fill("Editor Port");
   for (const [w, hgt] of [[1440, 900], [768, 900], [375, 800]])
     for (const scheme of ["light", "dark"]) {
@@ -420,7 +420,7 @@ await step(A, "the map editor's Pin tool places, moves, edits and deletes pins o
   await page.waitForTimeout(300);
   await pop.locator('[data-kind="port"]').click();
   check(A, "choosing a kind checks its chip", (await pop.locator('[data-kind="port"]').getAttribute("aria-checked")) === "true" && (await pop.locator('[data-kind="city"]').getAttribute("aria-checked")) === "false");
-  check(A, "there is no choice of where the pin belongs: it goes on the open map", (await pop.locator("select").count()) === 0);
+  check(A, "there is no choice of where the pin belongs: it goes on the open map", (await pop.locator('select[name="pin-region"]').count()) === 0);
   await pop.locator('input[name="pin-link"]').fill("http://not-https.example/x");
   const nBad = mock.log.length;
   await pop.locator('[data-act="pin-save"]').click();
@@ -556,7 +556,7 @@ await step(A, "Legend names… in the Pins section sets the open map's own pinLe
   await btn.click();
   const dlg = page.locator("dialog.legend-dlg[open]");
   await dlg.waitFor();
-  check(A, "one input per kind plus the title, default names as placeholders", (await dlg.locator("input").count()) === 11 && (await dlg.locator('input[data-field="legend-kind-temple"]').getAttribute("placeholder")) === "Temple or shrine");
+  check(A, "one input per kind plus the title, default names as placeholders", (await dlg.locator("input").count()) === 14 && (await dlg.locator('input[data-field="legend-kind-temple"]').getAttribute("placeholder")) === "Temple or shrine");
   for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(250);

@@ -17,7 +17,7 @@ export function attachPointerDown(c: EditorCtx): void {
       // Pinch: abandon whatever the first finger started (Geometry or Compose drag).
       if (gest.drag && gest.drag.kind !== "pan" && hist.dragging) hist.cancel();
       gest.drag = null;
-      if (c.compose.drag) {
+      if (c.compose?.drag) {
         if (hist.dragging) hist.cancel();
         c.compose.drag = null;
       }
@@ -34,7 +34,7 @@ export function attachPointerDown(c: EditorCtx): void {
       canvas.style.cursor = "grabbing";
       return;
     }
-    if (c.composeTools.onDown(e)) return;
+    if (c.composeTools?.onDown(e)) return;
     if (e.button === 2) return;
     const w0: Position = [wx(x), wy(y)];
     if (c.simp.preview) return;

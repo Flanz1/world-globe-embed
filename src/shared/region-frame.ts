@@ -114,6 +114,8 @@ export function regionIndexEntry(
 export const FLAT_MARGIN = 0.15;
 /** Most screen pixels per degree of longitude in the flat view (matches the editor's 400 px/deg deep zoom). */
 export const FLAT_K_MAX = 400;
+/** Default auto-fit ceiling for unframed regions; custom `frame` and interactive zoom go up to FLAT_K_MAX. */
+export const FLAT_FIT_K_MAX = 60;
 
 export interface FlatView {
   /** Map-image-frame lon/lat at the centre of the screen (lon may leave ±180; the map repeats). */
@@ -127,10 +129,10 @@ export interface FlatView {
 export const flatMinK = (aspect: number, vw: number, vh: number): number => Math.min(vw / 360, vh / (180 * (2 / aspect)));
 
 /** Frames the bounds [west, south, east, north] with `margin` on every side (defaults to FLAT_MARGIN). */
-export function flatFit(b: [number, number, number, number], aspect: number, vw: number, vh: number, margin = FLAT_MARGIN): FlatView {
+export function flatFit(b: [number, number, number, number], aspect: number, vw: number, vh: number, margin = FLAT_MARGIN, maxK = margin === 0 ? FLAT_K_MAX : FLAT_FIT_K_MAX): FlatView {
   const ky = 2 / aspect;
   const bw = Math.max(0.5, b[2] - b[0]) * (1 + 2 * margin);
   const bh = Math.max(0.5, b[3] - b[1]) * (1 + 2 * margin);
-  const k = clamp(Math.min(vw / bw, vh / (bh * ky)), flatMinK(aspect, vw, vh), FLAT_K_MAX);
+  const k = clamp(Math.min(vw / bw, vh / (bh * ky)), flatMinK(aspect, vw, vh), maxK);
   return { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k };
 }
