@@ -1,0 +1,39 @@
+{
+  "$schema": "../../schema/pin.schema.json",
+  "type": "Feature",
+  "id": "showcase-army-lissvalley",
+  "properties": {
+    "slot": "inara",
+    "map": "globe-map",
+    "region": "compose-showcase",
+    "name": "League Muster Camp",
+    "kind": "army",
+    "description": "Demonstrates the new Army/Camp pin kind inside the unified top-right legend.",
+    "dateLabel": "Showcase · Army",
+    "labelAlways": true,
+    "labelAt": [
+      -21.5,
+      39.1
+    ],
+    "labelStyle": "dark",
+    "badge": "contrast",
+    "dynamic": true,
+    "created": "2026-12-31T12:05:31Z",
+    "createdBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    },
+    "updated": "2026-12-31T12:05:31Z",
+    "updatedBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    }
+  },
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -24.1,
+      39.4
+    ]
+  }
+}

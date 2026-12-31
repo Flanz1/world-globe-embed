@@ -1,0 +1,39 @@
+{
+  "$schema": "../../schema/pin.schema.json",
+  "type": "Feature",
+  "id": "showcase-battle-cimfon",
+  "properties": {
+    "slot": "inara",
+    "map": "globe-map",
+    "region": "compose-showcase",
+    "name": "Battle of Cimfon Ford",
+    "kind": "battle",
+    "description": "Demonstrates a high-contrast battle marker with an always-visible dated caption and leader line.",
+    "dateLabel": "Showcase · Battle",
+    "labelAlways": true,
+    "labelAt": [
+      -21.4,
+      43.4
+    ],
+    "labelStyle": "dark",
+    "badge": "contrast",
+    "dynamic": true,
+    "created": "2026-12-31T12:05:31Z",
+    "createdBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    },
+    "updated": "2026-12-31T12:05:31Z",
+    "updatedBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    }
+  },
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -24.4,
+      42.3
+    ]
+  }
+}

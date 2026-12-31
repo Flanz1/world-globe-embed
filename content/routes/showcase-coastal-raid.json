@@ -1,0 +1,49 @@
+{
+  "$schema": "../../schema/route.schema.json",
+  "type": "Feature",
+  "id": "showcase-coastal-raid",
+  "properties": {
+    "slot": "inara",
+    "map": "globe-map",
+    "region": "compose-showcase",
+    "name": "Western Sea Raiding Track",
+    "kind": "sea",
+    "color": "#d4732a",
+    "description": "Example sea lane showing coastal raid movements along Droil.",
+    "created": "2026-12-31T12:05:31Z",
+    "createdBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    },
+    "updated": "2026-12-31T12:05:31Z",
+    "updatedBy": {
+      "id": 45669787,
+      "login": "Flanz1"
+    }
+  },
+  "geometry": {
+    "type": "LineString",
+    "coordinates": [
+      [
+        -27.8,
+        38.6
+      ],
+      [
+        -29.8,
+        40.4
+      ],
+      [
+        -31.6,
+        42.6
+      ],
+      [
+        -31.4,
+        44.5
+      ],
+      [
+        -32.4,
+        46.2
+      ]
+    ]
+  }
+}
