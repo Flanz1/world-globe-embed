@@ -73,12 +73,16 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
   function teardown(): void {
     seq++;
     clearTimeout(timer);
+    clearTimeout(scoreTimer);
+    scoreSeq++;
     view?.destroy();
     view = null;
     aligner?.destroy();
     aligner = null;
     bitmap?.close();
     bitmap = null;
+    confirmBox = null;
+    confirmInput = null;
     state = "off";
     detected = null;
     current = null;
@@ -177,8 +181,8 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
 
   let matchEl: HTMLElement;
   let wordsEl: HTMLElement;
-  let confirmBox: HTMLElement;
-  let confirmInput: HTMLInputElement;
+  let confirmBox: HTMLElement | null = null;
+  let confirmInput: HTMLInputElement | null = null;
   let scoreSeq = 0;
   let scoreTimer = 0;
   let live: number | null = null;
@@ -198,8 +202,9 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
   function refreshConfirm(): void {
     // A weak match nobody has touched needs a yes; moving it by hand is an answer too.
     const need = mode === "move" && !strong() && !touched;
-    confirmBox.hidden = !need;
     if (!need) confirmed = false;
+    if (!confirmBox || !confirmInput) return;
+    confirmBox.hidden = !need;
     confirmInput.checked = confirmed;
   }
   function change(next: Placement): void {
@@ -296,9 +301,10 @@ export function createUploadAlign(deps: UploadAlignDeps): UploadAlign {
       ),
       h("p", { className: "small muted", textContent: "Drag, or use arrow keys and + / −. Shift = 10 px.", title: "One step = 1 px of the 1000 px preview." }),
     );
-    confirmInput = h("input", { type: "checkbox", name: "align-confirm" });
-    confirmInput.addEventListener("change", () => void (confirmed = confirmInput.checked));
-    confirmBox = h("label", { className: "al-confirm", dataset: { role: "align-confirm" } }, confirmInput, h("span", { textContent: "Weak match. I checked it lines up." }));
+    const input = h("input", { type: "checkbox", name: "align-confirm" });
+    input.addEventListener("change", () => void (confirmed = input.checked));
+    confirmInput = input;
+    confirmBox = h("label", { className: "al-confirm", dataset: { role: "align-confirm" } }, input, h("span", { textContent: "Weak match. I checked it lines up." }));
     confirmBox.hidden = true;
     el.replaceChildren(h("h3", { textContent: "Align content" }), note(c), matchEl, wordsEl, view.el, nudge, choices(), confirmBox);
     refreshWords();

@@ -10,6 +10,7 @@ export function attachPointerDown(c: EditorCtx): void {
   canvas.addEventListener("pointerdown", (e) => {
     canvas.focus();
     c.hideMenu();
+    if (e.button === 2) return;
     const { x, y } = local(e);
     pointers.set(e.pointerId, { x, y });
     canvas.setPointerCapture(e.pointerId);

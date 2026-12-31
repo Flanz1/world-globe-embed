@@ -247,8 +247,9 @@ export function flattenPath(d: string, tol: number): Sub[] {
   let qy = 0;
   let last = "";
   let i = 0;
-  const num = () => Number(toks[i++]);
+  const num = () => (i < toks.length && !/^[a-z]$/i.test(toks[i]) ? Number(toks[i++]) : NaN);
   const lineTo = (nx: number, ny: number) => {
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
     if (!cur) {
       cur = { pts: [[x, y]], closed: false };
       subs.push(cur);
@@ -257,7 +258,8 @@ export function flattenPath(d: string, tol: number): Sub[] {
     x = nx;
     y = ny;
   };
-  const cubic = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) => {
+  const cubic = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): boolean => {
+    if (!Number.isFinite(x1 + y1 + x2 + y2 + x3 + y3)) return false;
     const x0 = x;
     const y0 = y;
     // Segments needed for a chord error under tol: (3/4)·max|second difference of the control points| / n² ≤ tol.
@@ -268,9 +270,11 @@ export function flattenPath(d: string, tol: number): Sub[] {
       const u = 1 - t;
       lineTo(u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3, u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3);
     }
+    return true;
   };
-  const quad = (x1: number, y1: number, x2: number, y2: number) => cubic(x + (2 / 3) * (x1 - x), y + (2 / 3) * (y1 - y), x2 + (2 / 3) * (x1 - x2), y2 + (2 / 3) * (y1 - y2), x2, y2);
+  const quad = (x1: number, y1: number, x2: number, y2: number): boolean => cubic(x + (2 / 3) * (x1 - x), y + (2 / 3) * (y1 - y), x2 + (2 / 3) * (x1 - x2), y2 + (2 / 3) * (y1 - y2), x2, y2);
   const arc = (rx: number, ry: number, phi: number, large: boolean, sweep: boolean, x2: number, y2: number) => {
+    if (!Number.isFinite(rx + ry + phi + x2 + y2)) return;
     // SVG arc to centre parameterisation (SVG 1.1 F.6.5).
     const x1 = x;
     const y1 = y;
@@ -324,6 +328,7 @@ export function flattenPath(d: string, tol: number): Sub[] {
       case "M": {
         const nx = num() + ox;
         const ny = num() + oy;
+        if (!Number.isFinite(nx) || !Number.isFinite(ny)) break;
         cur = { pts: [[nx, ny]], closed: false };
         subs.push(cur);
         x = sx = nx;
@@ -343,32 +348,36 @@ export function flattenPath(d: string, tol: number): Sub[] {
         break;
       case "C": {
         const a = [num() + ox, num() + oy, num() + ox, num() + oy, num() + ox, num() + oy];
-        cubic(a[0], a[1], a[2], a[3], a[4], a[5]);
-        qx = a[2];
-        qy = a[3];
+        if (cubic(a[0], a[1], a[2], a[3], a[4], a[5])) {
+          qx = a[2];
+          qy = a[3];
+        }
         break;
       }
       case "S": {
         const [rx1, ry1] = last === "C" || last === "S" ? [2 * x - qx, 2 * y - qy] : [x, y];
         const a = [num() + ox, num() + oy, num() + ox, num() + oy];
-        cubic(rx1, ry1, a[0], a[1], a[2], a[3]);
-        qx = a[0];
-        qy = a[1];
+        if (cubic(rx1, ry1, a[0], a[1], a[2], a[3])) {
+          qx = a[0];
+          qy = a[1];
+        }
         break;
       }
       case "Q": {
         const a = [num() + ox, num() + oy, num() + ox, num() + oy];
-        quad(a[0], a[1], a[2], a[3]);
-        qx = a[0];
-        qy = a[1];
+        if (quad(a[0], a[1], a[2], a[3])) {
+          qx = a[0];
+          qy = a[1];
+        }
         break;
       }
       case "T": {
         const [cx1, cy1] = last === "Q" || last === "T" ? [2 * x - qx, 2 * y - qy] : [x, y];
         const a = [num() + ox, num() + oy];
-        quad(cx1, cy1, a[0], a[1]);
-        qx = cx1;
-        qy = cy1;
+        if (quad(cx1, cy1, a[0], a[1])) {
+          qx = cx1;
+          qy = cy1;
+        }
         break;
       }
       case "A": {
@@ -378,6 +387,7 @@ export function flattenPath(d: string, tol: number): Sub[] {
         // Flags may be written without separators ("a1 1 0 01 1 1").
         const flag = () => {
           const t = toks[i];
+          if (!t) return false;
           if (t.length > 1 && (t[0] === "0" || t[0] === "1")) {
             toks[i] = t.slice(1);
             return t[0] === "1";

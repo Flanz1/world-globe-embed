@@ -230,7 +230,7 @@ export function generateAtlasPages(content: Content, cats?: CategoriesFile): Gen
 <meta name="robots" content="noindex"><title>Atlas: ${escapeHtml(title)}</title><link rel="icon" href="../../../favicon.svg" type="image/svg+xml"><style>${CSS}</style></head>
 <body><header class="top"><div><div class="intro"><h1>${escapeHtml(title)} atlas</h1>
 <p class="muted">Every map on this slot, by folder.</p></div>
-<div class="links"><a class="btn ghost" href="../../">Open the embed</a><a class="btn ghost" href="../../../">All embeds</a></div></div></header>
+<div class="links"><a class="btn ghost" href="../">Open the embed</a><a class="btn ghost" href="../../../">All embeds</a></div></div></header>
 ${hasList ? `<div class="bar"><button type="button" class="btn ghost" id="fmenu" aria-expanded="false" aria-controls="folders"><span>Folders: <span class="cur">All maps</span></span><span aria-hidden="true">▾</span></button></div>\n` : ""}<div class="layout${hasList ? " has-nav" : ""}">
 ${list}
 <main><h2 id="cur" tabindex="-1"><span>All maps</span><span class="n">${total} ${total === 1 ? "map" : "maps"}</span></h2>

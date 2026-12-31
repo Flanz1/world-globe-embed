@@ -202,18 +202,21 @@ export function createAlignView(o: AlignViewOptions): AlignView {
     let last: { x: number; y: number } | null = null;
     canvas.classList.add("movable");
     canvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
       last = { x: e.clientX, y: e.clientY };
     });
     canvas.addEventListener("pointermove", (e) => {
       if (!last) return;
       const r = canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
       o.onDrag!(((e.clientX - last.x) / r.width) * PREVIEW_W, ((e.clientY - last.y) / r.height) * PH);
       last = { x: e.clientX, y: e.clientY };
     });
     const end = () => void (last = null);
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
+    canvas.addEventListener("lostpointercapture", end);
   }
 
   return {

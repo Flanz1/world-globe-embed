@@ -174,7 +174,7 @@ export class Pane implements PaneView {
       return [e.clientX - r.left, e.clientY - r.top] as const;
     };
     this.el.addEventListener("pointerdown", (e) => {
-      if ((e.target as HTMLElement).closest(".wp-mark")) return;
+      if (e.button !== 0 || (e.target as HTMLElement).closest(".wp-mark")) return;
       this.el.setPointerCapture(e.pointerId);
       const [x, y] = local(e);
       pts.set(e.pointerId, { x, y });
@@ -214,6 +214,7 @@ export class Pane implements PaneView {
     };
     this.el.addEventListener("pointerup", up);
     this.el.addEventListener("pointercancel", up);
+    this.el.addEventListener("lostpointercapture", up);
     this.el.addEventListener(
       "wheel",
       (e) => {

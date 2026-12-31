@@ -22,7 +22,7 @@ import { linesOf, routeColor, routePath } from "../shared/routes.ts";
 import type { GitHub } from "./github.ts";
 import type { MapMeta, Placement, Slot } from "../shared/types.ts";
 import { mapPosition, placementPairs, unmapPosition, SURE_SCORE } from "../shared/align.ts";
-import { MATCH_WIDTH, createAligner, grayOf } from "./align-client.ts";
+import { MATCH_WIDTH, createAligner, grayOf, type Aligner } from "./align-client.ts";
 import { scoreWords } from "./align-math.ts";
 import { confirmBox } from "./region-dialogs.ts";
 import { pinPath } from "../shared/pins.ts";
@@ -419,6 +419,13 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpS
 
   fromSel.addEventListener("change", () => {
     if (busy) return void (fromSel.value = fromMap);
+    if (activeAligner) {
+      activeAligner.destroy();
+      activeAligner = null;
+      matching = false;
+      autoBtn.disabled = busy;
+      autoNote.textContent = "";
+    }
     fromMap = fromSel.value;
     key = DRAFT(slug, fromKey(fromMap), toMap);
     const d = loadDraft(key);
@@ -459,6 +466,7 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpS
   /** Auto-match: finds where the old picture sits in the new one (in a worker) and fills the points from that placement. */
   autoBtn.addEventListener("click", () => void autoMatch());
   let matching = false;
+  let activeAligner: Aligner | null = null;
   async function autoMatch(): Promise<void> {
     if (busy || matching) return;
     const { old, neu } = preview.images();
@@ -466,24 +474,29 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpS
       autoNote.textContent = "Both pictures must load first.";
       return;
     }
+    const startFrom = fromMap;
     if (spots.length && !(await confirmBox("Replace the points?", `Replaces your ${plural(spots.length, "point")}.`, "Replace", "Keep mine"))) return;
+    if (!dlg.open || busy || matching || fromMap !== startFrom) return;
     matching = true;
     autoBtn.disabled = true;
     autoNote.textContent = "Comparing…";
-    const aligner = createAligner();
+    const aligner = (activeAligner = createAligner());
     try {
       const reg = await aligner.register(grayOf(old, MATCH_WIDTH), grayOf(neu, MATCH_WIDTH));
-      if (!dlg.open) return;
+      if (!dlg.open || busy || fromMap !== startFrom) return;
       spots = placementPairs(reg.placement).map((p) => ({ from: p.from, to: p.to }));
       selected = -1;
       changed();
       autoNote.textContent = `${scoreWords(reg.score, reg.score >= SURE_SCORE && reg.sure)}: ${spots.length} points placed. Check them.`;
     } catch (e) {
-      autoNote.textContent = `Couldn't compare: ${(e as Error).message}`;
+      if (dlg.open && !busy && fromMap === startFrom) autoNote.textContent = `Couldn't compare: ${(e as Error).message}`;
     } finally {
       aligner.destroy();
-      matching = false;
-      autoBtn.disabled = busy;
+      if (activeAligner === aligner) {
+        activeAligner = null;
+        matching = false;
+        autoBtn.disabled = busy;
+      }
     }
   }
 
@@ -491,7 +504,12 @@ export function openWarp(deps: WarpDeps, slug: string, slot: Slot, start?: WarpS
   smooth.disabled = options().straight;
   setView("old");
   changed();
-  dlg.addEventListener("close", () => preview.destroy());
+  dlg.addEventListener("close", () => {
+    activeAligner?.destroy();
+    activeAligner = null;
+    matching = false;
+    preview.destroy();
+  });
 
   /* ── Apply ── */
 

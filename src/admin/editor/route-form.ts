@@ -1,4 +1,5 @@
 /** The Route tool's popover (route-tool.ts): the instructions while a line is drawn, else the open route's form (name, kind, colour, description, link, years), and where the popover sits. */
+import { hex6 } from "../../shared/combine.ts";
 import { formatLength, validRadius } from "../../shared/measure.ts";
 import { lineSample } from "../../shared/route-draw.ts";
 import { ROUTE_DESCRIPTION_MAX, ROUTE_KINDS, ROUTE_NAME_MAX, routeColor, routeKindInfo, routeLengthKm, routeVertexCount, type RouteFeature } from "../../shared/routes.ts";
@@ -129,7 +130,8 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
       sync();
     });
     const useColor = h("input", { type: "checkbox", checked: !!p.color, disabled: !ok, ariaLabel: "Use a custom colour", name: "route-use-color" });
-    const color = h("input", { type: "color", value: p.color && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : routeKindInfo(p.kind).color, disabled: !ok || !p.color, ariaLabel: "Colour", name: "route-color" });
+    // The colour input only takes #rrggbb: a saved #rgb is shown as its long form (the same colour).
+    const color = h("input", { type: "color", value: p.color && /^#([0-9a-f]{3}){1,2}$/i.test(p.color) ? hex6(p.color) : routeKindInfo(p.kind).color, disabled: !ok || !p.color, ariaLabel: "Colour", name: "route-color" });
     const desc = h("textarea", { rows: 2, maxLength: ROUTE_DESCRIPTION_MAX, value: p.description ?? "", disabled: !ok, ariaLabel: "Description", name: "route-description" });
     const link = h("input", { type: "url", value: p.link ?? "", disabled: !ok, placeholder: "https://… (the route's note)", autocomplete: "off", ariaLabel: "Link", name: "route-link" });
     const err = h("p", { className: "error small", role: "alert" });
@@ -140,8 +142,10 @@ export function createRouteForm(host: RouteFormOptions): RouteForm {
     const sync = () => {
       p.name = name.value;
       color.disabled = !ok || !useColor.checked;
-      if (useColor.checked) p.color = color.value;
-      else delete p.color;
+      // Unchanged, a saved colour keeps its own spelling (#rgb stays #rgb).
+      if (useColor.checked) {
+        if (!p.color || hex6(p.color) !== hex6(color.value)) p.color = color.value;
+      } else delete p.color;
       const d = desc.value.trim();
       if (d) p.description = d;
       else delete p.description;
