@@ -3,16 +3,16 @@
   "id": "globe-map",
   "name": "Globe Map",
   "uploadedBy": "LoopSimon",
-  "date": "2026-12-28T21:09:23.958Z",
+  "date": "2026-12-31T00:19:44.438Z",
   "aspect": 2,
   "width": 32768,
   "height": 16384,
-  "hash": "0c14acd0b682",
+  "hash": "54d1161b316e",
   "sizes": {
-    "1024": "maps/globe-map/0c14acd0b682-1024.webp",
-    "2048": "maps/globe-map/0c14acd0b682-2048.webp",
-    "4096": "maps/globe-map/0c14acd0b682-4096.webp",
-    "8192": "maps/globe-map/0c14acd0b682-8192.webp"
+    "1024": "maps/globe-map/54d1161b316e-1024.webp",
+    "2048": "maps/globe-map/54d1161b316e-2048.webp",
+    "4096": "maps/globe-map/54d1161b316e-4096.webp",
+    "8192": "maps/globe-map/54d1161b316e-8192.webp"
   },
   "tiles": {
     "16384": {
@@ -21,7 +21,7 @@
       "size": 2048,
       "cols": 8,
       "rows": 4,
-      "url": "maps/globe-map/0c14acd0b682-16384"
+      "url": "maps/globe-map/54d1161b316e-16384"
     },
     "32768": {
       "w": 32768,
@@ -29,11 +29,11 @@
       "size": 2048,
       "cols": 16,
       "rows": 8,
-      "url": "maps/globe-map/0c14acd0b682-32768"
+      "url": "maps/globe-map/54d1161b316e-32768"
     }
   },
-  "coast": "maps/globe-map/0c14acd0b682-coast.bin",
-  "lqip": "data:image/webp;base64,UklGRnQBAABXRUJQVlA4IGgBAABQBgCdASowABgAPtFapk4oJSMiKqgBABoJYwDKAmyZWA3D2mgOKqY9qrOhqchrbH4C1KW0B9bj3uMowAD+9KF6fwokhni138ypbsdq/vHz8pYOSJE037f9HkP2U+5JQxmmqg0lcyT4D6QLH/9PzZX8BAqXOJefa9VRri4Y/CLZ57tYqTSEuX7+37CJFI0m1UyY+P6EmxQ9fUFZsnFgwp1wnw+yGOYQxnO2uF5aZqtO58CnKVSsw1UzFZkFRqk4Mp0ZTH+ulzSR3lovgQf2akDTmyX1oXtcOcpfoVXlPGcdMJ++sP+FlUHh0nK4UhlKVLmGk4dTbSHn/bOCqucU76Hs0IjZusqhyhA2bLKtgPH21TY4zoHw/AgJZrZO3XJ4HF1aPzrSXu7Xgw/hL1Zozn0EbTJAJR8EH+qaw2VoPpdyjJaOe1xp9hV0WU/zwzn1gvx8AN+0Nbq1HMJs7Uk+Ku1M3XWVBW+7oAA=",
+  "coast": "maps/globe-map/54d1161b316e-coast.bin",
+  "lqip": "data:image/webp;base64,UklGRnQBAABXRUJQVlA4IGgBAABwBgCdASowABgAPtFapk4oJKMiKqgBABoJYwDOOmyZWA3CWmgOKqY9qrOhqchrbH4C22989zXZfINKBCAA/vShen8KJIZ4td/MqR7Hav7x8/HTEe+FNN+3/R5D9lPuSUMZpooNJXMk+A+kCx//TDwI1AQKlziTwMrGOm8XDH4RbPPdrFRc4pJSwVvaML28bBVSiPIwO260/FppyjrGEEu3xkQ0czSvaxS09OZgK19m34YYTPgeKC1+I/JyAHYohCVOjKPP10eZ1+TnEliD+zNPQM2S+tC8riT+C3CUD0J+TB++F9/0WVQOHScquTlr89LO6x+ifGbfP+2cFVc4ZrNwxoRGzdZVDlB5s15OcM5/T1jfNJNiZpoliBUiag9vuGLquEXtOAR65CickgsaUU/oI2mSASj4R+XR50SZFML6jnva7bjUH5TpAa23ij7gBefjtfDFbpq9E7PT0X5ze493MJ6mY8yloAA=",
   "alignments": [
     {
       "from": "e1aa33773ad7",
