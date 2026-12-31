@@ -225,7 +225,7 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
           g.shadowBlur = 5;
           g.shadowOffsetY = 1;
           g.fillStyle = t.surf;
-          g.globalAlpha = 0.92;
+          g.globalAlpha *= 0.92;
           g.beginPath();
           g.roundRect(x0, y0, bw, bh, r);
           g.fill();
@@ -243,7 +243,7 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
           g.shadowBlur = 5;
           g.shadowOffsetY = 1;
           g.fillStyle = t.invSurf;
-          g.globalAlpha = 0.94;
+          g.globalAlpha *= 0.94;
           g.beginPath();
           g.roundRect(x0, y0, bw, bh, r);
           g.fill();
@@ -251,9 +251,13 @@ export function createPinsLayer(o: { pins: () => PinFeature[]; sx: (lon: number)
           g.fillStyle = t.invOnSurf;
           g.fillText(text, cx, cy);
         } else {
-          g.lineWidth = 2.8;
-          g.strokeStyle = "rgba(18, 16, 20, 0.78)";
+          g.save();
+          g.lineWidth = 3;
+          g.lineJoin = "round";
+          g.strokeStyle = t.surf;
+          g.globalAlpha *= 0.88;
           g.strokeText(text, cx, cy);
+          g.restore();
           g.fillStyle = t.onSurf;
           g.fillText(text, cx, cy);
         }

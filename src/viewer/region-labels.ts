@@ -131,7 +131,6 @@ export function makeLabel(stage: HTMLElement): {
     leaderDot.setAttribute("stroke", "var(--wge-on)");
     leaderDot.setAttribute("stroke-opacity", "0.75");
     leaderDot.setAttribute("stroke-width", "1.25");
-    leaderDot.setAttribute("stroke-width", "1.3");
     leaderG.append(leaderLine, leaderDot);
     svg.append(leaderG);
   };

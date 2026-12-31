@@ -275,9 +275,13 @@ export function createComposeRender(c: EditorCtx): ComposeRender {
         g.fillStyle = t.invOnSurf;
         g.fillText(text, p.x, p.y);
       } else {
-        g.lineWidth = 3;
-        g.strokeStyle = "rgba(18, 16, 20, 0.78)";
+        g.save();
+        g.lineWidth = 3.2;
+        g.lineJoin = "round";
+        g.strokeStyle = t.surf;
+        g.globalAlpha = 0.88;
         g.strokeText(text, p.x, p.y);
+        g.restore();
         g.fillStyle = t.onSurf;
         g.fillText(text, p.x, p.y);
       }

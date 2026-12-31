@@ -50,8 +50,9 @@ const CSS = `
 .wpin-cap{position:absolute;left:0;top:0;z-index:3;padding:2px 9px;border-radius:999px;background:var(--wge-chip);color:var(--wge-on);border:1px solid var(--wge-line);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);font:500 11.5px/1.3 system-ui,-apple-system,sans-serif;letter-spacing:.01em;white-space:nowrap;pointer-events:none;max-width:55vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 4px rgba(0,0,0,.22);transition:opacity .18s ease}
 .wpin-cap[hidden]{display:none}
 .wpin-cap.light{background:color-mix(in srgb,var(--wge-on) 92%,var(--wge-bg));color:var(--wge-bg);border-color:color-mix(in srgb,var(--wge-bg) 16%,transparent);box-shadow:0 2px 6px rgba(0,0,0,.24)}
-.wpin-cap.plain{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--wge-on);font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.78),0 0 6px rgba(0,0,0,.45);padding:1px 4px}
-.wpin-cap .date{font-weight:400;opacity:.78;margin-left:5px;font-variant-numeric:tabular-nums}
+.wpin-cap.plain{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--wge-on);font-weight:600;text-shadow:0 1px 3px var(--wge-solid),0 0 6px var(--wge-solid);padding:1px 4px}
+.wpin-cap .date{font-weight:400;font-size:10.5px;color:var(--wge-muted);margin-left:5px;font-variant-numeric:tabular-nums}
+.wpin-cap.light .date{color:inherit}
 @media (prefers-reduced-motion:reduce){.wpin::after{transition:none}}
 @media (prefers-reduced-motion:reduce){.wpin-cap{transition:none}}
 .wpin:hover,.wpin:focus-visible{z-index:2}

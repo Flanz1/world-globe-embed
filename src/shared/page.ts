@@ -82,7 +82,7 @@ background-image:var(--lqip);background-size:var(--fw) var(--fh);background-posi
 .rleader-g{transition:opacity .18s ease}
 .rlabel{position:absolute;left:0;top:0;z-index:3;padding:3px 10px;border-radius:999px;background:var(--wge-chip);color:var(--wge-on);border:1px solid var(--wge-line);-webkit-backdrop-filter:var(--wge-blur);backdrop-filter:var(--wge-blur);font:500 12px/1.3 system-ui,-apple-system,sans-serif;letter-spacing:.01em;white-space:nowrap;pointer-events:none;max-width:60vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 4px rgba(0,0,0,.22);transition:opacity .18s ease}
 .rlabel.light{background:color-mix(in srgb,var(--wge-on) 92%,var(--wge-bg));color:var(--wge-bg);border-color:color-mix(in srgb,var(--wge-bg) 16%,transparent);box-shadow:0 2px 6px rgba(0,0,0,.24)}
-.rlabel.plain{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--wge-on);font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.78),0 0 8px rgba(0,0,0,.45);padding:1px 4px}
+.rlabel.plain{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--wge-on);font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 3px var(--wge-solid),0 0 8px var(--wge-solid);padding:1px 4px}
 .rlabel[data-tier=major]{font-weight:600;letter-spacing:.015em}
 .rlabel[data-tier=minor]{font-weight:500}
 @media (prefers-reduced-motion:reduce){.rlabel,.rleader-g{transition:none}}

@@ -25,7 +25,7 @@ export interface ComposeTools {
   /** Handles pointermove in Compose mode; returns true when consumed. */
   onMove: (e: PointerEvent) => boolean;
   /** Handles pointerup/cancel in Compose mode; returns true when consumed. */
-  onUp: () => boolean;
+  onUp: (cancelled?: boolean) => boolean;
   /** Handles contextmenu in Compose mode; returns true when consumed. */
   onContextMenu: (e: MouseEvent) => boolean;
   /** Handles Delete/Backspace/Escape in Compose mode; returns true when consumed. */
@@ -336,9 +336,11 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
         const fh = hitFrameHandle(x, y);
         const anc = hitAnchor(x, y);
         const capPin = c.pinsLayer.captionAt?.(x, y) ?? null;
+        const canDragCap = !!capPin && c.pinsLayer.isOwn(capPin) && canEdit(capPin);
         const pill = hitPill(x, y);
         const hitPin = c.pinsLayer.pinAt?.(x, y, c.offsets()) ?? null;
-        canvas.style.cursor = fh ? (fh === "move" ? "grab" : "nwse-resize") : anc || capPin || pill || hitPin ? "grab" : c.gest.spaceHeld ? "grab" : "default";
+        const canDragPin = !!hitPin && c.pinsLayer.isOwn(hitPin) && canEdit(hitPin);
+        canvas.style.cursor = fh ? (fh === "move" ? "grab" : "nwse-resize") : anc || canDragCap || pill || canDragPin ? "grab" : c.gest.spaceHeld ? "grab" : "default";
       } else if (compose.tool === "paint") {
         canvas.style.cursor = "crosshair";
       } else {
@@ -438,19 +440,27 @@ export function createComposeTools(c: EditorCtx): ComposeTools {
     return false;
   }
 
-  function onUp(): boolean {
+  function onUp(cancelled = false): boolean {
     if (!compose.drag) return false;
     const d = compose.drag;
     compose.drag = null;
     canvas.style.cursor = "default";
+    if (cancelled) {
+      if (d.kind === "pin-icon" || d.kind === "pin-caption") c.pinsLayer.setDraft(null);
+      else if (hist.dragging) hist.cancel();
+      changed();
+      return true;
+    }
     if (d.kind === "pin-icon" || d.kind === "pin-caption") {
       if (d.moved) {
+        let applied = false;
         void savePinFrom(d.draft, false, () => {
+          applied = true;
           c.pinsLayer.setDraft(null);
           c.pinsLayer.refresh();
           c.lists.renderPinsList();
         }).then((why) => {
-          c.pinsLayer.setDraft(null);
+          if (!applied) c.pinsLayer.setDraft(null);
           if (why) setMsg(why, "error");
           c.pinsLayer.refresh();
           c.lists.renderPinsList();
