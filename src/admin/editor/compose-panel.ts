@@ -8,7 +8,7 @@
  */
 import { round, type Position } from "../../shared/geo.ts";
 import { pinIcon } from "../../shared/pin-icons.ts";
-import { kindInfo, kindLabel, type PinKind } from "../../shared/pins.ts";
+import { kindInfo, kindLabel, type PinFeature, type PinKind } from "../../shared/pins.ts";
 import {
   ANNOTATION_TEXT_MAX,
   OWN_COLOUR,
@@ -22,6 +22,8 @@ import {
   type PinStyleDefaults,
 } from "../../shared/region.ts";
 import { h, switchRow } from "../dom.ts";
+import { savePinFrom } from "../pins.ts";
+import { canEdit } from "../session.ts";
 import type { EditorCtx } from "./ctx.ts";
 import type { ComposeTool, EditorMode } from "./compose-state.ts";
 import { icon, iconify, type IconName } from "./icons.ts";
@@ -467,6 +469,79 @@ export function createComposePanel(c: EditorCtx): ComposePanel {
         h("div", { className: "ed-comp-grid2" }, h("label", {}, "Style", styleSel), h("label", {}, "Size", tierSel)),
         switchRow("Show leader line", leaderIn, { help: "Drag the anchor dot on canvas to move it" }),
         h("div", { className: "row" }, resetAnchor, delBtn),
+      );
+      return;
+    }
+
+    if (sel.kind === "pin-label") {
+      const pin = c.pinsLayer.findById(sel.pinId);
+      if (!pin) {
+        compose.sel = null;
+        ctxBox.hidden = true;
+        return;
+      }
+      ctxBox.hidden = false;
+      const ok = canEdit(pin);
+      const patchPin = (mutate: (next: PinFeature) => void) => {
+        if (!ok) return;
+        const next = structuredClone(pin);
+        mutate(next);
+        void savePinFrom(next, false, () => {
+          c.pinsLayer.refresh();
+          c.lists.renderPinsList();
+          sync();
+        }).then((why) => {
+          if (why) setMsg(why, "error");
+          c.pinsLayer.refresh();
+          c.lists.renderPinsList();
+          sync();
+        });
+      };
+      const styleSel = h(
+        "select",
+        { disabled: !ok, ariaLabel: "Pin label style" },
+        h("option", { value: "", textContent: "Default (surface)" }),
+        h("option", { value: "dark", textContent: "Surface pill" }),
+        h("option", { value: "light", textContent: "Inverse pill" }),
+        h("option", { value: "plain", textContent: "Plain text" }),
+      );
+      styleSel.value = pin.properties.labelStyle ?? "";
+      styleSel.addEventListener("change", () =>
+        patchPin((next) => {
+          const v = styleSel.value;
+          if (v === "dark" || v === "light" || v === "plain") next.properties.labelStyle = v;
+          else delete next.properties.labelStyle;
+        }),
+      );
+      const alwaysIn = h("input", { type: "checkbox", checked: pin.properties.labelAlways === true, disabled: !ok });
+      alwaysIn.addEventListener("change", () =>
+        patchPin((next) => {
+          if (alwaysIn.checked) next.properties.labelAlways = true;
+          else delete next.properties.labelAlways;
+        }),
+      );
+      const resetPosBtn = h("button", {
+        type: "button",
+        className: "ghost tiny",
+        textContent: "Reset position",
+        disabled: !ok || !pin.properties.labelAt,
+        onclick: () =>
+          patchPin((next) => {
+            delete next.properties.labelAt;
+          }),
+      });
+      const editPinBtn = h("button", {
+        type: "button",
+        className: "ghost tiny",
+        textContent: "Edit pin…",
+        onclick: () => void c.pinTool.edit(pin),
+      });
+      ctxBox.replaceChildren(
+        h("h4", { className: "ed-sub", textContent: "Selected pin label" }),
+        h("p", { className: "muted small", textContent: `${pin.properties.name || "(unnamed)"} · ${kindInfo(pin.properties.kind).label}` }),
+        h("label", {}, "Style", styleSel),
+        switchRow("Always show label", alwaysIn, { help: "Drag this label on canvas to move it & draw a leader line" }),
+        h("div", { className: "row" }, resetPosBtn, editPinBtn),
       );
       return;
     }

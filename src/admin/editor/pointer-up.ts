@@ -17,7 +17,7 @@ export function attachPointerUp(c: EditorCtx): void {
       if (pointers.size < 2) gest.pinch = null;
       return;
     }
-    if (c.composeTools?.onUp(e.type === "pointercancel")) return;
+    if (c.composeTools?.onUp(!ok)) return;
     const d = gest.drag;
     gest.drag = null;
     if (d?.kind === "vertex" || d?.kind === "lvertex") gest.snapHint = null;

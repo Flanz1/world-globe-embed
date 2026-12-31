@@ -294,7 +294,7 @@ export function createComposeRender(c: EditorCtx): ComposeRender {
       }
     }
     // Always-visible pin captions sit in Pass 3 (on top of pin icons).
-    c.pinsLayer.drawCaptions(g, offs, hist.state.props.pinStyle);
+    c.pinsLayer.drawCaptions(g, offs, hist.state.props.pinStyle, compose.sel?.kind === "pin-label" ? compose.sel.pinId : null);
     g.restore();
   }
 
