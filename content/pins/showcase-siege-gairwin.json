@@ -11,10 +11,7 @@
     "description": "Demonstrates the new Siege pin kind with dynamic anti-overlap icon sizing.",
     "dateLabel": "Showcase · Siege",
     "labelAlways": true,
-    "labelAt": [
-      -29,
-      43.6
-    ],
+    "labelAt": [-29, 43.6],
     "labelStyle": "dark",
     "badge": "contrast",
     "dynamic": true,
@@ -23,7 +20,7 @@
       "id": 45669787,
       "login": "Flanz1"
     },
-    "updated": "2026-12-31T12:05:31Z",
+    "updated": "2026-12-31T13:15:32Z",
     "updatedBy": {
       "id": 45669787,
       "login": "Flanz1"
@@ -31,9 +28,6 @@
   },
   "geometry": {
     "type": "Point",
-    "coordinates": [
-      -26.85,
-      42.55
-    ]
+    "coordinates": [-26.9559, 42.3869]
   }
 }
